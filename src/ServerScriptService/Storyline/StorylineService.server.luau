@@ -9,12 +9,12 @@
 -- Act XIV: The Hammer Falls, Act XV: Two Bowls, Act XVI: What the Well Forgets,
 -- Act XVII: The Mirror Terrace, Act XVIII: A Ledger of People, Act XIX: The Tenth Room,
 -- Act XX: Every Bell at Once, Act XXI: The Tide Keeps Its Word,
--- Act XXII: In the Hand, Act XXIII: Bought and Held).
+-- Act XXII: In the Hand, Act XXIII: Bought and Held, Act XXIV: The Last Summer).
 -- Stage battles are fought in the arena: this service builds the stage's enemy squad and hands it to
 -- ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService), which streams the fight to the client with
 -- the BattleConfig combat rules and the arena squad, and returns the outcome. Progress and rewards are decided here. First clears grant Recruitment Edicts through
 -- ServerStorage.SummoningBridge.GrantEdicts and hero shards through HeroLineupBridge.GrantSummons;
--- Act II-XXIII first clears pay Coins/Gems through StoryEconomyBridge and Spirit Iron through GearService.
+-- Act II-XXIV first clears pay Coins/Gems through StoryEconomyBridge and Spirit Iron through GearService.
 -- Each act's stages are rejected until every stage of the previous act is cleared (StorylineConfig.isActUnlocked).
 -- Progress saves as the optional profile key `storyline` (highest stage cleared + episodes seen).
 
