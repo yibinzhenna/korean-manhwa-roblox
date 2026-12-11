@@ -32,6 +32,8 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
+local HeroRoster = require(ReplicatedStorage.HeroRoster)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 
 local BountyProgress = require(ServerScriptService.Bounties.BountyProgress)
 local GearService = require(ServerScriptService.Gear.GearService)
@@ -208,6 +210,737 @@ local function readLineup(player: Player): { UnitTemplate }
 	return BattleConfig.StarterSquad
 end
 
+-- Hero passives (真傳 Lv 25 / 100 / 200) ---------------------------------------------------------
+
+type PassiveSkill = HeroRoster.PassiveSkill
+
+type TimedEffect = {
+	pct: number,
+	turns: number,
+}
+
+type PoisonEffect = {
+	dmg: number,
+	turns: number,
+}
+
+type PassiveState = {
+	baseAtk: { [string]: number },
+	baseDef: { [string]: number },
+	baseSpd: { [string]: number },
+	effects: { [string]: { PassiveSkill } },
+	firstControlImmune: { [string]: boolean },
+	surviveFatalSelf: { [string]: boolean },
+	surviveFatalAlly: { [string]: boolean },
+	reviveSelf: { [string]: number },
+	reviveAlly: { [string]: number },
+	critSpdBuff: { [string]: TimedEffect },
+	defShred: { [string]: TimedEffect },
+	poison: { [string]: PoisonEffect },
+	roundHitTaken: { [string]: boolean },
+}
+
+local function readHeroLevels(player: Player): { [string]: number }?
+	local raw = player:GetAttribute("MurimLineupJSON")
+	if type(raw) ~= "string" then
+		return nil
+	end
+	local ok, decoded = pcall(function(): unknown
+		return HttpService:JSONDecode(raw)
+	end)
+	if not ok or type(decoded) ~= "table" then
+		return nil
+	end
+	local levels: { [string]: number } = {}
+	for _, entry in ipairs(decoded :: { unknown }) do
+		if type(entry) == "table" then
+			local row = entry :: { [string]: unknown }
+			if type(row.heroId) == "string" and type(row.level) == "number" and row.level == row.level then
+				levels[row.heroId] = math.floor(row.level)
+			end
+		end
+	end
+	return levels
+end
+
+local function passiveLevelFor(unit: Unit, heroLevels: { [string]: number }?, squadLevel: number): number
+	if heroLevels and heroLevels[unit.id] ~= nil then
+		return heroLevels[unit.id]
+	end
+	return squadLevel
+end
+
+local function unitEffectValue(pstate: PassiveState, uid: string, effectName: string): number
+	local list = pstate.effects[uid]
+	if not list then
+		return 0
+	end
+	local total = 0
+	for _, p in list do
+		if p.effect == effectName and p.value then
+			total += p.value
+		end
+	end
+	return total
+end
+
+local function teamEffectValue(battle: Battle, pstate: PassiveState, effectName: string): number
+	local total = 0
+	for _, u in battle.units do
+		if u.side == "ally" and u.hp > 0 then
+			total += unitEffectValue(pstate, u.uid, effectName)
+		end
+	end
+	return total
+end
+
+local function applySquadPassives(
+	allies: { Unit },
+	heroLevels: { [string]: number }?,
+	squadLevel: number,
+	hasBoss: boolean
+): PassiveState
+	local pstate: PassiveState = {
+		baseAtk = {},
+		baseDef = {},
+		baseSpd = {},
+		effects = {},
+		firstControlImmune = {},
+		surviveFatalSelf = {},
+		surviveFatalAlly = {},
+		reviveSelf = {},
+		reviveAlly = {},
+		critSpdBuff = {},
+		defShred = {},
+		poison = {},
+		roundHitTaken = {},
+	}
+
+	local atkPct: { [string]: number } = {}
+	local hpPct: { [string]: number } = {}
+	local defPct: { [string]: number } = {}
+	local spdPct: { [string]: number } = {}
+	local rosterFaction: { [string]: string } = {}
+	local bloodCount = 0
+
+	for _, unit in allies do
+		atkPct[unit.uid] = 0
+		hpPct[unit.uid] = 0
+		defPct[unit.uid] = 0
+		spdPct[unit.uid] = 0
+		local hero = HeroRoster.getHero(unit.id)
+		if hero then
+			rosterFaction[unit.uid] = hero.faction
+			if hero.faction == "Blood" then
+				bloodCount += 1
+			end
+		end
+	end
+
+	local function addStatPct(uid: string, stat: string, pct: number)
+		if stat == "atk" then
+			atkPct[uid] += pct
+		elseif stat == "hp" then
+			hpPct[uid] += pct
+		elseif stat == "def" then
+			defPct[uid] += pct
+		elseif stat == "spd" then
+			spdPct[uid] += pct
+		end
+	end
+
+	for _, unit in allies do
+		local hero = HeroRoster.getHero(unit.id)
+		if not hero then
+			continue
+		end
+		local level = passiveLevelFor(unit, heroLevels, squadLevel)
+		local activeEffects: { PassiveSkill } = {}
+		for _, passive in hero.passives do
+			if level < passive.unlockLevel then
+				continue
+			end
+			if passive.stat and passive.pct then
+				if passive.scope == "faction" then
+					for _, ally in allies do
+						if rosterFaction[ally.uid] == hero.faction then
+							addStatPct(ally.uid, passive.stat, passive.pct)
+						end
+					end
+				else
+					addStatPct(unit.uid, passive.stat, passive.pct)
+				end
+			elseif passive.effect and passive.value then
+				table.insert(activeEffects, passive)
+				local eff = passive.effect
+				local val = passive.value
+				if
+					(eff == "boss_atk" and hasBoss)
+					or (eff == "dominion_atk" and bloodCount >= (passive.threshold or 4))
+				then
+					atkPct[unit.uid] += val
+				elseif eff == "start_energy" then
+					local tech = Techniques.get(unit.id, false)
+					if tech then
+						local gain = math.floor(tech.energyCost * val + 0.5)
+						unit.energy = math.min(Techniques.ENERGY_CAP, math.max(unit.energy, gain))
+					end
+				elseif eff == "stun_immune" then
+					unit.stunGuard = math.max(unit.stunGuard, Techniques.UNBLINKING_GUARD)
+				elseif eff == "first_control_immune" then
+					pstate.firstControlImmune[unit.uid] = true
+				elseif eff == "survive_fatal" then
+					if passive.scope == "ally" then
+						pstate.surviveFatalAlly[unit.uid] = true
+					else
+						pstate.surviveFatalSelf[unit.uid] = true
+					end
+				elseif eff == "revive_self" then
+					pstate.reviveSelf[unit.uid] = val
+				elseif eff == "revive_ally" then
+					pstate.reviveAlly[unit.uid] = val
+				end
+			end
+		end
+		if #activeEffects > 0 then
+			pstate.effects[unit.uid] = activeEffects
+		end
+	end
+
+	for _, unit in allies do
+		if atkPct[unit.uid] ~= 0 then
+			unit.atk = math.max(1, math.floor(unit.atk * (1 + atkPct[unit.uid])))
+		end
+		if hpPct[unit.uid] ~= 0 then
+			unit.maxHp = math.max(1, math.floor(unit.maxHp * (1 + hpPct[unit.uid])))
+			unit.hp = unit.maxHp
+		end
+		if defPct[unit.uid] ~= 0 then
+			unit.def = math.floor(unit.def * (1 + defPct[unit.uid]))
+		end
+		if spdPct[unit.uid] ~= 0 then
+			unit.spd = math.max(1, math.floor(unit.spd * (1 + spdPct[unit.uid])))
+		end
+	end
+
+	return pstate
+end
+
+local function buildAllies(player: Player, state: PlayerState, hasBoss: boolean): ({ Unit }, PassiveState)
+	local allies = BattleConfig.buildSquad(readLineup(player), state.level)
+	local pstate = applySquadPassives(allies, readHeroLevels(player), state.level, hasBoss)
+	return allies, pstate
+end
+
+local function initBattleBaselines(battle: Battle, pstate: PassiveState)
+	for _, unit in battle.units do
+		pstate.baseAtk[unit.uid] = unit.atk
+		pstate.baseDef[unit.uid] = unit.def
+		pstate.baseSpd[unit.uid] = unit.spd
+	end
+end
+
+local function syncDynamicStats(battle: Battle, pstate: PassiveState, round: number)
+	local livingAllies = 0
+	local anyAllyLow = false
+	local poisonWeaken = 0
+	for _, u in battle.units do
+		if u.side == "ally" and u.hp > 0 then
+			livingAllies += 1
+			if u.hp / u.maxHp < 0.5 then
+				anyAllyLow = true
+			end
+			poisonWeaken += unitEffectValue(pstate, u.uid, "poison_weaken")
+		end
+	end
+
+	for _, u in battle.units do
+		if u.hp <= 0 then
+			continue
+		end
+		if u.side == "ally" then
+			local atkMult, defMult, spdMult = 1, 1, 1
+			local list = pstate.effects[u.uid]
+			if list then
+				local ratio = u.hp / u.maxHp
+				for _, p in list do
+					local eff, val = p.effect, p.value or 0
+					if eff == "low_hp_atk" and ratio < (p.threshold or 0.3) then
+						atkMult += val
+					elseif eff == "missing_hp_atk" then
+						local step = p.threshold or 0.1
+						atkMult += math.floor((1 - ratio) / step) * val
+					elseif
+						(eff == "high_hp_def" and ratio > (p.threshold or 0.5))
+						or (eff == "ally_low_hp_def" and anyAllyLow)
+					then
+						defMult += val
+					elseif eff == "def_per_ally" then
+						defMult += val * livingAllies
+					elseif eff == "first_turn_spd" and round == 1 then
+						spdMult += val
+					end
+				end
+			end
+			local spdBuff = pstate.critSpdBuff[u.uid]
+			if spdBuff then
+				spdMult += spdBuff.pct
+			end
+			u.atk = math.max(1, math.floor(pstate.baseAtk[u.uid] * atkMult))
+			u.def = math.floor(pstate.baseDef[u.uid] * defMult)
+			u.spd = math.max(1, math.floor(pstate.baseSpd[u.uid] * spdMult))
+		else
+			local baseAtk = pstate.baseAtk[u.uid]
+			if u.raged then
+				baseAtk = math.floor(baseAtk * Techniques.RAGE_MULTIPLIER)
+			end
+			if pstate.poison[u.uid] and poisonWeaken > 0 then
+				u.atk = math.max(1, math.floor(baseAtk * math.max(0.2, 1 - poisonWeaken)))
+			else
+				u.atk = baseAtk
+			end
+			local shred = pstate.defShred[u.uid]
+			if shred then
+				u.def = math.floor(pstate.baseDef[u.uid] * math.max(0, 1 - shred.pct))
+			else
+				u.def = pstate.baseDef[u.uid]
+			end
+		end
+	end
+end
+
+local function applyHeal(battle: Battle, pstate: PassiveState, target: Unit, amount: number): number
+	if target.hp <= 0 or amount <= 0 then
+		return 0
+	end
+	local recvBonus = teamEffectValue(battle, pstate, "heal_received")
+	local scaled = math.max(1, math.floor(amount * (1 + recvBonus)))
+	local before = target.hp
+	target.hp = math.min(target.maxHp, target.hp + scaled)
+	return target.hp - before
+end
+
+local function dealDirectDamage(target: Unit, amount: number): number
+	if target.hp <= 0 or amount <= 0 then
+		return 0
+	end
+	local lost = math.min(target.hp, amount)
+	target.hp -= lost
+	return lost
+end
+
+local function saveFallenAlly(battle: Battle, pstate: PassiveState, target: Unit)
+	if target.side ~= "ally" or target.hp > 0 then
+		return
+	end
+	if pstate.surviveFatalSelf[target.uid] then
+		pstate.surviveFatalSelf[target.uid] = false
+		target.hp = 1
+		return
+	end
+	for _, u in battle.units do
+		if u.side == "ally" and u.hp > 0 and pstate.surviveFatalAlly[u.uid] then
+			pstate.surviveFatalAlly[u.uid] = false
+			target.hp = 1
+			return
+		end
+	end
+	local selfPct = pstate.reviveSelf[target.uid]
+	if selfPct then
+		pstate.reviveSelf[target.uid] = nil
+		target.hp = math.max(1, math.floor(target.maxHp * selfPct))
+		return
+	end
+	for _, u in battle.units do
+		local allyPct = pstate.reviveAlly[u.uid]
+		if u.side == "ally" and u.hp > 0 and u.uid ~= target.uid and allyPct then
+			pstate.reviveAlly[u.uid] = nil
+			target.hp = math.max(1, math.floor(target.maxHp * allyPct))
+			return
+		end
+	end
+end
+
+local function beforeAct(
+	battle: Battle,
+	pstate: PassiveState,
+	actor: Unit,
+	round: number
+): (boolean, { [string]: number }, { [string]: number }?)
+	syncDynamicStats(battle, pstate, round)
+	local preHp: { [string]: number } = {}
+	for _, u in battle.units do
+		preHp[u.uid] = u.hp
+	end
+
+	if actor.side == "ally" then
+		local regen = unitEffectValue(pstate, actor.uid, "turn_regen")
+		if regen > 0 and actor.hp > 0 and actor.hp < actor.maxHp then
+			applyHeal(battle, pstate, actor, math.max(1, math.floor(actor.maxHp * regen)))
+		end
+		local ignoreDef = unitEffectValue(pstate, actor.uid, "ignore_def")
+		if ignoreDef > 0 then
+			local savedDefs: { [string]: number } = {}
+			for _, u in battle.units do
+				if u.side == "enemy" and u.hp > 0 then
+					savedDefs[u.uid] = u.def
+					u.def = math.floor(u.def * math.max(0, 1 - ignoreDef))
+				end
+			end
+			return false, preHp, savedDefs
+		end
+		return false, preHp, nil
+	end
+
+	-- Enemy turn: tick active poison (amplified by Patriarch Tang's Venom Ledger).
+	local psn = pstate.poison[actor.uid]
+	if psn and actor.hp > 0 then
+		local amp = teamEffectValue(battle, pstate, "poison_amp")
+		dealDirectDamage(actor, math.max(1, math.floor(psn.dmg * (1 + amp))))
+		psn.turns -= 1
+		if psn.turns <= 0 then
+			pstate.poison[actor.uid] = nil
+		end
+		if actor.hp <= 0 then
+			return true, preHp, nil
+		end
+	end
+	local shred = pstate.defShred[actor.uid]
+	if shred then
+		shred.turns -= 1
+		if shred.turns <= 0 then
+			pstate.defShred[actor.uid] = nil
+		end
+	end
+	return false, preHp, nil
+end
+
+local function afterAct(
+	battle: Battle,
+	pstate: PassiveState,
+	actor: Unit,
+	action: BattleConfig.Action,
+	round: number,
+	preHp: { [string]: number },
+	savedDefs: { [string]: number }?
+): boolean
+	if savedDefs then
+		for uid, defVal in savedDefs do
+			local u = battle.byUid[uid]
+			if u then
+				u.def = defVal
+			end
+		end
+	end
+
+	if actor.side == "ally" then
+		local isSkill = action.kind == "technique" or action.kind == "interrupt"
+		local bonusCritRate = unitEffectValue(pstate, actor.uid, "crit_rate")
+		for _, u in battle.units do
+			if u.side == "ally" and u.hp > 0 and u.uid ~= actor.uid then
+				local list = pstate.effects[u.uid]
+				if list then
+					for _, p in list do
+						if p.effect == "crit_rate" and p.scope == "ally" and p.value then
+							bonusCritRate += p.value
+						end
+					end
+				end
+			end
+		end
+		local bonusCritDmg = unitEffectValue(pstate, actor.uid, "crit_damage")
+		local skillDmgPct = if isSkill then unitEffectValue(pstate, actor.uid, "skill_damage") else 0
+		local lifestealPct = unitEffectValue(pstate, actor.uid, "lifesteal")
+		local executeBelow = unitEffectValue(pstate, actor.uid, "execute_below")
+		local doubleHit = isSkill and unitEffectValue(pstate, actor.uid, "skill_double_hit") > 0
+		local aoeSkill = isSkill and unitEffectValue(pstate, actor.uid, "skill_aoe") > 0
+
+		if action.kind == "heal" then
+			local healPower = unitEffectValue(pstate, actor.uid, "heal_power")
+			local recvBonus = teamEffectValue(battle, pstate, "heal_received")
+			for _, hit in action.hits do
+				local target = battle.byUid[hit.target]
+				if target and target.hp > 0 then
+					local extraPct = recvBonus
+					local list = pstate.effects[actor.uid]
+					if list then
+						local preRatio = (preHp[target.uid] or target.hp) / target.maxHp
+						for _, p in list do
+							if p.effect == "heal_power" and p.value then
+								if not p.threshold or preRatio < p.threshold then
+									extraPct += p.value
+								end
+							end
+						end
+					elseif healPower > 0 then
+						extraPct += healPower
+					end
+					if extraPct > 0 then
+						local extra = math.floor(hit.amount * extraPct)
+						local gained = math.min(target.maxHp - target.hp, extra)
+						target.hp += gained
+						hit.amount += gained
+						hit.hp = target.hp
+					end
+				end
+			end
+		else
+			-- General Wei Lv 200: active skill strikes all enemies.
+			if aoeSkill and #action.hits == 1 then
+				local baseHit = action.hits[1]
+				for _, enemy in battle.units do
+					if enemy.side == "enemy" and enemy.hp > 0 and enemy.uid ~= baseHit.target then
+						local dealt = dealDirectDamage(enemy, baseHit.amount)
+						table.insert(action.hits, {
+							target = enemy.uid,
+							amount = dealt,
+							crit = false,
+							hp = enemy.hp,
+						})
+					end
+				end
+			end
+
+			local gotCrit = false
+			for _, hit in action.hits do
+				local target = battle.byUid[hit.target]
+				if not target or target.side ~= "enemy" then
+					continue
+				end
+				if action.kind == "hit" and not hit.crit and bonusCritRate > 0 and random() < bonusCritRate then
+					hit.crit = true
+					local extra = dealDirectDamage(target, math.max(1, math.floor(hit.amount * 0.5)))
+					hit.amount += extra
+				end
+				if hit.crit then
+					gotCrit = true
+					if bonusCritDmg > 0 then
+						local extra = dealDirectDamage(target, math.max(1, math.floor(hit.amount * bonusCritDmg)))
+						hit.amount += extra
+					end
+				end
+				if skillDmgPct > 0 and hit.amount > 0 then
+					local extra = dealDirectDamage(target, math.max(1, math.floor(hit.amount * skillDmgPct)))
+					hit.amount += extra
+				end
+				if doubleHit and target.hp > 0 and hit.amount > 0 then
+					local extra = dealDirectDamage(target, hit.amount)
+					hit.amount += extra
+				end
+				if executeBelow > 0 and target.hp > 0 and target.hp / target.maxHp < executeBelow then
+					hit.amount += target.hp
+					target.hp = 0
+				end
+				hit.hp = target.hp
+
+				if hit.amount > 0 then
+					if lifestealPct > 0 then
+						applyHeal(battle, pstate, actor, math.max(1, math.floor(hit.amount * lifestealPct)))
+					end
+					local list = pstate.effects[actor.uid]
+					if list and target.hp > 0 then
+						for _, p in list do
+							if p.effect == "hit_shred_def" and p.value then
+								pstate.defShred[target.uid] = { pct = p.value, turns = p.turns or 2 }
+							elseif p.effect == "hit_poison" and p.value then
+								pstate.poison[target.uid] = {
+									dmg = math.max(1, math.floor(actor.atk * p.value)),
+									turns = p.turns or 2,
+								}
+							end
+						end
+					end
+				end
+			end
+
+			if gotCrit then
+				local list = pstate.effects[actor.uid]
+				if list then
+					for _, p in list do
+						if p.effect == "crit_spd" and p.value then
+							pstate.critSpdBuff[actor.uid] = { pct = p.value, turns = p.turns or 3 }
+						end
+					end
+				end
+			end
+		end
+
+		if isSkill then
+			if action.results then
+				local recvBonus = teamEffectValue(battle, pstate, "heal_received")
+				for _, res in action.results do
+					if res.heal and res.heal > 0 then
+						local target = battle.byUid[res.targetId]
+						if target and target.hp > 0 then
+							local extraPct = recvBonus
+							local list = pstate.effects[actor.uid]
+							if list then
+								local preRatio = (preHp[target.uid] or target.hp) / target.maxHp
+								for _, p in list do
+									if p.effect == "heal_power" and p.value then
+										if not p.threshold or preRatio < p.threshold then
+											extraPct += p.value
+										end
+									end
+								end
+							end
+							if extraPct > 0 then
+								local extra = math.floor(res.heal * extraPct)
+								local gained = math.min(target.maxHp - target.hp, extra)
+								target.hp += gained
+								res.heal += gained
+								res.hp = target.hp
+							end
+						end
+					end
+				end
+			end
+			local skillHealPct = unitEffectValue(pstate, actor.uid, "skill_heal_allies")
+			if skillHealPct > 0 then
+				for _, u in battle.units do
+					if u.side == "ally" and u.hp > 0 then
+						applyHeal(battle, pstate, u, math.max(1, math.floor(u.maxHp * skillHealPct)))
+					end
+				end
+			end
+			local refund = unitEffectValue(pstate, actor.uid, "skill_energy_refund")
+			if refund > 0 then
+				local tech = Techniques.get(actor.id, false)
+				if tech then
+					actor.energy = math.min(Techniques.ENERGY_CAP, actor.energy + math.floor(tech.energyCost * refund))
+				end
+			end
+		end
+
+		local kills = 0
+		for _, u in battle.units do
+			if u.side == "enemy" and (preHp[u.uid] or 0) > 0 and u.hp == 0 then
+				kills += 1
+			end
+		end
+		if kills > 0 then
+			local killHealPct = unitEffectValue(pstate, actor.uid, "kill_heal")
+			if killHealPct > 0 then
+				applyHeal(battle, pstate, actor, math.max(1, math.floor(actor.maxHp * killHealPct * kills)))
+			end
+		end
+
+		local buff = pstate.critSpdBuff[actor.uid]
+		if buff and not (action.kind == "hit" and action.hits[1] and action.hits[1].crit) then
+			buff.turns -= 1
+			if buff.turns <= 0 then
+				pstate.critSpdBuff[actor.uid] = nil
+			end
+		end
+
+		return kills > 0 and unitEffectValue(pstate, actor.uid, "kill_extra_action") > 0
+	end
+
+	-- Enemy action resolved: apply ally defensive passives.
+	for _, u in battle.units do
+		if u.side == "ally" and u.stun > 0 and pstate.firstControlImmune[u.uid] then
+			u.stun = 0
+			pstate.firstControlImmune[u.uid] = false
+		end
+	end
+
+	local livingAllies = 0
+	for _, u in battle.units do
+		if u.side == "ally" and (preHp[u.uid] or 0) > 0 then
+			livingAllies += 1
+		end
+	end
+
+	local reflectedHits: { BattleConfig.Hit } = {}
+	for _, hit in action.hits do
+		local target = battle.byUid[hit.target]
+		if not target or target.side ~= "ally" or hit.amount <= 0 then
+			continue
+		end
+
+		if round == 1 and livingAllies > 1 and unitEffectValue(pstate, target.uid, "first_turn_untargetable") > 0 then
+			target.hp = math.min(target.maxHp, target.hp + hit.amount)
+			hit.amount = 0
+			hit.hp = target.hp
+			continue
+		end
+
+		local dodgeChance = unitEffectValue(pstate, target.uid, "dodge")
+		if not pstate.roundHitTaken[target.uid] then
+			dodgeChance += unitEffectValue(pstate, target.uid, "first_hit_dodge")
+		end
+		pstate.roundHitTaken[target.uid] = true
+		if dodgeChance > 0 and random() < dodgeChance then
+			target.hp = math.min(target.maxHp, target.hp + hit.amount)
+			hit.amount = 0
+			hit.hp = target.hp
+			continue
+		end
+
+		-- Allies behind Tang Gang / Mei Lan take reduced damage.
+		local behindReduce = 0
+		for _, u in battle.units do
+			if u.side == "ally" and u.hp > 0 and u.slot < target.slot then
+				behindReduce += unitEffectValue(pstate, u.uid, "behind_dmg_reduce")
+			end
+		end
+		if behindReduce > 0 then
+			local saved = math.floor(hit.amount * math.min(0.5, behindReduce))
+			target.hp = math.min(target.maxHp, target.hp + saved)
+			hit.amount -= saved
+		end
+
+		-- Zhang Qing Lv 100: takes 15% of damage aimed at the back line (slots 3-5).
+		if target.slot >= 3 and hit.amount > 0 then
+			for _, guard in battle.units do
+				if guard.side == "ally" and guard.hp > 0 and guard.uid ~= target.uid then
+					local sharePct = unitEffectValue(pstate, guard.uid, "guard_backline")
+					if sharePct > 0 then
+						local share = math.floor(hit.amount * sharePct)
+						if share > 0 then
+							target.hp = math.min(target.maxHp, target.hp + share)
+							hit.amount -= share
+							dealDirectDamage(guard, share)
+							saveFallenAlly(battle, pstate, guard)
+						end
+						break
+					end
+				end
+			end
+		end
+
+		-- Reflect damage (Elder Shen melee 10%, Tang Gang all 8%).
+		if hit.amount > 0 and actor.hp > 0 then
+			local reflectPct = unitEffectValue(pstate, target.uid, "reflect_damage")
+			if actor.role ~= "ranged" then
+				reflectPct += unitEffectValue(pstate, target.uid, "reflect_melee")
+			end
+			if reflectPct > 0 then
+				local back = dealDirectDamage(actor, math.max(1, math.floor(hit.amount * reflectPct)))
+				if back > 0 then
+					table.insert(reflectedHits, {
+						target = actor.uid,
+						amount = back,
+						crit = false,
+						hp = actor.hp,
+					})
+				end
+			end
+		end
+
+		if (preHp[target.uid] or 0) > 0 and target.hp == 0 then
+			saveFallenAlly(battle, pstate, target)
+		end
+		hit.hp = target.hp
+	end
+
+	for _, rhit in reflectedHits do
+		table.insert(action.hits, rhit)
+	end
+
+	return false
+end
+
 local function teamPower(squad: { Unit }): number
 	local total = 0
 	for _, unit in squad do
@@ -273,7 +1006,7 @@ local function currentStage(state: PlayerState): number
 end
 
 local function sync(player: Player, state: PlayerState)
-	local squad = BattleConfig.buildSquad(readLineup(player), state.level)
+	local squad = buildAllies(player, state, false)
 	local power = teamPower(squad)
 	player:SetAttribute("BattleTeamPower", power)
 	player:SetAttribute("BattleHighestStage", state.highestCleared)
@@ -379,12 +1112,20 @@ local function runBattle(
 	encounter: Encounter?
 ): (Result?, number)
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
-	local allies = BattleConfig.buildSquad(readLineup(player), state.level)
-	local enemies = if encounter
+	local enemies: { Unit } = if encounter
 		then encounter.enemies
 		elseif mode == "story" then BattleConfig.buildStoryEnemies(stage)
 		else BattleConfig.buildIdleWave(stage, state.wave)
+	local hasBoss = false
+	for _, enemy in enemies do
+		if enemy.isBoss then
+			hasBoss = true
+			break
+		end
+	end
+	local allies, pstate = buildAllies(player, state, hasBoss)
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
+	initBattleBaselines(battle, pstate)
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
 
@@ -438,6 +1179,8 @@ local function runBattle(
 	for round = 1, roundCap do
 		battle.round = round
 		rounds = round
+		pstate.roundHitTaken = {}
+		syncDynamicStats(battle, pstate, round)
 		remotes[BattleRemotes.BattleRound]:FireClient(player, { id = id, round = round } :: BattleRemotes.RoundPayload)
 		for _, actor in BattleConfig.turnOrder(battle) do
 			if mode == "idle" and (state.pendingStage or state.encounter or state.restage) then
@@ -445,19 +1188,59 @@ local function runBattle(
 				finished = true
 				break
 			end
-			local action = BattleConfig.act(battle, actor, random)
-			if action then
-				local payload: BattleRemotes.ActionPayload = {
-					id = id,
-					round = round,
-					action = action,
-					fx = actionFx(actor, action),
-					energy = energyMeters(battle),
-					charging = chargingBosses(battle),
-				}
-				remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
-				if not pause(player, state, BattleConfig.ACTION_SECONDS) then
-					return nil, rounds
+			local skip, preHp, savedDefs = beforeAct(battle, pstate, actor, round)
+			if not skip then
+				local action = BattleConfig.act(battle, actor, random)
+				local extraTurn = false
+				if action then
+					extraTurn = afterAct(battle, pstate, actor, action, round, preHp, savedDefs)
+					local payload: BattleRemotes.ActionPayload = {
+						id = id,
+						round = round,
+						action = action,
+						fx = actionFx(actor, action),
+						energy = energyMeters(battle),
+						charging = chargingBosses(battle),
+					}
+					remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
+					if not pause(player, state, BattleConfig.ACTION_SECONDS) then
+						return nil, rounds
+					end
+				elseif savedDefs then
+					for uid, defVal in savedDefs do
+						local u = battle.byUid[uid]
+						if u then
+							u.def = defVal
+						end
+					end
+				end
+				if extraTurn and not BattleConfig.outcome(battle) and actor.hp > 0 then
+					local bonusSkip, bonusPreHp, bonusSavedDefs = beforeAct(battle, pstate, actor, round)
+					if not bonusSkip then
+						local bonusAction = BattleConfig.act(battle, actor, random)
+						if bonusAction then
+							afterAct(battle, pstate, actor, bonusAction, round, bonusPreHp, bonusSavedDefs)
+							local payload: BattleRemotes.ActionPayload = {
+								id = id,
+								round = round,
+								action = bonusAction,
+								fx = actionFx(actor, bonusAction),
+								energy = energyMeters(battle),
+								charging = chargingBosses(battle),
+							}
+							remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
+							if not pause(player, state, BattleConfig.ACTION_SECONDS) then
+								return nil, rounds
+							end
+						elseif bonusSavedDefs then
+							for uid, defVal in bonusSavedDefs do
+								local u = battle.byUid[uid]
+								if u then
+									u.def = defVal
+								end
+							end
+						end
+					end
 				end
 			end
 			local outcome = BattleConfig.outcome(battle)
