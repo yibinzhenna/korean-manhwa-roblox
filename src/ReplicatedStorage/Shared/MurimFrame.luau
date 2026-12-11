@@ -601,9 +601,9 @@ end
 -- dock sits in the empty bottom-right corner of the arena's nav strip and scales with the arena, so it can
 -- never drift over the battlefield or the centred Battle/Heroes/Story medallions.
 
-MurimFrame.DOCK_COLUMNS = 5
-MurimFrame.DOCK_ROWS = 3
-MurimFrame.DOCK_PLAQUE = Vector2.new(84, 62)
+MurimFrame.DOCK_COLUMNS = 6
+MurimFrame.DOCK_ROWS = 2
+MurimFrame.DOCK_PLAQUE = Vector2.new(69, 62)
 MurimFrame.DOCK_GAP = 4
 MurimFrame.DOCK_PAD = 6
 MurimFrame.DOCK_MARGIN = Vector2.new(10, 5)

@@ -738,6 +738,22 @@ do
 	equal(snapshot and snapshot.opened.lung, true, "open lung: snapshot")
 	equal(exported(player).meridians.opened.lung, true, "open lung: saved")
 	near(publishedBonus(player).team[lung.stat], lung.pct, "open lung: published bonus")
+	-- The success notice tells the player the running total, not just the tiny step.
+	check(
+		notice ~= nil
+			and string.find(
+					notice.text,
+					`{Meridians.formatPct(lung.pct)} {Meridians.StatNames[lung.stat]} squad-wide`,
+					1,
+					true
+				)
+				~= nil,
+		`open lung: notice has no running total: {notice and notice.text}`
+	)
+	equal(Meridians.formatPct(0), "+0%", "formatPct(0)")
+	equal(Meridians.formatPct(0.0025), "+0.25%", "formatPct(0.0025)")
+	equal(Meridians.formatPct(0.015), "+1.5%", "formatPct(0.015)")
+	equal(Meridians.formatPct(0.1), "+10%", "formatPct(0.1)")
 
 	refused(player, "already_open", "open lung twice", Remotes.Actions.OpenNode, "lung")
 

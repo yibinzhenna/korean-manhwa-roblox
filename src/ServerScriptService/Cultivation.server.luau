@@ -145,7 +145,9 @@ local function openNode(player: Player, state: State, nodeId: unknown)
 	end
 	purchase(player, state, node.cost, function(): string
 		state.meridians.opened[node.id] = true
-		return `{node.name} Meridian opened.`
+		local total = MeridianConfig.totalBonus(state.meridians)[node.stat]
+		local stat = MeridianConfig.StatNames[node.stat]
+		return `{node.name} Meridian opened. Meridians now give {MeridianConfig.formatPct(total)} {stat} squad-wide.`
 	end)
 end
 
@@ -163,7 +165,12 @@ local function raiseManual(player: Player, state: State, manualId: unknown)
 	local manual = ManualConfig.get(manualId :: string)
 	purchase(player, state, tier.cost, function(): string
 		state.manuals[manualId :: string] = tierIndex
-		return `{if manual then manual.name else "Manual"} raised to {tier.name}.`
+		if not manual then
+			return `Manual raised to {tier.name}.`
+		end
+		local total = MeridianConfig.formatPct(ManualConfig.tierBonus(tierIndex))
+		local stat = MeridianConfig.StatNames[manual.stat]
+		return `{manual.name} raised to {tier.name}. It now gives {manual.heroName} {total} {stat}.`
 	end)
 end
 

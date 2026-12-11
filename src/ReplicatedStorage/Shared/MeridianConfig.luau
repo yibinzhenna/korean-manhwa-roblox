@@ -149,6 +149,16 @@ function MeridianConfig.totalBonus(save: SaveData): StatBonus
 	return bonus
 end
 
+MeridianConfig.StatNames = { atk = "ATK", hp = "HP", def = "DEF", spd = "SPD" } :: { [string]: string }
+
+-- 0.0025 -> "+0.25%", 0.015 -> "+1.5%", 0 -> "+0%".
+function MeridianConfig.formatPct(pct: number): string
+	local text = string.format("%.2f", pct * 100)
+	text = string.gsub(text, "0+$", "")
+	text = string.gsub(text, "%.$", "")
+	return `+{text}%`
+end
+
 function MeridianConfig.fullChart(): SaveData
 	local save = MeridianConfig.createDefault()
 	for _, entry in MeridianConfig.Nodes do

@@ -45,13 +45,19 @@ local NOTICE_SECONDS = 4
 -- lines) and the manual icon. No images, no asset ids.
 local PLACEHOLDER_CULTIVATION_DOCK_ICON = "脈"
 local PLACEHOLDER_CULTIVATION_BANNER = "經脈 · 武學秘笈"
-local PLACEHOLDER_MERIDIAN_NODE_ICON_SIZE = TextSize.Heading
+local PLACEHOLDER_MERIDIAN_NODE_ICON_SIZE = TextSize.HanziMin
 local PLACEHOLDER_MANUAL_ICON = "笈"
-local BOARD_SIZE = Vector2.new(460, 560)
+local BOARD_SIZE = Vector2.new(460, 610)
+local HEADER_TOP = MurimFrame.ROLLER_HEIGHT + 8
+local HEADER_HEIGHT = 66
+local NOTICE_TOP = HEADER_TOP + HEADER_HEIGHT + 6
+local TOTALS_TOP = NOTICE_TOP + 22
+local TAB_TOP = TOTALS_TOP + 26
 local TAB_HEIGHT = Viewport.TOUCH_MIN
-local PAGE_TOP = 104 + TAB_HEIGHT + 10
-local PAGE_HEIGHT = BOARD_SIZE.Y - PAGE_TOP - 14
-local NODE_SIZE = Vector2.new(132, 50)
+local PAGE_TOP = TAB_TOP + TAB_HEIGHT + 10
+local PAGE_HEIGHT = BOARD_SIZE.Y - PAGE_TOP - MurimFrame.ROLLER_HEIGHT - 8
+local NODE_SIZE = Vector2.new(204, 50)
+local NODE_ICON_WIDTH = 60
 local NODE_GAP = 6
 local MANUAL_ROW_HEIGHT = 56
 
@@ -59,9 +65,16 @@ local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
 local DIM = UITheme.textOn("dark", "soft")
 
-local STAT_NAMES: { [string]: string } = { atk = "ATK", hp = "HP", def = "DEF", spd = "SPD" }
+local STAT_NAMES = MeridianConfig.StatNames
+local STAT_ORDER = { "atk", "hp", "def", "spd" }
+local formatPct = MeridianConfig.formatPct
 
 local snapshot: Snapshot? = nil
+-- A purchase is on its way: no second request until the server answers, so a double tap can never buy the
+-- next (dearer) manual tier before the button shows its price.
+local REQUEST_TIMEOUT = 1
+local pendingToken: number? = nil
+local requestCount = 0
 local isOpen = false
 local noticeToken = 0
 local page = "meridians"
@@ -74,12 +87,6 @@ local function reducedMotion(): boolean
 		return GuiService.ReducedMotionEnabled
 	end)
 	return ok and enabled == true
-end
-
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
 end
 
 local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?): UIStroke
@@ -119,6 +126,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 		(l :: any)[key] = value
 	end
 	l.Parent = parent
+	-- Cream / gold text on lacquer always carries a dark outline.
+	MurimFrame.inkStroke(l)
 	return l
 end
 
@@ -144,9 +153,19 @@ local function formatNumber(value: number): string
 	return (string.gsub(string.reverse(grouped), "^,", ""))
 end
 
-local function formatPct(pct: number): string
-	-- Bonuses are fractions of a percent: "+0.25%", "+1.5%".
-	return (string.gsub(string.format("+%.2f", pct * 100), "%.?0+$", "")) .. "%"
+local function request(action: string, id: string)
+	if pendingToken then
+		return
+	end
+	requestCount += 1
+	local token = requestCount
+	pendingToken = token
+	actionRemote:FireServer(action, id)
+	task.delay(REQUEST_TIMEOUT, function()
+		if pendingToken == token then
+			pendingToken = nil
+		end
+	end)
 end
 
 -- Root ------------------------------------------------------------------------------------------------
@@ -158,7 +177,7 @@ screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 6
 
-local toggle = MurimFrame.dockButton(screenGui, playerGui, "Meridians", PLACEHOLDER_CULTIVATION_DOCK_ICON, "Meridians")
+local toggle = MurimFrame.dockButton(screenGui, playerGui, "Meridians", PLACEHOLDER_CULTIVATION_DOCK_ICON, "Veins")
 
 local shade = Instance.new("TextButton")
 shade.Name = "CultivationShade"
@@ -174,8 +193,8 @@ local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.f
 board.Name = "CultivationBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+-- Hanging scroll: rosewood rollers with brass end-caps top and bottom, lacquer face (no rice paper).
+MurimFrame.dress(board, { paper = false })
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -188,33 +207,47 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
 end
 
-local titleSeal = label(board, PLACEHOLDER_CULTIVATION_BANNER, {
+-- Crimson-lacquer signboard with gold trim and a sheen gradient.
+local header = frame(board, UDim2.new(1, -32, 0, HEADER_HEIGHT), UDim2.fromOffset(16, HEADER_TOP), Colors.Cinnabar)
+header.Name = "Header"
+MurimFrame.plaque(header)
+
+local titleSeal = label(header, PLACEHOLDER_CULTIVATION_BANNER, {
 	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
+	Position = UDim2.fromOffset(0, 4),
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
 UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
-local title = label(board, PANEL_TITLE, {
+local title = label(header, PANEL_TITLE, {
 	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
+	Position = UDim2.fromOffset(48, 38),
 	Size = UDim2.new(1, -96, 0, 24),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
 MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
 	Name = "Subtitle",
-	Position = UDim2.fromOffset(20, 78),
+	Position = UDim2.fromOffset(20, NOTICE_TOP),
 	Size = UDim2.new(1, -40, 0, 20),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = DIM,
 	TextSize = TextSize.Caption,
 })
+-- Running total of what the open page has given so far, so each purchase reads as progress.
+local totals = label(board, "", {
+	Name = "Totals",
+	Position = UDim2.fromOffset(16, TOTALS_TOP),
+	Size = UDim2.new(1, -32, 0, 22),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = GOLD,
+	TextSize = TextSize.Small,
+})
 
 local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
+closeButton.Position = UDim2.new(1, -52, 0, HEADER_TOP + 8)
 closeButton.BackgroundColor3 = Colors.Cinnabar
 closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
@@ -230,11 +263,11 @@ local tabs: { [string]: TextButton } = {}
 local pages: { [string]: GuiObject } = {}
 
 local function tab(id: string, text: string, index: number): TextButton
-	local left = if index == 1 then UDim2.new(0, 16, 0, 104) else UDim2.new(0.5, 4, 0, 104)
+	local left = if index == 1 then UDim2.new(0, 16, 0, TAB_TOP) else UDim2.new(0.5, 4, 0, TAB_TOP)
 	local b = textButton(board, `Tab_{id}`, UDim2.new(0.5, -20, 0, TAB_HEIGHT), left)
 	b.TextSize = TextSize.Button
 	b.Text = text
-	corner(b, UITheme.Sizes.CornerRadiusSmall)
+	MurimFrame.inkStroke(b)
 	stroke(b, Colors.GoldMuted, 0.5)
 	tabs[id] = b
 	return b
@@ -251,7 +284,8 @@ pages.meridians = chart
 
 local CHART_WIDTH = BOARD_SIZE.X - 32
 local function nodeCentre(node: MeridianConfig.Node): Vector2
-	local x = (node.column - 0.5) * (CHART_WIDTH / 3)
+	-- Three columns: the outer two hug the chart's edges, the middle one is centred.
+	local x = NODE_SIZE.X / 2 + (node.column - 1) * (CHART_WIDTH - NODE_SIZE.X) / 2
 	local y = (node.row - 0.5) * (NODE_SIZE.Y + NODE_GAP)
 	return Vector2.new(x, y)
 end
@@ -289,35 +323,34 @@ for _, node in MeridianConfig.Nodes do
 	)
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
 	button.ZIndex = 2
-	corner(button, UITheme.Sizes.CornerRadiusSmall)
 	local edge = stroke(button, Colors.GoldMuted, 0.6)
 	-- PLACEHOLDER_MERIDIAN_NODE_ICON: the node's own hanzi as text.
 	local icon = label(button, node.hanzi, {
 		Name = "PLACEHOLDER_MERIDIAN_NODE_ICON",
-		Position = UDim2.fromOffset(4, 0),
-		Size = UDim2.new(0, 46, 1, 0),
+		Position = UDim2.fromOffset(2, 0),
+		Size = UDim2.new(0, NODE_ICON_WIDTH, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 3,
 	})
 	UITheme.applyHanzi(icon, PLACEHOLDER_MERIDIAN_NODE_ICON_SIZE)
 	label(button, `{node.name}`, {
 		Name = "NodeName",
-		Position = UDim2.fromOffset(52, 4),
-		Size = UDim2.new(1, -56, 0, 20),
+		Position = UDim2.fromOffset(NODE_ICON_WIDTH + 4, 4),
+		Size = UDim2.new(1, -NODE_ICON_WIDTH - 8, 0, 20),
 		TextSize = TextSize.Caption,
 		ZIndex = 3,
 	})
 	local detail = label(button, "", {
 		Name = "Detail",
-		Position = UDim2.fromOffset(52, 25),
-		Size = UDim2.new(1, -56, 0, 20),
+		Position = UDim2.fromOffset(NODE_ICON_WIDTH + 4, 25),
+		Size = UDim2.new(1, -NODE_ICON_WIDTH - 8, 0, 20),
 		TextSize = TextSize.Caption,
 		TextColor3 = DIM,
 		ZIndex = 3,
 	})
 	nodeViews[node.id] = { button = button, edge = edge, icon = icon, detail = detail }
 	button.Activated:Connect(function()
-		actionRemote:FireServer(Actions.OpenNode, node.id)
+		request(Actions.OpenNode, node.id)
 	end)
 end
 
@@ -348,7 +381,6 @@ for index, manual in ManualConfig.Manuals do
 	local row = frame(manualList, UDim2.new(1, -10, 0, MANUAL_ROW_HEIGHT), UDim2.new(), Colors.LacquerLight)
 	row.Name = `Manual_{manual.id}`
 	row.LayoutOrder = index
-	corner(row, UITheme.Sizes.CornerRadiusSmall)
 	stroke(row, Colors.GoldMuted, 0.6)
 	local icon = label(row, PLACEHOLDER_MANUAL_ICON, {
 		Name = "PLACEHOLDER_MANUAL_ICON",
@@ -356,7 +388,7 @@ for index, manual in ManualConfig.Manuals do
 		Size = UDim2.new(0, 40, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
-	UITheme.applyHanzi(icon, TextSize.Heading)
+	UITheme.applyHanzi(icon, TextSize.HanziMin)
 	label(row, `{manual.name} ({manual.heroName})`, {
 		Name = "ManualName",
 		Position = UDim2.fromOffset(48, 6),
@@ -376,11 +408,11 @@ for index, manual in ManualConfig.Manuals do
 		UDim2.fromOffset(136, Viewport.TOUCH_MIN),
 		UDim2.new(1, -142, 0.5, -Viewport.TOUCH_MIN / 2)
 	)
-	corner(raise, UITheme.Sizes.CornerRadiusSmall)
-	MurimFrame.button(raise, { textStroke = true })
+	MurimFrame.inkStroke(raise)
+	stroke(raise, Colors.GoldMuted, 0.4)
 	manualViews[manual.id] = { row = row, tier = tier, raise = raise }
 	raise.Activated:Connect(function()
-		actionRemote:FireServer(Actions.RaiseManual, manual.id)
+		request(Actions.RaiseManual, manual.id)
 	end)
 end
 
@@ -437,6 +469,25 @@ local function renderManuals(tiers: { [string]: number }, owned: { [string]: boo
 	end
 end
 
+local function renderTotals(s: Snapshot?)
+	if page == "meridians" then
+		local bonus = MeridianConfig.totalBonus({ opened = if s then s.opened else {} })
+		local parts = {}
+		for _, stat in STAT_ORDER do
+			table.insert(parts, `{formatPct((bonus :: any)[stat])} {STAT_NAMES[stat]}`)
+		end
+		totals.Text = `Squad-wide so far: {table.concat(parts, " · ")}`
+	else
+		local raised, sum = 0, 0
+		for _, tier in if s then s.manuals else {} do
+			raised += tier
+			sum += ManualConfig.tierBonus(tier)
+		end
+		local all = #ManualConfig.Manuals * ManualConfig.MAX_TIER
+		totals.Text = `{raised} of {all} tiers read · {formatPct(sum)} across your heroes`
+	end
+end
+
 local function render()
 	for id, button in tabs do
 		button.BackgroundColor3 = if id == page then Colors.Cinnabar else Colors.LacquerLight
@@ -444,6 +495,7 @@ local function render()
 		pages[id].Visible = id == page
 	end
 	local s = snapshot
+	renderTotals(s)
 	renderNodes(if s then s.opened else {})
 	renderManuals(if s then s.manuals else {}, if s then s.ownedHeroes else {})
 end
@@ -498,6 +550,7 @@ end
 
 syncRemote.OnClientEvent:Connect(function(newSnapshot: Snapshot, notice: CultivationRemotes.Notice?)
 	snapshot = newSnapshot
+	pendingToken = nil
 	render()
 	if notice then
 		showNotice(notice)
