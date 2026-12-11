@@ -602,7 +602,7 @@ end
 -- never drift over the battlefield or the centred Battle/Heroes/Story medallions.
 
 MurimFrame.DOCK_COLUMNS = 5
-MurimFrame.DOCK_ROWS = 2
+MurimFrame.DOCK_ROWS = 3
 MurimFrame.DOCK_PLAQUE = Vector2.new(84, 62)
 MurimFrame.DOCK_GAP = 4
 MurimFrame.DOCK_PAD = 6
@@ -618,6 +618,7 @@ MurimFrame.DOCK_SLOTS = {
 	Alchemy = 8,
 	Sect = 9,
 	Tower = 10,
+	LoginSeals = 11,
 }
 
 -- Matches MurimArenaUI's root scale so the dock tracks the arena at every resolution.

@@ -565,6 +565,7 @@ tool("sect rebirth", "lune", { "run", "tools/verify/rebirth.luau" }, lastLines(2
 -- 悟道 Dao Tree: tree data, purchase / respec validation, Rebirth Head Start, saved keys dao / runStart.
 tool("dao tree", "lune", { "run", "tools/verify/daotree.luau" }, lastLines(2))
 tool("tower", "lune", { "run", "tools/verify/tower.luau" }, lastLines(2))
+tool("login seals", "lune", { "run", "tools/verify/loginseals.luau" }, lastLines(2))
 
 -- 輪迴 rebirth ceremony timeline (3-6s, skip from 1s, ReduceMotion, flash rate <= 3 Hz) and the panel preview.
 tool("rebirth ceremony", "lune", { "run", "tools/verify/rebirthcinematic.luau" }, lastLines(2))

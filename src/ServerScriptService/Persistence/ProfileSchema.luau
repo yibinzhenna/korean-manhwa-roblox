@@ -12,6 +12,7 @@ local Characters = require(ReplicatedStorage.Shared.Characters)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local GearConfig = require(ReplicatedStorage.GearConfig)
+local LoginSealsConfig = require(ReplicatedStorage.Shared.LoginSealsConfig)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
@@ -54,6 +55,7 @@ export type Profile = {
 	stages: StageConfig.SaveData,
 	storyline: StorylineConfig.Progress,
 	bounties: BountyConfig.SaveData,
+	loginSeals: LoginSealsConfig.SaveData,
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
@@ -94,6 +96,7 @@ function ProfileSchema.createDefault(): Profile
 		stages = StageConfig.createDefault(),
 		storyline = StorylineConfig.createDefault(),
 		bounties = BountyConfig.createDefault(),
+		loginSeals = LoginSealsConfig.defaultSave(),
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
 		archive = ArchiveConfig.createDefault(),
@@ -229,6 +232,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		storyline = StorylineConfig.sanitize(data.storyline),
 		-- Optional Daily Bounties key added without a version bump; missing data starts a fresh board.
 		bounties = BountyConfig.sanitize(data.bounties),
+		-- Optional Daily Login Seals key added without a version bump; missing or malformed data starts at Day 1.
+		loginSeals = LoginSealsConfig.sanitize(data.loginSeals, os.time()),
 		tower = TowerConfig.sanitize(data.tower, os.time()),
 		-- Optional Sect Rebirth key added without a version bump; missing data starts at 0 rebirths / 0 Dao Seals.
 		-- `bestStage` and `curve` were added later: a save without `curve` has its seals converted once to the
