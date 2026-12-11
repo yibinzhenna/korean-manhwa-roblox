@@ -58,6 +58,8 @@ local snapshot: Snapshot? = nil
 local isOpen = false
 local noticeToken = 0
 local lastResync = 0
+-- True while the board is closed because this client started a tower fight.
+local steppedAside = false
 
 local function reducedMotion(): boolean
 	if player:GetAttribute(CombatVFXConfig.REDUCE_MOTION_ATTRIBUTE) == true then
@@ -371,12 +373,19 @@ syncRemote.OnClientEvent:Connect(function(newSnapshot: Snapshot, notice: TowerRe
 	local wasFighting = snapshot ~= nil and snapshot.fighting
 	snapshot = newSnapshot
 	render()
-	if notice then
-		showNotice(notice)
-	end
 	if newSnapshot.fighting and not wasFighting and isOpen then
 		-- The floor is fought in the arena: step aside so it can be watched.
+		steppedAside = true
 		PanelRouter.close(PANEL_NAME)
+	elseif wasFighting and not newSnapshot.fighting and steppedAside then
+		-- Come back with the result, unless the player has opened something else meanwhile.
+		steppedAside = false
+		if PanelRouter.current() == PanelRouter.NONE then
+			PanelRouter.open(PANEL_NAME)
+		end
+	end
+	if notice then
+		showNotice(notice)
 	end
 end)
 
