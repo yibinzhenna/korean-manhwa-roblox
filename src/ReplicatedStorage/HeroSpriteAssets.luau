@@ -25,7 +25,8 @@ HeroSpriteAssets.SPRITE_SIZE = 512
 HeroSpriteAssets.LOCKED_TINT = Color3.fromRGB(22, 18, 22)
 
 HeroSpriteAssets.Sprites = {
-	lin_mei = "rbxassetid://122473459825992",
+	-- Formerly Lin Mei's upload. She is drawn in code now (HeroPixelSprites.lin_mei); Su Wan keeps this face.
+	su_wan = "rbxassetid://122473459825992",
 	elder_shen = "rbxassetid://128223295948391",
 	tang_yu = "rbxassetid://85734087788959",
 	general_wei = "rbxassetid://78862409490642",
@@ -34,7 +35,7 @@ HeroSpriteAssets.Sprites = {
 
 -- Sprites are drawn facing right (toward the enemy line); set true for any that face left instead.
 HeroSpriteAssets.FacesLeft = {
-	lin_mei = false,
+	su_wan = false,
 	elder_shen = false,
 	tang_yu = false,
 	general_wei = false,
@@ -42,9 +43,10 @@ HeroSpriteAssets.FacesLeft = {
 } :: { [string]: boolean }
 
 -- Heroes, bosses and story characters that are the same person as an uploaded sprite.
+-- mount_hua_swordswoman is the old Mount Hua portrait, now Su Wan, not Lin Mei.
 local ALIASES: { [string]: string } = {
-	lin_mei = "lin_mei",
-	mount_hua_swordswoman = "lin_mei",
+	su_wan = "su_wan",
+	mount_hua_swordswoman = "su_wan",
 	elder_shen = "elder_shen",
 	wudang_grandmaster = "elder_shen",
 	tang_yu = "tang_yu",
@@ -63,10 +65,12 @@ local ALIASES: { [string]: string } = {
 
 -- Faction / sect fallbacks for heroes without their own sprite yet. Covers HeroRoster factions,
 -- BattleConfig arena factions and CharacterArt sect names.
+-- Mount Hua / azure keep Su Wan's upload (the previous Lin Mei portrait). Lin Mei's own figure is the
+-- code-drawn sprite, and these stand-ins should not switch face to it.
 local FACTION_FALLBACKS: { [string]: string } = {
-	mount_hua = "lin_mei",
-	mounthua = "lin_mei",
-	azure = "lin_mei",
+	mount_hua = "su_wan",
+	mounthua = "su_wan",
+	azure = "su_wan",
 	wudang = "elder_shen",
 	jade = "elder_shen",
 	tang = "tang_yu",
@@ -103,7 +107,7 @@ for _, hero in HeroRoster.Heroes do
 	rosterFactions[normalize(hero.name)] = hero.faction
 end
 
--- Sprite key ("lin_mei", ...) for a hero that has its own uploaded sprite, else nil.
+-- Sprite key ("su_wan", ...) for a hero that has its own uploaded sprite, else nil.
 function HeroSpriteAssets.GetExactKey(heroIdOrName: string?): string?
 	if heroIdOrName == nil or heroIdOrName == "" then
 		return nil

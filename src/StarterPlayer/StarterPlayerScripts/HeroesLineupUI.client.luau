@@ -1062,7 +1062,7 @@ gradient(rightPanel, C.Tan, C.TanDeep)
 local searchStrip = frame(rightPanel, {
 	Name = "SearchStrip",
 	Position = UDim2.fromOffset(10, 10),
-	Size = UDim2.fromOffset(144, 34),
+	Size = UDim2.fromOffset(130, 34),
 	BackgroundColor3 = C.Paper,
 })
 corner(searchStrip, 4)
@@ -1084,8 +1084,8 @@ local searchBox = new("TextBox", {
 new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 6) }, searchBox)
 
 local ownedPill = frame(rightPanel, {
-	Position = UDim2.fromOffset(160, 10),
-	Size = UDim2.fromOffset(98, 34),
+	Position = UDim2.fromOffset(146, 10),
+	Size = UDim2.fromOffset(112, 34),
 	BackgroundColor3 = C.Lacquer,
 })
 corner(ownedPill, 4)
@@ -2865,10 +2865,10 @@ local function layoutPanel(): Vector2
 		else UDim2.fromOffset(502, SECTION_GAP)
 	rightPanel.Size = UDim2.fromOffset(484, if stacked then rosterHeight else SECTION_HEIGHT)
 	rosterFlow.Size = UDim2.new(1, -16, 0, rosterFlowHeight())
-	searchStrip.Size = UDim2.fromOffset(144, rowHeight)
+	searchStrip.Size = UDim2.fromOffset(130, rowHeight)
 	searchStrip.Position = UDim2.fromOffset(10, rowTop)
-	ownedPill.Size = UDim2.fromOffset(98, rowHeight)
-	ownedPill.Position = UDim2.fromOffset(160, rowTop)
+	ownedPill.Size = UDim2.fromOffset(112, rowHeight)
+	ownedPill.Position = UDim2.fromOffset(146, rowTop)
 	archiveButton.Size = UDim2.fromOffset(88, rowHeight)
 	archiveButton.Position = UDim2.fromOffset(264, rowTop)
 	recruitButton.Size = UDim2.fromOffset(116, rowHeight)

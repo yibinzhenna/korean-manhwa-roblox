@@ -14,6 +14,7 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
+local HeroPixelSprites = require(ReplicatedStorage.Shared.HeroPixelSprites)
 local BossSprites = require(ReplicatedStorage.Shared.BossSprites)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 script.Parent:WaitForChild("SkipPlaque") -- sibling modules may be cloned after this module is required
@@ -256,10 +257,20 @@ local function fillPortrait(holder: Frame, line: Line, faceLeft: boolean)
 		return
 	end
 	-- Hero sprites are for allies and narrators only: a foe without art of their own gets the seal below,
-	-- never one of the player's disciples.
+	-- never one of the player's disciples. A code-drawn hero (Lin Mei, and the others in HeroPixelSprites)
+	-- is drawn here too, so her dialogue portrait matches the figure on her hero card.
+	local spriteId = line.sprite or line.speaker
+	local pixelHero = line.side ~= "enemy"
+		and HeroSpriteAssets.GetExactKey(spriteId) == nil
+		and HeroPixelSprites.has(spriteId)
 	local sprite = if line.side == "enemy"
 		then nil
-		else HeroSpriteAssets.CreateSpriteLabel(line.sprite or line.speaker, line.faction, {
+		elseif pixelHero then HeroSpriteAssets.CreateHeroFigure(spriteId, line.faction, {
+			flipX = faceLeft,
+			size = UDim2.fromScale(1, 1),
+			parent = holder :: Instance,
+		})
+		else HeroSpriteAssets.CreateSpriteLabel(spriteId, line.faction, {
 			flipX = faceLeft,
 			size = UDim2.fromScale(1, 1),
 			parent = holder :: Instance,

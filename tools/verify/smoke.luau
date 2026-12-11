@@ -3501,6 +3501,7 @@ do
 				built[id .. ":locked"] = assets.CreateHeroFigure(id, "MountHua", { locked = true })
 			end
 			built.lin_mei = assets.CreateHeroFigure("lin_mei", "MountHua", {})
+			built.su_wan = assets.CreateHeroFigure("su_wan", "MountHua", {})
 			built.bai_song = assets.CreateHeroFigure("bai_song", "MountHua", {})
 			built.name = assets.CreateHeroFigure("Mei Lan", nil, { exact = true })
 		end)
@@ -3543,8 +3544,17 @@ do
 				end
 			end
 		end
-		if not (built.lin_mei and S[built.lin_mei].class == "ImageLabel") then
-			fail(where, "Lin Mei lost her uploaded sprite")
+		local linFigure = built.lin_mei and METHODS.FindFirstChild(built.lin_mei, "HeroPixelSprite")
+		if not (built.lin_mei and S[built.lin_mei].class == "Frame" and linFigure) then
+			fail(where, "Lin Mei is not drawn from her pixel sprite")
+		elseif S[linFigure].attrs.SpriteKey ~= "lin_mei" then
+			fail(where, "Lin Mei's pixel sprite has the wrong key")
+		end
+		if assets.GetExactSprite("su_wan") ~= "rbxassetid://122473459825992" then
+			fail(where, "the old Lin Mei upload was dropped")
+		end
+		if not (built.su_wan and S[built.su_wan].class == "ImageLabel") then
+			fail(where, "Su Wan did not receive the old uploaded sprite")
 		end
 		if not (built.bai_song and S[built.bai_song].class == "ImageLabel") then
 			fail(where, "a hero without a pixel sprite lost the faction sprite")
@@ -3577,7 +3587,7 @@ do
 			fail(where, "GrantSummons accepted a boss id as a hero")
 		end
 
-		-- The Heroes panel draws all three (owned or as silhouettes) and counts 19.
+		-- The Heroes panel draws all three (owned or as silhouettes) and counts the whole roster.
 		METHODS.SetAttribute(player, "ActivePanel", "Heroes")
 		ltask.wait(0.3)
 		-- An earlier phase may have left a sect filter on: press "All" so every card is on the grid.
@@ -3595,7 +3605,7 @@ do
 		end
 		ltask.wait(0.2)
 		local shown: { [string]: boolean } = {}
-		local ownedOf19 = false
+		local ownedOfRoster = false
 		for _, inst in METHODS.GetDescendants(playerGui) do
 			local key = S[inst].attrs.SpriteKey
 			if key and S[inst].name == "HeroPixelSprite" then
@@ -3604,9 +3614,9 @@ do
 			if
 				S[inst].class == "TextLabel"
 				and string.find(inst.Text, "Owned", 1, true)
-				and string.find(inst.Text, "/ 19", 1, true)
+				and string.find(inst.Text, "/ 23", 1, true)
 			then
-				ownedOf19 = true
+				ownedOfRoster = true
 			end
 		end
 		for _, id in ARC_IV do
@@ -3614,8 +3624,8 @@ do
 				fail(where, `the Heroes panel does not draw {id}`)
 			end
 		end
-		if not ownedOf19 then
-			fail(where, "the Heroes panel does not count the roster as 19")
+		if not ownedOfRoster then
+			fail(where, "the Heroes panel does not count the roster as 23")
 		end
 		METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		ltask.wait(0.1)

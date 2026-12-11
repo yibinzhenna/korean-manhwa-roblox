@@ -123,6 +123,11 @@ Techniques.ByHero = {
 	mei_lan = define("玉瓣護心", "Jade Petals Guard the Heart", "heal", 0.8, 100, 0.5),
 	ah_yu = define("據實", "As It Is", "stun", 1.15, 90),
 	wuchen = define("還蓮掌", "Lotus Returned", "strike", 2.05, 100),
+	-- Su Wan keeps the old plum-guard coat. The three beside her are new silhouettes.
+	su_wan = define("遲梅劍", "Late Plum Sword", "strike", 1.7, 100),
+	yan_qiu = define("月牙斬", "Crescent Return", "strike", 2.15, 100),
+	luo_sui = define("九環索", "Nine-Link Snare", "stun", 1.2, 90),
+	pei_wen = define("白鶴扇", "White Crane Fan", "sweep", 0.72, 100),
 	-- Starter squad heroes outside the roster
 	iron_monk = define("金鐘罩", "Golden Bell Guard", "shield", 1.1, 90),
 	jade_archer = define("穿雲箭", "Cloud-Piercing Arrow", "strike", 2, 100),

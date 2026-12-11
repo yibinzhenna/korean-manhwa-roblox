@@ -5,7 +5,7 @@
 	  lune run tools/verify/heroes.luau          checks
 	  lune run tools/verify/heroes.luau --odds   also print the summon chance of every hero
 
-	Roster: 19 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
+	Roster: 23 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
 	Each hero has a technique (names match), a sprite (uploaded, or drawn by Shared/HeroPixelSprites) and
 	bond traits that a bond actually counts. Summoning: the tier rates are unchanged and sum to 100, every
 	hero is in its own tier's pool with an equal share, and a long run of summons lands on those shares.
@@ -73,8 +73,8 @@ local function equal(actual: any, expected: any, what: string)
 end
 
 -- Roster ------------------------------------------------------------------------------------------
-local ROSTER_SIZE = 19
-local POOLS = { Rare = 4, Epic = 6, Legendary = 5, Mythic = 4 }
+local ROSTER_SIZE = 23
+local POOLS = { Rare = 6, Epic = 7, Legendary = 6, Mythic = 4 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
 
@@ -183,7 +183,13 @@ for key, sprite in HeroPixelSprites.Sprites do
 	check(runs <= 700, `{key}: {runs} runs to draw`)
 	check(sprite.aura ~= nil, `{key}: no aura colour`)
 end
-equal(pixelSprites, 3, "pixel sprites")
+equal(pixelSprites, 7, "pixel sprites")
+-- Lin Mei is drawn in code. Her old upload stayed in the game, on Su Wan, and Mount Hua stand-ins
+-- (Bai Song and the rest, plus the mount_hua_swordswoman alias) still resolve to that same image.
+check(HeroPixelSprites.has("lin_mei") and HeroSpriteAssets.GetExactKey("lin_mei") == nil, "Lin Mei pixel sprite")
+equal(HeroSpriteAssets.GetExactSprite("su_wan"), "rbxassetid://122473459825992", "old Lin Mei upload")
+equal(HeroSpriteAssets.GetSpriteKey("bai_song"), "su_wan", "Mount Hua fallback")
+equal(HeroSpriteAssets.GetExactKey("mount_hua_swordswoman"), "su_wan", "swordswoman alias")
 check(not HeroPixelSprites.has("Mei Lan") and not HeroPixelSprites.has(nil), "pixel sprites answer to a display name")
 for _, path in { `{ROOT}/Shared/HeroPixelSprites.luau`, `{ROOT}/HeroRoster.luau`, `{ROOT}/BondConfig.luau` } do
 	check(string.find(fs.readFile(path), "rbxassetid", 1, true) == nil, `{path} names an asset id`)

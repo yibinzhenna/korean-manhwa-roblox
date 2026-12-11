@@ -74,7 +74,7 @@ do
 		check(technique.english == english, `{id}: english name differs from HeroRoster "{english}"`)
 	end
 end
-check(heroCount == 19, `only {heroCount} heroes were read from HeroRoster`)
+check(heroCount == 23, `only {heroCount} heroes were read from HeroRoster`)
 for _, template in BattleConfig.StarterSquad do
 	check(Techniques.get(template.id) ~= nil, `starter {template.id} has no technique`)
 end

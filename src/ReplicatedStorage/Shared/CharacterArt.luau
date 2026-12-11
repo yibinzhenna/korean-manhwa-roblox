@@ -399,10 +399,10 @@ function CharacterArt.BuildCrest(profile: CharacterProfile): Frame
 	return crest
 end
 
--- Red cinnabar seal with an inset parchment border and the character's calligraphy mark.
--- The character's own uploaded pixel-art sprite (bottom-centre anchored), or nil if none exists yet.
-function CharacterArt.BuildSprite(characterId: string, size: UDim2, position: UDim2): ImageLabel?
-	return HeroSpriteAssets.CreateSpriteLabel(characterId, nil, {
+-- The character's own figure (uploaded sprite, or a code-drawn one such as Lin Mei), bottom-centre
+-- anchored, or nil when they have neither.
+function CharacterArt.BuildSprite(characterId: string, size: UDim2, position: UDim2): GuiObject?
+	return HeroSpriteAssets.CreateHeroFigure(characterId, nil, {
 		exact = true,
 		name = "Sprite",
 		size = size,
@@ -410,6 +410,7 @@ function CharacterArt.BuildSprite(characterId: string, size: UDim2, position: UD
 	})
 end
 
+-- Red cinnabar seal with an inset parchment border and the character's calligraphy mark.
 function CharacterArt.BuildSealStamp(mark: string): Frame
 	local seal = Instance.new("Frame")
 	seal.Name = "SealStamp"
