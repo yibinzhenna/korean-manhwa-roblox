@@ -72,6 +72,15 @@ local function newState(): PassiveState
 	}
 end
 
+local function slotRow(slot: number): number
+	if slot <= 2 then
+		return 1
+	elseif slot <= 4 then
+		return 2
+	end
+	return 3
+end
+
 local function isAllyAlive(battle: Battle, uid: string): boolean
 	local u = battle.byUid[uid]
 	return u ~= nil and u.hp > 0
@@ -275,7 +284,7 @@ function HeroPassives.syncDynamicStats(battle: Battle, pstate: PassiveState)
 					if p.effect == "low_hp_atk" and p.value and p.threshold and hpRatio < p.threshold then
 						atkMult += p.value
 					elseif p.effect == "missing_hp_atk" and p.value then
-						atkMult += math.floor((1 - hpRatio) * 10) * p.value
+						atkMult += math.floor((1 - hpRatio) * 10 + 1e-9) * p.value
 					elseif p.effect == "dominion_atk" and p.value and p.threshold then
 						if (factionCounts[entry.ownerFaction] or 0) >= p.threshold then
 							atkMult += p.value
@@ -469,7 +478,7 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 				for _, entry in pstate.all do
 					local p = entry.def
 					if p.effect == "behind_dmg_reduce" and p.value and isAllyAlive(battle, entry.ownerUid) then
-						if target.slot > entry.ownerSlot then
+						if slotRow(target.slot) > slotRow(entry.ownerSlot) then
 							reduce = math.max(reduce, p.value)
 						end
 					end
