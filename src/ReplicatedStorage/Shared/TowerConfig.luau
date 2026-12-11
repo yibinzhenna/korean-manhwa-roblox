@@ -1,0 +1,296 @@
+--!strict
+
+-- 萬劍塔 Tower of Ten Thousand Swords: a weekly climb. Each floor is one arena fight against a mob squad; a win
+-- pays that floor's reward once and raises `highestFloorThisWeek`. The Tower service (server) owns the saved
+-- state, the cooldown, the fight and every grant; clients only read these definitions to render the panel.
+--
+-- The week: `getWeekId(now)` is the whole number of 7-day weeks since WEEK_EPOCH, Monday 1970-01-05 00:00:00
+-- UTC (the first Monday after the Unix epoch), from the server's os.time(). A new week starts every Monday
+-- 00:00 UTC. There is no reset job: `rollover` is applied lazily, on load and on every attempt, and zeroes
+-- the climb when the stored weekId is not the current one.
+--
+-- Difficulty and the reward cap: floor F is matched to Storyline stage F + STORY_STAGE_OFFSET (floor 1 = stage
+-- 11, the first stage that pays Coins, Gems and Spirit Iron; floor 100 = stage 110).
+--   * Enemy power: at least POWER_MARGIN x that stage's StorylineConfig.recommendedPower, and always rising.
+--   * Reward: `floorReward(F) = min(floorFormula(F), storyReward(F + STORY_STAGE_OFFSET))`, per currency.
+-- So a fresh week never pays more for a floor than the story stage of the same (or lower) power paid once.
+-- tools/verify/tower.luau asserts both for every floor.
+
+local BattleConfig = require(script.Parent.Parent.BattleConfig)
+local StorylineConfig = require(script.Parent.StorylineConfig)
+
+export type Reward = {
+	coins: number,
+	gems: number,
+	edicts: number,
+	spiritIron: number,
+}
+
+export type FloorEnemy = {
+	floor: number,
+	-- The Storyline stage this floor is matched to.
+	storyStage: number,
+	-- Stat multiplier applied to the mob templates.
+	scale: number,
+	-- Sum of BattleConfig.unitPower over `templates`.
+	power: number,
+	templates: { BattleConfig.UnitTemplate },
+}
+
+-- Saved as the optional profile key `tower`.
+export type SaveData = {
+	highestFloorThisWeek: number,
+	weekId: number, -- 0 = never climbed
+}
+
+local TowerConfig = {
+	SECONDS_PER_WEEK = 604800,
+	-- Monday 1970-01-05 00:00:00 UTC.
+	WEEK_EPOCH = 345600,
+	FLOOR_COUNT = 100,
+	-- Seconds between two attempts, on the server clock.
+	ATTEMPT_COOLDOWN_SECONDS = 20,
+	STORY_STAGE_OFFSET = 10,
+	POWER_MARGIN = 1.1,
+	-- Every floor is at least this much stronger than the one below it.
+	MIN_POWER_STEP = 1.03,
+	MAX_WEEK_ID = 1e6,
+}
+
+-- PLACEHOLDER (art is paused): the tower has no enemies of its own yet. Every floor reuses the arena's
+-- existing mobs (BattleConfig.Mobs) and so their existing sprites; no new art or asset ids.
+-- The floor's squad, front to back; the rotation starts one mob later on each floor.
+TowerConfig.PLACEHOLDER_TOWER_MOBS =
+	{ "mountain_bandit", "rogue_cultivator", "blood_acolyte", "poison_disciple", "shadow_assassin" }
+
+local function isFiniteNumber(value: unknown): boolean
+	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function readFloor(floor: unknown): number
+	if not isFiniteNumber(floor) then
+		return 1
+	end
+	return math.clamp(math.floor(floor :: number), 1, TowerConfig.FLOOR_COUNT)
+end
+
+-- Week --------------------------------------------------------------------------------------------------
+
+-- Whole weeks since WEEK_EPOCH (UTC). Always >= 1 for any real clock, so 0 can mean "never climbed".
+function TowerConfig.getWeekId(now: number): number
+	return math.max(0, math.floor((math.floor(now) - TowerConfig.WEEK_EPOCH) / TowerConfig.SECONDS_PER_WEEK))
+end
+
+-- os.time() of the next Monday 00:00 UTC.
+function TowerConfig.getResetTime(now: number): number
+	return TowerConfig.WEEK_EPOCH + (TowerConfig.getWeekId(now) + 1) * TowerConfig.SECONDS_PER_WEEK
+end
+
+-- Floors ------------------------------------------------------------------------------------------------
+
+-- The Storyline stage whose power and reward the floor is held against.
+function TowerConfig.comparableStage(floor: number): number
+	return math.clamp(readFloor(floor) + TowerConfig.STORY_STAGE_OFFSET, 1, StorylineConfig.STAGE_COUNT)
+end
+
+local function scaledTemplates(floor: number, scale: number): { BattleConfig.UnitTemplate }
+	local templates = {}
+	for slot = 1, BattleConfig.MAX_SQUAD do
+		local mobId = TowerConfig.PLACEHOLDER_TOWER_MOBS[((floor + slot - 2) % #TowerConfig.PLACEHOLDER_TOWER_MOBS) + 1]
+		local mob = BattleConfig.Mobs[mobId]
+		table.insert(templates, {
+			id = mob.id,
+			name = mob.name,
+			faction = mob.faction,
+			weapon = mob.weapon,
+			role = mob.role,
+			hp = math.floor(mob.hp * scale),
+			atk = math.floor(mob.atk * scale),
+			def = math.floor(mob.def * scale),
+			spd = mob.spd,
+		})
+	end
+	return templates
+end
+
+local function squadPower(templates: { BattleConfig.UnitTemplate }): number
+	local total = 0
+	for _, template in templates do
+		total += BattleConfig.unitPower(template)
+	end
+	return total
+end
+
+-- Smallest scale (to about 0.1%) at which the floor's squad reaches `target` power.
+local function solveScale(floor: number, target: number): number
+	local base = squadPower(scaledTemplates(floor, 1))
+	local scale = math.max(1e-3, target / base)
+	while squadPower(scaledTemplates(floor, scale)) < target do
+		scale *= 1.001
+	end
+	return scale
+end
+
+type FloorRow = { scale: number, power: number }
+local floors: { FloorRow } = {}
+do
+	local previous = 0
+	for floor = 1, TowerConfig.FLOOR_COUNT do
+		local story = StorylineConfig.recommendedPower(TowerConfig.comparableStage(floor))
+		local target = math.ceil(math.max(story * TowerConfig.POWER_MARGIN, previous * TowerConfig.MIN_POWER_STEP))
+		local scale = solveScale(floor, target)
+		previous = squadPower(scaledTemplates(floor, scale))
+		floors[floor] = { scale = scale, power = previous }
+	end
+end
+
+-- The floor's enemy squad (mob templates already scaled) and its power. Out-of-range floors are clamped.
+function TowerConfig.floorEnemy(floor: number): FloorEnemy
+	local index = readFloor(floor)
+	local row = floors[index]
+	return {
+		floor = index,
+		storyStage = TowerConfig.comparableStage(index),
+		scale = row.scale,
+		power = row.power,
+		templates = scaledTemplates(index, row.scale),
+	}
+end
+
+-- What the Storyline stage paid on its first clear, in the currencies the tower uses (hero shards left out).
+function TowerConfig.storyReward(stage: number): Reward
+	local story = StorylineConfig.getStage(stage)
+	local rewards = if story then story.rewards else nil
+	return {
+		coins = rewards and rewards.coins or 0,
+		gems = rewards and rewards.gems or 0,
+		edicts = rewards and rewards.edicts or 0,
+		spiritIron = rewards and rewards.spiritIron or 0,
+	}
+end
+
+-- The tower's own curve, before the story cap.
+function TowerConfig.floorFormula(floor: number): Reward
+	local index = readFloor(floor)
+	return {
+		coins = math.floor(600 * 1.09 ^ (index - 1)),
+		gems = math.floor(15 * 1.08 ^ (index - 1)),
+		edicts = if index % 5 == 0 then 1 else 0,
+		spiritIron = 40 + 5 * index,
+	}
+end
+
+-- What a win on the floor pays: the tower curve, capped per currency by the comparable story stage.
+function TowerConfig.floorReward(floor: number): Reward
+	local formula = TowerConfig.floorFormula(floor)
+	local cap = TowerConfig.storyReward(TowerConfig.comparableStage(floor))
+	return {
+		coins = math.min(formula.coins, cap.coins),
+		gems = math.min(formula.gems, cap.gems),
+		edicts = math.min(formula.edicts, cap.edicts),
+		spiritIron = math.min(formula.spiritIron, cap.spiritIron),
+	}
+end
+
+-- "600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron"
+function TowerConfig.formatReward(reward: Reward): string
+	local parts = {}
+	if reward.coins > 0 then
+		table.insert(parts, `{reward.coins} Coins`)
+	end
+	if reward.gems > 0 then
+		table.insert(parts, `{reward.gems} Gems`)
+	end
+	if reward.edicts > 0 then
+		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`)
+	end
+	if reward.spiritIron > 0 then
+		table.insert(parts, `{reward.spiritIron} Spirit Iron`)
+	end
+	return table.concat(parts, " · ")
+end
+
+-- Save --------------------------------------------------------------------------------------------------
+
+function TowerConfig.defaultSave(): SaveData
+	return { highestFloorThisWeek = 0, weekId = 0 }
+end
+
+-- Reads a stored `tower` value. A missing or malformed value, or one stamped with a week that has not begun
+-- on this server's clock, becomes the defaults. Does not roll the week over; see `rollover`.
+function TowerConfig.sanitize(data: unknown, now: number): SaveData
+	local save = TowerConfig.defaultSave()
+	if typeof(data) ~= "table" then
+		return save
+	end
+	local raw = data :: any
+	local weekId, highest = raw.weekId, raw.highestFloorThisWeek
+	if not isFiniteNumber(weekId) or not isFiniteNumber(highest) then
+		return save
+	end
+	if weekId ~= math.floor(weekId) or weekId < 1 or weekId > TowerConfig.MAX_WEEK_ID then
+		return save
+	end
+	if weekId > TowerConfig.getWeekId(now) then
+		return save
+	end
+	save.weekId = weekId
+	save.highestFloorThisWeek = math.clamp(math.floor(highest), 0, TowerConfig.FLOOR_COUNT)
+	return save
+end
+
+-- Lazy weekly reset: when the save belongs to another week, stamps it with the current one and zeroes the
+-- climb, in place. Returns true when it reset.
+function TowerConfig.rollover(save: SaveData, now: number): boolean
+	local current = TowerConfig.getWeekId(now)
+	if save.weekId == current then
+		return false
+	end
+	save.weekId = current
+	save.highestFloorThisWeek = 0
+	return true
+end
+
+-- Attempts ----------------------------------------------------------------------------------------------
+
+-- The only floor that can be fought: one above the week's highest. Nil at the summit.
+function TowerConfig.nextFloor(save: SaveData): number?
+	if save.highestFloorThisWeek >= TowerConfig.FLOOR_COUNT then
+		return nil
+	end
+	return save.highestFloorThisWeek + 1
+end
+
+-- Seconds until another attempt is allowed; `lastAttemptAt` is the os.time() of the last one, if any.
+function TowerConfig.cooldownRemaining(lastAttemptAt: number?, now: number): number
+	if not lastAttemptAt then
+		return 0
+	end
+	return math.clamp(
+		lastAttemptAt + TowerConfig.ATTEMPT_COOLDOWN_SECONDS - now,
+		0,
+		TowerConfig.ATTEMPT_COOLDOWN_SECONDS
+	)
+end
+
+export type AttemptRefusal = "summit" | "cooldown"
+
+-- Decides an attempt on a save that has already been rolled over. `requestedFloor` is whatever the client
+-- sent and is deliberately never read: the floor fought is always `highestFloorThisWeek + 1`.
+function TowerConfig.planAttempt(
+	save: SaveData,
+	lastAttemptAt: number?,
+	now: number,
+	_requestedFloor: unknown
+): (number?, AttemptRefusal?)
+	local floor = TowerConfig.nextFloor(save)
+	if not floor then
+		return nil, "summit"
+	end
+	if TowerConfig.cooldownRemaining(lastAttemptAt, now) > 0 then
+		return nil, "cooldown"
+	end
+	return floor, nil
+end
+
+return TowerConfig

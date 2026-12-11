@@ -617,6 +617,7 @@ MurimFrame.DOCK_SLOTS = {
 	Shop = 7,
 	Alchemy = 8,
 	Sect = 9,
+	Tower = 10,
 }
 
 -- Matches MurimArenaUI's root scale so the dock tracks the arena at every resolution.

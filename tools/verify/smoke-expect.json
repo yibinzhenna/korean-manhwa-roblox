@@ -24,7 +24,8 @@
 		"Sect",
 		"Codex",
 		"Gear",
-		"Shop"
+		"Shop",
+		"Tower"
 	],
 	"panelButtons": [
 		"MurimArena/Root/BottomNav/Heroes",

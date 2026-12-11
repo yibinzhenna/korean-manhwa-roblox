@@ -31,6 +31,7 @@ local StorylineConfig = require(script.Parent.StorylineConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local SummoningConfig = require(script.Parent.SummoningConfig)
 local Summons = require(script.Parent.Summons)
+local TowerConfig = require(script.Parent.TowerConfig)
 
 export type Entry = {
 	title: string,
@@ -477,6 +478,20 @@ define("IdleSpoils", function(): Entry
 			"Dao Seals from Rebirth make it fill faster.",
 		},
 		tip = "Empty the chest before it is full, and before a Rebirth: uncollected spoils are lost.",
+	}
+end)
+
+define("Tower", function(): Entry
+	return {
+		title = "Tower of Ten Thousand Swords",
+		what = "A weekly climb: beat one floor of swordsmen at a time and see how high you get.",
+		how = {
+			`There are {num(TowerConfig.FLOOR_COUNT)} floors. You always fight the floor above your highest one.`,
+			`A win pays that floor once, such as {TowerConfig.formatReward(TowerConfig.floorReward(1))} for Floor 1.`,
+			`After a try, rest {num(TowerConfig.ATTEMPT_COOLDOWN_SECONDS)} seconds before the next one.`,
+			"Every Monday at midnight UTC the climb starts again from Floor 1.",
+		},
+		tip = "Stuck on a floor? Level up your heroes and gear, then come back.",
 	}
 end)
 

@@ -21,6 +21,7 @@ local StoryActs = require(ReplicatedStorage.Shared.StoryActs)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local Summons = require(ReplicatedStorage.Shared.Summons)
+local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 
 local LineupSaveData = require(script.Parent.Parent.Lineup.LineupSaveData)
 
@@ -53,6 +54,7 @@ export type Profile = {
 	stages: StageConfig.SaveData,
 	storyline: StorylineConfig.Progress,
 	bounties: BountyConfig.SaveData,
+	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
 	onboardingStep: number,
@@ -92,6 +94,7 @@ function ProfileSchema.createDefault(): Profile
 		stages = StageConfig.createDefault(),
 		storyline = StorylineConfig.createDefault(),
 		bounties = BountyConfig.createDefault(),
+		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
 		archive = ArchiveConfig.createDefault(),
 		onboardingStep = 0,
@@ -226,6 +229,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		storyline = StorylineConfig.sanitize(data.storyline),
 		-- Optional Daily Bounties key added without a version bump; missing data starts a fresh board.
 		bounties = BountyConfig.sanitize(data.bounties),
+		tower = TowerConfig.sanitize(data.tower, os.time()),
 		-- Optional Sect Rebirth key added without a version bump; missing data starts at 0 rebirths / 0 Dao Seals.
 		-- `bestStage` and `curve` were added later: a save without `curve` has its seals converted once to the
 		-- compounding curve (same power) and gets an estimated record.

@@ -1,0 +1,441 @@
+--!strict
+
+-- 萬劍塔 Tower of Ten Thousand Swords: a dock plaque (塔) that opens a dark lacquer board with this week's
+-- climb: the floor reached, the next floor's enemy power and reward, the attempt cooldown and the time left
+-- until the weekly reset. Display only: the client sends an action name and renders whatever the server
+-- syncs back; the floor numbers, the cooldown and the rewards are all decided by the Tower service.
+-- Opens when LocalPlayer.ActivePanel == "Tower".
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
+local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
+local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
+local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
+local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
+local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
+local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local Viewport = require(ReplicatedStorage.Shared.Viewport)
+
+type Snapshot = TowerRemotes.Snapshot
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local actionRemote = TowerRemotes.getRemote(TowerRemotes.ACTION)
+local syncRemote = TowerRemotes.getRemote(TowerRemotes.SYNC)
+
+local Colors = UITheme.Colors
+local Faces = UITheme.Faces
+local TextSize = UITheme.TextSize
+local Actions = TowerRemotes.Actions
+
+local PANEL_NAME = "Tower"
+local PANEL_TITLE = "Tower of Ten Thousand Swords"
+local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+local NOTICE_SECONDS = 4
+local RESYNC_SECONDS = 5
+-- PLACEHOLDERS (art is paused): text glyphs drawn in code stand in for the tower's dock icon and for the
+-- board's header art. No images, no asset ids.
+local PLACEHOLDER_TOWER_ICON = "塔"
+local PLACEHOLDER_TOWER_BANNER = "萬劍塔"
+local BOARD_SIZE = Vector2.new(460, 452)
+local ROW_HEIGHT = 44
+local ROW_GAP = 6
+local ROWS_TOP = 112
+
+local CREAM = UITheme.textOn("dark")
+local GOLD = UITheme.textOn("dark", "accent")
+local DIM = UITheme.textOn("dark", "soft")
+
+local snapshot: Snapshot? = nil
+local isOpen = false
+local noticeToken = 0
+local lastResync = 0
+
+local function reducedMotion(): boolean
+	if player:GetAttribute(CombatVFXConfig.REDUCE_MOTION_ATTRIBUTE) == true then
+		return true
+	end
+	local ok, enabled = pcall(function(): boolean
+		return GuiService.ReducedMotionEnabled
+	end)
+	return ok and enabled == true
+end
+
+local function corner(parent: GuiObject, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Transparency = transparency
+	s.Thickness = thickness or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+end
+
+local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?): Frame
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = position
+	f.BorderSizePixel = 0
+	if color then
+		f.BackgroundColor3 = color
+	else
+		f.BackgroundTransparency = 1
+	end
+	f.Parent = parent
+	return f
+end
+
+local function label(parent: Instance, text: string, props: { [string]: any }): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.FontFace = Faces.Serif
+	l.TextColor3 = CREAM
+	l.TextSize = TextSize.Body
+	l.TextTruncate = Enum.TextTruncate.AtEnd
+	l.Text = text
+	for key, value in props do
+		(l :: any)[key] = value
+	end
+	l.Parent = parent
+	return l
+end
+
+-- "2d 03h", "4h 12m", "3m 05s"
+local function formatDuration(seconds: number): string
+	local s = math.max(0, math.floor(seconds))
+	if s >= 86400 then
+		return string.format("%dd %02dh", s // 86400, (s % 86400) // 3600)
+	elseif s >= 3600 then
+		return string.format("%dh %02dm", s // 3600, (s % 3600) // 60)
+	end
+	return string.format("%dm %02ds", s // 60, s % 60)
+end
+
+local function formatNumber(value: number): string
+	local text = string.format("%d", value)
+	local grouped = string.gsub(string.reverse(text), "(%d%d%d)", "%1,")
+	return (string.gsub(string.reverse(grouped), "^,", ""))
+end
+
+-- Root ------------------------------------------------------------------------------------------------
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TowerUI"
+screenGui.ResetOnSpawn = false
+screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 6
+
+local toggle = MurimFrame.dockButton(screenGui, playerGui, "Tower", PLACEHOLDER_TOWER_ICON, "Tower")
+
+local shade = Instance.new("TextButton")
+shade.Name = "TowerShade"
+shade.Size = UDim2.fromScale(1, 1)
+shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundTransparency = 1
+shade.AutoButtonColor = false
+shade.Text = ""
+PanelRouter.hide(shade)
+shade.Parent = screenGui
+
+local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+board.Name = "TowerBoard"
+board.AnchorPoint = Vector2.new(0.5, 0.5)
+board.Active = true
+corner(board, UITheme.Sizes.CornerRadius)
+stroke(board, Colors.GoldMuted, 0.15, 2)
+local boardScale = Instance.new("UIScale")
+boardScale.Parent = board
+
+local function fitScale(): number
+	if Viewport.isPhone() then
+		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		return 1
+	end
+	local viewport = Viewport.size()
+	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
+end
+
+local titleSeal = label(board, PLACEHOLDER_TOWER_BANNER, {
+	Name = "TitleSeal",
+	Position = UDim2.fromOffset(0, 14),
+	Size = UDim2.new(1, 0, 0, 34),
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+local title = label(board, PANEL_TITLE, {
+	Name = "Title",
+	Position = UDim2.fromOffset(48, 50),
+	Size = UDim2.new(1, -96, 0, 24),
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+MurimFrame.title(title, TextSize.Heading)
+local subtitle = label(board, "", {
+	Name = "Subtitle",
+	Position = UDim2.fromOffset(20, 78),
+	Size = UDim2.new(1, -40, 0, 20),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = DIM,
+	TextSize = TextSize.Caption,
+})
+
+local closeButton = Instance.new("TextButton")
+closeButton.AutoButtonColor = false
+closeButton.Size = UDim2.fromOffset(28, 28)
+closeButton.Position = UDim2.new(1, -42, 0, 14)
+closeButton.BackgroundColor3 = Colors.Cinnabar
+closeButton.FontFace = Faces.Title
+closeButton.TextSize = TextSize.Caption
+closeButton.TextColor3 = Colors.Parchment
+closeButton.Text = UITheme.Glyphs.Close
+closeButton.Parent = board
+MurimFrame.closeSeal(closeButton)
+InfoTip.attachBeside(closeButton, "Tower")
+
+local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
+rule.BackgroundTransparency = 0.3
+
+-- One "caption ........ value" line on a slightly lighter lacquer strip.
+local function row(index: number, caption: string): TextLabel
+	local strip = frame(
+		board,
+		UDim2.new(1, -32, 0, ROW_HEIGHT),
+		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
+		Colors.LacquerLight
+	)
+	strip.Name = `Row{index}`
+	corner(strip, UITheme.Sizes.CornerRadiusSmall)
+	stroke(strip, Colors.GoldMuted, 0.6)
+	label(strip, caption, {
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(0, 132, 1, 0),
+		TextColor3 = DIM,
+		TextSize = TextSize.Small,
+	})
+	return label(strip, "", {
+		Name = "Value",
+		Position = UDim2.fromOffset(148, 0),
+		Size = UDim2.new(1, -160, 1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = CREAM,
+		TextSize = TextSize.Body,
+		TextWrapped = true,
+	})
+end
+
+local floorValue = row(1, "Floor this week")
+local powerValue = row(2, "Next enemy power")
+local rewardValue = row(3, "Next reward")
+local cooldownValue = row(4, "Next attempt")
+local resetValue = row(5, "Week resets in")
+floorValue.TextColor3 = GOLD
+rewardValue.TextSize = TextSize.Caption
+
+local ATTEMPT_TOP = ROWS_TOP + 5 * (ROW_HEIGHT + ROW_GAP) + 8
+local attemptButton = Instance.new("TextButton")
+attemptButton.Name = "Attempt"
+attemptButton.AutoButtonColor = false
+attemptButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+attemptButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP)
+attemptButton.BackgroundColor3 = Colors.Cinnabar
+attemptButton.FontFace = Faces.Button
+attemptButton.TextSize = TextSize.Button
+attemptButton.TextColor3 = CREAM
+attemptButton.Text = "Climb"
+attemptButton.Parent = board
+corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
+MurimFrame.button(attemptButton, { textStroke = true })
+
+-- Rendering --------------------------------------------------------------------------------------------
+
+local function cooldownLeft(s: Snapshot): number
+	return math.max(0, math.ceil(s.cooldownEndsAt - Workspace:GetServerTimeNow()))
+end
+
+local function setAttempt(text: string, ready: boolean)
+	attemptButton.Text = text
+	attemptButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
+	attemptButton.TextColor3 = if ready then CREAM else DIM
+end
+
+local function renderClock()
+	local s = snapshot
+	if not s then
+		cooldownValue.Text = "..."
+		resetValue.Text = "..."
+		setAttempt("Climb", false)
+		return
+	end
+	local wait = cooldownLeft(s)
+	resetValue.Text = formatDuration(s.resetsAt - Workspace:GetServerTimeNow())
+	if not s.nextFloor then
+		cooldownValue.Text = "Summit reached"
+		setAttempt("Summit reached", false)
+	elseif s.fighting then
+		cooldownValue.Text = "Fighting"
+		setAttempt("Fighting...", false)
+	elseif wait > 0 then
+		cooldownValue.Text = `in {wait}s`
+		setAttempt(`Rest {wait}s`, false)
+	else
+		cooldownValue.Text = "Ready"
+		setAttempt(`Climb to Floor {s.nextFloor}`, true)
+	end
+end
+
+local function render()
+	local s = snapshot
+	if not s then
+		floorValue.Text = "..."
+		powerValue.Text = "..."
+		rewardValue.Text = "..."
+		renderClock()
+		return
+	end
+	floorValue.Text = `{s.highestFloorThisWeek} / {TowerConfig.FLOOR_COUNT}`
+	local nextFloor = s.nextFloor
+	if nextFloor then
+		powerValue.Text = `Floor {nextFloor}: {formatNumber(TowerConfig.floorEnemy(nextFloor).power)}`
+		rewardValue.Text = TowerConfig.formatReward(TowerConfig.floorReward(nextFloor))
+	else
+		powerValue.Text = "None left this week"
+		rewardValue.Text = "None left this week"
+	end
+	renderClock()
+end
+
+local function showSubtitle()
+	subtitle.Text = "One floor at a time. The climb starts over every Monday."
+	subtitle.TextColor3 = DIM
+end
+
+local function showNotice(notice: TowerRemotes.Notice)
+	noticeToken += 1
+	local token = noticeToken
+	subtitle.Text = notice.message
+	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	task.delay(NOTICE_SECONDS, function()
+		if noticeToken == token then
+			showSubtitle()
+		end
+	end)
+end
+
+local function setOpen(open: boolean)
+	if open == isOpen then
+		return
+	end
+	isOpen = open
+	local still = reducedMotion()
+	if open then
+		if still then
+			shade.BackgroundTransparency = 0.45
+			boardScale.Scale = fitScale()
+		else
+			boardScale.Scale = fitScale() * 0.96
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
+		end
+		lastResync = os.clock()
+		actionRemote:FireServer(Actions.Refresh)
+		render()
+	elseif still then
+		shade.BackgroundTransparency = 1
+	else
+		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
+	end
+end
+
+attemptButton.Activated:Connect(function()
+	local s = snapshot
+	if s and s.nextFloor and not s.fighting and cooldownLeft(s) <= 0 then
+		actionRemote:FireServer(Actions.Attempt)
+	end
+end)
+
+syncRemote.OnClientEvent:Connect(function(newSnapshot: Snapshot, notice: TowerRemotes.Notice?)
+	local wasFighting = snapshot ~= nil and snapshot.fighting
+	snapshot = newSnapshot
+	render()
+	if notice then
+		showNotice(notice)
+	end
+	if newSnapshot.fighting and not wasFighting and isOpen then
+		-- The floor is fought in the arena: step aside so it can be watched.
+		PanelRouter.close(PANEL_NAME)
+	end
+end)
+
+local elapsed = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	elapsed += dt
+	if elapsed < 1 or not isOpen then
+		return
+	end
+	elapsed = 0
+	local s = snapshot
+	if s and s.resetsAt - Workspace:GetServerTimeNow() <= 0 and os.clock() - lastResync >= RESYNC_SECONDS then
+		lastResync = os.clock()
+		actionRemote:FireServer(Actions.Refresh)
+	end
+	renderClock()
+end)
+
+local function onViewportChanged()
+	if isOpen then
+		boardScale.Scale = fitScale()
+	end
+end
+Viewport.onChanged(onViewportChanged)
+
+local function watchViewport()
+	onViewportChanged()
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(onViewportChanged)
+	end
+end
+watchViewport()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
+
+screenGui.Parent = playerGui
+PhoneSheet.attach({
+	panel = board,
+	designSize = BOARD_SIZE,
+	scale = boardScale,
+	title = PANEL_TITLE,
+	visibleFrom = shade,
+	hide = closeButton,
+	onClose = function()
+		PanelRouter.close(PANEL_NAME)
+	end,
+})
+showSubtitle()
+render()
+PanelRouter.register(PANEL_NAME, {
+	roots = { shade },
+	button = toggle,
+	close = { closeButton, shade },
+	closeDelay = FADE.Time,
+	onOpen = function()
+		setOpen(true)
+	end,
+	onClose = function()
+		setOpen(false)
+	end,
+})
+actionRemote:FireServer(Actions.Refresh)
