@@ -479,7 +479,8 @@ local function renderTotals(s: Snapshot?)
 		totals.Text = `Squad-wide so far: {table.concat(parts, " · ")}`
 	else
 		local raised, sum = 0, 0
-		for _, tier in if s then s.manuals else {} do
+		local tiers: { [string]: number } = if s then s.manuals else {}
+		for _, tier in tiers do
 			raised += tier
 			sum += ManualConfig.tierBonus(tier)
 		end
