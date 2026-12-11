@@ -41,6 +41,7 @@ export type Entry = {
 }
 
 local InfoContent = {}
+local LoginSealsConfig = require(script.Parent.LoginSealsConfig)
 
 InfoContent.MIN_BULLETS = 2
 InfoContent.MAX_BULLETS = 4
@@ -492,6 +493,24 @@ define("Tower", function(): Entry
 			"Every Monday at midnight UTC the climb starts again from Floor 1.",
 		},
 		tip = "Stuck on a floor? Level up your heroes and gear, then come back.",
+	}
+end)
+
+define("LoginSeals", function(): Entry
+	local day1 = LoginSealsConfig.getSeal(1)
+	local day7 = LoginSealsConfig.getSeal(LoginSealsConfig.CYCLE_DAYS)
+	return {
+		title = "Daily Login Seals",
+		what = "A seven-day seal ledger that rewards you once each UTC day you sign in.",
+		how = {
+			`Claim one seal per UTC day, starting with {LoginSealsConfig.formatReward(day1.reward)} on Day 1.`,
+			`Rewards grow across all {num(LoginSealsConfig.CYCLE_DAYS)} days, ending with {LoginSealsConfig.formatReward(
+				day7.reward
+			)} on Day {num(LoginSealsConfig.CYCLE_DAYS)}.`,
+			"Missing a day never resets your ledger; it pauses and continues on your next visit.",
+			`After Day {num(LoginSealsConfig.CYCLE_DAYS)}, the cycle wraps back to Day 1 on the next UTC day.`,
+		},
+		tip = "Watch for the crimson dot on the Seals plaque when a new day begins at midnight UTC.",
 	}
 end)
 
