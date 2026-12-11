@@ -570,7 +570,8 @@ if table.find(process.args, "--balance") then
 		heroLevel: number,
 		squadLevel: number,
 		seed: number,
-		withPassives: boolean
+		withPassives: boolean,
+		overrideLevels: { [string]: number }?
 	): (boolean, number)
 		local rngState = seed
 		local function rand(): number
@@ -584,7 +585,9 @@ if table.find(process.args, "--balance") then
 		if withPassives then
 			local heroLevels: { [string]: number } = {}
 			for _, row in lineupJson do
-				heroLevels[row.heroId] = row.level
+				heroLevels[row.heroId] = if overrideLevels and overrideLevels[row.heroId] ~= nil
+					then overrideLevels[row.heroId]
+					else row.level
 			end
 			pstate = HeroPassives.applyToSquad(allies, heroLevels, squadLevel)
 		end
@@ -689,6 +692,48 @@ if table.find(process.args, "--balance") then
 				aDmg / SEEDS
 			)
 		)
+	end
+
+	print("\nper-passive ablation (drop in win% when disabling one hero's tier passive):")
+	local ABLATIONS = {
+		{ label = "Mid Lv100", stage = 60, heroLevel = 100, squadLevel = 74 },
+		{ label = "Late Lv200", stage = 115, heroLevel = 200, squadLevel = 155 },
+	}
+	for _, ab in ABLATIONS do
+		local fullWins = 0
+		for seed = 1, SEEDS do
+			local aw = runSim(ab.stage, ab.heroLevel, ab.squadLevel, seed * 7919 + ab.stage, true)
+			if aw then
+				fullWins += 1
+			end
+		end
+		local fullPct = fullWins / SEEDS * 100
+		local rows: { { heroId: string, effect: string, drop: number } } = {}
+		for _, heroId in HeroRoster.STARTERS do
+			local hero = HeroRoster.getHero(heroId)
+			local eff = "?"
+			for _, p in hero.passives do
+				if p.unlockLevel == ab.heroLevel then
+					eff = p.effect or p.stat or "?"
+				end
+			end
+			local wins = 0
+			local ov = { [heroId] = ab.heroLevel - 1 }
+			for seed = 1, SEEDS do
+				local aw = runSim(ab.stage, ab.heroLevel, ab.squadLevel, seed * 7919 + ab.stage, true, ov)
+				if aw then
+					wins += 1
+				end
+			end
+			table.insert(rows, { heroId = heroId, effect = eff, drop = fullPct - wins / SEEDS * 100 })
+		end
+		table.sort(rows, function(a, b)
+			return a.drop > b.drop
+		end)
+		print(`  {ab.label} (stage {ab.stage}, full={string.format("%.1f%%", fullPct)}):`)
+		for _, r in rows do
+			print(string.format("    %-12s %-22s %+5.1f pts", r.heroId, r.effect, r.drop))
+		end
 	end
 	process.exit(0)
 end
@@ -1062,20 +1107,20 @@ do
 	check(e2.hp < 1950, `general_wei Lv200 splash should deal substantial damage even when e1 had 1 HP (e2.hp={e2.hp})`)
 end
 
--- 12. Stacked revive_ally + survive_fatal is capped to 1 team save per battle.
+-- 12. Stacked survive_fatal (self + ally) is capped to 1 team save per battle.
 do
 	local allies = BattleConfig.buildSquad({
 		heroTemplate("bai_song", 100, 10, 1, 50, "guardian"),
-		heroTemplate("elder_shen", 1000, 10, 1, 50, "support"),
+		heroTemplate("mei_lan", 1000, 10, 1, 50, "support"),
 	}, 1)
 	local enemy = dummyEnemy(5000, 5000, 10, 120)
-	local pstate = HeroPassives.applyToSquad(allies, { bai_song = 200, elder_shen = 200 }, 1)
+	local pstate = HeroPassives.applyToSquad(allies, { bai_song = 200, mei_lan = 200 }, 1)
 	local battle = BattleConfig.newBattle(allies, { enemy })
 	HeroPassives.attach(battle, pstate)
 	BattleConfig.wound(battle, allies[1], 5000)
 	check(allies[1].hp == 1, `first fatal hit should trigger survive_fatal (hp={allies[1].hp})`)
 	BattleConfig.wound(battle, allies[1], 5000)
-	check(allies[1].hp == 0, `second fatal hit should not stack revive_ally (hp={allies[1].hp})`)
+	check(allies[1].hp == 0, `second fatal hit should not stack ally survive_fatal (hp={allies[1].hp})`)
 end
 
 if #failures > 0 then

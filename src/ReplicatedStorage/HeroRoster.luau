@@ -215,9 +215,9 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 100,
 			name = "Blossom Step",
-			description = "+3% dodge against the first attack each round.",
+			description = "+2% dodge against the first attack each round.",
 			effect = "first_hit_dodge",
-			value = 0.03,
+			value = 0.02,
 		}, {
 			unlockLevel = 200,
 			name = "Plum in Winter",
@@ -413,16 +413,16 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 100,
 			name = "Yin-Yang Balance",
-			description = "Healing received by allies +3%.",
+			description = "Healing received by allies +1%.",
 			effect = "heal_received",
-			value = 0.03,
+			value = 0.01,
 			scope = "ally",
 		}, {
 			unlockLevel = 200,
 			name = "Return to Stillness",
-			description = "Once per battle, revives a fallen ally at 5% HP.",
-			effect = "revive_ally",
-			value = 0.05,
+			description = "Healing skills are +2% stronger.",
+			effect = "heal_power",
+			value = 0.02,
 		}),
 		visual = {
 			robe = rgb(206, 216, 230),
