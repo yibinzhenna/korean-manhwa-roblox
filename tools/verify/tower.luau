@@ -1,0 +1,867 @@
+--[[
+	Headless test of 萬劍塔 Tower of Ten Thousand Swords (run with Lune from the repo root):
+
+	  lune run tools/verify/tower.luau
+
+	Loads the real modules from source (TowerConfig, TowerRemotes, StorylineConfig, BattleConfig, ProfileSchema
+	and everything they require) and runs the real src/ServerScriptService/Tower.server.luau against fake
+	services, a fake clock and a fake arena bridge. Checks:
+
+	  * week id: Monday 00:00 UTC anchor, integer weeks, reset time;
+	  * lazy reset: a stored weekId that is not the current one zeroes the climb, the same week keeps it, on
+	    load and on every attempt, and nothing resets without a request;
+	  * old saves: a profile with no `tower` key, or a malformed one, comes out of the real
+	    ProfileSchema.migrate as { highestFloorThisWeek = 0, weekId = 0 } with the version unchanged, and the
+	    server loads it cleanly;
+	  * the server ignores any floor the client sends (always highest + 1), enforces the attempt cooldown on
+	    its own clock, refuses a second fight while one runs, and pays only on a win;
+	  * floor enemy power rises on every floor and is never under the comparable story stage;
+	  * reward math, and every floor's reward <= the comparable story stage's reward in every currency.
+
+	The panel and the live remotes are covered by smoke.luau.
+]]
+
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+
+local failures: { string } = {}
+local checks = 0
+local function check(condition: any, message: string)
+	checks += 1
+	if not condition then
+		table.insert(failures, message)
+	end
+end
+local function equal(actual: any, expected: any, what: string)
+	check(actual == expected, `{what}: got {tostring(actual)}, expected {tostring(expected)}`)
+end
+
+-- Source tree as script-like nodes ------------------------------------------------------------------------
+local function node(name: string, parent: any, path: string?): any
+	local self = { Name = name, Parent = parent, __path = path }
+	if parent then
+		parent[name] = self
+	end
+	return self
+end
+local function mount(dir: string, parent: any)
+	for _, entry in fs.readDir(dir) do
+		local path = `{dir}/{entry}`
+		if fs.isDir(path) then
+			mount(path, node(entry, parent))
+		else
+			local stem = string.match(entry, "^(.+)%.luau$")
+			if stem and not string.find(stem, "%.") then
+				node(stem, parent, path)
+			end
+		end
+	end
+end
+local ReplicatedStorage = node("ReplicatedStorage", nil)
+local ServerScriptService = node("ServerScriptService", nil)
+mount("src/ReplicatedStorage", ReplicatedStorage)
+mount("src/ServerScriptService", ServerScriptService)
+
+-- Fake world ------------------------------------------------------------------------------------------------
+local clock = 0 -- os.time()
+local ticks = 0 -- os.clock()
+local fakeOs = setmetatable({
+	time = function(): number
+		return clock
+	end,
+	clock = function(): number
+		return ticks
+	end,
+}, { __index = os })
+
+local function signal(): any
+	local listeners = {}
+	return {
+		Connect = function(_, listener: (...any) -> ())
+			table.insert(listeners, listener)
+		end,
+		fire = function(...: any)
+			for _, listener in listeners do
+				listener(...)
+			end
+		end,
+	}
+end
+
+local Instance = {}
+local instanceMeta = {}
+instanceMeta.__index = function(self: any, key: string): any
+	return rawget(self, "__methods")[key] or rawget(self, "__children")[key]
+end
+instanceMeta.__newindex = function(self: any, key: string, value: any)
+	if key == "Parent" and value then
+		local children = rawget(value, "__children")
+		if children then
+			children[rawget(self, "Name")] = self
+		else
+			value[rawget(self, "Name")] = self
+		end
+	end
+	rawset(self, key, value)
+end
+function Instance.new(className: string): any
+	local self: any = { ClassName = className, Name = className, __children = {} }
+	self.__methods = {
+		IsA = function(_, name: string): boolean
+			return name == className
+		end,
+		FindFirstChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+		WaitForChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+	}
+	if className == "RemoteEvent" then
+		self.OnServerEvent = signal()
+		self.sent = {}
+		self.__methods.FireClient = function(_, player: any, ...: any)
+			table.insert(self.sent, { player = player, args = { ... } })
+		end
+	elseif className == "BindableFunction" then
+		self.__methods.Invoke = function(_, ...: any): ...any
+			return self.OnInvoke(...)
+		end
+	elseif className == "BindableEvent" then
+		self.Event = signal()
+		self.__methods.Fire = function(_, ...: any)
+			self.Event.fire(...)
+		end
+	end
+	return setmetatable(self, instanceMeta)
+end
+local function child(className: string, name: string, parent: any): any
+	local instance = Instance.new(className)
+	instance.Name = name
+	instance.Parent = parent
+	return instance
+end
+
+ReplicatedStorage.FindFirstChild = function(self: any, name: string): any
+	return rawget(self, name)
+end
+ReplicatedStorage.WaitForChild = ReplicatedStorage.FindFirstChild
+
+local ServerStorage = Instance.new("ServerStorage")
+local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
+function Players.GetPlayers(): { any }
+	return {}
+end
+
+-- The currency services and the arena, as the bridges the real ones publish.
+local granted = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+local fights: { { player: any, stage: any, name: any, enemies: any } } = {}
+local nextOutcome: any = "victory"
+local duringFight: (() -> ())? = nil
+do
+	local arena = child("Folder", "ArenaBattleBridge", ServerStorage)
+	local run = child("BindableFunction", "RunStoryline", arena)
+	run.OnInvoke = function(player: any, stage: any, name: any, enemies: any): (any, number)
+		table.insert(fights, { player = player, stage = stage, name = name, enemies = enemies })
+		if duringFight then
+			duringFight()
+		end
+		return nextOutcome, 7
+	end
+	local economy = child("Folder", "StoryEconomyBridge", ServerStorage)
+	child("BindableFunction", "GrantCoins", economy).OnInvoke = function(_, amount: number): boolean
+		granted.coins += amount
+		return true
+	end
+	child("BindableFunction", "GrantGems", economy).OnInvoke = function(_, amount: number): boolean
+		granted.gems += amount
+		return true
+	end
+	local summoning = child("Folder", "SummoningBridge", ServerStorage)
+	child("BindableEvent", "GrantEdicts", summoning).Event:Connect(function(_, amount: number)
+		granted.edicts += amount
+	end)
+end
+
+local services = { ReplicatedStorage = ReplicatedStorage, ServerStorage = ServerStorage, Players = Players }
+local game = {
+	GetService = function(_, name: string): any
+		return services[name] or {}
+	end,
+}
+local Color3 = {
+	fromRGB = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+	fromHex = function(hex: string): any
+		return { hex = hex }
+	end,
+	new = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+}
+
+-- Stand-ins for the two server modules the Tower script calls into; everything else is the real source.
+local profiles: { [any]: any } = {}
+local sectionWriters: { [string]: (any, any) -> () } = {}
+local released: { string } = {}
+local overrides: { [string]: any } = {
+	["src/ServerScriptService/Gear/GearService.luau"] = {
+		grantSpiritIron = function(_, amount: number): boolean
+			granted.spiritIron += amount
+			return true
+		end,
+	},
+	["src/ServerScriptService/Persistence/PlayerData.luau"] = {
+		registerSection = function(name: string, writer: (any, any) -> ())
+			sectionWriters[name] = writer
+		end,
+		waitForProfile = function(player: any): any
+			return profiles[player]
+		end,
+		releaseSection = function(_, name: string)
+			table.insert(released, name)
+		end,
+	},
+}
+
+local loaded: { [string]: any } = {}
+local function load(target: any): any
+	local path = target.__path
+	assert(path, "require of something that is not a module")
+	if overrides[path] ~= nil then
+		return overrides[path]
+	end
+	if loaded[path] == nil then
+		loaded[path] = luau.load(fs.readFile(path), {
+			debugName = path,
+			environment = {
+				script = target,
+				require = load,
+				game = game,
+				os = fakeOs,
+				Color3 = Color3,
+				Instance = Instance,
+				task = {
+					spawn = function(callback: (...any) -> (), ...: any)
+						callback(...)
+					end,
+				},
+				warn = function(...: any)
+					table.insert(failures, "warn: " .. table.concat({ ... }, " "))
+				end,
+			},
+		})()
+	end
+	return loaded[path]
+end
+
+local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+local Remotes = load(ReplicatedStorage.Shared.TowerRemotes)
+local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
+local Battle = load(ReplicatedStorage.BattleConfig)
+local Schema = load(ServerScriptService.Persistence.ProfileSchema)
+
+local WEEK = 604800
+-- Wednesday 2026-12-09 12:00:00 UTC.
+local NOW = 1796817600
+local THIS_WEEK = Tower.getWeekId(NOW)
+
+-- Week id ---------------------------------------------------------------------------------------------------
+equal(Tower.SECONDS_PER_WEEK, WEEK, "SECONDS_PER_WEEK")
+equal(os.date("!%A %Y-%m-%d %H:%M:%S", Tower.WEEK_EPOCH), "Monday 1970-01-05 00:00:00", "WEEK_EPOCH")
+equal(Tower.getWeekId(Tower.WEEK_EPOCH), 0, "week id at the anchor")
+equal(Tower.getWeekId(Tower.WEEK_EPOCH + WEEK - 1), 0, "week id one second before the first reset")
+equal(Tower.getWeekId(Tower.WEEK_EPOCH + WEEK), 1, "week id at the first reset")
+equal(Tower.getWeekId(0), 0, "week id before the anchor")
+equal(THIS_WEEK, (NOW - Tower.WEEK_EPOCH) // WEEK, "week id now")
+equal(THIS_WEEK % 1, 0, "week id is an integer")
+equal(Tower.getWeekId(NOW + 0.75), THIS_WEEK, "week id of a fractional clock")
+do
+	local monday = Tower.WEEK_EPOCH + THIS_WEEK * WEEK
+	equal(os.date("!%A %H:%M:%S", monday), "Monday 00:00:00", "the week starts")
+	equal(Tower.getWeekId(monday), THIS_WEEK, "week id on Monday 00:00:00 UTC")
+	equal(Tower.getWeekId(monday - 1), THIS_WEEK - 1, "week id on Sunday 23:59:59 UTC")
+	equal(Tower.getWeekId(monday + WEEK - 1), THIS_WEEK, "week id on the next Sunday 23:59:59 UTC")
+	equal(Tower.getResetTime(NOW), monday + WEEK, "reset time")
+	equal(Tower.getResetTime(monday), monday + WEEK, "reset time on the boundary")
+	equal(Tower.getWeekId(Tower.getResetTime(NOW)), THIS_WEEK + 1, "week id at the reset time")
+	local previous = Tower.getWeekId(monday - 3 * WEEK)
+	for day = -20, 20 do
+		local id = Tower.getWeekId(monday + day * 86400)
+		check(id == previous or id == previous + 1, `week id jumps on day {day}`)
+		equal(id, THIS_WEEK + day // 7, `week id {day} days from Monday`)
+		previous = id
+	end
+end
+
+-- Save: defaults, sanitize, rollover ----------------------------------------------------------------------
+local function isDefault(save: any): boolean
+	if type(save) ~= "table" then
+		return false
+	end
+	local keys = 0
+	for _ in save do
+		keys += 1
+	end
+	return keys == 2 and save.highestFloorThisWeek == 0 and save.weekId == 0
+end
+check(isDefault(Tower.defaultSave()), "defaultSave is not { highestFloorThisWeek = 0, weekId = 0 }")
+check(Tower.defaultSave() ~= Tower.defaultSave(), "defaultSave returns a shared table")
+
+local MALFORMED: { any } = {
+	false,
+	true,
+	0,
+	7,
+	"tower",
+	{},
+	{ 1, 2 },
+	{ weekId = THIS_WEEK },
+	{ highestFloorThisWeek = 5 },
+	{ highestFloorThisWeek = "5", weekId = THIS_WEEK },
+	{ highestFloorThisWeek = 5, weekId = "now" },
+	{ highestFloorThisWeek = 0 / 0, weekId = THIS_WEEK },
+	{ highestFloorThisWeek = math.huge, weekId = THIS_WEEK },
+	{ highestFloorThisWeek = 5, weekId = 0 / 0 },
+	{ highestFloorThisWeek = 5, weekId = math.huge },
+	{ highestFloorThisWeek = 5, weekId = -3 },
+	{ highestFloorThisWeek = 5, weekId = 0 },
+	{ highestFloorThisWeek = 5, weekId = THIS_WEEK + 0.5 },
+	{ highestFloorThisWeek = 5, weekId = THIS_WEEK + 1 }, -- a week that has not begun
+	{ highestFloorThisWeek = {}, weekId = {} },
+}
+check(isDefault(Tower.sanitize(nil, NOW)), "sanitize(nil) is not the defaults")
+for index, bad in MALFORMED do
+	check(isDefault(Tower.sanitize(bad, NOW)), `sanitize of malformed value {index} is not the defaults`)
+end
+do
+	local kept = Tower.sanitize({ highestFloorThisWeek = 12, weekId = THIS_WEEK, extra = "x" }, NOW)
+	equal(kept.highestFloorThisWeek, 12, "sanitize keeps a valid floor")
+	equal(kept.weekId, THIS_WEEK, "sanitize keeps a valid week")
+	equal(kept.extra, nil, "sanitize drops unknown keys")
+	equal(
+		Tower.sanitize({ highestFloorThisWeek = 1e9, weekId = THIS_WEEK }, NOW).highestFloorThisWeek,
+		Tower.FLOOR_COUNT,
+		"floor above the summit"
+	)
+	equal(
+		Tower.sanitize({ highestFloorThisWeek = -4, weekId = THIS_WEEK }, NOW).highestFloorThisWeek,
+		0,
+		"negative floor"
+	)
+	equal(
+		Tower.sanitize({ highestFloorThisWeek = 3.9, weekId = THIS_WEEK }, NOW).highestFloorThisWeek,
+		3,
+		"fractional floor"
+	)
+	local old = Tower.sanitize({ highestFloorThisWeek = 9, weekId = THIS_WEEK - 2 }, NOW)
+	equal(old.highestFloorThisWeek, 9, "sanitize alone does not reset an older week")
+	equal(old.weekId, THIS_WEEK - 2, "sanitize alone does not restamp an older week")
+
+	-- Lazy reset.
+	local same = { highestFloorThisWeek = 12, weekId = THIS_WEEK }
+	equal(Tower.rollover(same, NOW), false, "rollover in the same week")
+	equal(same.highestFloorThisWeek, 12, "same week keeps the floor")
+	equal(same.weekId, THIS_WEEK, "same week keeps the week id")
+	equal(Tower.rollover(same, Tower.getResetTime(NOW) - 1), false, "rollover one second before the reset")
+	equal(same.highestFloorThisWeek, 12, "floor one second before the reset")
+	equal(Tower.rollover(same, Tower.getResetTime(NOW)), true, "rollover at the reset")
+	equal(same.highestFloorThisWeek, 0, "a new week zeroes the floor")
+	equal(same.weekId, THIS_WEEK + 1, "a new week stamps the current week id")
+	equal(Tower.rollover(same, Tower.getResetTime(NOW)), false, "second rollover in the new week")
+	local stale = { highestFloorThisWeek = 40, weekId = THIS_WEEK - 5 }
+	equal(Tower.rollover(stale, NOW), true, "rollover of a save five weeks old")
+	equal(stale.highestFloorThisWeek, 0, "five weeks old: floor")
+	equal(stale.weekId, THIS_WEEK, "five weeks old: week id")
+	local fresh = Tower.defaultSave()
+	equal(Tower.rollover(fresh, NOW), true, "rollover of a default save")
+	equal(fresh.highestFloorThisWeek, 0, "default save after rollover: floor")
+	equal(fresh.weekId, THIS_WEEK, "default save after rollover: week id")
+end
+
+-- Old saves through the real ProfileSchema.migrate ------------------------------------------------------
+clock = NOW
+do
+	check(isDefault(Schema.createDefault().tower), "a new profile's tower is not the defaults")
+
+	-- An old-shape save: a full profile from before this feature, i.e. with no `tower` key at all.
+	local oldSave = Schema.createDefault()
+	oldSave.tower = nil
+	oldSave.lastSeen = NOW - 3600
+	local migrated, writable = Schema.migrate(oldSave)
+	equal(writable, true, "old save without `tower` is writable")
+	equal(migrated.version, Schema.VERSION, "old save without `tower`: version")
+	equal(Schema.VERSION, 1, "ProfileSchema.VERSION (no version bump)")
+	check(
+		type(migrated.tower) == "table" and isDefault(migrated.tower),
+		"old save without `tower` did not load as the defaults"
+	)
+	for key, value in oldSave do
+		check(migrated[key] ~= nil, `old save without \`tower\`: key {key} was lost`)
+		if type(value) ~= "table" then
+			equal(migrated[key], value, `old save without \`tower\`: key {key}`)
+		end
+	end
+	for key in migrated do
+		check(key == "tower" or oldSave[key] ~= nil, `old save without \`tower\`: unexpected new key {key}`)
+	end
+	-- Loading it a second time changes nothing.
+	check(isDefault((Schema.migrate(migrated)).tower), "second load of an old save is not the defaults")
+
+	check(isDefault((Schema.migrate({})).tower), "an empty stored profile does not get the tower defaults")
+	check(isDefault((Schema.migrate(nil)).tower), "a missing stored profile does not get the tower defaults")
+
+	for index, bad in MALFORMED do
+		local profile = Schema.createDefault()
+		profile.tower = bad
+		local result, ok = Schema.migrate(profile)
+		check(
+			ok == true and isDefault(result.tower),
+			`profile with malformed tower value {index} did not load as the defaults`
+		)
+	end
+
+	local valid = Schema.createDefault()
+	valid.tower = { highestFloorThisWeek = 8, weekId = THIS_WEEK }
+	local result = Schema.migrate(valid)
+	equal(result.tower.highestFloorThisWeek, 8, "migrate keeps a valid floor")
+	equal(result.tower.weekId, THIS_WEEK, "migrate keeps a valid week")
+end
+
+-- Floors: enemies --------------------------------------------------------------------------------------
+check(Tower.FLOOR_COUNT >= 10, "the tower has fewer than 10 floors")
+check(
+	Tower.FLOOR_COUNT + Tower.STORY_STAGE_OFFSET <= Storyline.STAGE_COUNT,
+	"the top floor maps past the last Storyline stage"
+)
+do
+	local previousPower = 0
+	local previousStage = 0
+	for floor = 1, Tower.FLOOR_COUNT do
+		local enemy = Tower.floorEnemy(floor)
+		equal(enemy.floor, floor, `floor {floor}: floor`)
+		equal(enemy.storyStage, floor + Tower.STORY_STAGE_OFFSET, `floor {floor}: comparable stage`)
+		equal(enemy.storyStage, Tower.comparableStage(floor), `floor {floor}: comparableStage`)
+		check(enemy.storyStage > previousStage, `floor {floor}: comparable stage does not rise`)
+		previousStage = enemy.storyStage
+		equal(#enemy.templates, Battle.MAX_SQUAD, `floor {floor}: squad size`)
+		local power = 0
+		for slot, template in enemy.templates do
+			power += Battle.unitPower(template)
+			check(template.hp >= 1 and template.atk >= 1 and template.def >= 0, `floor {floor} slot {slot}: bad stats`)
+			check(
+				Battle.Mobs[template.id] ~= nil,
+				`floor {floor} slot {slot}: {tostring(template.id)} is not an existing mob`
+			)
+		end
+		equal(enemy.power, power, `floor {floor}: power is the squad's unit power`)
+		check(
+			enemy.power > previousPower,
+			`floor {floor}: enemy power {enemy.power} is not above floor {floor - 1}'s {previousPower}`
+		)
+		check(
+			previousPower == 0 or enemy.power >= previousPower * Tower.MIN_POWER_STEP - 1,
+			`floor {floor}: enemy power rises by less than MIN_POWER_STEP`
+		)
+		local story = Storyline.recommendedPower(enemy.storyStage)
+		check(
+			enemy.power >= story * Tower.POWER_MARGIN,
+			`floor {floor}: enemy power {enemy.power} is under {Tower.POWER_MARGIN}x stage {enemy.storyStage}'s {story}`
+		)
+		previousPower = enemy.power
+		local again = Tower.floorEnemy(floor)
+		equal(again.power, enemy.power, `floor {floor}: floorEnemy is not deterministic`)
+	end
+	equal(Tower.floorEnemy(0).floor, 1, "floor 0 clamps to 1")
+	equal(Tower.floorEnemy(-9).floor, 1, "a negative floor clamps to 1")
+	equal(Tower.floorEnemy(1e9).floor, Tower.FLOOR_COUNT, "a floor past the summit clamps to it")
+	equal(Tower.floorEnemy(0 / 0).floor, 1, "a NaN floor clamps to 1")
+	equal(Tower.floorEnemy(2.9).floor, 2, "a fractional floor is floored")
+	for _, id in Tower.PLACEHOLDER_TOWER_MOBS do
+		check(Battle.Mobs[id] ~= nil, `placeholder mob {id} is not an existing BattleConfig mob`)
+	end
+end
+
+-- Floors: rewards and the story cap --------------------------------------------------------------------
+local CURRENCIES = { "coins", "gems", "edicts", "spiritIron" }
+do
+	local weekTotal = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+	local storyTotal = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+	local capped = 0
+	local previous: any = nil
+	for floor = 1, Tower.FLOOR_COUNT do
+		local reward = Tower.floorReward(floor)
+		local formula = Tower.floorFormula(floor)
+		local stage = Storyline.getStage(Tower.comparableStage(floor))
+		check(stage ~= nil, `floor {floor}: no comparable story stage`)
+		local story = stage.rewards
+		local cap = Tower.storyReward(Tower.comparableStage(floor))
+		local keys = 0
+		for _ in reward do
+			keys += 1
+		end
+		equal(keys, #CURRENCIES, `floor {floor}: reward currencies`)
+		for _, currency in CURRENCIES do
+			local amount = reward[currency]
+			local storyAmount = story[currency] or 0
+			equal(cap[currency], storyAmount, `floor {floor}: storyReward {currency}`)
+			check(
+				type(amount) == "number" and amount % 1 == 0 and amount >= 0,
+				`floor {floor}: {currency} reward {tostring(amount)} is not a whole number >= 0`
+			)
+			-- The cap: never more than the comparable story stage pays.
+			check(
+				amount <= storyAmount,
+				`floor {floor}: {currency} reward {amount} is above stage {stage.index}'s {storyAmount}`
+			)
+			equal(amount, math.min(formula[currency], storyAmount), `floor {floor}: {currency} = min(formula, story)`)
+			if formula[currency] > storyAmount then
+				capped += 1
+			end
+			if previous then
+				check(
+					currency == "edicts" or amount >= previous[currency],
+					`floor {floor}: {currency} reward falls below floor {floor - 1}'s`
+				)
+			end
+			weekTotal[currency] += amount
+			storyTotal[currency] += storyAmount
+		end
+		check(reward.coins > 0 and reward.gems > 0 and reward.spiritIron > 0, `floor {floor}: pays nothing`)
+		check(#Tower.formatReward(reward) > 0, `floor {floor}: empty reward text`)
+		previous = reward
+	end
+	-- A whole fresh week pays less than the story stages it is held against paid once.
+	for _, currency in CURRENCIES do
+		check(
+			weekTotal[currency] <= storyTotal[currency],
+			`a full week pays {weekTotal[currency]} {currency}, above the story's {storyTotal[currency]}`
+		)
+	end
+	check(capped > 0, "the story cap never binds; the test would not notice it missing")
+
+	equal(Tower.floorFormula(1).coins, 600, "floor 1 formula coins")
+	equal(Tower.floorFormula(1).gems, 15, "floor 1 formula gems")
+	equal(Tower.floorFormula(1).spiritIron, 45, "floor 1 formula spirit iron")
+	equal(Tower.floorFormula(1).edicts, 0, "floor 1 formula edicts")
+	equal(Tower.floorFormula(10).edicts, 1, "floor 10 formula edicts")
+	equal(Tower.floorFormula(10).coins, math.floor(600 * 1.09 ^ 9), "floor 10 formula coins")
+	equal(Tower.floorFormula(10).spiritIron, 90, "floor 10 formula spirit iron")
+	equal(
+		Tower.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
+		"600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron",
+		"formatReward"
+	)
+	equal(
+		Tower.formatReward({ coins = 5, gems = 0, edicts = 2, spiritIron = 0 }),
+		"5 Coins · 2 Edicts",
+		"formatReward without gems"
+	)
+end
+
+-- Attempt rules (pure) -----------------------------------------------------------------------------------
+do
+	local save = { highestFloorThisWeek = 4, weekId = THIS_WEEK }
+	equal(Tower.nextFloor(save), 5, "nextFloor")
+	for _, sent in { 1, 4, 5, 6, 99, -1, 0 / 0, math.huge, "99", {}, true } do
+		local floor, refusal = Tower.planAttempt(save, nil, NOW, sent)
+		equal(floor, 5, `planAttempt with client floor {tostring(sent)}`)
+		equal(refusal, nil, `planAttempt refusal with client floor {tostring(sent)}`)
+	end
+	local cooldown = Tower.ATTEMPT_COOLDOWN_SECONDS
+	check(cooldown >= 1, "the attempt cooldown is under a second")
+	equal(Tower.cooldownRemaining(nil, NOW), 0, "cooldown with no attempt yet")
+	equal(Tower.cooldownRemaining(NOW, NOW), cooldown, "cooldown right after an attempt")
+	equal(Tower.cooldownRemaining(NOW, NOW + cooldown - 1), 1, "cooldown one second before it ends")
+	equal(Tower.cooldownRemaining(NOW, NOW + cooldown), 0, "cooldown when it ends")
+	equal(Tower.cooldownRemaining(NOW + 500, NOW), cooldown, "a last attempt in the future cannot exceed one cooldown")
+	local floor, refusal = Tower.planAttempt(save, NOW, NOW + cooldown - 1, 5)
+	equal(floor, nil, "planAttempt during the cooldown")
+	equal(refusal, "cooldown", "planAttempt refusal during the cooldown")
+	equal((Tower.planAttempt(save, NOW, NOW + cooldown, 5)), 5, "planAttempt after the cooldown")
+	local summit = { highestFloorThisWeek = Tower.FLOOR_COUNT, weekId = THIS_WEEK }
+	equal(Tower.nextFloor(summit), nil, "nextFloor at the summit")
+	floor, refusal = Tower.planAttempt(summit, nil, NOW, 1)
+	equal(floor, nil, "planAttempt at the summit")
+	equal(refusal, "summit", "planAttempt refusal at the summit")
+end
+
+-- The real server script ------------------------------------------------------------------------------
+do
+	local source = fs.readFile("src/ServerScriptService/Tower.server.luau")
+	for _, banned in { "MarketplaceService", "GamePass", "DeveloperProduct", "ProcessReceipt", "Robux" } do
+		check(string.find(source, banned, 1, true) == nil, `Tower.server.luau mentions {banned}`)
+	end
+	check(
+		string.find(source, "task.wait", 1, true) == nil,
+		"Tower.server.luau has a timed loop; the reset must be lazy"
+	)
+	check(string.find(source, "while true", 1, true) == nil, "Tower.server.luau has a loop; the reset must be lazy")
+
+	clock, ticks = NOW, 100
+	luau.load(source, {
+		debugName = "Tower.server",
+		environment = {
+			script = { Parent = ServerScriptService },
+			require = load,
+			game = game,
+			os = fakeOs,
+			Instance = Instance,
+			task = {
+				spawn = function(callback: (...any) -> (), ...: any)
+					callback(...)
+				end,
+			},
+			warn = function(...: any)
+				table.insert(failures, "warn: " .. table.concat({ ... }, " "))
+			end,
+		},
+	})()
+
+	local folder = ReplicatedStorage[Remotes.FOLDER_NAME]
+	check(folder ~= nil, "the server did not create the TowerRemotes folder")
+	local action = folder and folder:FindFirstChild(Remotes.ACTION)
+	local sync = folder and folder:FindFirstChild(Remotes.SYNC)
+	check(action and action:IsA("RemoteEvent"), "TowerAction is not a RemoteEvent")
+	check(sync and sync:IsA("RemoteEvent"), "TowerSync is not a RemoteEvent")
+	check(type(sectionWriters.tower) == "function", "the server did not register the `tower` save section")
+
+	local function join(name: string, tower: any): any
+		local player = { Name = name, Parent = Players }
+		local profile = Schema.createDefault()
+		profile.tower = tower
+		profiles[player] = (Schema.migrate(profile))
+		Players.PlayerAdded.fire(player)
+		return player
+	end
+	local function last(player: any): (any, any)
+		for index = #sync.sent, 1, -1 do
+			if sync.sent[index].player == player then
+				return sync.sent[index].args[1], sync.sent[index].args[2]
+			end
+		end
+		return nil, nil
+	end
+	local function send(player: any, ...: any)
+		ticks += 1 -- past the 0.5s remote rate limit
+		action.OnServerEvent.fire(player, ...)
+	end
+	local function saved(player: any): any
+		local profile = Schema.createDefault()
+		sectionWriters.tower(player, profile)
+		return profile.tower
+	end
+	local function totalGranted(): number
+		return granted.coins + granted.gems + granted.edicts + granted.spiritIron
+	end
+	local COOLDOWN = Tower.ATTEMPT_COOLDOWN_SECONDS
+
+	-- Load: an old save with no `tower` key.
+	local old = join("old save", nil)
+	local snapshot = last(old)
+	check(snapshot ~= nil, "no sync after an old save loaded")
+	equal(snapshot.highestFloorThisWeek, 0, "old save on load: floor")
+	equal(snapshot.weekId, THIS_WEEK, "old save on load: week id")
+	equal(snapshot.nextFloor, 1, "old save on load: next floor")
+	equal(snapshot.resetsAt, Tower.getResetTime(NOW), "old save on load: reset time")
+	equal(snapshot.cooldownEndsAt, 0, "old save on load: cooldown")
+	equal(snapshot.fighting, false, "old save on load: fighting")
+	equal(saved(old).weekId, THIS_WEEK, "old save written back: week id")
+	equal(saved(old).highestFloorThisWeek, 0, "old save written back: floor")
+
+	-- Load: same week keeps the floor; another week resets it.
+	local same = join("same week", { highestFloorThisWeek = 6, weekId = THIS_WEEK })
+	equal(last(same).highestFloorThisWeek, 6, "same week on load: floor")
+	local stale = join("last week", { highestFloorThisWeek = 30, weekId = THIS_WEEK - 1 })
+	equal(last(stale).highestFloorThisWeek, 0, "last week's save on load: floor")
+	equal(last(stale).weekId, THIS_WEEK, "last week's save on load: week id")
+	equal(saved(stale).highestFloorThisWeek, 0, "last week's save written back: floor")
+	equal(#fights, 0, "a fight ran before any attempt")
+
+	-- The client-sent floor is ignored: always highest + 1.
+	for _, sent in { 99, 1, 6, -5, "50", { floor = 80 }, 0 / 0 } do
+		local before = last(same).highestFloorThisWeek
+		local fought = #fights
+		send(same, Remotes.Actions.Attempt, sent)
+		equal(#fights, fought + 1, `attempt with client floor {tostring(sent)}: fights`)
+		local fight = fights[#fights]
+		equal(fight.player, same, "the fight is the caller's")
+		equal(fight.stage, before + 1, `attempt with client floor {tostring(sent)}: floor fought`)
+		equal(#fight.enemies, Battle.MAX_SQUAD, "enemy squad size")
+		local power = 0
+		for _, unit in fight.enemies do
+			equal(unit.side, "enemy", "enemy side")
+			equal(unit.isBoss, false, "tower enemies are not bosses")
+			power += Battle.unitPower(unit)
+		end
+		equal(power, Tower.floorEnemy(before + 1).power, `floor {before + 1}: power sent to the arena`)
+		equal(last(same).highestFloorThisWeek, before + 1, `attempt with client floor {tostring(sent)}: new floor`)
+		clock += COOLDOWN
+	end
+	equal(last(same).highestFloorThisWeek, 13, "seven wins from floor 6")
+
+	-- Rewards: exactly the capped floor rewards, granted by the server.
+	do
+		local expected = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+		for floor = 7, 13 do
+			for currency, amount in Tower.floorReward(floor) do
+				expected[currency] += amount
+			end
+		end
+		for _, currency in CURRENCIES do
+			equal(granted[currency], expected[currency], `{currency} granted for floors 7-13`)
+		end
+		check(granted.edicts > 0, "floors 7-13 granted no Edict; the Edict path is untested")
+		local _, notice = last(same)
+		check(notice and notice.ok == true and type(notice.message) == "string", "no success notice after a win")
+	end
+
+	-- Cooldown: enforced on the server clock.
+	do
+		local player = join("cooldown", { highestFloorThisWeek = 2, weekId = THIS_WEEK })
+		send(player, Remotes.Actions.Attempt)
+		equal(last(player).highestFloorThisWeek, 3, "first attempt")
+		equal(last(player).cooldownEndsAt, clock + COOLDOWN, "cooldown end after an attempt")
+		local fought, paid = #fights, totalGranted()
+		for _, wait in { 0, 1, COOLDOWN - 1 } do
+			clock += wait - (clock - (last(player).cooldownEndsAt - COOLDOWN))
+			send(player, Remotes.Actions.Attempt)
+			equal(#fights, fought, `attempt {wait}s after the last one fought`)
+			equal(totalGranted(), paid, `attempt {wait}s after the last one paid`)
+			equal(last(player).highestFloorThisWeek, 3, `attempt {wait}s after the last one: floor`)
+			local _, notice = last(player)
+			check(notice and notice.ok == false, `attempt {wait}s after the last one: no refusal notice`)
+		end
+		-- The remote rate limit alone (no game-clock time) also drops calls.
+		local sent = #sync.sent
+		action.OnServerEvent.fire(player, Remotes.Actions.Refresh)
+		equal(#sync.sent, sent, "a second remote call inside the rate limit was answered")
+		clock = last(player).cooldownEndsAt
+		send(player, Remotes.Actions.Attempt)
+		equal(#fights, fought + 1, "attempt when the cooldown ends")
+		equal(last(player).highestFloorThisWeek, 4, "floor after the cooldown ends")
+
+		-- A loss or a timeout spends the cooldown and pays nothing.
+		for _, outcome in { "defeat", "timeout" } do
+			clock += COOLDOWN
+			nextOutcome = outcome
+			paid = totalGranted()
+			send(player, Remotes.Actions.Attempt)
+			equal(last(player).highestFloorThisWeek, 4, `{outcome}: floor`)
+			equal(totalGranted(), paid, `{outcome}: paid`)
+			equal(last(player).cooldownEndsAt, clock + COOLDOWN, `{outcome}: cooldown`)
+		end
+		-- A fight the arena refused is not an attempt.
+		clock += COOLDOWN
+		local before = last(player).cooldownEndsAt
+		nextOutcome = nil
+		send(player, Remotes.Actions.Attempt)
+		equal(last(player).highestFloorThisWeek, 4, "refused by the arena: floor")
+		equal(last(player).cooldownEndsAt, before, "refused by the arena: cooldown")
+		equal(totalGranted(), paid, "refused by the arena: paid")
+		nextOutcome = "victory"
+
+		-- While a fight runs, nothing else is accepted and the client is told.
+		fought = #fights
+		duringFight = function()
+			duringFight = nil
+			equal(last(player).fighting, true, "snapshot during a fight")
+			send(player, Remotes.Actions.Attempt, 50)
+			equal(#fights, fought + 1, "a second attempt during a fight")
+		end
+		send(player, Remotes.Actions.Attempt)
+		equal(#fights, fought + 1, "fights after a re-entrant attempt")
+		equal(last(player).fighting, false, "snapshot after a fight")
+		equal(last(player).highestFloorThisWeek, 5, "floor after a re-entrant attempt")
+	end
+
+	-- Bad input is dropped.
+	do
+		local player = join("bad input", { highestFloorThisWeek = 1, weekId = THIS_WEEK })
+		local fought, sent = #fights, #sync.sent
+		for _, bad in { 5, true, {}, "Attempt", "attempt ", "claim", "" } do
+			send(player, bad, 3)
+		end
+		send(player)
+		send({ Name = "stranger", Parent = Players }, Remotes.Actions.Attempt)
+		equal(#fights, fought, "bad input started a fight")
+		equal(#sync.sent, sent, "bad input was answered")
+	end
+
+	-- Lazy reset on an attempt: the week turns while the player is online.
+	do
+		clock = NOW
+		local player = join("online over the reset", { highestFloorThisWeek = 20, weekId = THIS_WEEK })
+		local sent = #sync.sent
+		clock = Tower.getResetTime(NOW) + 5
+		equal(#sync.sent, sent, "something was sent without a request (a scheduled reset?)")
+		equal(saved(player).highestFloorThisWeek, 20, "the save changed without a request")
+		send(player, Remotes.Actions.Attempt, 21)
+		equal(fights[#fights].stage, 1, "first attempt of a new week fights floor 1")
+		equal(last(player).weekId, THIS_WEEK + 1, "week id after an attempt in a new week")
+		equal(last(player).highestFloorThisWeek, 1, "floor after an attempt in a new week")
+		equal(last(player).resetsAt, Tower.getResetTime(clock), "reset time in the new week")
+		equal(saved(player).weekId, THIS_WEEK + 1, "saved week id in the new week")
+		equal(saved(player).highestFloorThisWeek, 1, "saved floor in the new week")
+
+		-- Refresh rolls over too, and a week that turns mid-fight does not carry the win.
+		local other = join("refresh", { highestFloorThisWeek = 9, weekId = THIS_WEEK + 1 })
+		equal(last(other).highestFloorThisWeek, 9, "same (new) week on load")
+		clock += WEEK
+		send(other, Remotes.Actions.Refresh)
+		equal(last(other).highestFloorThisWeek, 0, "refresh in a later week: floor")
+		equal(last(other).weekId, THIS_WEEK + 2, "refresh in a later week: week id")
+		local paid = totalGranted()
+		duringFight = function()
+			duringFight = nil
+			clock += WEEK
+		end
+		send(other, Remotes.Actions.Attempt)
+		equal(last(other).highestFloorThisWeek, 0, "week turned mid-fight: floor")
+		equal(last(other).weekId, THIS_WEEK + 3, "week turned mid-fight: week id")
+		equal(totalGranted(), paid, "week turned mid-fight: paid")
+	end
+
+	-- The summit.
+	do
+		local player = join("summit", { highestFloorThisWeek = Tower.FLOOR_COUNT - 1, weekId = Tower.getWeekId(clock) })
+		send(player, Remotes.Actions.Attempt)
+		equal(fights[#fights].stage, Tower.FLOOR_COUNT, "the last floor is fought")
+		equal(last(player).highestFloorThisWeek, Tower.FLOOR_COUNT, "floor at the summit")
+		equal(last(player).nextFloor, nil, "next floor at the summit")
+		clock += COOLDOWN
+		local fought, paid = #fights, totalGranted()
+		send(player, Remotes.Actions.Attempt, 1)
+		equal(#fights, fought, "an attempt at the summit fought")
+		equal(totalGranted(), paid, "an attempt at the summit paid")
+	end
+
+	-- Leaving releases the save section and clears the state.
+	do
+		local count = #released
+		Players.PlayerRemoving.fire(old)
+		equal(#released, count + 1, "leaving did not release the save section")
+		equal(released[#released], "tower", "released section")
+		local profile = Schema.createDefault()
+		profile.tower = "untouched"
+		sectionWriters.tower(old, profile)
+		equal(profile.tower, "untouched", "the writer wrote for a player who left")
+		local fought = #fights
+		send(old, Remotes.Actions.Attempt)
+		equal(#fights, fought, "a player who left can still fight")
+	end
+end
+
+if #failures > 0 then
+	for _, failure in failures do
+		print("FAIL " .. failure)
+	end
+	print(`tower: {#failures} of {checks} checks failed`)
+	process.exit(1)
+end
+print(
+	`tower: {Tower.FLOOR_COUNT} floors on story stages {1 + Tower.STORY_STAGE_OFFSET}-{Tower.FLOOR_COUNT + Tower.STORY_STAGE_OFFSET}, week {THIS_WEEK}, old saves load as defaults`
+)
+print(`tower: OK ({checks} checks)`)
