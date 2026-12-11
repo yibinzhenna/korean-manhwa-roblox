@@ -229,14 +229,16 @@ function HeroPassives.syncDynamicStats(battle: Battle, pstate: PassiveState)
 	local anyAllyBelowHalf = false
 	local factionCounts: { [string]: number } = {}
 	for _, u in battle.units do
-		if u.side == "ally" and u.hp > 0 then
-			livingAllies += 1
-			if u.hp / math.max(1, u.maxHp) < 0.5 then
-				anyAllyBelowHalf = true
-			end
+		if u.side == "ally" then
 			local hero = HeroRoster.getHero(u.id)
 			local fac = if hero then hero.faction else u.faction
 			factionCounts[fac] = (factionCounts[fac] or 0) + 1
+			if u.hp > 0 then
+				livingAllies += 1
+				if u.hp / math.max(1, u.maxHp) < 0.5 then
+					anyAllyBelowHalf = true
+				end
+			end
 		end
 	end
 
@@ -273,7 +275,7 @@ function HeroPassives.syncDynamicStats(battle: Battle, pstate: PassiveState)
 					if p.effect == "low_hp_atk" and p.value and p.threshold and hpRatio < p.threshold then
 						atkMult += p.value
 					elseif p.effect == "missing_hp_atk" and p.value then
-						atkMult += (1 - hpRatio) * p.value
+						atkMult += math.floor((1 - hpRatio) * 10) * p.value
 					elseif p.effect == "dominion_atk" and p.value and p.threshold then
 						if (factionCounts[entry.ownerFaction] or 0) >= p.threshold then
 							atkMult += p.value
@@ -467,7 +469,7 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 				for _, entry in pstate.all do
 					local p = entry.def
 					if p.effect == "behind_dmg_reduce" and p.value and isAllyAlive(battle, entry.ownerUid) then
-						if entry.ownerSlot <= 2 and target.slot > 2 then
+						if target.slot > entry.ownerSlot then
 							reduce = math.max(reduce, p.value)
 						end
 					end
@@ -476,16 +478,11 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 					adjusted *= (1 - reduce)
 				end
 
-				-- Front-line backline guard redirects a share of damage through BattleConfig.wound.
+				-- Backline guard redirects a share of damage aimed at back-line allies through BattleConfig.wound.
 				if target.slot > 2 then
 					for _, entry in pstate.all do
 						local p = entry.def
-						if
-							p.effect == "guard_backline"
-							and p.value
-							and entry.ownerSlot <= 2
-							and isAllyAlive(battle, entry.ownerUid)
-						then
+						if p.effect == "guard_backline" and p.value and isAllyAlive(battle, entry.ownerUid) then
 							local guard = battle.byUid[entry.ownerUid]
 							if guard and guard.uid ~= target.uid then
 								local share = math.floor(adjusted * p.value)
@@ -493,8 +490,8 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 									BattleConfig.wound(battle, guard, share, true)
 									adjusted -= share
 								end
+								break
 							end
-							break
 						end
 					end
 				end
@@ -769,17 +766,16 @@ function HeroPassives.afterAct(
 				end
 			end
 
-			local killed = false
+			local kills = 0
 			for _, u in battle.units do
 				if u.side == "enemy" and (preHp[u.uid] or 0) > 0 and u.hp <= 0 then
-					killed = true
-					break
+					kills += 1
 				end
 			end
-			if killed then
+			if kills > 0 then
 				if killHealPct > 0 and actor.hp > 0 then
 					local bonus = healBonusPct(battle, pstate, actor, actor)
-					local heal = math.max(1, math.floor(actor.maxHp * killHealPct * (1 + bonus)))
+					local heal = math.max(1, math.floor(actor.maxHp * killHealPct * kills * (1 + bonus)))
 					actor.hp = math.min(actor.maxHp, actor.hp + heal)
 				end
 				if killExtra and actor.hp > 0 then
