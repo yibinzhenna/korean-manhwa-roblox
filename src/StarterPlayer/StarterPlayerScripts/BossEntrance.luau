@@ -14,7 +14,8 @@
 -- for the Keeper of the Mirror, a ledger page ruling itself for the judge of the bench above,
 -- the Wheel coming round for its Keeper, court banners let down for the Grand Secretary,
 -- the tide rolling in from the east for the Azure Dragon, four claw rakes across the stage for the White Tiger,
--- vermilion plumes rising from the south for the Bird's purse.
+-- vermilion plumes rising from the south for the Bird's purse,
+-- two phoenix wings folding shut over the pyre for the Vermilion Bird.
 -- About two seconds; a tap anywhere skips it.
 -- Presentation only. BossEntrance.play(boss) yields until it ends and returns true if it was skipped.
 
@@ -125,6 +126,9 @@ local CLAW_COLORS = { Color3.fromRGB(240, 240, 236), Color3.fromRGB(176, 186, 19
 local PLUMES = 18
 local PLUME_SECONDS = 2.2
 local PLUME_COLORS = { Color3.fromRGB(206, 52, 40), Color3.fromRGB(236, 120, 44), Color3.fromRGB(246, 196, 84) }
+local WING_POINTS = 9
+local WING_SECONDS = 2.3
+local WING_COLORS = { Color3.fromRGB(218, 56, 38), Color3.fromRGB(242, 138, 46), Color3.fromRGB(248, 212, 108) }
 
 type Refs = {
 	gui: ScreenGui,
@@ -648,6 +652,29 @@ local function summerPlumes(ui: Refs, still: boolean)
 	end
 end
 
+-- The Vermilion Bird's last summer: 18 ember points across two wide phoenix wings that fold shut toward the
+-- centre as they fade; under ReduceMotion they rest folded and fade in place.
+local function phoenixWings(ui: Refs, still: boolean)
+	local heart = Vector2.new(STAGE_SIZE.X / 2, PLATE_TOP + 20)
+	for _, side in { -1, 1 } do
+		for index = 1, WING_POINTS do
+			local frac = (index - 1) / (WING_POINTS - 1)
+			local span = 120 + frac * 310
+			local lift = 145 - math.abs(frac - 0.35) * 150
+			local wide = Vector2.new(heart.X + side * span, heart.Y - lift)
+			local folded = Vector2.new(heart.X + side * (28 + frac * 84), heart.Y - 68 + frac * 116)
+			local wideAngle = side * (58 - frac * 34)
+			local foldedAngle = side * (-14 - frac * 22)
+			local start = if still then folded else wide
+			local angle = if still then foldedAngle else wideAngle
+			local spin = if still then 0 else foldedAngle - wideAngle
+			local length = 76 - math.abs(frac - 0.4) * 34
+			local color = WING_COLORS[index % #WING_COLORS + 1]
+			drift(ui, "Wing", Vector2.new(16, length), color, 0.12, start, folded, angle, spin, WING_SECONDS)
+		end
+	end
+end
+
 -- The signature flourish of each act's final boss, played as the plate lands.
 local FLOURISHES: { [string]: (ui: Refs, still: boolean) -> () } = {
 	bai_wuchen = petalBurst,
@@ -673,6 +700,7 @@ local FLOURISHES: { [string]: (ui: Refs, still: boolean) -> () } = {
 	azure_dragon_at_high_water = risingTide,
 	white_tiger_in_possession = clawRake,
 	dan_zhu_holder_of_the_debt = summerPlumes,
+	vermilion_bird_last_summer = phoenixWings,
 }
 
 -- Waits `duration` seconds, or less if the player taps to skip.

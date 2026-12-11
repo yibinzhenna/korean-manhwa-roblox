@@ -306,6 +306,12 @@ Techniques.ByBoss = {
 	broker_zhe_jia = boss("三折", "Three in Ten", "stun", 1.6, 1),
 	admiral_lian_huan = boss("連環", "Ship to Ship", "strike", 2.4, 1),
 	dan_zhu_holder_of_the_debt = boss("朱契", "Bought and Held", "sweep", 1.3, 2),
+	-- Storyline Act XXIV. The Vermilion Bird spends all her summers over two turns.
+	toll_keeper_shu_qi = boss("收費", "Summer's Toll", "strike", 2.4, 1),
+	orchardist_guo_shu = boss("催果", "Forced Harvest", "rage", 1.7, 1),
+	bursar_chou_nian = boss("抽年", "One Slip in Ten", "stun", 1.6, 1),
+	ash_warden_yu_hui = boss("餘灰", "Nine Hundred Years of Ash", "strike", 2.4, 1),
+	vermilion_bird_last_summer = boss("朱夏", "All My Summers at Once", "sweep", 1.3, 2),
 } :: { [string]: Technique }
 
 -- A unit's technique: bosses read `ByBoss`, everyone else `ByHero`.
