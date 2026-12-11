@@ -12,6 +12,8 @@ local Characters = require(ReplicatedStorage.Shared.Characters)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local GearConfig = require(ReplicatedStorage.GearConfig)
+local ManualConfig = require(ReplicatedStorage.Shared.ManualConfig)
+local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
@@ -57,6 +59,8 @@ export type Profile = {
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
+	meridians: MeridianConfig.SaveData,
+	manualTiers: ManualConfig.SaveData,
 	onboardingStep: number,
 }
 
@@ -97,6 +101,8 @@ function ProfileSchema.createDefault(): Profile
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
 		archive = ArchiveConfig.createDefault(),
+		meridians = MeridianConfig.createDefault(),
+		manualTiers = ManualConfig.createDefault(),
 		onboardingStep = 0,
 	}
 end
@@ -236,6 +242,9 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		rebirth = RebirthConfig.sanitize(data.rebirth),
 		-- Optional Archive of Deeds key added without a version bump; missing data starts with no deeds sealed.
 		archive = ArchiveConfig.sanitize(data.archive),
+		-- Optional 經脈 / 武學秘笈 keys added without a version bump; missing data starts with nothing opened.
+		meridians = MeridianConfig.sanitize(data.meridians),
+		manualTiers = ManualConfig.sanitize(data.manualTiers),
 		onboardingStep = 0,
 	}
 	-- Optional key added without a version bump; missing or invalid data falls back to an empty sect.

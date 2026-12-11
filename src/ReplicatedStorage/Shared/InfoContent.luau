@@ -18,6 +18,8 @@ local CharacterArt = require(script.Parent.CharacterArt)
 local Economy = require(script.Parent.Economy)
 local Gear = require(script.Parent.Gear)
 local HerbConfig = require(script.Parent.HerbConfig)
+local ManualConfig = require(script.Parent.ManualConfig)
+local MeridianConfig = require(script.Parent.MeridianConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
@@ -492,6 +494,22 @@ define("Tower", function(): Entry
 			"Every Monday at midnight UTC the climb starts again from Floor 1.",
 		},
 		tip = "Stuck on a floor? Level up your heroes and gear, then come back.",
+	}
+end)
+
+define("Meridians", function(): Entry
+	return {
+		title = "Meridians and Manuals",
+		what = "Two slow ways to grow a little stronger for good, both paid for with Coins.",
+		how = {
+			`Meridians: open the {num(#MeridianConfig.Nodes)} nodes in order. Each adds {percent(
+				MeridianConfig.Nodes[1].pct
+			)} to one stat for every hero.`,
+			`Manuals: each hero you own has one. Raise it from Common to Heavenly, {num(ManualConfig.MAX_TIER)} tiers.`,
+			`Each manual tier adds {percent(ManualConfig.Tiers[1].pct)} to one stat of that hero only.`,
+			`The first meridian costs {num(MeridianConfig.Nodes[1].cost)} Coins. Later ones cost more.`,
+		},
+		tip = "These bonuses are small on purpose. Level your heroes first, then spend spare Coins here.",
 	}
 end)
 

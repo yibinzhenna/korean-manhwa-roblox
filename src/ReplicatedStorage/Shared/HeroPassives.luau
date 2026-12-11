@@ -50,6 +50,43 @@ local HeroPassives = {}
 HeroPassives.MAX_PASSIVE_CRIT_RATE = 0.10
 HeroPassives.MAX_EXTRA_ACTIONS_PER_TURN = 5
 
+-- Extra static stat bonuses from outside the roster (經脈 meridians for the whole squad, 武學秘笈 manuals per
+-- hero id). Fractions, added to the stat passives' percentages. Build one with `sanitizeBonus`.
+export type StatBonus = { atk: number, hp: number, def: number, spd: number }
+export type SquadBonus = { team: StatBonus, byHero: { [string]: StatBonus } }
+
+-- Server-set player attribute holding a SquadBonus as JSON: written by the Cultivation service, read by
+-- AutoBattleService.
+HeroPassives.BONUS_ATTRIBUTE = "MurimCultivationBonus"
+-- No single stat of a SquadBonus entry is ever read above this.
+HeroPassives.MAX_BONUS_PCT = 0.05
+
+local function readStatBonus(raw: any): StatBonus
+	local bonus: StatBonus = { atk = 0, hp = 0, def = 0, spd = 0 }
+	if type(raw) == "table" then
+		for stat in bonus do
+			local value = raw[stat]
+			if type(value) == "number" and value == value then
+				bonus[stat] = math.clamp(value, 0, HeroPassives.MAX_BONUS_PCT)
+			end
+		end
+	end
+	return bonus
+end
+
+-- Reads an untyped bonus (e.g. decoded JSON): anything missing or malformed counts as no bonus.
+function HeroPassives.sanitizeBonus(raw: any): SquadBonus
+	local bonus: SquadBonus = { team = readStatBonus(if type(raw) == "table" then raw.team else nil), byHero = {} }
+	if type(raw) == "table" and type(raw.byHero) == "table" then
+		for heroId, entry in raw.byHero do
+			if type(heroId) == "string" then
+				bonus.byHero[heroId] = readStatBonus(entry)
+			end
+		end
+	end
+	return bonus
+end
+
 local function newState(): PassiveState
 	return {
 		byOwner = {},
@@ -91,7 +128,8 @@ end
 function HeroPassives.applyToSquad(
 	allies: { Unit },
 	heroLevels: { [string]: number },
-	fallbackLevel: number
+	fallbackLevel: number,
+	bonus: SquadBonus?
 ): PassiveState
 	local pstate = newState()
 
@@ -122,6 +160,14 @@ function HeroPassives.applyToSquad(
 		local hero = HeroRoster.getHero(ally.id)
 		local allyFaction = if hero then hero.faction else ally.faction
 		local atkPct, hpPct, defPct, spdPct = 0, 0, 0, 0
+		if bonus then
+			for _, extra in { bonus.team, bonus.byHero[ally.id] } do
+				atkPct += extra.atk
+				hpPct += extra.hp
+				defPct += extra.def
+				spdPct += extra.spd
+			end
+		end
 
 		for _, entry in pstate.all do
 			local p = entry.def

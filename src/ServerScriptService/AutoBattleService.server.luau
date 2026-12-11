@@ -232,9 +232,18 @@ local function readHeroLevels(player: Player): { [string]: number }
 	return levels
 end
 
+-- 經脈 / 武學秘笈 bonuses, published by the Cultivation service as a server-set player attribute.
+local function readCultivationBonus(player: Player): HeroPassives.SquadBonus
+	local raw = player:GetAttribute(HeroPassives.BONUS_ATTRIBUTE)
+	local ok, decoded = pcall(function(): unknown
+		return if type(raw) == "string" then HttpService:JSONDecode(raw) else nil
+	end)
+	return HeroPassives.sanitizeBonus(if ok then decoded else nil)
+end
+
 local function buildAllies(player: Player, state: PlayerState): ({ Unit }, HeroPassives.PassiveState)
 	local allies = BattleConfig.buildSquad(readLineup(player), state.level)
-	local pstate = HeroPassives.applyToSquad(allies, readHeroLevels(player), state.level)
+	local pstate = HeroPassives.applyToSquad(allies, readHeroLevels(player), state.level, readCultivationBonus(player))
 	return allies, pstate
 end
 
@@ -673,11 +682,13 @@ local function onPlayerAdded(player: Player)
 	}
 	states[player] = state
 	-- Lineup changes (heroes, levels, bonds) refresh team power without waiting for the next battle.
-	player:GetAttributeChangedSignal("MurimLineup"):Connect(function()
+	local function refreshPower()
 		if states[player] == state and state.ready then
 			sync(player, state)
 		end
-	end)
+	end
+	player:GetAttributeChangedSignal("MurimLineup"):Connect(refreshPower)
+	player:GetAttributeChangedSignal(HeroPassives.BONUS_ATTRIBUTE):Connect(refreshPower)
 	task.spawn(battleLoop, player, state)
 end
 
