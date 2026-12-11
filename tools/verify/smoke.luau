@@ -4068,6 +4068,161 @@ do
 	end
 end
 
+-- 5a2. The walkable sect courtyard: the server built it inside the part budget, every station's prompt opens
+-- a panel that PanelRouter knows, every plaque meets the text rules, and the courtyard and the full-screen
+-- arena swap cleanly with the HUD up in both.
+phase("sect hub")
+do
+	local where = "sect hub"
+	local shared = METHODS.FindFirstChild(METHODS.GetService(game, "ReplicatedStorage"), "Shared")
+	local Hub = requireModule(METHODS.FindFirstChild(shared, "SectHubConfig"))
+	local folder = METHODS.FindFirstChild(workspaceMock, Hub.FOLDER)
+	local arena = findGui("MurimArena")
+	local root = arena and METHODS.FindFirstChild(arena, "Root")
+	local field = root and METHODS.FindFirstChild(root, "Field")
+	local nav = root and METHODS.FindFirstChild(root, "BottomNav")
+	local battle = nav and METHODS.FindFirstChild(nav, "Battle")
+	local prompts = METHODS.GetService(game, "ProximityPromptService")
+	if not (folder and root and field and nav and battle) then
+		fail(where, "the SectHub folder or the arena HUD is missing")
+	else
+		local parts, loose = 0, 0
+		local promptOf: { [string]: any } = {}
+		local plaques: { any } = {}
+		for _, inst in METHODS.GetDescendants(folder) do
+			if classIsA(S[inst].class, "BasePart") then
+				parts += 1
+				if S[inst].props.Anchored ~= true then
+					loose += 1
+				end
+			elseif S[inst].class == "ProximityPrompt" then
+				promptOf[S[inst].attrs[Hub.STATION_ATTRIBUTE]] = inst
+			elseif S[inst].class == "BillboardGui" then
+				table.insert(plaques, inst)
+			end
+		end
+		table.insert(measurements, string.format("%-34s %d parts (budget %d)", where, parts, Hub.MAX_PARTS))
+		if parts ~= S[folder].attrs[Hub.PART_COUNT_ATTRIBUTE] or parts > Hub.MAX_PARTS or parts < 100 then
+			fail(
+				where,
+				`{parts} parts built, {S[folder].attrs[Hub.PART_COUNT_ATTRIBUTE]} reported, budget {Hub.MAX_PARTS}`
+			)
+		end
+		if loose > 0 then
+			fail(where, `{loose} courtyard parts are not anchored`)
+		end
+		if S[Players].props.CharacterAutoLoads == false then
+			fail(where, "characters still do not spawn")
+		end
+
+		-- Plaques: hanzi through UITheme.applyHanzi at 26px or more, English at 15px or more with a dark
+		-- outline, both light on the lacquer face.
+		local dark = function(color: any): boolean
+			return color.R + color.G + color.B < 1.2
+		end
+		if #plaques ~= #Hub.Stations then
+			fail(where, `{#plaques} plaques for {#Hub.Stations} stations`)
+		end
+		for _, plaque in plaques do
+			local hanzi = METHODS.FindFirstChild(plaque, "Hanzi", true)
+			local english = METHODS.FindFirstChild(plaque, "English", true)
+			local face = METHODS.FindFirstChild(plaque, "Face")
+			local stroke = english and childOfClass(english, "UIStroke")
+			if not (hanzi and english and face and stroke) then
+				fail(where, "a plaque is missing its hanzi, its English line or the outline")
+			elseif
+				S[hanzi].props.TextSize < 26
+				or S[english].props.TextSize < 15
+				or dark(S[hanzi].props.TextColor3)
+				or dark(S[english].props.TextColor3)
+				or not dark(S[stroke].props.Color)
+				or not dark(S[face].props.BackgroundColor3)
+				or S[hanzi].props.TextScaled ~= false
+				or not childOfClass(face, "UIStroke")
+			then
+				fail(
+					where,
+					`plaque {S[hanzi].props.Text}: hanzi {S[hanzi].props.TextSize}px, English {S[english].props.TextSize}px, or its colours break the text rules`
+				)
+			end
+		end
+
+		local function setHub(inHub: boolean)
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+				METHODS.SetAttribute(player, Hub.ATTRIBUTE, inHub)
+			end)
+			ltask.wait(SETTLE)
+		end
+		local function view(): string
+			local hidden = S[field].props.Visible == false and S[root].props.BackgroundTransparency == 1
+			local shown = S[field].props.Visible ~= false and S[root].props.BackgroundTransparency == 0
+			local cameraType = S[camera].props.CameraType
+			if hidden and cameraType == roblox.Enum.CameraType.Custom then
+				return "courtyard"
+			elseif shown and cameraType == roblox.Enum.CameraType.Scriptable then
+				return "arena"
+			end
+			return "mixed"
+		end
+
+		-- Every station opens its panel over the last one; the Arena Gate shows the arena instead.
+		setHub(true)
+		if view() ~= "courtyard" or S[prompts].props.Enabled == false or not isShown(nav) then
+			fail(where, `in the courtyard the view is {view()}, prompts or the bottom nav are off`)
+		end
+		for _, station in Hub.Stations do
+			local prompt = promptOf[station.id]
+			if station.panel ~= "Battle" and not panelNames[station.panel] then
+				fail(where, `station {station.id}: panel {station.panel} is not registered with PanelRouter`)
+			elseif not prompt then
+				fail(where, `station {station.id} has no ProximityPrompt`)
+			else
+				asClient(function()
+					signalOf(prompts, "PromptTriggered"):fire(prompt, player)
+				end)
+				ltask.wait(SETTLE)
+				if station.panel == "Battle" then
+					checkPanels(`prompt {station.id}`, nil)
+					if view() ~= "arena" or S[prompts].props.Enabled ~= false or not isShown(nav) then
+						fail(where, `the Arena Gate left the view {view()}, prompts on, or the bottom nav hidden`)
+					end
+					setHub(true)
+				else
+					if activePanel() ~= station.panel then
+						fail(where, `station {station.id} opened {activePanel() or "nothing"}, not {station.panel}`)
+					end
+					checkPanels(`prompt {station.id}`, station.panel)
+					if S[prompts].props.Enabled ~= false then
+						fail(where, `prompts stay on under the {station.panel} panel`)
+					end
+				end
+			end
+		end
+
+		-- The Battle medallion: closes an open panel (as before), and with none open swaps the two views.
+		setHub(true)
+		asClient(function()
+			signalOf(prompts, "PromptTriggered"):fire(promptOf[Hub.Stations[1].id], player)
+		end)
+		ltask.wait(SETTLE)
+		press(battle)
+		checkPanels("Battle closes the station panel", nil)
+		if view() ~= "courtyard" then
+			fail(where, `closing a panel with Battle left the courtyard ({view()})`)
+		end
+		press(battle)
+		if view() ~= "arena" then
+			fail(where, `Battle did not enter the arena from the courtyard ({view()})`)
+		end
+		press(battle)
+		if view() ~= "courtyard" then
+			fail(where, `Battle did not return to the courtyard from the arena ({view()})`)
+		end
+		setHub(false)
+	end
+end
+
 -- 5b. Elder Shen's onboarding scroll and its focus glow, at the first step ("I am ready").
 phase("onboarding")
 do
@@ -9298,6 +9453,7 @@ do
 					techniqueId = if isBoss then bossId else nil,
 				}
 			end
+			METHODS.SetAttribute(player, "InSectHub", true)
 			toClient(start, {
 				id = id,
 				mode = "story",
@@ -9311,6 +9467,10 @@ do
 				reward = { gold = 0, gems = 0, scrolls = 0, xp = 0 },
 				storyline = true,
 			})
+			-- An Act fight is watched in the arena even when it was started from the sect courtyard.
+			if S[player].attrs.InSectHub ~= false then
+				fail(where, "a Storyline fight started in the courtyard did not show the arena")
+			end
 			toClient(action, {
 				id = id,
 				round = 1,

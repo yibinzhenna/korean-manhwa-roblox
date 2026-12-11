@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local SectHubConfig = require(ReplicatedStorage.Shared.SectHubConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
@@ -450,7 +451,8 @@ end
 -- Small decaying nudge of the arena root, `pixels` at its widest. Skipped under reduced motion.
 function CombatVFX.shake(pixels: number)
 	local target = shakeTarget
-	if not target or reducedMotion() then
+	-- No shake while the player walks the sect courtyard: the arena is hidden and only the HUD would move.
+	if not target or reducedMotion() or SectHubConfig.inHub(Players.LocalPlayer) then
 		return
 	end
 	shakeToken += 1

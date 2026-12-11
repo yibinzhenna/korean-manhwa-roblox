@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local SectHubConfig = require(ReplicatedStorage.Shared.SectHubConfig)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
@@ -206,12 +207,9 @@ pcall(function(): any
 	return nil
 end)
 
--- The game is a 2D idle battle with no player character to steer, so the mobile thumbstick and jump button
--- would only cover the bottom corners of the HUD (and swallow taps there). Hide them.
-pcall(function(): any
-	GuiService.TouchControlsEnabled = false
-	return nil
-end)
+-- Two views share this screen (see SectHubConfig): the walkable sect courtyard, where the camera follows the
+-- avatar and the mobile thumbstick shows, and the full-screen arena, a 2D idle battle with a locked camera
+-- and no character to steer, where the thumbstick would only cover the HUD's bottom corner.
 
 task.spawn(function()
 	for _ = 1, 10 do
@@ -228,6 +226,15 @@ end)
 local function lockCamera()
 	local camera = Workspace.CurrentCamera
 	if not camera then
+		return
+	end
+	pcall(function(): any
+		GuiService.TouchControlsEnabled = SectHubConfig.inHub(player)
+		return nil
+	end)
+	if SectHubConfig.inHub(player) then
+		camera.CameraType = Enum.CameraType.Custom
+		camera.FieldOfView = SectHubConfig.CAMERA_FOV
 		return
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -305,6 +312,25 @@ end
 local field = frame(root, UDim2.new(1, 0, 1 - WALL_HEIGHT - 0.02, -NAV_HEIGHT), UDim2.fromScale(0, WALL_HEIGHT + 0.02))
 field.Name = "Field"
 field.ZIndex = 5
+
+-- Everything built so far is the painted arena. In the sect courtyard it is hidden, so the HUD built below
+-- sits over the 3D world; the fight goes on unseen.
+local arenaLayers: { GuiObject } = {}
+for _, child in root:GetChildren() do
+	if child:IsA("GuiObject") and child.Name ~= "Sparkles" then
+		table.insert(arenaLayers, child)
+	end
+end
+local function showView()
+	local arena = not SectHubConfig.inHub(player)
+	root.BackgroundTransparency = if arena then 0 else 1
+	for _, layer in arenaLayers do
+		layer.Visible = arena
+	end
+	lockCamera()
+end
+player:GetAttributeChangedSignal(SectHubConfig.ATTRIBUTE):Connect(showView)
+showView()
 
 -- Warrior figures -----------------------------------------------------------------------------------
 
@@ -1826,6 +1852,7 @@ local function ensureStageRow(index: number): StageRow
 	button.Activated:Connect(function()
 		local s = syncState
 		if s and index <= s.currentStage then
+			player:SetAttribute(SectHubConfig.ATTRIBUTE, false)
 			BattleRemotes.get(BattleRemotes.ChallengeStage):FireServer(index)
 			PanelRouter.close()
 		end
@@ -1952,6 +1979,11 @@ end
 -- Remote wiring -------------------------------------------------------------------------------------
 
 local function onStart(payload: BattleRemotes.StartPayload)
+	-- A Storyline Act fight is one the player just asked for (StorylineUI), so it is watched in the arena
+	-- even when it was started from the sect courtyard.
+	if payload.storyline then
+		player:SetAttribute(SectHubConfig.ATTRIBUTE, false)
+	end
 	if activeDialogue then
 		closeDialogue()
 	end
@@ -2229,12 +2261,19 @@ end)
 challengeButton.Activated:Connect(function()
 	local s = syncState
 	if s then
+		player:SetAttribute(SectHubConfig.ATTRIBUTE, false)
 		BattleRemotes.get(BattleRemotes.ChallengeStage):FireServer(s.currentStage)
 	end
 end)
 
+-- Battle closes whatever panel is open, as before. With none open it is the door between the two views:
+-- from the courtyard into the arena, and from the arena back out.
 battleNav.Activated:Connect(function()
-	PanelRouter.close()
+	if PanelRouter.current() == PanelRouter.NONE then
+		player:SetAttribute(SectHubConfig.ATTRIBUTE, not SectHubConfig.inHub(player))
+	else
+		PanelRouter.close()
+	end
 end)
 PanelRouter.opener(heroesNav, "Heroes")
 
