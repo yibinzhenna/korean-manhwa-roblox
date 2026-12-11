@@ -215,15 +215,15 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 100,
 			name = "Blossom Step",
-			description = "+12% dodge against the first attack each round.",
+			description = "+3% dodge against the first attack each round.",
 			effect = "first_hit_dodge",
-			value = 0.12,
+			value = 0.03,
 		}, {
 			unlockLevel = 200,
 			name = "Plum in Winter",
-			description = "Below 30% HP, ATK rises by 25%.",
+			description = "Below 30% HP, ATK rises by 8%.",
 			effect = "low_hp_atk",
-			value = 0.25,
+			value = 0.08,
 			threshold = 0.30,
 		}),
 		visual = {
@@ -258,9 +258,9 @@ HeroRoster.Heroes = {
 		passives = passives({
 			unlockLevel = 25,
 			name = "Elder's Counsel",
-			description = "Allies of Mount Hua gain +6% ATK.",
+			description = "Allies of Mount Hua gain +2% ATK.",
 			stat = "atk",
-			pct = 0.06,
+			pct = 0.02,
 			scope = "faction",
 		}, {
 			unlockLevel = 100,
@@ -271,9 +271,9 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 200,
 			name = "Thousand Clouds",
-			description = "Active skill also heals allies for 10% of max HP.",
+			description = "Active skill also heals allies for 1% of max HP.",
 			effect = "skill_heal_allies",
-			value = 0.10,
+			value = 0.01,
 		}),
 		visual = {
 			robe = rgb(214, 226, 214),
@@ -370,9 +370,9 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 200,
 			name = "Return of the Plum",
-			description = "Starts each battle with full skill energy.",
+			description = "Starts each battle with 50% skill energy.",
 			effect = "start_energy",
-			value = 1.0,
+			value = 0.50,
 		}),
 		visual = {
 			robe = rgb(246, 240, 236),
@@ -407,22 +407,22 @@ HeroRoster.Heroes = {
 		passives = passives({
 			unlockLevel = 25,
 			name = "Soft Overcomes Hard",
-			description = "Reflects 10% of melee damage taken.",
+			description = "Reflects 2% of melee damage taken.",
 			effect = "reflect_melee",
-			value = 0.10,
+			value = 0.02,
 		}, {
 			unlockLevel = 100,
 			name = "Yin-Yang Balance",
-			description = "Healing received by allies +12%.",
+			description = "Healing received by allies +3%.",
 			effect = "heal_received",
-			value = 0.12,
+			value = 0.03,
 			scope = "ally",
 		}, {
 			unlockLevel = 200,
 			name = "Return to Stillness",
-			description = "Once per battle, revives a fallen ally at 30% HP.",
+			description = "Once per battle, revives a fallen ally at 5% HP.",
 			effect = "revive_ally",
-			value = 0.30,
+			value = 0.05,
 		}),
 		visual = {
 			robe = rgb(206, 216, 230),
@@ -456,15 +456,15 @@ HeroRoster.Heroes = {
 		passives = passives({
 			unlockLevel = 25,
 			name = "Iron Shirt",
-			description = "+10% DEF.",
+			description = "+4% DEF.",
 			stat = "def",
-			pct = 0.10,
+			pct = 0.04,
 		}, {
 			unlockLevel = 100,
 			name = "Gate Keeper",
-			description = "Takes 15% of damage aimed at the back line.",
+			description = "Takes 3% of damage aimed at the back line.",
 			effect = "guard_backline",
-			value = 0.15,
+			value = 0.03,
 		}, {
 			unlockLevel = 200,
 			name = "Immovable Peak",
@@ -511,9 +511,9 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 100,
 			name = "Polaris",
-			description = "+10% crit rate for the whole team.",
+			description = "+6% crit rate for the whole team.",
 			effect = "crit_rate",
-			value = 0.10,
+			value = 0.06,
 			scope = "ally",
 		}, {
 			unlockLevel = 200,
@@ -603,22 +603,22 @@ HeroRoster.Heroes = {
 		passives = passives({
 			unlockLevel = 25,
 			name = "Lotus Poison",
-			description = "Hits apply poison for 20% ATK per turn.",
+			description = "Hits apply poison for 2% ATK for 1 turn.",
 			effect = "hit_poison",
-			value = 0.20,
-			turns = 2,
+			value = 0.02,
+			turns = 1,
 		}, {
 			unlockLevel = 100,
 			name = "Hidden Sleeve",
-			description = "+10% crit damage.",
+			description = "+5% crit damage.",
 			effect = "crit_damage",
-			value = 0.10,
+			value = 0.05,
 		}, {
 			unlockLevel = 200,
 			name = "Thousand Needles",
-			description = "Active skill hits twice.",
+			description = "Active skill hits a second time for 5% damage.",
 			effect = "skill_double_hit",
-			value = 1,
+			value = 0.05,
 		}),
 		visual = {
 			robe = rgb(64, 30, 30),
@@ -763,9 +763,9 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 200,
 			name = "No Escape",
-			description = "Enemies below 20% HP are executed by his attacks.",
+			description = "Executes non-bosses below 12% HP (+12% bonus damage to low-HP bosses).",
 			effect = "execute_below",
-			value = 0.20,
+			value = 0.12,
 		}),
 		visual = {
 			robe = rgb(48, 20, 22),
@@ -813,9 +813,9 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 200,
 			name = "Lord of the Field",
-			description = "Active skill strikes all enemies.",
+			description = "Active skill also strikes all other enemies for 40% damage.",
 			effect = "skill_aoe",
-			value = 1,
+			value = 0.40,
 		}),
 		visual = {
 			robe = rgb(58, 28, 64),

@@ -121,6 +121,7 @@ end
 local HeroRoster = loadModule(`{ROOT}/HeroRoster`)
 local BattleConfig = loadModule(`{ROOT}/BattleConfig`)
 local Techniques = loadModule(`{ROOT}/Shared/Techniques`)
+local HeroPassives = loadModule(`{ROOT}/Shared/HeroPassives`)
 local StorylineConfig = loadModule(`{ROOT}/Shared/StorylineConfig`)
 local BondConfig = loadModule(`{ROOT}/BondConfig`)
 local LineupBattleSquad = loadModule("src/ServerScriptService/Lineup/LineupBattleSquad")
@@ -325,6 +326,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 		HeroRoster = HeroRoster,
 		Shared = {
 			Techniques = Techniques,
+			HeroPassives = HeroPassives,
 		},
 	}
 
@@ -549,48 +551,142 @@ end
 
 if table.find(process.args, "--balance") then
 	local SEEDS = 100
-	-- Three stages: early (stage 10, Lv 25 passives), mid (stage 60, Lv 100 passives), late (stage 115, Lv 200 passives).
-	-- Squad levels are chosen near each stage's ~50% baseline so win-rate and damage shifts are directly observable.
+	-- Tier-unlock benchmarks (heroLv 25/100/200) plus realistic progression rows
+	-- (HeroRoster.LEVEL_CAPS = 100/125/150/175/200; most players have Lv25/Lv100 passives
+	-- online at st10/st60/st115 rather than 5x Lv200 starters).
 	local FIXTURES = {
-		{ label = "Early", stage = 10, heroLevel = 25, squadLevel = 2 },
-		{ label = "Mid", stage = 60, heroLevel = 100, squadLevel = 74 },
-		{ label = "Late", stage = 115, heroLevel = 200, squadLevel = 155 },
+		{ label = "Early (Lv25 tier)", stage = 10, heroLevel = 25, squadLevel = 2 },
+		{ label = "Mid (Lv100 tier)", stage = 60, heroLevel = 100, squadLevel = 74 },
+		{ label = "Late (Lv200 tier)", stage = 115, heroLevel = 200, squadLevel = 155 },
+		{ label = "Mid (realistic Lv80)", stage = 60, heroLevel = 80, squadLevel = 76 },
+		{ label = "Late (realistic Lv165)", stage = 115, heroLevel = 165, squadLevel = 157 },
 	}
 	print(`party: HeroRoster.STARTERS ({table.concat(HeroRoster.STARTERS, ", ")}), {SEEDS} seeded fights/stage`)
-	print("stage  boss                       heroLv  squadLv  win%    avgAllyDmg  avgRounds")
-	local harness = bootAutoBattle(1)
-	for _, fx in FIXTURES do
-		local squad, lineupJson = buildStarterParty(fx.heroLevel)
-		local player = harness.addPlayer(fx.squadLevel, squad, lineupJson)
-		local wins, totalDmg, totalRounds = 0, 0, 0
-		for seed = 1, SEEDS do
-			harness.setSeed(seed * 7919 + fx.stage)
-			local enemies = buildStoryEnemies(fx.stage)
-			local result, rounds, events = harness.runStoryline(player, fx.stage, `Stage {fx.stage}`, enemies)
-			if result == "victory" then
-				wins += 1
+	print(
+		"band                    stage  boss                       heroLv  squadLv  beforeWin%  afterWin%  delta  beforeDmg   afterDmg"
+	)
+	local function runSim(
+		stage: number,
+		heroLevel: number,
+		squadLevel: number,
+		seed: number,
+		withPassives: boolean
+	): (boolean, number)
+		local rngState = seed
+		local function rand(): number
+			rngState = (rngState * 1103515245 + 12345) % 2147483648
+			return rngState / 2147483648
+		end
+		local squad, lineupJson = buildStarterParty(heroLevel)
+		local allies = BattleConfig.buildSquad(squad, squadLevel)
+		local enemies = buildStoryEnemies(stage)
+		local pstate = nil
+		if withPassives then
+			local heroLevels: { [string]: number } = {}
+			for _, row in lineupJson do
+				heroLevels[row.heroId] = row.level
 			end
-			totalRounds += rounds
-			for _, ev in events.BattleAction or {} do
-				if ev.action and string.sub(ev.action.actor, 1, 1) == "a" and ev.action.kind ~= "heal" then
-					for _, hit in ev.action.hits or {} do
-						totalDmg += hit.amount or 0
+			pstate = HeroPassives.applyToSquad(allies, heroLevels, squadLevel)
+		end
+		local battle = BattleConfig.newBattle(allies, enemies)
+		if pstate then
+			HeroPassives.attach(battle, pstate)
+		end
+		local dmg = 0
+		for round = 1, BattleConfig.STORY_ROUND_CAP do
+			battle.round = round
+			if pstate then
+				HeroPassives.onRoundStart(battle, pstate)
+			end
+			for _, actor in BattleConfig.turnOrder(battle) do
+				local skip = false
+				local poisonHit = nil
+				local preHp: { [string]: number } = {}
+				if pstate then
+					skip, poisonHit, preHp = HeroPassives.beforeAct(battle, pstate, actor)
+					if poisonHit and actor.side == "enemy" then
+						dmg += poisonHit.amount or 0
 					end
+				end
+				if not skip then
+					local act = BattleConfig.act(battle, actor, rand)
+					if act then
+						local extraTurn = false
+						if pstate then
+							extraTurn = HeroPassives.afterAct(battle, pstate, actor, act, preHp)
+						end
+						if string.sub(act.actor, 1, 1) == "a" and act.kind ~= "heal" then
+							for _, hit in act.hits do
+								dmg += hit.amount or 0
+							end
+						end
+						local chain = 0
+						while
+							pstate
+							and extraTurn
+							and chain < HeroPassives.MAX_EXTRA_ACTIONS_PER_TURN
+							and not BattleConfig.outcome(battle)
+							and actor.hp > 0
+						do
+							chain += 1
+							local bonusPreHp: { [string]: number } = {}
+							for _, u in battle.units do
+								bonusPreHp[u.uid] = u.hp
+							end
+							local bonusAct = BattleConfig.act(battle, actor, rand)
+							if not bonusAct then
+								break
+							end
+							extraTurn = HeroPassives.afterAct(battle, pstate, actor, bonusAct, bonusPreHp)
+							if string.sub(bonusAct.actor, 1, 1) == "a" and bonusAct.kind ~= "heal" then
+								for _, hit in bonusAct.hits do
+									dmg += hit.amount or 0
+								end
+							end
+						end
+					end
+				end
+				local outcome = BattleConfig.outcome(battle)
+				if outcome then
+					return outcome == "victory", dmg
 				end
 			end
 		end
-		harness.removePlayer(player)
+		return false, dmg
+	end
+
+	for _, fx in FIXTURES do
+		local bWins, bDmg = 0, 0
+		local aWins, aDmg = 0, 0
+		for seed = 1, SEEDS do
+			local s = seed * 7919 + fx.stage
+			local bw, bd = runSim(fx.stage, fx.heroLevel, fx.squadLevel, s, false)
+			if bw then
+				bWins += 1
+			end
+			bDmg += bd
+			local aw, ad = runSim(fx.stage, fx.heroLevel, fx.squadLevel, s, true)
+			if aw then
+				aWins += 1
+			end
+			aDmg += ad
+		end
 		local bossId = StorylineConfig.getStage(fx.stage).boss.id
+		local bPct = bWins / SEEDS * 100
+		local aPct = aWins / SEEDS * 100
 		print(
 			string.format(
-				"%5d  %-26s %6d  %7d  %5.1f%%  %10.0f  %9.2f",
+				"%-22s  %5d  %-26s %6d  %7d  %9.1f%%  %8.1f%%  %+5.1f  %10.0f  %10.0f",
+				fx.label,
 				fx.stage,
 				bossId,
 				fx.heroLevel,
 				fx.squadLevel,
-				wins / SEEDS * 100,
-				totalDmg / SEEDS,
-				totalRounds / SEEDS
+				bPct,
+				aPct,
+				aPct - bPct,
+				bDmg / SEEDS,
+				aDmg / SEEDS
 			)
 		)
 	end
@@ -621,7 +717,10 @@ for _, hero in HeroRoster.Heroes do
 		if not p then
 			continue
 		end
-		check(p.unlockLevel == expectedLevel, `{id}: passive {i} unlockLevel {tostring(p.unlockLevel)} ~= {expectedLevel}`)
+		check(
+			p.unlockLevel == expectedLevel,
+			`{id}: passive {i} unlockLevel {tostring(p.unlockLevel)} ~= {expectedLevel}`
+		)
 		check(type(p.name) == "string" and #p.name >= 3, `{id}: passive {i} name missing`)
 		check(type(p.description) == "string" and #p.description >= 3, `{id}: passive {i} description missing`)
 
@@ -659,7 +758,10 @@ for _, hero in HeroRoster.Heroes do
 		end
 		if p.turns ~= nil then
 			check(
-				finite(p.turns) and p.turns == math.floor(p.turns :: number) and (p.turns :: number) >= 1 and (p.turns :: number) <= 5,
+				finite(p.turns)
+					and p.turns == math.floor(p.turns :: number)
+					and (p.turns :: number) >= 1
+					and (p.turns :: number) <= 5,
 				`{id} Lv{expectedLevel}: insane turns {tostring(p.turns)}`
 			)
 		end
@@ -810,7 +912,7 @@ do
 	harness.removePlayer(p200)
 
 	check(e199 == 0, `hua_xian Lv199 start energy should be 0, got {e199}`)
-	check(e200 == 1, `hua_xian Lv200 start energy should be 1, got {e200}`)
+	check(math.abs(e200 - 0.5) < 0.01, `hua_xian Lv200 start energy should be 0.5, got {e200}`)
 end
 
 -- 5. Lv 199 vs Lv 200 named effect: Bai Song (Unbending Pine: survives one fatal blow at 1 HP)
@@ -826,8 +928,154 @@ do
 	local firstHit200 = ev200.BattleAction and ev200.BattleAction[1] and ev200.BattleAction[1].action.hits[1]
 	harness.removePlayer(p200)
 
-	check(firstHit199 and firstHit199.hp == 0, `bai_song Lv199 should die on fatal blow, got {firstHit199 and firstHit199.hp}`)
-	check(firstHit200 and firstHit200.hp == 1, `bai_song Lv200 should survive fatal blow at 1 HP, got {firstHit200 and firstHit200.hp}`)
+	check(
+		firstHit199 and firstHit199.hp == 0,
+		`bai_song Lv199 should die on fatal blow, got {firstHit199 and firstHit199.hp}`
+	)
+	check(
+		firstHit200 and firstHit200.hp == 1,
+		`bai_song Lv200 should survive fatal blow at 1 HP, got {firstHit200 and firstHit200.hp}`
+	)
+end
+
+-- (c) Direct HeroPassives + BattleConfig correctness checks -----------------------------------------
+
+-- 6. Extra damage (reflect, poison, double-hit) is absorbed by shield before reducing HP.
+do
+	local allies = BattleConfig.buildSquad({ heroTemplate("tang_gang", 2000, 100, 10, 80, "guardian") }, 1)
+	local enemies = { dummyEnemy(2000, 500, 10, 100) }
+	enemies[1].shield = 500
+	local pstate = HeroPassives.applyToSquad(allies, { tang_gang = 100 }, 1)
+	local battle = BattleConfig.newBattle(allies, enemies)
+	HeroPassives.attach(battle, pstate)
+	battle.round = 1
+	local act = BattleConfig.act(battle, enemies[1], function()
+		return 0.5
+	end)
+	check(act ~= nil, "reflect shield test: enemy acted")
+	HeroPassives.afterAct(battle, pstate, enemies[1], act, { a1 = allies[1].hp, e1 = enemies[1].hp })
+	check(enemies[1].shield < 500, `reflect damage should absorb into enemy shield first (shield={enemies[1].shield})`)
+	check(enemies[1].hp == 2000, `enemy HP should stay full while shield absorbs reflect (hp={enemies[1].hp})`)
+end
+
+-- 7. Dodged attack does not deal damage, grant hit-taken energy, or apply stun.
+do
+	local allies = BattleConfig.buildSquad({ heroTemplate("lin_mei", 1000, 100, 10, 90, "striker") }, 1)
+	local enemy = dummyEnemy(1000, 200, 10, 110)
+	enemy.id = "zhang_qing" -- technique stuns target
+	enemy.energy = 1000
+	local pstate = HeroPassives.applyToSquad(allies, { lin_mei = 100 }, 1)
+	local battle = BattleConfig.newBattle(allies, { enemy })
+	HeroPassives.attach(battle, pstate)
+	battle.round = 1
+	allies[1].energy = 0
+	-- random() = 0.0 is < 0.08 dodge chance, so the hit is dodged.
+	local act = BattleConfig.act(battle, enemy, function()
+		return 0.0
+	end)
+	check(act ~= nil, "dodge test: enemy cast technique")
+	check(allies[1].hp == 1000, `dodged technique should deal 0 damage (hp={allies[1].hp})`)
+	check(allies[1].stun == 0, `dodged technique should not stun (stun={allies[1].stun})`)
+	check(allies[1].energy == 0, `dodged technique should not grant hit-taken energy (energy={allies[1].energy})`)
+end
+
+-- 8. Moonless Night (first_turn_untargetable) redirects targeting in round 1 when another ally lives.
+do
+	local allies = BattleConfig.buildSquad({
+		heroTemplate("xue_ying", 1000, 100, 10, 90, "striker"),
+		heroTemplate("tang_gang", 1000, 100, 10, 80, "guardian"),
+	}, 1)
+	local enemy = dummyEnemy(1000, 200, 10, 110)
+	local pstate = HeroPassives.applyToSquad(allies, { xue_ying = 200, tang_gang = 1 }, 1)
+	local battle = BattleConfig.newBattle(allies, { enemy })
+	HeroPassives.attach(battle, pstate)
+	battle.round = 1
+	local act = BattleConfig.act(battle, enemy, function()
+		return 0.5
+	end)
+	check(
+		act ~= nil and act.hits[1].target == "a2",
+		`round 1 attack should skip xue_ying and hit a2, got {act and act.hits[1].target}`
+	)
+end
+
+-- 9. syncDynamicStats preserves boss rage + poison_weaken and external ally ATK buffs.
+do
+	local allies = BattleConfig.buildSquad({ heroTemplate("tang_yao", 1000, 100, 50, 90, "support") }, 1)
+	local boss = dummyEnemy(5000, 200, 50, 100)
+	boss.isBoss = true
+	local pstate = HeroPassives.applyToSquad(allies, { tang_yao = 100 }, 1)
+	local battle = BattleConfig.newBattle(allies, { boss })
+	HeroPassives.attach(battle, pstate)
+	battle.round = 1
+	-- Simulate boss rage (+30% ATK) and poison_weaken (-10% ATK), plus an external +50% ally ATK buff.
+	boss.raged = true
+	boss.atk = math.floor(boss.atk * 1.30) -- 260
+	pstate.poison[boss.uid] = { turns = 2, dmg = 10 }
+	allies[1].atk = 150
+	HeroPassives.syncDynamicStats(battle, pstate)
+	check(
+		boss.atk == math.floor(260 * 0.90),
+		`raged + poisoned boss ATK should be 234 (not clobbered to 180), got {boss.atk}`
+	)
+	check(
+		allies[1].atk == 150,
+		`external ally ATK buff should be preserved across syncDynamicStats, got {allies[1].atk}`
+	)
+end
+
+-- 10. boss_atk boosts damage against bosses only, not minions.
+do
+	local allies = BattleConfig.buildSquad({ heroTemplate("wuchen", 1000, 200, 50, 110, "striker") }, 1)
+	local minion = dummyEnemy(5000, 10, 50, 50)
+	minion.isBoss = false
+	local boss = dummyEnemy(5000, 10, 50, 50)
+	boss.uid = "e2"
+	boss.slot = 2
+	boss.isBoss = true
+	local pstate = HeroPassives.applyToSquad(allies, { wuchen = 25 }, 1)
+	local battle = BattleConfig.newBattle(allies, { minion, boss })
+	HeroPassives.attach(battle, pstate)
+	local dmgMinion = battle.hooks.modifyDamage(allies[1], minion, 100, false)
+	local dmgBoss = battle.hooks.modifyDamage(allies[1], boss, 100, false)
+	check(dmgMinion == 100, `wuchen Lv25 boss_atk should not boost minion damage, got {dmgMinion}`)
+	check(dmgBoss > 100, `wuchen Lv25 boss_atk should boost boss damage, got {dmgBoss}`)
+end
+
+-- 11. General Wei Lv200 skill_aoe splash is not capped by a 1-HP primary target.
+do
+	local allies = BattleConfig.buildSquad({ heroTemplate("general_wei", 1000, 200, 50, 110, "guardian") }, 1)
+	local e1 = dummyEnemy(1, 10, 10, 50)
+	local e2 = dummyEnemy(2000, 10, 10, 50)
+	e2.uid = "e2"
+	e2.slot = 2
+	local pstate = HeroPassives.applyToSquad(allies, { general_wei = 200 }, 1)
+	local battle = BattleConfig.newBattle(allies, { e1, e2 })
+	HeroPassives.attach(battle, pstate)
+	battle.round = 1
+	allies[1].energy = 1000
+	local act = BattleConfig.act(battle, allies[1], function()
+		return 0.5
+	end)
+	check(act ~= nil, "general_wei skill_aoe test: acted")
+	HeroPassives.afterAct(battle, pstate, allies[1], act, { a1 = allies[1].hp, e1 = 1, e2 = 2000 })
+	check(e2.hp < 1950, `general_wei Lv200 splash should deal substantial damage even when e1 had 1 HP (e2.hp={e2.hp})`)
+end
+
+-- 12. Stacked revive_ally + survive_fatal is capped to 1 team save per battle.
+do
+	local allies = BattleConfig.buildSquad({
+		heroTemplate("bai_song", 100, 10, 1, 50, "guardian"),
+		heroTemplate("elder_shen", 1000, 10, 1, 50, "support"),
+	}, 1)
+	local enemy = dummyEnemy(5000, 5000, 10, 120)
+	local pstate = HeroPassives.applyToSquad(allies, { bai_song = 200, elder_shen = 200 }, 1)
+	local battle = BattleConfig.newBattle(allies, { enemy })
+	HeroPassives.attach(battle, pstate)
+	BattleConfig.wound(battle, allies[1], 5000)
+	check(allies[1].hp == 1, `first fatal hit should trigger survive_fatal (hp={allies[1].hp})`)
+	BattleConfig.wound(battle, allies[1], 5000)
+	check(allies[1].hp == 0, `second fatal hit should not stack revive_ally (hp={allies[1].hp})`)
 end
 
 if #failures > 0 then

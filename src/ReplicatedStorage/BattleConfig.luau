@@ -95,10 +95,22 @@ export type Action = {
 	results: { Techniques.Result }?,
 }
 
+export type CombatHooks = {
+	canTarget: ((target: Unit) -> boolean)?,
+	shouldDodge: ((actor: Unit, target: Unit, random: () -> number) -> boolean)?,
+	modifyDef: ((actor: Unit, target: Unit, def: number) -> number)?,
+	bonusCritRate: ((actor: Unit) -> number)?,
+	bonusCritDamage: ((actor: Unit) -> number)?,
+	modifyDamage: ((actor: Unit, target: Unit, amount: number, isSkill: boolean) -> number)?,
+	modifyHeal: ((actor: Unit, target: Unit, amount: number) -> number)?,
+	onWound: ((target: Unit, lost: number) -> ())?,
+}
+
 export type Battle = {
 	units: { Unit },
 	byUid: { [string]: Unit },
 	round: number,
+	hooks: CombatHooks?,
 }
 
 export type Rewards = {
@@ -655,10 +667,25 @@ function BattleConfig.damage(atk: number, def: number, roll: number, crit: boole
 	return math.max(1, math.floor(amount))
 end
 
-local function pickTarget(actor: Unit, foes: { Unit }): Unit
+local function filterTargetable(battle: Battle, foes: { Unit }): { Unit }
+	local hooks = battle.hooks
+	if not hooks or not hooks.canTarget then
+		return foes
+	end
+	local filtered: { Unit } = {}
+	for _, foe in foes do
+		if hooks.canTarget(foe) then
+			table.insert(filtered, foe)
+		end
+	end
+	return if #filtered > 0 then filtered else foes
+end
+
+local function pickTarget(battle: Battle, actor: Unit, foes: { Unit }): Unit
+	local pool = filterTargetable(battle, foes)
 	if actor.role == "ranged" then
-		local weakest = foes[1]
-		for _, foe in foes do
+		local weakest = pool[1]
+		for _, foe in pool do
 			if foe.hp < weakest.hp then
 				weakest = foe
 			end
@@ -666,8 +693,8 @@ local function pickTarget(actor: Unit, foes: { Unit }): Unit
 		return weakest
 	end
 	-- Melee hits the front line first: lowest slot that is still standing.
-	local front = foes[1]
-	for _, foe in foes do
+	local front = pool[1]
+	for _, foe in pool do
 		if foe.slot < front.slot then
 			front = foe
 		end
@@ -689,19 +716,38 @@ function BattleConfig.energyRatio(unit: Unit): number?
 end
 
 -- Takes `amount` off the target, shield first. Returns the HP actually lost.
-local function wound(target: Unit, amount: number): number
+function BattleConfig.wound(battle: Battle, target: Unit, amount: number, noCharge: boolean?): number
 	local absorbed = math.min(target.shield, amount)
 	target.shield -= absorbed
 	local lost = math.min(target.hp, amount - absorbed)
 	target.hp -= lost
-	charge(target, Techniques.ENERGY_PER_HIT_TAKEN)
+	if not noCharge then
+		charge(target, Techniques.ENERGY_PER_HIT_TAKEN)
+	end
+	local hooks = battle.hooks
+	if hooks and hooks.onWound then
+		hooks.onWound(target, lost)
+	end
 	return lost
 end
 
-local function strike(actor: Unit, target: Unit, random: () -> number, power: number): Hit
-	local crit = random() < BattleConfig.CRIT_CHANCE
-	local amount = math.max(1, math.floor(BattleConfig.damage(actor.atk, target.def, random(), crit) * power))
-	amount = wound(target, amount)
+local function strike(battle: Battle, actor: Unit, target: Unit, random: () -> number, power: number): Hit
+	local hooks = battle.hooks
+	if hooks and hooks.shouldDodge and hooks.shouldDodge(actor, target, random) then
+		return { target = target.uid, amount = 0, crit = false, hp = target.hp }
+	end
+	local critChance = BattleConfig.CRIT_CHANCE
+		+ (if hooks and hooks.bonusCritRate then hooks.bonusCritRate(actor) else 0)
+	local crit = random() < critChance
+	local def = if hooks and hooks.modifyDef then hooks.modifyDef(actor, target, target.def) else target.def
+	local raw = BattleConfig.damage(actor.atk, def, random(), crit) * power
+	if crit and hooks and hooks.bonusCritDamage then
+		raw *= 1 + hooks.bonusCritDamage(actor)
+	end
+	if hooks and hooks.modifyDamage then
+		raw = hooks.modifyDamage(actor, target, raw, false)
+	end
+	local amount = BattleConfig.wound(battle, target, math.max(1, math.floor(raw)))
 	return { target = target.uid, amount = amount, crit = crit, hp = target.hp }
 end
 
@@ -716,24 +762,46 @@ local function cast(
 	actor.energy = 0
 	-- The resolver reads only the `Techniques.Fighter` fields of a unit; arrays are invariant, hence the casts.
 	local allies = living(battle, actor.side) :: { any }
-	local results = Techniques.resolve(technique, actor, allies, foes :: { any }, random)
+	local targetFoes = filterTargetable(battle, foes)
+	local results = Techniques.resolve(technique, actor, allies, targetFoes :: { any }, random)
 	local power = if actor.staggered then Techniques.STAGGER_POWER else 1
 	actor.staggered = false
+	local hooks = battle.hooks
 	local hits: { Hit } = {}
 	local interrupted = false
 	for _, result in results do
 		local target = battle.byUid[result.targetId]
+		local dodged = false
 		if result.damage then
-			result.damage = wound(target, math.max(1, math.floor(result.damage * power)))
-			table.insert(hits, { target = target.uid, amount = result.damage :: number, crit = false, hp = target.hp })
+			if hooks and hooks.shouldDodge and hooks.shouldDodge(actor, target, random) then
+				dodged = true
+				result.damage = 0
+				result.stunTurns = nil
+				table.insert(hits, { target = target.uid, amount = 0, crit = false, hp = target.hp })
+			else
+				local raw = (result.damage :: number) * power
+				if hooks and hooks.modifyDamage then
+					raw = hooks.modifyDamage(actor, target, raw, true)
+				end
+				result.damage = BattleConfig.wound(battle, target, math.max(1, math.floor(raw)))
+				table.insert(
+					hits,
+					{ target = target.uid, amount = result.damage :: number, crit = false, hp = target.hp }
+				)
+			end
 		end
 		if result.heal then
-			target.hp = math.min(target.maxHp, target.hp + result.heal)
+			local healAmt = result.heal :: number
+			if hooks and hooks.modifyHeal then
+				healAmt = math.max(1, math.floor(hooks.modifyHeal(actor, target, healAmt)))
+			end
+			result.heal = healAmt
+			target.hp = math.min(target.maxHp, target.hp + healAmt)
 		end
 		if result.shield then
 			target.shield = math.max(target.shield, result.shield)
 		end
-		if result.stunTurns and target.hp > 0 then
+		if not dodged and result.stunTurns and target.hp > 0 then
 			if target.stun > 0 or target.stunGuard > 0 then
 				-- Steadfast (抗): the stun does not take.
 				result.stunTurns = nil
@@ -829,6 +897,10 @@ function BattleConfig.act(battle: Battle, actor: Unit, random: () -> number): Ac
 		end
 		if wounded then
 			local amount = math.floor(actor.atk * 1.8)
+			local hooks = battle.hooks
+			if hooks and hooks.modifyHeal then
+				amount = math.max(1, math.floor(hooks.modifyHeal(actor, wounded, amount)))
+			end
 			wounded.hp = math.min(wounded.maxHp, wounded.hp + amount)
 			return {
 				actor = actor.uid,
@@ -838,7 +910,11 @@ function BattleConfig.act(battle: Battle, actor: Unit, random: () -> number): Ac
 		end
 	end
 
-	return { actor = actor.uid, kind = "hit", hits = { strike(actor, pickTarget(actor, foes), random, 1) } }
+	return {
+		actor = actor.uid,
+		kind = "hit",
+		hits = { strike(battle, actor, pickTarget(battle, actor, foes), random, 1) },
+	}
 end
 
 function BattleConfig.sideHp(battle: Battle, side: Side): (number, number)
