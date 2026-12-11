@@ -570,6 +570,7 @@ tool("rebirth ceremony", "lune", { "run", "tools/verify/rebirthcinematic.luau" }
 
 -- Hero roster: every hero has a technique, a sprite and bond traits; summon tiers still sum to 100.
 tool("hero roster", "lune", { "run", "tools/verify/heroes.luau" }, lastLines(1))
+tool("hero passives", "lune", { "run", "tools/verify/passives.luau" }, lastLines(1))
 
 -- Intro audio gate, arena cue flags, hit variants and the verified asset library, headless.
 tool("audio gate", "lune", { "run", "tools/verify/audio.luau" }, lastLines(2))

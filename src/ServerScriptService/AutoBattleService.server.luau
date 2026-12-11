@@ -32,6 +32,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
+local HeroPassives = require(ReplicatedStorage.Shared.HeroPassives)
 
 local BountyProgress = require(ServerScriptService.Bounties.BountyProgress)
 local GearService = require(ServerScriptService.Gear.GearService)
@@ -208,6 +209,35 @@ local function readLineup(player: Player): { UnitTemplate }
 	return BattleConfig.StarterSquad
 end
 
+local function readHeroLevels(player: Player): { [string]: number }
+	local levels: { [string]: number } = {}
+	local raw = player:GetAttribute("MurimLineupJSON")
+	if type(raw) ~= "string" then
+		return levels
+	end
+	local ok, decoded = pcall(function(): unknown
+		return HttpService:JSONDecode(raw)
+	end)
+	if not ok or type(decoded) ~= "table" then
+		return levels
+	end
+	for _, entry in ipairs(decoded :: { unknown }) do
+		if type(entry) == "table" then
+			local row = entry :: { [string]: unknown }
+			if type(row.heroId) == "string" and type(row.level) == "number" and row.level == row.level then
+				levels[row.heroId] = math.floor(row.level)
+			end
+		end
+	end
+	return levels
+end
+
+local function buildAllies(player: Player, state: PlayerState): ({ Unit }, HeroPassives.PassiveState)
+	local allies = BattleConfig.buildSquad(readLineup(player), state.level)
+	local pstate = HeroPassives.applyToSquad(allies, readHeroLevels(player), state.level)
+	return allies, pstate
+end
+
 local function teamPower(squad: { Unit }): number
 	local total = 0
 	for _, unit in squad do
@@ -273,7 +303,7 @@ local function currentStage(state: PlayerState): number
 end
 
 local function sync(player: Player, state: PlayerState)
-	local squad = BattleConfig.buildSquad(readLineup(player), state.level)
+	local squad = buildAllies(player, state)
 	local power = teamPower(squad)
 	player:SetAttribute("BattleTeamPower", power)
 	player:SetAttribute("BattleHighestStage", state.highestCleared)
@@ -379,12 +409,13 @@ local function runBattle(
 	encounter: Encounter?
 ): (Result?, number)
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
-	local allies = BattleConfig.buildSquad(readLineup(player), state.level)
-	local enemies = if encounter
+	local allies, pstate = buildAllies(player, state)
+	local enemies: { Unit } = if encounter
 		then encounter.enemies
 		elseif mode == "story" then BattleConfig.buildStoryEnemies(stage)
 		else BattleConfig.buildIdleWave(stage, state.wave)
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
+	HeroPassives.attach(battle, pstate)
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
 
@@ -432,12 +463,26 @@ local function runBattle(
 		return nil, 0
 	end
 
+	local function emitAction(round: number, actor: Unit, action: BattleConfig.Action): boolean
+		local payload: BattleRemotes.ActionPayload = {
+			id = id,
+			round = round,
+			action = action,
+			fx = actionFx(actor, action),
+			energy = energyMeters(battle),
+			charging = chargingBosses(battle),
+		}
+		remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
+		return pause(player, state, BattleConfig.ACTION_SECONDS)
+	end
+
 	local result: Result = "timeout"
 	local finished = false
 	local rounds = roundCap
 	for round = 1, roundCap do
 		battle.round = round
 		rounds = round
+		HeroPassives.onRoundStart(battle, pstate)
 		remotes[BattleRemotes.BattleRound]:FireClient(player, { id = id, round = round } :: BattleRemotes.RoundPayload)
 		for _, actor in BattleConfig.turnOrder(battle) do
 			if mode == "idle" and (state.pendingStage or state.encounter or state.restage) then
@@ -445,19 +490,41 @@ local function runBattle(
 				finished = true
 				break
 			end
-			local action = BattleConfig.act(battle, actor, random)
-			if action then
-				local payload: BattleRemotes.ActionPayload = {
-					id = id,
-					round = round,
-					action = action,
-					fx = actionFx(actor, action),
-					energy = energyMeters(battle),
-					charging = chargingBosses(battle),
-				}
-				remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
-				if not pause(player, state, BattleConfig.ACTION_SECONDS) then
+			local skip, poisonHit, preHp = HeroPassives.beforeAct(battle, pstate, actor)
+			if poisonHit then
+				local dotAction: BattleConfig.Action = { actor = actor.uid, kind = "hit", hits = { poisonHit } }
+				if not emitAction(round, actor, dotAction) then
 					return nil, rounds
+				end
+			end
+			if not skip then
+				local action = BattleConfig.act(battle, actor, random)
+				if action then
+					local extraTurn = HeroPassives.afterAct(battle, pstate, actor, action, preHp)
+					if not emitAction(round, actor, action) then
+						return nil, rounds
+					end
+					local chain = 0
+					while
+						extraTurn
+						and chain < HeroPassives.MAX_EXTRA_ACTIONS_PER_TURN
+						and not BattleConfig.outcome(battle)
+						and actor.hp > 0
+					do
+						chain += 1
+						local bonusPreHp: { [string]: number } = {}
+						for _, u in battle.units do
+							bonusPreHp[u.uid] = u.hp
+						end
+						local bonusAction = BattleConfig.act(battle, actor, random)
+						if not bonusAction then
+							break
+						end
+						extraTurn = HeroPassives.afterAct(battle, pstate, actor, bonusAction, bonusPreHp)
+						if not emitAction(round, actor, bonusAction) then
+							return nil, rounds
+						end
+					end
 				end
 			end
 			local outcome = BattleConfig.outcome(battle)
