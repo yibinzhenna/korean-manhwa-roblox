@@ -13,6 +13,7 @@ local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
 local Economy = require(script.Parent.Economy)
 local FeatConfig = require(script.Parent.FeatConfig)
+local FestivalConfig = require(script.Parent.FestivalConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local TowerConfig = require(script.Parent.TowerConfig)
 
@@ -26,6 +27,8 @@ export type State = {
 	}?,
 	-- The UTC day (Economy.dayId) on this client's copy of the server clock; the Daily Deal row needs it.
 	day: number?,
+	-- This client's copy of the server clock, in seconds; marks the row of a mode whose festival is running.
+	now: number?,
 	shop: { shopDealDay: number }?,
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
@@ -57,7 +60,12 @@ local AgendaConfig = {
 	-- LocalPlayer attribute (set by AgendaUI on this client only): how many rows are alerting.
 	ALERT_ATTRIBUTE = "AgendaAlerts",
 	WAITING = "...",
+	-- Added to the row of the mode whose festival (FestivalConfig) is running.
+	FESTIVAL_MARK = " · Festival 2x",
 }
+
+-- Row id -> the FestivalConfig mode that pays more in it.
+local FESTIVAL_ROW = { tower = "tower", duel = "duel", rush = "rush" }
 
 local function plural(count: number, one: string, many: string): string
 	return if count == 1 then `1 {one}` else `{count} {many}`
@@ -251,6 +259,16 @@ function AgendaConfig.build(state: State): { Item }
 	local items = { bounties(state), deal(state), tower(state), rush(state), duels(state), raid(state) }
 	for _, entry in feats(state) do
 		table.insert(items, entry)
+	end
+	-- 節慶: the mode a running festival pays more in says so, once its own text is known.
+	local now = state.now
+	local festival = if type(now) == "number" then FestivalConfig.active(now) else nil
+	if festival then
+		for _, entry in items do
+			if FESTIVAL_ROW[entry.id] == festival.mode and not entry.locked and entry.text ~= AgendaConfig.WAITING then
+				entry.text ..= AgendaConfig.FESTIVAL_MARK
+			end
+		end
 	end
 	return items
 end
