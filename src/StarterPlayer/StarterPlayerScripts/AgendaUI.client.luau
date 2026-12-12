@@ -382,6 +382,8 @@ local function render()
 	local now = Workspace:GetServerTimeNow()
 	state.now = now
 	state.day = math.floor(now / SECONDS_PER_DAY)
+	local highestStage = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	state.story = if type(highestStage) == "number" then { highestStage = highestStage } else nil
 	local items = AgendaConfig.build(state)
 	local alerts = AgendaConfig.alerts(items) + (if playtimeWaiting > 0 then 1 else 0)
 	player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)
@@ -477,6 +479,7 @@ end)
 -- dot follow, open or not.
 player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(function()
 	stale = true
+	render()
 end)
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
