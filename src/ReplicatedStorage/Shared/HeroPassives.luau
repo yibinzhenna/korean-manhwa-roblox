@@ -742,7 +742,13 @@ function HeroPassives.afterAct(
 						end
 					end
 					if shredPct > 0 then
-						pstate.defShred[t.uid] = { turns = shredTurns, pct = shredPct }
+						-- A weaker shred never replaces a stronger one still running; it only tops up its turns.
+						local shred = pstate.defShred[t.uid]
+						if not shred or shredPct >= shred.pct then
+							pstate.defShred[t.uid] = { turns = shredTurns, pct = shredPct }
+						else
+							shred.turns = math.max(shred.turns, shredTurns)
+						end
 					end
 				end
 			end
