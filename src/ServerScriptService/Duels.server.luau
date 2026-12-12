@@ -1,0 +1,429 @@
+--!strict
+
+-- 論劍 Duels: the server side of fights against other players' saved teams (profile key `duels`).
+--
+-- The client can only ask to refresh, to reroll its rivals, or to fight rival 1..3 of the ones this server
+-- offered. The rivals, their teams, the points and the Gems are decided here. A rival is another player's
+-- published defense (DuelConfig.DEFENSE_STORE) whose power (DuelConfig.POWER_STORE) is close to the
+-- challenger's, or a shadow of the challenger's own team when the stores have too few or cannot be read.
+-- Every store call is protected, so Duels still work with shadows alone. A duel never writes to the
+-- defender: only the challenger's attempts, points and Gems change.
+--
+-- The fight itself is the arena's: ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService).
+-- Attempts come back at 00:00 UTC and points start over each TowerConfig week, both lazily
+-- (DuelConfig.rollover). The week's points are reported to the "duel" Rankings board.
+
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
+local PlayerData = require(script.Parent.Persistence.PlayerData)
+
+local SECTION_NAME = "duels"
+local STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE
+-- Minimum seconds between any two remote calls from one player.
+local ACTION_COOLDOWN = 0.5
+local STAGE_NAME = "Duel"
+
+local Actions = DuelRemotes.Actions
+
+type Rival = {
+	name: string,
+	power: number,
+	tier: number,
+	beaten: boolean,
+	defense: DuelConfig.Defense,
+}
+
+type State = {
+	save: DuelConfig.SaveData,
+	rivals: { Rival },
+	-- The challenger's power when the rivals were rolled.
+	power: number,
+	-- Rolls made this session; moves the window over the candidates.
+	roll: number,
+	lastAttempt: number?,
+	lastReroll: number?,
+	publishedAt: number?,
+	-- True while a roll or a fight is running for this player.
+	busy: boolean,
+	fighting: boolean,
+}
+
+local states: { [Player]: State } = {}
+local lastAction: { [Player]: number } = {}
+local warned: { [string]: boolean } = {}
+local syncRemote: RemoteEvent
+
+local function warnOnce(key: string, message: string)
+	if not warned[key] then
+		warned[key] = true
+		warn(message)
+	end
+end
+
+local function isUnlocked(player: Player): boolean
+	return DuelConfig.isUnlocked(player:GetAttribute(STAGE_ATTRIBUTE))
+end
+
+-- The team the arena fights with: the server-written lineup attribute, else the starters.
+local function ownDefense(player: Player): DuelConfig.Defense
+	local lineup: { BattleConfig.UnitTemplate } = {}
+	local raw = player:GetAttribute("MurimLineup")
+	if type(raw) == "string" then
+		local ok, decoded = pcall(function(): unknown
+			return HttpService:JSONDecode(raw)
+		end)
+		if ok then
+			lineup = DuelConfig.sanitizeLineup(decoded)
+		end
+	end
+	return {
+		name = string.sub(player.Name, 1, DuelConfig.MAX_NAME_LENGTH),
+		level = DuelConfig.sanitizeLevel(player:GetAttribute("BattleSquadLevel")),
+		lineup = if #lineup > 0 then lineup else BattleConfig.StarterSquad,
+	}
+end
+
+local function sync(player: Player, notice: DuelRemotes.Notice?)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local now = os.time()
+	local rivals: { DuelRemotes.Rival } = {}
+	for slot, rival in state.rivals do
+		rivals[slot] = { name = rival.name, power = rival.power, tier = rival.tier, beaten = rival.beaten }
+	end
+	local snapshot: DuelRemotes.Snapshot = {
+		unlocked = isUnlocked(player),
+		attemptsLeft = DuelConfig.attemptsLeft(state.save),
+		points = state.save.points,
+		power = state.power,
+		rivals = rivals,
+		cooldownEndsAt = if state.lastAttempt then state.lastAttempt + DuelConfig.ATTEMPT_COOLDOWN_SECONDS else 0,
+		rerollEndsAt = if state.lastReroll then state.lastReroll + DuelConfig.REROLL_COOLDOWN_SECONDS else 0,
+		resetsAt = DuelConfig.getResetTime(now),
+		fighting = state.fighting,
+	}
+	syncRemote:FireClient(player, snapshot, notice)
+end
+
+-- Stores --------------------------------------------------------------------------------------------------
+
+-- Writes the player's team for others to fight, at most once every PUBLISH_SECONDS. Yields.
+local function publish(player: Player, state: State, defense: DuelConfig.Defense, power: number)
+	local now = os.time()
+	if state.publishedAt and now - state.publishedAt < DuelConfig.PUBLISH_SECONDS then
+		return
+	end
+	state.publishedAt = now
+	local key = tostring(player.UserId)
+	local ok, err = pcall(function()
+		DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE):SetAsync(key, defense)
+		DataStoreService:GetOrderedDataStore(DuelConfig.POWER_STORE):SetAsync(key, power)
+	end)
+	if not ok then
+		-- Not published: try again on the next roll.
+		state.publishedAt = nil
+		warnOnce("publish", `[Duels] publishing a defense failed: {err}`)
+	end
+end
+
+-- Other players' defenses near `power`, at most RIVAL_COUNT. Yields; empty when the stores cannot be read.
+local function readRivals(selfKey: string, power: number, roll: number): { DuelConfig.Defense }
+	local found: { DuelConfig.Defense } = {}
+	local ok, err = pcall(function()
+		local low, high = DuelConfig.band(power)
+		-- Alternate ends of the band so rerolls reach both weaker and stronger rivals.
+		local page = DataStoreService:GetOrderedDataStore(DuelConfig.POWER_STORE)
+			:GetSortedAsync(roll % 2 == 0, DuelConfig.CANDIDATE_COUNT, low, high)
+			:GetCurrentPage()
+		local keys: { string } = {}
+		for _, item in page do
+			if type(item.key) == "string" then
+				table.insert(keys, item.key)
+			end
+		end
+		local store = DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE)
+		for _, key in DuelConfig.pickRivals(keys, selfKey, roll // 2, DuelConfig.RIVAL_COUNT) do
+			local defense = DuelConfig.sanitizeDefense(store:GetAsync(key))
+			if defense then
+				table.insert(found, defense)
+			end
+		end
+	end)
+	if not ok then
+		warnOnce("read", `[Duels] reading rivals failed: {err}`)
+	end
+	return found
+end
+
+-- Offers a new set of rivals: real ones first, shadows for the rest, weakest first. Yields.
+local function rollRivals(player: Player, state: State)
+	local own = ownDefense(player)
+	local power = DuelConfig.power(own)
+	local roll = state.roll
+	state.roll += 1
+	publish(player, state, own, power)
+	local defenses = readRivals(tostring(player.UserId), power, roll)
+	if states[player] ~= state then
+		return
+	end
+	local shadows = 0
+	while #defenses < DuelConfig.RIVAL_COUNT do
+		shadows += 1
+		table.insert(defenses, DuelConfig.shadow(own, shadows))
+	end
+	local rivals: { Rival } = {}
+	for _, defense in defenses do
+		local rivalPower = DuelConfig.power(defense)
+		table.insert(rivals, {
+			name = defense.name,
+			power = rivalPower,
+			tier = DuelConfig.tier(power, rivalPower),
+			beaten = false,
+			defense = defense,
+		})
+	end
+	table.sort(rivals, function(a: Rival, b: Rival): boolean
+		return a.power < b.power
+	end)
+	state.rivals = rivals
+	state.power = power
+end
+
+-- Fight and rewards ---------------------------------------------------------------------------------------
+
+-- Fights the rival's team in the player's arena and yields until it ends. Nil when it could not be fought.
+local function fight(player: Player, rival: Rival): string?
+	local bridge = ServerStorage:FindFirstChild("ArenaBattleBridge")
+	local run = if bridge then bridge:FindFirstChild("RunStoryline") else nil
+	if not (run and run:IsA("BindableFunction")) then
+		warn("[Duels] ArenaBattleBridge.RunStoryline missing; duel not fought")
+		return nil
+	end
+	local ok, outcome = pcall(function(): unknown
+		return run:Invoke(player, 1, `{STAGE_NAME} · {rival.name}`, DuelConfig.buildUnits(rival.defense))
+	end)
+	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") then
+		return outcome :: string
+	end
+	return nil
+end
+
+local function grantGems(player: Player, amount: number)
+	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = if bridge then bridge:FindFirstChild("GrantGems") else nil
+	if not (grant and grant:IsA("BindableFunction")) then
+		warn("[Duels] StoryEconomyBridge.GrantGems missing; reward skipped")
+		return
+	end
+	local ok, granted = pcall(function(): unknown
+		return grant:Invoke(player, amount)
+	end)
+	if not ok or granted ~= true then
+		warn("[Duels] StoryEconomyBridge.GrantGems failed; reward skipped")
+	end
+end
+
+local function allBeaten(state: State): boolean
+	for _, rival in state.rivals do
+		if not rival.beaten then
+			return false
+		end
+	end
+	return true
+end
+
+local function attempt(player: Player, state: State, slot: unknown)
+	local save = state.save
+	local now = os.time()
+	DuelConfig.rollover(save, now)
+	local refusal = DuelConfig.planAttempt(save, player:GetAttribute(STAGE_ATTRIBUTE), state.lastAttempt, now)
+	if refusal then
+		local wait = DuelConfig.cooldownRemaining(state.lastAttempt, DuelConfig.ATTEMPT_COOLDOWN_SECONDS, now)
+		local message = if refusal == "locked"
+			then `Clear story stage {DuelConfig.UNLOCK_STAGE} to open Duels.`
+			elseif refusal == "spent" then "No duels left today. They return at midnight UTC."
+			else `Catch your breath: {wait}s until the next duel.`
+		sync(player, { ok = false, message = message })
+		return
+	end
+	local rival = if type(slot) == "number" and slot == slot and slot % 1 == 0 then state.rivals[slot] else nil
+	if not rival or rival.beaten then
+		sync(player)
+		return
+	end
+
+	-- The team may have changed since the rivals were rolled: the win pays for the team that fights now.
+	state.power = DuelConfig.power(ownDefense(player))
+	for _, offered in state.rivals do
+		offered.tier = DuelConfig.tier(state.power, offered.power)
+	end
+
+	local previousAttempt = state.lastAttempt
+	state.lastAttempt = now
+	state.busy = true
+	state.fighting = true
+	sync(player)
+	local outcome = fight(player, rival)
+	state.fighting = false
+	if states[player] ~= state then
+		return
+	end
+	if not outcome then
+		-- Never fought: the attempt is not spent.
+		state.busy = false
+		state.lastAttempt = previousAttempt
+		sync(player, { ok = false, message = "The arena is busy. Try again in a moment." })
+		return
+	end
+
+	DuelConfig.rollover(save, os.time())
+	save.attempts = math.min(save.attempts + 1, DuelConfig.DAILY_ATTEMPTS)
+	local notice: DuelRemotes.Notice
+	if outcome == "victory" then
+		local points = DuelConfig.TIER_POINTS[rival.tier]
+		local gems = DuelConfig.TIER_GEMS[rival.tier]
+		rival.beaten = true
+		save.points = math.min(save.points + points, DuelConfig.MAX_POINTS)
+		grantGems(player, gems)
+		LeaderboardScores.report(player, DuelConfig.BOARD_ID, save.points)
+		notice = { ok = true, message = `{rival.name} yields: +{points} points, {gems} Gems.` }
+		if allBeaten(state) then
+			rollRivals(player, state)
+			if states[player] ~= state then
+				return
+			end
+		end
+	else
+		notice = { ok = false, message = `{rival.name} stands. Grow stronger and try again.` }
+	end
+	state.busy = false
+	sync(player, notice)
+end
+
+local function reroll(player: Player, state: State)
+	if not isUnlocked(player) then
+		sync(player)
+		return
+	end
+	local now = os.time()
+	local wait = DuelConfig.cooldownRemaining(state.lastReroll, DuelConfig.REROLL_COOLDOWN_SECONDS, now)
+	if wait > 0 then
+		sync(player, { ok = false, message = `New rivals can be sought in {wait}s.` })
+		return
+	end
+	state.lastReroll = now
+	state.busy = true
+	rollRivals(player, state)
+	if states[player] ~= state then
+		return
+	end
+	state.busy = false
+	sync(player)
+end
+
+local function refresh(player: Player, state: State)
+	DuelConfig.rollover(state.save, os.time())
+	if #state.rivals == 0 and isUnlocked(player) then
+		state.busy = true
+		rollRivals(player, state)
+		if states[player] ~= state then
+			return
+		end
+		state.busy = false
+	end
+	sync(player)
+end
+
+local handlers: { [string]: (Player, State, unknown) -> () } = {
+	[Actions.Refresh] = refresh,
+	[Actions.Reroll] = reroll,
+	[Actions.Attempt] = attempt,
+}
+
+local function onAction(player: Player, action: unknown, slot: unknown)
+	local state = states[player]
+	if not state or typeof(action) ~= "string" or state.busy then
+		return
+	end
+	local handler = handlers[action]
+	if not handler then
+		return
+	end
+	local now = os.clock()
+	if now - (lastAction[player] or 0) < ACTION_COOLDOWN then
+		return
+	end
+	lastAction[player] = now
+	handler(player, state, slot)
+end
+
+local function writeProfile(player: Player, profile: PlayerData.Profile)
+	local state = states[player]
+	if state then
+		profile.duels = DuelConfig.sanitize(state.save, os.time())
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	if states[player] then
+		return
+	end
+	local profile = PlayerData.waitForProfile(player)
+	if not profile or player.Parent ~= Players or states[player] then
+		return
+	end
+	local now = os.time()
+	local save = DuelConfig.sanitize(profile.duels, now)
+	DuelConfig.rollover(save, now)
+	states[player] = { save = save, rivals = {}, power = 0, roll = 0, busy = false, fighting = false }
+	sync(player)
+end
+
+local function onPlayerRemoving(player: Player)
+	PlayerData.releaseSection(player, SECTION_NAME)
+	states[player] = nil
+	lastAction[player] = nil
+end
+
+local function createRemotes(): RemoteEvent
+	local folder = ReplicatedStorage:FindFirstChild(DuelRemotes.FOLDER_NAME)
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = DuelRemotes.FOLDER_NAME
+		folder.Parent = ReplicatedStorage
+	end
+	assert(folder, "DuelRemotes folder missing")
+
+	local remotes: { [string]: RemoteEvent } = {}
+	for _, name in { DuelRemotes.ACTION, DuelRemotes.SYNC } do
+		local remote = folder:FindFirstChild(name) :: RemoteEvent?
+		if not remote then
+			local created = Instance.new("RemoteEvent")
+			created.Name = name
+			created.Parent = folder
+			remote = created
+		end
+		remotes[name] = remote :: RemoteEvent
+	end
+	remotes[DuelRemotes.ACTION].OnServerEvent:Connect(onAction)
+	return remotes[DuelRemotes.SYNC]
+end
+
+syncRemote = createRemotes()
+PlayerData.registerSection(SECTION_NAME, writeProfile)
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, player)
+end

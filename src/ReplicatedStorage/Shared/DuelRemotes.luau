@@ -1,0 +1,54 @@
+--!strict
+
+-- Remote names and payload types for 論劍 Duels.
+-- Client -> server: DuelAction:FireServer(action, slot?). The slot only names one of the rivals the server
+-- offered; the rival's team, the points and the Gems are the server's.
+-- Server -> client: DuelSync:FireClient(snapshot, notice?).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+export type Rival = {
+	name: string,
+	power: number,
+	-- 1 weaker, 2 even, 3 stronger (DuelConfig.tier).
+	tier: number,
+	beaten: boolean,
+}
+
+export type Snapshot = {
+	unlocked: boolean,
+	attemptsLeft: number,
+	points: number,
+	power: number,
+	rivals: { Rival },
+	-- os.time() values; 0 when there is nothing to wait for.
+	cooldownEndsAt: number,
+	rerollEndsAt: number,
+	resetsAt: number,
+	fighting: boolean,
+}
+
+export type Notice = {
+	ok: boolean,
+	message: string,
+}
+
+local DuelRemotes = {
+	FOLDER_NAME = "DuelRemotes",
+	ACTION = "DuelAction",
+	SYNC = "DuelSync",
+	PANEL_NAME = "Duels",
+
+	Actions = {
+		Refresh = "refresh",
+		Reroll = "reroll",
+		Attempt = "attempt", -- (slot: number)
+	},
+}
+
+function DuelRemotes.getRemote(name: string): RemoteEvent
+	local folder = ReplicatedStorage:WaitForChild(DuelRemotes.FOLDER_NAME)
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return DuelRemotes

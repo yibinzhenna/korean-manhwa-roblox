@@ -28,7 +28,8 @@
 		"Tower",
 		"Rankings",
 		"Redeem",
-		"BossRush"
+		"BossRush",
+		"Duels"
 	],
 	"panelButtons": [
 		"MurimArena/Root/BottomNav/Heroes",
