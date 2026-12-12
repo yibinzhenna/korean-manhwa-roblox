@@ -17,12 +17,15 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 script.Parent:WaitForChild("StorylineDialogue") -- sibling modules may be cloned after this script starts
 local StorylineDialogue = require(script.Parent.StorylineDialogue)
 script.Parent:WaitForChild("BossEntrance")
 local BossEntrance = require(script.Parent.BossEntrance)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
+
+local UNLOCK_NOTICE_SECONDS = 8
 
 type Snapshot = StorylineRemotes.Snapshot
 type Result = StorylineRemotes.Result
@@ -462,11 +465,11 @@ render = function()
 	end
 end
 
-local function showNotice(message: string)
+local function showNotice(message: string, seconds: number?)
 	noticeToken += 1
 	local token = noticeToken
 	notice.Text = message
-	task.delay(4, function()
+	task.delay(seconds or 4, function()
 		if token == noticeToken then
 			notice.Text = ""
 		end
@@ -591,6 +594,12 @@ onChallenge = function(index: number)
 		for _, line in stage.outro do
 			table.insert(victoryLines, line)
 		end
+		-- What this clear opened. Said as the scene's last line, which is on screen on every device, and
+		-- again in the panel's notice for a player who skipped the scene.
+		local opened = if not hard and result.firstClear then AgendaConfig.unlockNotice(index) else nil
+		if opened then
+			table.insert(victoryLines, { speaker = "", side = "narrator", text = opened })
+		end
 		playScene({
 			banner = if rewards then `Victory · {rewardText(rewards)}` else "Victory",
 			lines = victoryLines,
@@ -599,6 +608,10 @@ onChallenge = function(index: number)
 		if not hard and result.firstClear and act and nextAct and index == act.lastStage then
 			selectedAct = nextAct.number
 			showNotice(`Act {nextAct.numeral} · {nextAct.title} is open.`)
+		end
+		-- A mode opening matters more than the next act, whose tab is already selected.
+		if opened then
+			showNotice(opened, UNLOCK_NOTICE_SECONDS)
 		end
 	else
 		playScene({

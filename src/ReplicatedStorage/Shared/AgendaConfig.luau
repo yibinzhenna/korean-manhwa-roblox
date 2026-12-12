@@ -15,6 +15,7 @@ local Economy = require(script.Parent.Economy)
 local FeatConfig = require(script.Parent.FeatConfig)
 local FestivalConfig = require(script.Parent.FestivalConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
+local StorylineConfig = require(script.Parent.StorylineConfig)
 local TowerConfig = require(script.Parent.TowerConfig)
 
 -- The fields of each service's sync snapshot that the list reads.
@@ -286,6 +287,38 @@ function AgendaConfig.build(state: State): { Item }
 		end
 	end
 	return items
+end
+
+local function listed(names: { string }): string
+	if #names <= 1 then
+		return names[1] or ""
+	end
+	return `{table.concat(names, ", ", 1, #names - 1)} and {names[#names]}`
+end
+
+-- What the first clear of a story stage opens, as one line for the player; nil when it opens nothing.
+function AgendaConfig.unlockNotice(stage: number): string?
+	local modes: { string } = {}
+	if stage == BossRushConfig.UNLOCK_STAGE then
+		table.insert(modes, "Boss Rush")
+	end
+	if stage == DuelConfig.UNLOCK_STAGE then
+		table.insert(modes, "Duels")
+	end
+	if stage == RaidConfig.UNLOCK_STAGE then
+		table.insert(modes, "Demon Raid")
+	end
+	local parts: { string } = {}
+	if #modes > 0 then
+		table.insert(parts, `{listed(modes)} on the Tower board`)
+	end
+	if stage == StorylineConfig.HARD_UNLOCK_STAGE then
+		table.insert(parts, "Hard mode here")
+	end
+	if #parts == 0 then
+		return nil
+	end
+	return `Now open: {table.concat(parts, "; ")}.`
 end
 
 -- How many rows are alerting.
