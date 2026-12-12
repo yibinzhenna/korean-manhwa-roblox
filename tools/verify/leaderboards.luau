@@ -110,9 +110,9 @@ local function newWorld()
 			data[name] = values
 		end
 		local store = {}
-		function store.SetAsync(_self: any, key: string, value: number)
-			values[key] = value
-			table.insert(world.writes, `{name}:{key}={value}`)
+		function store.UpdateAsync(_self: any, key: string, transform: (number?) -> number)
+			values[key] = transform(values[key])
+			table.insert(world.writes, `{name}:{key}={values[key]}`)
 		end
 		function store.GetSortedAsync(_self: any, ascending: boolean, pageSize: number): any
 			world.reads += 1
@@ -292,6 +292,17 @@ do
 	w.now += Config.WRITE_SECONDS
 	s.flush()
 	equal(w.data.RankStageV1["3"], 25, "the failed score is written once the store is back")
+end
+
+do
+	-- A session that starts from an older profile never lowers the stored record.
+	local w = newWorld()
+	local s = w.service
+	s.report(5, "stage", 80)
+	s.forget(5)
+	s.report(5, "stage", 60)
+	s.flush()
+	equal(w.data.RankStageV1["5"], 80, "a lower score from a later session does not lower the record")
 end
 
 -- Wiring ---------------------------------------------------------------------------------------------------

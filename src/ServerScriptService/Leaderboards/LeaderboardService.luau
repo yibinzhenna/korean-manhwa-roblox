@@ -17,7 +17,7 @@ local LeaderboardRemotes = require(ReplicatedStorage.Shared.LeaderboardRemotes)
 local LeaderboardService = {}
 
 export type Deps = {
-	-- Returns an OrderedDataStore (SetAsync, GetSortedAsync). May throw.
+	-- Returns an OrderedDataStore (UpdateAsync, GetSortedAsync). May throw.
 	getStore: (name: string) -> any,
 	-- A user's name for a board row. May throw.
 	getName: (userId: number) -> string,
@@ -77,7 +77,10 @@ function LeaderboardService.new(deps: Deps)
 		entry.writtenAt = deps.now()
 		local ok, err = pcall(function()
 			local store = deps.getStore(LeaderboardConfig.storeName(board, entry.period))
-			store:SetAsync(tostring(userId), score)
+			-- Never lowers a stored score: a session that loaded an older profile must not undo a record.
+			store:UpdateAsync(tostring(userId), function(stored: unknown): number
+				return math.max(score, LeaderboardConfig.sanitizeScore(stored))
+			end)
 		end)
 		if not ok then
 			warnOnce(`write:{board.id}`, `[Leaderboards] writing {board.id} failed: {err}`)
