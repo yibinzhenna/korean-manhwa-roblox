@@ -35,7 +35,7 @@ export type SaveData = {
 	used: { [string]: boolean },
 }
 
--- "ok", "unknown", "expired" or "used".
+-- "ok", "unknown", "expired", "used" or "full" (the save already records MAX_USED codes).
 export type Outcome = string
 
 local RedeemConfig = {}
@@ -164,6 +164,14 @@ function RedeemConfig.check(save: SaveData, input: unknown, now: number, live: {
 	if entry.expiresAt and now >= entry.expiresAt then
 		return "expired", entry
 	end
+	-- The record holds MAX_USED codes; one more would be dropped on save and could then be used twice.
+	local count = 0
+	for _ in save.used do
+		count += 1
+	end
+	if count >= RedeemConfig.MAX_USED then
+		return "full", entry
+	end
 	return "ok", entry
 end
 
@@ -198,6 +206,8 @@ function RedeemConfig.message(outcome: Outcome, entry: Code?): string
 		return "You have already used this code."
 	elseif outcome == "expired" then
 		return "This code has expired."
+	elseif outcome == "full" then
+		return "You cannot use any more gift codes."
 	end
 	return "No gift answers to that code."
 end

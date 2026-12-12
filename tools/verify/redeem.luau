@@ -189,6 +189,22 @@ do
 	equal(Config.sanitize(save).used.SPRING, true, "a used live code is saved")
 	local builtOutcome, builtEntry = Config.check(Config.createDefault(), builtIn, NOW, { [builtIn] = live.BIG })
 	check(builtOutcome == "ok" and builtEntry == Config.Codes[1], "the built-in code wins at lookup too")
+	-- A full record refuses new codes instead of paying one it cannot remember.
+	local full = Config.createDefault()
+	for index = 1, Config.MAX_USED - 1 do
+		full.used[string.format("U%03d", index)] = true
+	end
+	equal((Config.redeem(full, "SPRING", NOW, live)), "ok", "the last free slot can be used")
+	local fullOutcome = Config.redeem(full, "BIG", NOW, live)
+	equal(fullOutcome, "full", "a full record refuses a new code")
+	equal(full.used.BIG, nil, "a refused code is not marked used")
+	equal((Config.redeem(full, "SPRING", NOW, live)), "used", "a full record still knows its codes")
+	check(#Config.message("full", live.BIG) >= 10, "message for full")
+	local fullCount = 0
+	for _ in Config.sanitize(full).used do
+		fullCount += 1
+	end
+	equal(fullCount, Config.MAX_USED, "a full record survives a save whole")
 	check(Config.LIVE_REFRESH_SECONDS >= 60, "live codes must not be read more than once a minute")
 end
 
