@@ -114,7 +114,10 @@ do
 	local walletLoaded = true
 	local walletThrows = false
 	local profiles: { [any]: any } = {}
-	local flushes = 0
+	local saves = 0
+	local saveWorks = true
+	local clock = 0
+	local onWait: (() -> ())? = nil
 	local events: { string } = {}
 	local writer: any = nil
 	local added: { (any) -> () } = {}
@@ -200,8 +203,9 @@ do
 				return profiles[player]
 			end,
 			releaseSection = function() end,
-			flush = function()
-				flushes += 1
+			saveNow = function(): boolean
+				saves += 1
+				return saveWorks
 			end,
 		},
 	}
@@ -230,6 +234,17 @@ do
 				spawn = function(callback: (...any) -> (), ...: any)
 					callback(...)
 				end,
+				wait = function(seconds: number?)
+					clock += seconds or 0.03
+					if onWait then
+						onWait()
+					end
+				end,
+			},
+			os = {
+				clock = function(): number
+					return clock
+				end,
 			},
 			warn = function()
 				warnings += 1
@@ -247,21 +262,30 @@ do
 	end
 
 	local alice = newPlayer(1, { purchases = { receipts = { "old" } } })
-	-- Before the profile is loaded nothing is paid.
-	equal(receipt(1, 111, "p1"), NOT_YET, "receipt before the save is loaded")
+	-- A save that never loads: the receipt waits, then is left for Roblox to retry, unpaid.
+	equal(receipt(1, 111, "p0"), NOT_YET, "receipt whose save never loads")
+	check(clock >= 20 and clock < 30, "the receipt waits about 20 seconds for the save")
 	equal(wallets[alice], 0, "no Gems before the save is loaded")
-	added[1](alice)
+	-- A receipt delivered while the save is loading is paid once it has loaded.
+	onWait = function()
+		onWait = nil
+		added[1](alice)
+	end
+	equal(receipt(1, 111, "p0"), GRANTED, "receipt delivered during the load")
+	equal(wallets[alice], Test.Packs[1].gems, "the receipt delivered during the load is paid")
+	wallets[alice] = 0
+	saves = 0
 
 	equal(receipt(1, 111, "p1"), GRANTED, "a pack is granted")
 	equal(wallets[alice], Test.Packs[1].gems, "the pack's Gems are paid")
-	equal(flushes, 1, "a save is requested")
+	equal(saves, 1, "the purchase is written before it is granted")
 	equal(events[#events], `GemPack:{Test.Packs[1].gems}`, "the purchase is recorded")
 	-- Roblox delivering the same receipt again pays nothing more.
 	equal(receipt(1, 111, "p1"), GRANTED, "a repeated receipt is acknowledged")
 	equal(wallets[alice], Test.Packs[1].gems, "a repeated receipt pays nothing")
 	equal(receipt(1, 111, "old"), GRANTED, "a receipt from the save is acknowledged")
 	equal(wallets[alice], Test.Packs[1].gems, "a receipt from the save pays nothing")
-	equal(flushes, 1, "no save for a repeated receipt")
+	equal(saves, 1, "no write for a receipt the store already holds")
 	-- A second purchase of the same pack, and another pack.
 	equal(receipt(1, 111, "p2"), GRANTED, "the same pack again")
 	equal(receipt(1, 222, "p3"), GRANTED, "another pack")
@@ -285,17 +309,36 @@ do
 		walletThrows = mode == "throws"
 		equal(receipt(1, 111, `w-{mode}`), NOT_YET, `wallet {mode}: not processed`)
 		equal(wallets[alice], before, `wallet {mode}: nothing paid`)
-		walletLoaded, walletThrows = true, false
+		-- The wallet loads while the retried receipt waits.
+		onWait = function()
+			onWait = nil
+			walletLoaded, walletThrows = true, false
+		end
 		equal(receipt(1, 111, `w-{mode}`), GRANTED, `wallet {mode}: the retry is granted`)
 		before += Test.Packs[1].gems
 		equal(wallets[alice], before, `wallet {mode}: the retry pays once`)
 	end
 
+	-- A write that fails: the Gems are paid once, Roblox is not told, and the retry writes again without paying.
+	saveWorks = false
+	equal(receipt(1, 111, "s1"), NOT_YET, "failed write: not acknowledged")
+	before += Test.Packs[1].gems
+	equal(wallets[alice], before, "failed write: Gems are in the wallet")
+	equal(receipt(1, 111, "s1"), NOT_YET, "failed write again: still not acknowledged")
+	equal(wallets[alice], before, "failed write again: nothing more paid")
+	saveWorks = true
+	local savesBefore = saves
+	equal(receipt(1, 111, "s1"), GRANTED, "the write succeeds: acknowledged")
+	equal(saves, savesBefore + 1, "the retry writes again")
+	equal(wallets[alice], before, "the retry pays nothing more")
+	equal(receipt(1, 111, "s1"), GRANTED, "once written, acknowledged without a write")
+	equal(saves, savesBefore + 1, "no further write")
+
 	-- The save holds every paid receipt and none of the refused ones.
 	local profile: any = {}
 	writer(alice, profile)
 	local saved = table.concat(profile.purchases.receipts, ",")
-	equal(saved, "old,p1,p2,p3,w-refuses,w-throws", "saved receipts")
+	equal(saved, "old,p0,p1,p2,p3,w-refuses,w-throws,s1", "saved receipts")
 
 	-- After leaving, a receipt waits for the next join; rejoining with the save does not pay it again.
 	removing[1](alice)
@@ -315,6 +358,12 @@ do
 		check(string.find(server, banned, 1, true) == nil, `the server must not use {banned}`)
 	end
 	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/GemPackUI.client.luau")
+	check(string.find(server, "PlayerData.saveNow(player)", 1, true) ~= nil, "the server confirms the write")
+	local playerData = fs.readFile("src/ServerScriptService/Persistence/PlayerData.luau")
+	check(
+		string.find(playerData, "return saved and not session.leaving and not session.finished", 1, true) ~= nil,
+		"saveNow reports only a write made while the player is here"
+	)
 	check(string.find(ui, "FireServer", 1, true) == nil, "the panel sends nothing to the game server")
 	check(
 		string.find(ui, "MarketplaceService:PromptProductPurchase(player, pack.productId)", 1, true) ~= nil,

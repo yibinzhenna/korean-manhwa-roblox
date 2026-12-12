@@ -5,8 +5,9 @@
 -- Roblox calls ProcessReceipt after a developer product is paid for, and again later for any receipt this
 -- game has not answered PurchaseGranted to. The client is never asked anything: the pack is looked up by
 -- the receipt's ProductId in GemPackConfig, the Gems are that pack's, and a PurchaseId already in the
--- player's save is acknowledged without paying again. PurchaseGranted is returned only after the Gems are
--- in the wallet and the receipt is remembered; every other path answers NotProcessedYet so Roblox retries.
+-- player's save is acknowledged without paying again. PurchaseGranted is returned only after the Gems and
+-- the receipt are written to the store (PlayerData.saveNow); every other path answers NotProcessedYet, so
+-- Roblox retries and the remembered receipt keeps the retry from paying twice.
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -19,7 +20,14 @@ local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "purchases"
 
+-- How long a receipt waits for the player's save and wallet to load before it is left for Roblox to retry.
+local LOAD_WAIT_SECONDS = 20
+local LOAD_POLL_SECONDS = 0.5
+
 local states: { [Player]: GemPackConfig.SaveData } = {}
+local unsaved: { [Player]: { [string]: boolean } } = {}
+-- PurchaseIds being processed now; a second delivery of one meanwhile is left for Roblox to retry.
+local busy: { [string]: boolean } = {}
 
 -- True only when the wallet took the Gems.
 local function grantGems(player: Player, amount: number): boolean
@@ -34,34 +42,87 @@ local function grantGems(player: Player, amount: number): boolean
 	return ok and granted == true
 end
 
+-- Paid in this server but not yet confirmed written to the store.
+local function isUnsaved(player: Player, purchaseId: string): boolean
+	local list = unsaved[player]
+	return list ~= nil and list[purchaseId] == true
+end
+
+-- A receipt Roblox delivers as the player joins waits here for the save and the wallet to load.
+local function waitUntil(player: Player, ready: () -> boolean): boolean
+	local deadline = os.clock() + LOAD_WAIT_SECONDS
+	while not ready() do
+		if player.Parent ~= Players or os.clock() >= deadline then
+			return false
+		end
+		task.wait(LOAD_POLL_SECONDS)
+	end
+	return true
+end
+
+-- The Gems and the receipt are written to the store before Roblox is told the purchase is granted.
+local function confirm(player: Player, purchaseId: string): Enum.ProductPurchaseDecision
+	if not PlayerData.saveNow(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local list = unsaved[player]
+	if list then
+		list[purchaseId] = nil
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
 local function process(receipt: any): Enum.ProductPurchaseDecision
 	local pack = GemPackConfig.byProductId(receipt.ProductId)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
-	local save = if player then states[player] else nil
-	if not pack or not player or not save then
+	local purchaseId = receipt.PurchaseId
+	if not pack or not player or type(purchaseId) ~= "string" or busy[purchaseId] then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	if GemPackConfig.isPaid(save, receipt.PurchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
+	busy[purchaseId] = true
+	local decision = Enum.ProductPurchaseDecision.NotProcessedYet
+	local loaded = waitUntil(player, function(): boolean
+		return states[player] ~= nil
+	end)
+	local save = states[player]
+	if loaded and save then
+		if GemPackConfig.isPaid(save, purchaseId) then
+			-- Paid before. Only a receipt the store already holds is acknowledged without a write.
+			decision = if isUnsaved(player, purchaseId)
+				then confirm(player, purchaseId)
+				else Enum.ProductPurchaseDecision.PurchaseGranted
+		else
+			-- Nothing yields between a successful grant and remembering the receipt.
+			local paid = waitUntil(player, function(): boolean
+				local current = states[player]
+				if current ~= save or not GemPackConfig.markPaid(save, purchaseId) then
+					return true
+				end
+				if grantGems(player, pack.gems) then
+					return true
+				end
+				table.remove(save.receipts, table.find(save.receipts, purchaseId))
+				return false
+			end)
+			if paid and states[player] == save and GemPackConfig.isPaid(save, purchaseId) then
+				local list = unsaved[player] or {}
+				unsaved[player] = list
+				list[purchaseId] = true
+				AnalyticsHook.record(player, "GemPack", pack.gems)
+				decision = confirm(player, purchaseId)
+			end
+		end
 	end
-	-- Remember first: nothing below yields before the grant, and if the grant is refused the receipt is
-	-- forgotten again, so a retry pays it.
-	if not GemPackConfig.markPaid(save, receipt.PurchaseId) then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	if not grantGems(player, pack.gems) then
-		table.remove(save.receipts, table.find(save.receipts, receipt.PurchaseId))
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	AnalyticsHook.record(player, "GemPack", pack.gems)
-	-- Ask for a save now rather than at the next autosave, so the Gems and the receipt reach the store together.
-	PlayerData.flush(player)
-	return Enum.ProductPurchaseDecision.PurchaseGranted
+	busy[purchaseId] = nil
+	return decision
 end
 
 local function onReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local ok, decision = pcall(process, receipt)
 	if not ok then
+		if type(receipt) == "table" and type(receipt.PurchaseId) == "string" then
+			busy[receipt.PurchaseId] = nil
+		end
 		warn(`[GemPacks] receipt failed: {decision}`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -89,6 +150,7 @@ end
 local function onPlayerRemoving(player: Player)
 	PlayerData.releaseSection(player, SECTION_NAME)
 	states[player] = nil
+	unsaved[player] = nil
 end
 
 PlayerData.registerSection(SECTION_NAME, writeProfile)
