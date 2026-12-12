@@ -23,6 +23,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
@@ -297,6 +298,7 @@ local function attempt(player: Player, state: State, slot: unknown)
 		save.points = math.min(save.points + points, DuelConfig.MAX_POINTS)
 		grantGems(player, gems)
 		LeaderboardScores.report(player, DuelConfig.BOARD_ID, save.points)
+		FeatProgress.add(player, "duel", 1)
 		notice = { ok = true, message = `{rival.name} yields: +{points} points, {gems} Gems.` }
 		if allBeaten(state) then
 			rollRivals(player, state)

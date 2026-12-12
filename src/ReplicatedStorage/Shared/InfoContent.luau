@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
+local FeatConfig = require(script.Parent.FeatConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local CharacterArt = require(script.Parent.CharacterArt)
@@ -540,6 +541,19 @@ define("Duels", function(): Entry
 			"Points rank you on the weekly Duels board in Rankings. Shadows of your own team fill in for missing rivals.",
 		},
 		tip = "Your own team is saved for others to fight. Losing there costs you nothing.",
+	}
+end)
+
+define("Feats", function(): Entry
+	return {
+		title = "Feats",
+		what = "Long goals across the whole game. Each one pays Gems once when you claim it.",
+		how = {
+			`There are {num(#FeatConfig.Tracks)} tracks, each with rising goals. Claim them in order.`,
+			`The last goal of a track also pays {num(FeatConfig.FINAL_EDICTS)} Edicts.`,
+			"Progress never falls: a Rebirth or a weekly reset does not take a feat back.",
+		},
+		tip = "What you did before Feats arrived already counts for Story, Hard and Rebirth.",
 	}
 end)
 

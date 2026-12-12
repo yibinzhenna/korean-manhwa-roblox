@@ -21,6 +21,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local GearService = require(script.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
@@ -169,6 +170,7 @@ local function attempt(player: Player, save: BossRushConfig.SaveData)
 	end
 
 	save.cleared = index
+	FeatProgress.add(player, "rush", 1)
 	grantReward(player, rung.reward)
 	sync(player, { ok = true, message = `{rung.bossName} falls: {BossRushConfig.formatReward(rung.reward)}.` })
 end
