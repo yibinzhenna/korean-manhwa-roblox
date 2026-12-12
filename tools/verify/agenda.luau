@@ -294,7 +294,7 @@ do
 		equal(entry.locked, false, `{entry.id} lock before any snapshot`)
 		check(type(entry.name) == "string" and #entry.name > 0 and #entry.name <= 16, `{entry.id} name`)
 	end
-	equal(table.concat(order, ","), "bounty,deal,tower,rush,duel,raid,week,season,feat", "the rows")
+	equal(table.concat(order, ","), "story,bounty,deal,tower,rush,duel,raid,week,season,feat", "the rows")
 	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
 
 	-- What a first clear opens: only the stages that open something, each mode named once.
@@ -331,7 +331,7 @@ do
 		scripts ..= fs.readFile("src/StarterPlayer/StarterPlayerScripts/" .. name)
 	end
 	local remotes = ""
-	for _, name in { "BossRushRemotes", "DuelRemotes", "FeatRemotes", "RaidRemotes" } do
+	for _, name in { "BossRushRemotes", "DuelRemotes", "FeatRemotes", "RaidRemotes", "StorylineRemotes" } do
 		remotes ..= fs.readFile(`src/ReplicatedStorage/Shared/{name}.luau`)
 	end
 	for _, entry in items do
@@ -342,6 +342,43 @@ do
 				or string.find(scripts, `\{ "{entry.panel}", `, 1, true) ~= nil,
 			`{entry.id} opens {entry.panel}, which no panel is named`
 		)
+	end
+end
+
+-- Storyline: the next stage, then the next Hard stage; never an alert.
+do
+	local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
+	local total = Storyline.STAGE_COUNT
+	local function row(state: any): any
+		return byId(Agenda.build(state)).story
+	end
+	equal(row({}).text, Agenda.WAITING, "story before the stage is known")
+	for _, highest in { 0, 1, 9, total - 1 } do
+		local entry = row({ story = { highestStage = highest } })
+		local boss = Storyline.getStage(highest + 1).boss.name
+		equal(entry.text, `Next: stage {highest + 1} of {total} · {boss}`, `story row at {highest}`)
+		equal(entry.count, 1, `story count at {highest}`)
+		equal(entry.alert, false, `story alert at {highest}`)
+		equal(entry.locked, false, `story lock at {highest}`)
+	end
+	for index = 1, total do
+		local entry = row({ story = { highestStage = index - 1 } })
+		check(#entry.text <= 60, `story row for stage {index} is too long: {entry.text}`)
+	end
+	equal(row({ story = { highestStage = total } }).text, "Every stage cleared", "story done, feats not in")
+	local feat = featSnapshot()
+	feat.best.hard = 4
+	local hard = row({ story = { highestStage = total }, feat = feat })
+	equal(hard.text, `Every stage cleared · Hard: stage 5 of {total}`, "story row in Hard")
+	equal(hard.count, 1, "story count in Hard")
+	equal(hard.alert, false, "story alert in Hard")
+	feat.best.hard = total
+	local done = row({ story = { highestStage = total + 5 }, feat = feat })
+	equal(done.text, "Every stage cleared, Hard too", "story row when all is done")
+	equal(done.count, 0, "story count when all is done")
+	for _, junk in { -1, 0 / 0, "x", 1e9 } do
+		local entry = row({ story = { highestStage = junk }, feat = featSnapshot() })
+		check(type(entry.text) == "string" and entry.alert == false, "story row with junk")
 	end
 end
 
@@ -698,6 +735,10 @@ do
 		string.find(ui, "player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE)", 1, true) ~= nil
 			and string.find(ui, "if (stale or day ~= lastDay)", 1, true) ~= nil,
 		"the board does not refresh after a story clear (a mode may have unlocked)"
+	)
+	check(
+		string.find(ui, "state.story = if type(highestStage)", 1, true) ~= nil,
+		"the board does not read the story stage"
 	)
 	check(string.find(ui, "rbxassetid", 1, true) == nil, "the board uses an asset id")
 

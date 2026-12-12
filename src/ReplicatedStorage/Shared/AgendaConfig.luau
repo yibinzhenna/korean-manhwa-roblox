@@ -30,6 +30,8 @@ export type State = {
 	day: number?,
 	-- This client's copy of the server clock, in seconds; marks the row of a mode whose festival is running.
 	now: number?,
+	-- The player's StorylineConfig.STAGE_ATTRIBUTE; the Hard stage is read from the Feats snapshot.
+	story: { highestStage: number }?,
 	shop: { shopDealDay: number }?,
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
@@ -110,6 +112,36 @@ local function bounties(state: State): Item
 	entry.text = if ready > 0
 		then `{plural(ready, "reward", "rewards")} to claim`
 		else `{BountyConfig.countClaimed(save)} of {#BountyConfig.Bounties} claimed today`
+	return entry
+end
+
+-- The road ahead: the next Storyline stage, then the next Hard stage once every stage is cleared. Never an
+-- alert: a stage may need more training first.
+local function story(state: State): Item
+	local entry = item("story", "Storyline", "Storyline")
+	local snapshot = state.story
+	if not snapshot then
+		return entry
+	end
+	local total = StorylineConfig.STAGE_COUNT
+	local highest = math.min(whole(snapshot.highestStage), total)
+	local feat = state.feat
+	if highest < total then
+		local stage = StorylineConfig.getStage(highest + 1)
+		entry.count = 1
+		entry.text = if stage
+			then `Next: stage {highest + 1} of {total} · {stage.boss.name}`
+			else `Next: stage {highest + 1} of {total}`
+	elseif not feat then
+		entry.text = "Every stage cleared"
+	else
+		-- The Hard feat track follows the highest Hard stage cleared.
+		local hard = math.min(whole(feat.best.hard), total)
+		entry.count = if hard < total then 1 else 0
+		entry.text = if hard < total
+			then `Every stage cleared · Hard: stage {hard + 1} of {total}`
+			else "Every stage cleared, Hard too"
+	end
 	return entry
 end
 
@@ -272,7 +304,7 @@ end
 
 -- Every row, in display order. A mode whose snapshot has not arrived yet shows WAITING.
 function AgendaConfig.build(state: State): { Item }
-	local items = { bounties(state), deal(state), tower(state), rush(state), duels(state), raid(state) }
+	local items = { story(state), bounties(state), deal(state), tower(state), rush(state), duels(state), raid(state) }
 	for _, entry in feats(state) do
 		table.insert(items, entry)
 	end
