@@ -20,6 +20,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
 local GearService = require(script.Parent.Gear.GearService)
+local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "tower"
@@ -157,6 +158,7 @@ local function attempt(player: Player, save: TowerConfig.SaveData, requestedFloo
 	end
 
 	save.highestFloorThisWeek = floor
+	LeaderboardScores.report(player, "tower", floor)
 	local reward = TowerConfig.floorReward(floor)
 	grantReward(player, reward)
 	sync(player, { ok = true, message = `Floor {floor} cleared: {TowerConfig.formatReward(reward)}.` })
