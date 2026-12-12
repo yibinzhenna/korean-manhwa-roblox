@@ -147,7 +147,7 @@ do
 	check(not has(body, "item.gemCost"), "the server still charges the list price somewhere")
 	local charged = string.find(body, "state.gems -= cost", 1, true)
 	local stamped = string.find(body, "state.shopDealDay = today", 1, true)
-	local granted = string.find(body, "local grant = item.grant", 1, true)
+	local granted = string.find(body, "if grant.coins then", 1, true)
 	check(
 		charged ~= nil and stamped ~= nil and granted ~= nil and charged < stamped and stamped < granted,
 		"the server does not charge, then stamp the day, then grant"

@@ -348,16 +348,31 @@ local function onBuyShopItem(player: Player, itemId: unknown)
 		return
 	end
 
+	local grant = item.grant
+	-- Edicts belong to the Summoning service; nothing is charged while it cannot take them.
+	local grantEdicts: BindableEvent? = nil
+	if grant.edicts then
+		local summoning = ServerStorage:FindFirstChild("SummoningBridge")
+		local event = if summoning then summoning:FindFirstChild("GrantEdicts") else nil
+		if not (event and event:IsA("BindableEvent")) then
+			notify(player, "error", "Try again shortly", "The Summoning Hall is not ready yet.")
+			return
+		end
+		grantEdicts = event
+	end
+
 	state.gems -= cost
 	if isDeal then
 		state.shopDealDay = today
 	end
-	local grant = item.grant
 	if grant.coins then
 		state.coins += grant.coins
 	end
 	if grant.refinementScrolls then
 		state.refinementScrolls += grant.refinementScrolls
+	end
+	if grantEdicts and grant.edicts then
+		grantEdicts:Fire(player, grant.edicts)
 	end
 	if grant.spiritStones then
 		state.spiritStonesPurchased += grant.spiritStones

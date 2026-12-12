@@ -505,8 +505,8 @@ local gemPacksOnSale = #GemPackConfig.enabled() > 0
 label(
 	shopPage,
 	if gemPacksOnSale
-		then "Exchange Gems for Coins, summon stones, or scrolls."
-		else "Gems are earned from story clears and act milestones. Exchange them for Coins, summon stones, or scrolls.",
+		then "Exchange Gems for Coins, Recruitment Edicts, or scrolls."
+		else "Gems are earned from story clears and act milestones. Exchange them for Coins, Recruitment Edicts, or scrolls.",
 	UDim2.new(1, -(SHOP_GIFT_WIDTH + 12) * (if gemPacksOnSale then 2 else 1), 0, SHOP_INTRO_HEIGHT),
 	{ textSize = 15, color = Palette.PaperDim }
 )
@@ -605,7 +605,7 @@ end
 
 local PAGE_HEADERS: { [PageName]: { string } } = {
 	Gear = { "Forge & Refine", "Spend Coins to strengthen each disciple's equipment." },
-	Shop = { "Pavilion of Treasures", "Spend Gems on Coins, Spirit Stones, and Refinement Scrolls." },
+	Shop = { "Pavilion of Treasures", "Spend Gems on Coins, Recruitment Edicts, and Refinement Scrolls." },
 }
 
 local function renderActive()
