@@ -151,13 +151,16 @@ do
 	equal(listeners, 1, "SpiritStonesGranted listeners")
 
 	local economy = fs.readFile("src/ServerScriptService/StoryEconomyService.server.luau")
+	-- The shop sells Edicts now: no item grants Spirit Stones, which nothing can spend.
+	local shop = fs.readFile("src/ReplicatedStorage/Shared/Economy.luau")
+	check(not has(shop, "grant = { spiritStones"), "a shop item still grants Spirit Stones")
+	check(has(shop, "grant = { edicts = 1 }") and has(shop, "grant = { edicts = 10 }"), "the shop sells no Edicts")
+	local found = string.find(economy, 'FindFirstChild("GrantEdicts")', 1, true)
+	local charged = string.find(economy, "state.gems -= cost", 1, true)
+	local fired = string.find(economy, "grantEdicts:Fire(player, grant.edicts)", 1, true)
 	check(
-		has(economy, "state.spiritStonesPurchased += grant.spiritStones"),
-		"the shop no longer counts purchased stones"
-	)
-	check(
-		has(economy, "spiritStonesGranted:Fire(player, grant.spiritStones)"),
-		"the shop no longer fires SpiritStonesGranted"
+		found ~= nil and charged ~= nil and fired ~= nil and found < charged and charged < fired,
+		"the shop must find GrantEdicts, then charge, then grant the Edicts"
 	)
 	check(
 		not has(economy, "spiritStonesCredited"),

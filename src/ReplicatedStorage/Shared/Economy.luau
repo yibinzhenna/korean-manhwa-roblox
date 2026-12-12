@@ -2,7 +2,10 @@
 
 export type ShopGrant = {
 	coins: number?,
+	-- Legacy: no shop item grants these any more (the Martial Summon that spent them is retired).
 	spiritStones: number?,
+	-- 令 Recruitment Edicts, spent in the Summoning Hall.
+	edicts: number?,
 	refinementScrolls: number?,
 }
 
@@ -31,7 +34,7 @@ local Economy = {
 	SECONDS_PER_DAY = 86400,
 }
 
-Economy.CategoryOrder = { "Coin Pouches", "Spirit Stones", "Refinement" }
+Economy.CategoryOrder = { "Coin Pouches", "Recruitment Edicts", "Refinement" }
 
 Economy.ShopItems = {
 	{
@@ -51,20 +54,20 @@ Economy.ShopItems = {
 		grant = { coins = 2200 },
 	},
 	{
-		id = "spirit_stones_single",
-		category = "Spirit Stones",
-		name = "Spirit Stone Pouch",
-		description = "Enough stones for one Martial Summon (1x).",
+		id = "edict_single",
+		category = "Recruitment Edicts",
+		name = "Recruitment Edict",
+		description = "One summon in the Summoning Hall (1x).",
 		gemCost = 40,
-		grant = { spiritStones = SINGLE_SUMMON_STONES },
+		grant = { edicts = 1 },
 	},
 	{
-		id = "spirit_stones_multi",
-		category = "Spirit Stones",
-		name = "Spirit Stone Coffer",
-		description = "Enough stones for a ten-fold Martial Summon (10x).",
+		id = "edict_multi",
+		category = "Recruitment Edicts",
+		name = "Edict Case",
+		description = "A ten-fold summon in the Summoning Hall (10x).",
 		gemCost = 360,
-		grant = { spiritStones = MULTI_SUMMON_STONES },
+		grant = { edicts = 10 },
 	},
 	{
 		id = "refinement_scroll",
@@ -128,6 +131,17 @@ function Economy.priceOf(item: ShopItem, dayId: number, dealDay: number): (numbe
 	return item.gemCost, false
 end
 
+-- The shop used to sell Spirit Stones priced for the retired Martial Summon, which nothing can spend now.
+-- The Edicts the same Gems buy today: 10 for each ten-fold coffer's worth of stones, 1 for each single.
+function Economy.edictsForStones(stones: number): number
+	if stones ~= stones or stones <= 0 then
+		return 0
+	end
+	local multis = math.floor(stones / MULTI_SUMMON_STONES)
+	local singles = math.floor((stones - multis * MULTI_SUMMON_STONES) / SINGLE_SUMMON_STONES)
+	return multis * 10 + singles
+end
+
 function Economy.describeGrant(grant: ShopGrant): string
 	local parts = {}
 	if grant.coins then
@@ -135,6 +149,9 @@ function Economy.describeGrant(grant: ShopGrant): string
 	end
 	if grant.spiritStones then
 		table.insert(parts, `{grant.spiritStones} Spirit Stones`)
+	end
+	if grant.edicts then
+		table.insert(parts, `{grant.edicts} Recruitment Edict{if grant.edicts == 1 then "" else "s"}`)
 	end
 	if grant.refinementScrolls then
 		local plural = if grant.refinementScrolls == 1 then "" else "s"

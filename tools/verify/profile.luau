@@ -392,6 +392,40 @@ do
 	)
 end
 
+-- Shop Spirit Stones (which nothing can spend) are repaid as Edicts, once.
+do
+	local base = Schema.migrate({}).summoning.edicts
+	local function edictsAfter(purchased: any, refunded: any): (number, any)
+		local profile = Schema.migrate({ spiritStonesPurchased = purchased, spiritStonesRefunded = refunded })
+		return profile.summoning.edicts - base, profile
+	end
+	local cases = {
+		{ 0, nil, 0 },
+		{ 50, nil, 1 },
+		{ 450, nil, 10 },
+		{ 500, nil, 11 },
+		{ 950, nil, 21 },
+		{ 49, nil, 0 },
+		{ 500, 500, 0 },
+		{ 500, 450, 1 },
+		{ 500, 9999, 0 },
+		{ 500, "x", 11 },
+		{ "x", nil, 0 },
+		{ -50, nil, 0 },
+	}
+	for _, case in cases :: { any } do
+		local gained, profile = edictsAfter(case[1], case[2])
+		local what = `stones {tostring(case[1])} refunded {tostring(case[2])}`
+		equal(gained, case[3], `{what}: Edicts repaid`)
+		equal(profile.spiritStonesRefunded, profile.spiritStonesPurchased, `{what}: marked repaid`)
+		-- Loading the saved result again repays nothing more.
+		local again = Schema.migrate(Schema.clone(profile))
+		equal(again.summoning.edicts, profile.summoning.edicts, `{what}: a second load repays nothing`)
+	end
+	local _, rich = edictsAfter(1e15, nil)
+	check(rich.summoning.edicts <= 1e6, "repaid Edicts stay under the Edict ceiling")
+end
+
 if #failures > 0 then
 	for index, failure in failures do
 		if index > 40 then
