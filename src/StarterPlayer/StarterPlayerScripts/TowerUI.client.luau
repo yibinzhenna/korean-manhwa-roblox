@@ -291,7 +291,7 @@ MurimFrame.button(attemptButton, { textStroke = true })
 local rankingsButton = Instance.new("TextButton")
 rankingsButton.Name = "Rankings"
 rankingsButton.AutoButtonColor = false
-rankingsButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
+rankingsButton.Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN)
 rankingsButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
 rankingsButton.BackgroundColor3 = Colors.LacquerLight
 rankingsButton.FontFace = Faces.Button
@@ -307,8 +307,8 @@ PanelRouter.opener(rankingsButton, "Rankings")
 local rushButton = Instance.new("TextButton")
 rushButton.Name = "BossRush"
 rushButton.AutoButtonColor = false
-rushButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
-rushButton.Position = UDim2.new(0.5, 4, 0, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
+rushButton.Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN)
+rushButton.Position = UDim2.new(1 / 3, 6, 0, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
 rushButton.BackgroundColor3 = Colors.LacquerLight
 rushButton.FontFace = Faces.Button
 rushButton.TextSize = TextSize.Button
@@ -318,6 +318,22 @@ rushButton.Parent = board
 corner(rushButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(rushButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(rushButton, "BossRush")
+
+-- Opens the 論劍 Duels panel (DuelUI), fights against other players' teams.
+local duelButton = Instance.new("TextButton")
+duelButton.Name = "Duels"
+duelButton.AutoButtonColor = false
+duelButton.Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN)
+duelButton.Position = UDim2.new(2 / 3, -4, 0, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
+duelButton.BackgroundColor3 = Colors.LacquerLight
+duelButton.FontFace = Faces.Button
+duelButton.TextSize = TextSize.Button
+duelButton.TextColor3 = CREAM
+duelButton.Text = "Duels"
+duelButton.Parent = board
+corner(duelButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(duelButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(duelButton, "Duels")
 
 -- Rendering --------------------------------------------------------------------------------------------
 

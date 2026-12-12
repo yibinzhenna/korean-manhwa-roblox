@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
+local DuelConfig = require(script.Parent.DuelConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local CharacterArt = require(script.Parent.CharacterArt)
@@ -524,13 +525,31 @@ define("BossRush", function(): Entry
 	}
 end)
 
+define("Duels", function(): Entry
+	return {
+		title = "Duels",
+		what = "Fight the teams other cultivators have built. They are not online: their team fights for them.",
+		how = {
+			`It opens once you clear story stage {num(DuelConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
+			`You are offered {num(DuelConfig.RIVAL_COUNT)} rivals near your own power. A win pays {num(
+				DuelConfig.TIER_POINTS[1]
+			)} to {num(DuelConfig.TIER_POINTS[3])} points and {num(DuelConfig.TIER_GEMS[1])} to {num(
+				DuelConfig.TIER_GEMS[3]
+			)} Gems; stronger rivals pay more.`,
+			`You have {num(DuelConfig.DAILY_ATTEMPTS)} duels a day. They return at midnight UTC.`,
+			"Points rank you on the weekly Duels board in Rankings. Shadows of your own team fill in for missing rivals.",
+		},
+		tip = "Your own team is saved for others to fight. Losing there costs you nothing.",
+	}
+end)
+
 define("Rankings", function(): Entry
 	return {
 		title = "Rankings",
 		what = "Boards that rank every cultivator in the game, not only the ones on this server.",
 		how = {
 			"Story ranks the highest stage you have ever cleared. A Rebirth does not lower it.",
-			"Tower ranks this week's highest floor and starts empty every Monday at midnight UTC.",
+			"Tower and Duels rank this week's highest floor and Duel points. Both start empty every Monday at midnight UTC.",
 			`Each board shows the top {num(LeaderboardConfig.TOP_COUNT)}. Your own score is always at the bottom.`,
 			"New scores can take a few minutes to appear.",
 		},

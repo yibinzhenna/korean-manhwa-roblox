@@ -8,6 +8,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local LeaderboardRemotes = require(ReplicatedStorage.Shared.LeaderboardRemotes)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
@@ -58,6 +59,10 @@ local function onPlayerAdded(player: Player)
 	local tower = TowerConfig.sanitize(profile.tower, now)
 	if tower.weekId == TowerConfig.getWeekId(now) then
 		service.report(userId, "tower", tower.highestFloorThisWeek)
+	end
+	local duels = DuelConfig.sanitize(profile.duels, now)
+	if duels.weekId == TowerConfig.getWeekId(now) then
+		service.report(userId, DuelConfig.BOARD_ID, duels.points)
 	end
 	player:GetAttributeChangedSignal(STAGE_ATTRIBUTE):Connect(function()
 		service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))

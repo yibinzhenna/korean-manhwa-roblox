@@ -48,6 +48,14 @@ LeaderboardConfig.Boards = {
 		store = "RankRebirthV1",
 		weekly = false,
 	},
+	{
+		id = "duel",
+		title = "Duels",
+		caption = "Most Duel points this week.",
+		unit = "",
+		store = "RankDuelV1",
+		weekly = true,
+	},
 } :: { Board }
 
 -- Rows shown per board.

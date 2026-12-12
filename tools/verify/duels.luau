@@ -1,0 +1,1001 @@
+--[[
+	Headless test of 論劍 Duels (run with Lune from the repo root):
+
+	  lune run tools/verify/duels.luau
+
+	Loads the real modules from source and runs the real src/ServerScriptService/Duels.server.luau against
+	fake services: a fake clock, a fake arena bridge and fake data stores that can be made to fail. Checks:
+
+	  * config: day id and reset, tiers, the power band, shadows, the rival window, team sanitizing;
+	  * save: defaults, sanitize, daily and weekly rollover, old profiles through ProfileSchema.migrate;
+	  * the server: locked under UNLOCK_STAGE; with empty or failing stores the rivals are three shadows of
+	    the player's own team; the player's defense and power are published, throttled; real rivals inside
+	    the power band are offered and their stored team is what the arena fights; the player is never their
+	    own rival; a win pays the tier's points and Gems once and reports the week's points to Rankings; a
+	    loss spends the attempt and pays nothing; the daily limit and both cooldowns are the server's; a
+	    slot the client makes up is ignored; a defender's stored data is never written by a duel.
+
+	The panel and the live remotes are covered by smoke.luau.
+]]
+
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+
+local failures: { string } = {}
+local checks = 0
+local function check(condition: any, message: string)
+	checks += 1
+	if not condition then
+		table.insert(failures, message)
+	end
+end
+local function equal(actual: any, expected: any, what: string)
+	check(actual == expected, `{what}: got {tostring(actual)}, expected {tostring(expected)}`)
+end
+
+-- Source tree as script-like nodes ------------------------------------------------------------------------
+local function node(name: string, parent: any, path: string?): any
+	local self = { Name = name, Parent = parent, __path = path }
+	if parent then
+		parent[name] = self
+	end
+	return self
+end
+local function mount(dir: string, parent: any)
+	for _, entry in fs.readDir(dir) do
+		local path = `{dir}/{entry}`
+		if fs.isDir(path) then
+			mount(path, node(entry, parent))
+		else
+			local stem = string.match(entry, "^(.+)%.luau$")
+			if stem and not string.find(stem, "%.") then
+				node(stem, parent, path)
+			end
+		end
+	end
+end
+local ReplicatedStorage = node("ReplicatedStorage", nil)
+local ServerScriptService = node("ServerScriptService", nil)
+mount("src/ReplicatedStorage", ReplicatedStorage)
+mount("src/ServerScriptService", ServerScriptService)
+
+-- Fake world ------------------------------------------------------------------------------------------------
+local clock = 0 -- os.time()
+local ticks = 0 -- os.clock()
+local fakeOs = setmetatable({
+	time = function(): number
+		return clock
+	end,
+	clock = function(): number
+		return ticks
+	end,
+}, { __index = os })
+
+local function signal(): any
+	local listeners = {}
+	return {
+		Connect = function(_, listener: (...any) -> ())
+			table.insert(listeners, listener)
+		end,
+		fire = function(...: any)
+			for _, listener in listeners do
+				listener(...)
+			end
+		end,
+	}
+end
+
+local Instance = {}
+local instanceMeta = {}
+instanceMeta.__index = function(self: any, key: string): any
+	return rawget(self, "__methods")[key] or rawget(self, "__children")[key]
+end
+instanceMeta.__newindex = function(self: any, key: string, value: any)
+	if key == "Parent" and value then
+		local children = rawget(value, "__children")
+		if children then
+			children[rawget(self, "Name")] = self
+		else
+			value[rawget(self, "Name")] = self
+		end
+	end
+	rawset(self, key, value)
+end
+function Instance.new(className: string): any
+	local self: any = { ClassName = className, Name = className, __children = {} }
+	self.__methods = {
+		IsA = function(_, name: string): boolean
+			return name == className
+		end,
+		FindFirstChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+		WaitForChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+	}
+	if className == "RemoteEvent" then
+		self.OnServerEvent = signal()
+		self.sent = {}
+		self.__methods.FireClient = function(_, player: any, ...: any)
+			table.insert(self.sent, { player = player, args = { ... } })
+		end
+	elseif className == "BindableFunction" then
+		self.__methods.Invoke = function(_, ...: any): ...any
+			return self.OnInvoke(...)
+		end
+	elseif className == "BindableEvent" then
+		self.Event = signal()
+		self.__methods.Fire = function(_, ...: any)
+			self.Event.fire(...)
+		end
+	end
+	return setmetatable(self, instanceMeta)
+end
+local function child(className: string, name: string, parent: any): any
+	local instance = Instance.new(className)
+	instance.Name = name
+	instance.Parent = parent
+	return instance
+end
+
+ReplicatedStorage.FindFirstChild = function(self: any, name: string): any
+	return rawget(self, name)
+end
+ReplicatedStorage.WaitForChild = ReplicatedStorage.FindFirstChild
+
+local ServerStorage = Instance.new("ServerStorage")
+local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
+function Players.GetPlayers(): { any }
+	return {}
+end
+
+-- The currency services and the arena, as the bridges the real ones publish.
+local granted = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+local fights: { { player: any, stage: any, name: any, enemies: any } } = {}
+local nextOutcome: any = "victory"
+local duringFight: (() -> ())? = nil
+do
+	local arena = child("Folder", "ArenaBattleBridge", ServerStorage)
+	local run = child("BindableFunction", "RunStoryline", arena)
+	run.OnInvoke = function(player: any, stage: any, name: any, enemies: any): (any, number)
+		table.insert(fights, { player = player, stage = stage, name = name, enemies = enemies })
+		if duringFight then
+			duringFight()
+		end
+		return nextOutcome, 7
+	end
+	local economy = child("Folder", "StoryEconomyBridge", ServerStorage)
+	child("BindableFunction", "GrantCoins", economy).OnInvoke = function(_, amount: number): boolean
+		granted.coins += amount
+		return true
+	end
+	child("BindableFunction", "GrantGems", economy).OnInvoke = function(_, amount: number): boolean
+		granted.gems += amount
+		return true
+	end
+	local summoning = child("Folder", "SummoningBridge", ServerStorage)
+	child("BindableEvent", "GrantEdicts", summoning).Event:Connect(function(_, amount: number)
+		granted.edicts += amount
+	end)
+end
+
+local services = { ReplicatedStorage = ReplicatedStorage, ServerStorage = ServerStorage, Players = Players }
+local game = {
+	GetService = function(_, name: string): any
+		return services[name] or {}
+	end,
+}
+local Color3 = {
+	fromRGB = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+	fromHex = function(hex: string): any
+		return { hex = hex }
+	end,
+	new = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+}
+
+local reports: { any } = {}
+local warnings: { string } = {}
+-- Stand-ins for the server modules the Duels script calls into; everything else is the real source.
+local profiles: { [any]: any } = {}
+local sectionWriters: { [string]: (any, any) -> () } = {}
+local released: { string } = {}
+local overrides: { [string]: any } = {
+	["src/ServerScriptService/Gear/GearService.luau"] = {
+		grantSpiritIron = function(_, amount: number): boolean
+			granted.spiritIron += amount
+			return true
+		end,
+	},
+	["src/ServerScriptService/Leaderboards/LeaderboardScores.luau"] = {
+		report = function(player: any, boardId: string, score: number)
+			table.insert(reports, { player = player, board = boardId, score = score })
+		end,
+	},
+	["src/ServerScriptService/Persistence/PlayerData.luau"] = {
+		registerSection = function(name: string, writer: (any, any) -> ())
+			sectionWriters[name] = writer
+		end,
+		waitForProfile = function(player: any): any
+			return profiles[player]
+		end,
+		releaseSection = function(_, name: string)
+			table.insert(released, name)
+		end,
+	},
+}
+
+local loaded: { [string]: any } = {}
+local function load(target: any): any
+	local path = target.__path
+	assert(path, "require of something that is not a module")
+	if overrides[path] ~= nil then
+		return overrides[path]
+	end
+	if loaded[path] == nil then
+		loaded[path] = luau.load(fs.readFile(path), {
+			debugName = path,
+			environment = {
+				script = target,
+				require = load,
+				game = game,
+				os = fakeOs,
+				Color3 = Color3,
+				Instance = Instance,
+				task = {
+					spawn = function(callback: (...any) -> (), ...: any)
+						callback(...)
+					end,
+				},
+				warn = function(...: any)
+					table.insert(failures, "warn: " .. table.concat({ ... }, " "))
+				end,
+			},
+		})()
+	end
+	return loaded[path]
+end
+
+local Duel = load(ReplicatedStorage.Shared.DuelConfig)
+local Remotes = load(ReplicatedStorage.Shared.DuelRemotes)
+local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
+local Battle = load(ReplicatedStorage.BattleConfig)
+local Leaderboards = load(ReplicatedStorage.Shared.LeaderboardConfig)
+local Schema = load(ServerScriptService.Persistence.ProfileSchema)
+
+local DAY = 86400
+-- Wednesday 2026-12-09 12:00:00 UTC.
+local NOW = 1796817600
+local TODAY = Duel.getDayId(NOW)
+local WEEK = Tower.getWeekId(NOW)
+local RIVALS = Duel.RIVAL_COUNT
+
+-- Fake data stores -------------------------------------------------------------------------------------------
+local stores: { [string]: { [string]: any } } = {}
+local storeCalls = { set = 0, get = 0, sorted = 0 }
+local storesFail = false
+local lastSorted: any = nil
+local function storeData(name: string): { [string]: any }
+	stores[name] = stores[name] or {}
+	return stores[name]
+end
+local function fakeStore(name: string, ordered: boolean): any
+	local data = storeData(name)
+	local store = {}
+	function store.SetAsync(_, key: string, value: any)
+		if storesFail then
+			error("store down")
+		end
+		storeCalls.set += 1
+		data[key] = value
+	end
+	function store.GetAsync(_, key: string): any
+		if storesFail then
+			error("store down")
+		end
+		storeCalls.get += 1
+		return data[key]
+	end
+	if ordered then
+		function store.GetSortedAsync(_, ascending: boolean, size: number, low: number?, high: number?): any
+			if storesFail then
+				error("store down")
+			end
+			storeCalls.sorted += 1
+			lastSorted = { ascending = ascending, size = size, low = low, high = high }
+			local items = {}
+			for key, value in data do
+				if (not low or value >= low) and (not high or value <= high) then
+					table.insert(items, { key = key, value = value })
+				end
+			end
+			table.sort(items, function(a: any, b: any): boolean
+				if a.value ~= b.value then
+					return if ascending then a.value < b.value else a.value > b.value
+				end
+				return a.key < b.key
+			end)
+			local page = {}
+			for index = 1, math.min(size, #items) do
+				page[index] = items[index]
+			end
+			return {
+				GetCurrentPage = function(): { any }
+					return page
+				end,
+			}
+		end
+	end
+	return store
+end
+services.DataStoreService = {
+	GetDataStore = function(_, name: string): any
+		return fakeStore(name, false)
+	end,
+	GetOrderedDataStore = function(_, name: string): any
+		return fakeStore(name, true)
+	end,
+}
+
+-- Day id and constants --------------------------------------------------------------------------------------
+equal(Duel.getDayId(0), 0, "day id at the epoch")
+equal(Duel.getDayId(DAY - 1), 0, "day id one second before the first reset")
+equal(Duel.getDayId(DAY), 1, "day id at the first reset")
+equal(TODAY, NOW // DAY, "day id now")
+equal(Duel.getResetTime(NOW), (TODAY + 1) * DAY, "reset time")
+equal(os.date("!%H:%M:%S", Duel.getResetTime(NOW)), "00:00:00", "the reset is at midnight UTC")
+for _, list in { "TIER_POINTS", "TIER_GEMS", "TIER_NAMES", "SHADOW_SCALE", "SHADOW_NAMES" } do
+	equal(#Duel[list], 3, `{list} length`)
+end
+equal(#Duel.SHADOW_SCALE, RIVALS, "one shadow per rival place")
+for tier = 2, 3 do
+	check(Duel.TIER_POINTS[tier] > Duel.TIER_POINTS[tier - 1], `tier {tier}: points do not rise`)
+	check(Duel.TIER_GEMS[tier] > Duel.TIER_GEMS[tier - 1], `tier {tier}: Gems do not rise`)
+end
+check(Duel.BAND_LOW < 1 and Duel.BAND_HIGH > 1, "the power band does not include the challenger")
+check(Duel.DAILY_ATTEMPTS * Duel.TIER_GEMS[3] <= 100, "a day of duels pays over 100 Gems")
+equal(Duel.isUnlocked(Duel.UNLOCK_STAGE - 1), false, "unlocked one stage early")
+equal(Duel.isUnlocked(Duel.UNLOCK_STAGE), true, "locked at the unlock stage")
+for _, odd in { 0 / 0, "50", {}, false } :: { any } do
+	equal(Duel.isUnlocked(odd), false, `isUnlocked({tostring(odd)})`)
+end
+do
+	local board = Leaderboards.get(Duel.BOARD_ID)
+	check(board ~= nil, "no Rankings board for Duels")
+	equal(board and board.weekly, true, "the Duels board is not weekly")
+	equal(board and board.store, "RankDuelV1", "the Duels board's store")
+	equal(Leaderboards.Boards[#Leaderboards.Boards].id, Duel.BOARD_ID, "the Duels board is not added at the end")
+	equal(Leaderboards.Boards[1].store, "RankStageV1", "an existing board's store changed")
+	equal(Leaderboards.Boards[2].store, "RankTowerV1", "an existing board's store changed")
+	equal(Leaderboards.Boards[3].store, "RankRebirthV1", "an existing board's store changed")
+end
+equal(Duel.POWER_STORE, "DuelPowerV1", "POWER_STORE")
+equal(Duel.DEFENSE_STORE, "DuelDefenseV1", "DEFENSE_STORE")
+
+-- Tiers, band, window ---------------------------------------------------------------------------------------
+equal(Duel.tier(1000, 800), 1, "tier of a weaker rival")
+equal(Duel.tier(1000, 949), 1, "tier just under even")
+equal(Duel.tier(1000, 950), 2, "tier at the low edge of even")
+equal(Duel.tier(1000, 1000), 2, "tier of an equal rival")
+equal(Duel.tier(1000, 1050), 2, "tier at the high edge of even")
+equal(Duel.tier(1000, 1051), 3, "tier just over even")
+equal(Duel.tier(0, 500), 2, "tier with no own power")
+do
+	local low, high = Duel.band(1000)
+	equal(low, 800, "band low")
+	equal(high, 1200, "band high")
+	low, high = Duel.band(0)
+	check(low == 0 and high == 0, "band of zero power")
+end
+do
+	local keys = { "1", "2", "3", "4", "5", "6", "7" }
+	local first = Duel.pickRivals(keys, "3", 0, 3)
+	equal(table.concat(first, ","), "1,2,4", "window 0 skips self")
+	equal(table.concat(Duel.pickRivals(keys, "3", 1, 3), ","), "5,6,7", "window 1")
+	equal(table.concat(Duel.pickRivals(keys, "3", 2, 3), ","), "1,2,4", "window 2 wraps")
+	equal(#Duel.pickRivals({ "3" }, "3", 0, 3), 0, "only self in the list")
+	equal(#Duel.pickRivals({}, "3", 5, 3), 0, "an empty list")
+	equal(table.concat(Duel.pickRivals({ "9", "3", "8" }, "3", 4, 3), ","), "9,8", "fewer candidates than places")
+	equal(table.concat(Duel.pickRivals({ "9", "9", "8" }, "3", 0, 3), ","), "9,8", "a repeated key")
+	for roll = 0, 20 do
+		local picked = Duel.pickRivals(keys, "3", roll, 3)
+		equal(#picked, 3, `window {roll}: size`)
+		check(not table.find(picked, "3"), `window {roll} offers the challenger`)
+		check(picked[1] ~= picked[2] and picked[2] ~= picked[3] and picked[1] ~= picked[3], `window {roll} repeats`)
+	end
+end
+
+-- Teams -----------------------------------------------------------------------------------------------------
+do
+	local good = {
+		id = "lin_mei",
+		name = "Lin Mei",
+		faction = "Wudang",
+		weapon = "sword",
+		role = "striker",
+		hp = 900,
+		atk = 120,
+		def = 30,
+		spd = 110,
+	}
+	local template = Duel.sanitizeTemplate(good)
+	check(template ~= nil, "a valid template")
+	for key, value in good do
+		equal(template[key], value, `template {key}`)
+	end
+	for _, bad in
+		{
+			5,
+			"x",
+			{},
+			{ name = "A", hp = 0, atk = 5 },
+			{ name = "A", hp = 5, atk = -1 },
+			{ name = "A", hp = 0 / 0, atk = 5 },
+			{ name = "A", hp = math.huge, atk = 5 },
+			{ name = "A", hp = Battle.MAX_TEMPLATE_STAT, atk = 5 },
+			{ name = "", hp = 5, atk = 5 },
+			{ name = 7, hp = 5, atk = 5 },
+			{ hp = 5, atk = 5 },
+		} :: { any }
+	do
+		equal(Duel.sanitizeTemplate(bad), nil, "a malformed template")
+	end
+	local loose = Duel.sanitizeTemplate({
+		name = string.rep("n", 80),
+		hp = 10,
+		atk = 2,
+		weapon = "laser",
+		role = "boss",
+		def = "x",
+	})
+	equal(#loose.name, Duel.MAX_NAME_LENGTH, "a long fighter name")
+	equal(loose.weapon, "sword", "an unknown weapon")
+	equal(loose.role, "striker", "an unknown role (a stored team cannot field a boss)")
+	equal(loose.def, 0, "a malformed def")
+	equal(loose.spd, 100, "a missing spd")
+
+	local many = {}
+	for index = 1, 12 do
+		many[index] = if index == 2 then "junk" else good
+	end
+	equal(#Duel.sanitizeLineup(many), Battle.MAX_SQUAD, "a lineup over the squad size")
+	equal(#Duel.sanitizeLineup("x"), 0, "a lineup that is not a table")
+	equal(Duel.sanitizeLevel(0 / 0), 1, "a NaN level")
+	equal(Duel.sanitizeLevel(1e12), Duel.MAX_LEVEL, "a huge level")
+	equal(Duel.sanitizeLevel(12.7), 12, "a fractional level")
+
+	equal(Duel.sanitizeDefense(nil), nil, "a missing defense")
+	equal(Duel.sanitizeDefense({ name = "A", level = 3, lineup = {} }), nil, "a defense with no fighters")
+	equal(Duel.sanitizeDefense({ level = 3, lineup = { good } }), nil, "a defense with no name")
+	local defense =
+		Duel.sanitizeDefense({ name = string.rep("p", 60), level = 7.9, lineup = { good, "junk", good }, extra = 1 })
+	equal(#defense.name, Duel.MAX_NAME_LENGTH, "a long defender name")
+	equal(defense.level, 7, "defense level")
+	equal(#defense.lineup, 2, "defense fighters")
+
+	local units = Duel.buildUnits(defense)
+	equal(#units, 2, "units built")
+	local power = 0
+	for slot, unit in units do
+		equal(unit.side, "enemy", "unit side")
+		equal(unit.uid, `e{slot}`, "unit uid")
+		check(unit.isBoss ~= true, "a stored team fields a boss")
+		power += Battle.unitPower(unit)
+	end
+	equal(Duel.power(defense), math.floor(power), "power")
+	check(
+		Duel.power(defense) > Duel.power({ name = "A", level = 1, lineup = defense.lineup }),
+		"level does not raise power"
+	)
+
+	for index = 1, RIVALS do
+		local shadow = Duel.shadow(defense, index)
+		equal(shadow.name, Duel.SHADOW_NAMES[index], `shadow {index}: name`)
+		equal(shadow.level, defense.level, `shadow {index}: level`)
+		equal(shadow.lineup[1].hp, math.floor(good.hp * Duel.SHADOW_SCALE[index]), `shadow {index}: hp`)
+		equal(shadow.lineup[1].atk, math.floor(good.atk * Duel.SHADOW_SCALE[index]), `shadow {index}: atk`)
+		equal(shadow.lineup[1].def, good.def, `shadow {index}: def`)
+		local low, high = Duel.band(Duel.power(defense))
+		check(Duel.power(shadow) >= low and Duel.power(shadow) <= high, `shadow {index} is outside the band`)
+	end
+	equal(defense.lineup[1].hp, good.hp, "a shadow changed the team it copies")
+	equal(Duel.tier(Duel.power(defense), Duel.power(Duel.shadow(defense, 1))), 1, "shadow 1 tier")
+	equal(Duel.tier(Duel.power(defense), Duel.power(Duel.shadow(defense, 2))), 2, "shadow 2 tier")
+	equal(Duel.tier(Duel.power(defense), Duel.power(Duel.shadow(defense, 3))), 3, "shadow 3 tier")
+end
+
+-- Save ------------------------------------------------------------------------------------------------------
+local function isDefault(save: any): boolean
+	return save.dayId == 0 and save.attempts == 0 and save.weekId == 0 and save.points == 0
+end
+do
+	check(isDefault(Duel.defaultSave()), "defaultSave")
+	for _, bad in { false, "x", 5, {}, { dayId = "a", attempts = 1, weekId = {}, points = 1 } } :: { any } do
+		check(isDefault(Duel.sanitize(bad, NOW)), "a malformed save is not the defaults")
+	end
+	local good = Duel.sanitize({ dayId = TODAY, attempts = 3, weekId = WEEK, points = 45 }, NOW)
+	check(good.dayId == TODAY and good.attempts == 3 and good.weekId == WEEK and good.points == 45, "a valid save")
+	equal(Duel.sanitize({ dayId = TODAY, attempts = 99 }, NOW).attempts, Duel.DAILY_ATTEMPTS, "attempts clamp high")
+	equal(Duel.sanitize({ dayId = TODAY, attempts = -4 }, NOW).attempts, 0, "attempts clamp low")
+	equal(Duel.sanitize({ dayId = TODAY + 1, attempts = 2 }, NOW).attempts, 0, "a day in the future")
+	equal(Duel.sanitize({ dayId = TODAY + 0.5, attempts = 2 }, NOW).attempts, 0, "a fractional day")
+	equal(Duel.sanitize({ weekId = WEEK + 1, points = 50 }, NOW).points, 0, "a week in the future")
+	equal(Duel.sanitize({ weekId = WEEK, points = math.huge }, NOW).points, 0, "infinite points")
+	equal(Duel.sanitize({ weekId = WEEK, points = 1e12 }, NOW).points, Duel.MAX_POINTS, "points clamp high")
+	equal(Duel.sanitize({ weekId = WEEK, points = -5 }, NOW).points, 0, "points clamp low")
+	-- The halves are independent.
+	local half = Duel.sanitize({ dayId = "x", attempts = 2, weekId = WEEK, points = 30 }, NOW)
+	check(half.dayId == 0 and half.attempts == 0 and half.points == 30, "a bad day half drops the points")
+
+	local save = { dayId = TODAY, attempts = 4, weekId = WEEK, points = 60 }
+	equal(Duel.rollover(save, NOW), false, "rollover on the same day")
+	equal(Duel.rollover(save, Duel.getResetTime(NOW)), true, "rollover at midnight")
+	check(save.attempts == 0 and save.dayId == TODAY + 1, "a new day did not give the attempts back")
+	equal(save.points, 60, "a new day in the same week zeroed the points")
+	equal(Duel.rollover(save, Tower.getResetTime(NOW)), true, "rollover at the weekly reset")
+	check(save.points == 0 and save.weekId == WEEK + 1, "a new week did not zero the points")
+
+	local plan = { dayId = TODAY, attempts = 0, weekId = WEEK, points = 0 }
+	equal(Duel.planAttempt(plan, Duel.UNLOCK_STAGE - 1, nil, NOW), "locked", "an attempt under the unlock stage")
+	equal(Duel.planAttempt(plan, 50, nil, NOW), nil, "the first attempt")
+	equal(Duel.planAttempt(plan, 50, NOW - 1, NOW), "cooldown", "an attempt inside the cooldown")
+	equal(Duel.planAttempt(plan, 50, NOW - Duel.ATTEMPT_COOLDOWN_SECONDS, NOW), nil, "an attempt as the cooldown ends")
+	plan.attempts = Duel.DAILY_ATTEMPTS
+	equal(Duel.planAttempt(plan, 50, nil, NOW), "spent", "an attempt past the daily limit")
+	equal(Duel.attemptsLeft(plan), 0, "attemptsLeft at the limit")
+
+	clock = NOW
+	local default = Schema.createDefault()
+	check(isDefault(default.duels), "createDefault has no default duels")
+	local old = Schema.createDefault()
+	old.duels = nil
+	local migrated = Schema.migrate(old)
+	check(migrated.duels ~= nil and isDefault(migrated.duels), "a profile with no duels key")
+	equal(migrated.version, default.version, "the profile version changed")
+	local kept = Schema.createDefault()
+	kept.duels = { dayId = TODAY, attempts = 2, weekId = WEEK, points = 35 }
+	equal(Schema.migrate(kept).duels.points, 35, "a valid duels key is not kept")
+end
+
+-- The real server script ------------------------------------------------------------------------------------
+do
+	local source = fs.readFile("src/ServerScriptService/Duels.server.luau")
+	for _, banned in { "MarketplaceService", "GamePass", "DeveloperProduct", "ProcessReceipt", "Robux" } do
+		check(string.find(source, banned, 1, true) == nil, `Duels.server.luau mentions {banned}`)
+	end
+	check(string.find(source, "while true", 1, true) == nil, "Duels.server.luau has a loop")
+	check(string.find(source, "UpdateAsync", 1, true) == nil, "Duels.server.luau updates a store in place")
+	check(string.find(source, "RemoveAsync", 1, true) == nil, "Duels.server.luau removes from a store")
+
+	clock, ticks = NOW, 100
+	luau.load(source, {
+		debugName = "Duels.server",
+		environment = {
+			script = { Parent = ServerScriptService },
+			require = load,
+			game = game,
+			os = fakeOs,
+			Instance = Instance,
+			task = {
+				spawn = function(callback: (...any) -> (), ...: any)
+					callback(...)
+				end,
+			},
+			warn = function(...: any)
+				table.insert(warnings, table.concat({ ... }, " "))
+			end,
+		},
+	})()
+
+	local folder = ReplicatedStorage[Remotes.FOLDER_NAME]
+	local action = folder and folder:FindFirstChild(Remotes.ACTION)
+	local sync = folder and folder:FindFirstChild(Remotes.SYNC)
+	check(action and action:IsA("RemoteEvent"), "DuelAction is not a RemoteEvent")
+	check(sync and sync:IsA("RemoteEvent"), "DuelSync is not a RemoteEvent")
+	check(type(sectionWriters.duels) == "function", "the server did not register the `duels` save section")
+
+	local nextUserId = 100
+	local function join(name: string, highest: number, level: number, duels: any): any
+		nextUserId += 1
+		local player = { Name = name, UserId = nextUserId, Parent = Players, highest = highest, level = level }
+		function player.GetAttribute(self: any, attribute: string): any
+			if attribute == Storyline.STAGE_ATTRIBUTE then
+				return self.highest
+			elseif attribute == "BattleSquadLevel" then
+				return self.level
+			end
+			return nil
+		end
+		local profile = Schema.createDefault()
+		profile.duels = duels
+		profiles[player] = (Schema.migrate(profile))
+		Players.PlayerAdded.fire(player)
+		return player
+	end
+	local function last(player: any): (any, any)
+		for index = #sync.sent, 1, -1 do
+			if sync.sent[index].player == player then
+				return sync.sent[index].args[1], sync.sent[index].args[2]
+			end
+		end
+		return nil, nil
+	end
+	local function send(player: any, ...: any)
+		ticks += 1 -- past the 0.5s remote rate limit
+		action.OnServerEvent.fire(player, ...)
+	end
+	local function saved(player: any): any
+		local profile = Schema.createDefault()
+		sectionWriters.duels(player, profile)
+		return profile.duels
+	end
+	local function ownPower(level: number): number
+		return Duel.power({ name = "x", level = level, lineup = Battle.StarterSquad })
+	end
+	local Actions = Remotes.Actions
+	local COOLDOWN = Duel.ATTEMPT_COOLDOWN_SECONDS
+	local powerStore = storeData(Duel.POWER_STORE)
+	local defenseStore = storeData(Duel.DEFENSE_STORE)
+
+	-- Locked: no rivals, no store traffic, no fight.
+	local novice = join("novice", Duel.UNLOCK_STAGE - 1, 5, nil)
+	equal(last(novice).unlocked, false, "novice: unlocked")
+	send(novice, Actions.Refresh)
+	send(novice, Actions.Reroll)
+	send(novice, Actions.Attempt, 1)
+	equal(#last(novice).rivals, 0, "a locked player was offered rivals")
+	equal(#fights, 0, "a locked player fought")
+	equal(storeCalls.set + storeCalls.get + storeCalls.sorted, 0, "a locked player touched the stores")
+
+	-- Stores down: three shadows of the player's own team, and Duels still work.
+	storesFail = true
+	local hero = join("hero", 40, 20, nil)
+	equal(#last(hero).rivals, 0, "rivals were rolled before the panel asked")
+	send(hero, Actions.Refresh)
+	do
+		local snapshot = last(hero)
+		equal(snapshot.unlocked, true, "hero: unlocked")
+		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS, "hero: attempts left")
+		equal(snapshot.points, 0, "hero: points")
+		equal(snapshot.power, ownPower(20), "hero: power")
+		equal(snapshot.resetsAt, Duel.getResetTime(NOW), "hero: reset time")
+		equal(#snapshot.rivals, RIVALS, "rivals with the stores down")
+		for slot, rival in snapshot.rivals do
+			equal(rival.name, Duel.SHADOW_NAMES[slot], `shadow {slot}: name`)
+			equal(rival.tier, slot, `shadow {slot}: tier`)
+			equal(rival.beaten, false, `shadow {slot}: beaten`)
+			check(slot == 1 or rival.power > snapshot.rivals[slot - 1].power, `shadow {slot}: not sorted by power`)
+			for key in rival do
+				check(key ~= "defense" and key ~= "lineup", `the snapshot leaks a rival's {key}`)
+			end
+		end
+		check(#warnings >= 1, "a store failure was not warned about")
+		check(#warnings <= 2, "a store failure warns more than once per kind")
+	end
+	storesFail = false
+
+	-- A made-up slot is ignored.
+	for _, bad in { 0, 4, -1, 1.5, "1", 0 / 0, math.huge, {} } :: { any } do
+		send(hero, Actions.Attempt, bad)
+		equal(#fights, 0, `slot {tostring(bad)} fought`)
+	end
+	send(hero, Actions.Attempt)
+	equal(#fights, 0, "an attempt with no slot fought")
+	equal(last(hero).attemptsLeft, Duel.DAILY_ATTEMPTS, "an ignored slot spent an attempt")
+
+	-- A loss spends the attempt and pays nothing.
+	nextOutcome = "defeat"
+	send(hero, Actions.Attempt, 3)
+	equal(#fights, 1, "the first duel did not fight")
+	do
+		local fight = fights[1]
+		equal(fight.player, hero, "the fight is the caller's")
+		local power = 0
+		for _, unit in fight.enemies do
+			equal(unit.side, "enemy", "enemy side")
+			power += Battle.unitPower(unit)
+		end
+		equal(math.floor(power), last(hero).rivals[3].power, "the team sent to the arena is the rival offered")
+		check(string.find(fight.name, Duel.SHADOW_NAMES[3], 1, true) ~= nil, "the fight is not named after the rival")
+		local snapshot, notice = last(hero)
+		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS - 1, "a loss did not spend the attempt")
+		equal(snapshot.points, 0, "a loss paid points")
+		equal(snapshot.rivals[3].beaten, false, "a loss marked the rival beaten")
+		equal(snapshot.cooldownEndsAt, clock + COOLDOWN, "cooldown after a duel")
+		check(notice and notice.ok == false, "a loss has no notice")
+		equal(granted.gems, 0, "a loss paid Gems")
+		equal(#reports, 0, "a loss reported to Rankings")
+	end
+
+	-- The cooldown is the server's.
+	nextOutcome = "victory"
+	send(hero, Actions.Attempt, 1)
+	equal(#fights, 1, "a duel inside the cooldown fought")
+	clock += COOLDOWN
+
+	-- A win pays the tier once; a beaten rival cannot be fought again.
+	send(hero, Actions.Attempt, 1)
+	equal(#fights, 2, "a duel after the cooldown did not fight")
+	do
+		local snapshot, notice = last(hero)
+		equal(snapshot.points, Duel.TIER_POINTS[1], "points after a tier 1 win")
+		equal(granted.gems, Duel.TIER_GEMS[1], "Gems after a tier 1 win")
+		equal(snapshot.rivals[1].beaten, true, "the rival is not marked beaten")
+		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS - 2, "attempts after two duels")
+		check(notice and notice.ok == true, "a win has no notice")
+		equal(#reports, 1, "a win did not report to Rankings")
+		equal(reports[1].board, Duel.BOARD_ID, "the report's board")
+		equal(reports[1].score, Duel.TIER_POINTS[1], "the report's score")
+		equal(reports[1].player, hero, "the report's player")
+		equal(granted.coins + granted.edicts + granted.spiritIron, 0, "a duel paid something other than Gems")
+		clock += COOLDOWN
+		send(hero, Actions.Attempt, 1)
+		equal(#fights, 2, "a beaten rival was fought again")
+		equal(last(hero).points, Duel.TIER_POINTS[1], "a beaten rival paid again")
+	end
+
+	-- The player's own defense was published once the stores came back, and is throttled after that.
+	do
+		clock += Duel.REROLL_COOLDOWN_SECONDS
+		local sets = storeCalls.set
+		send(hero, Actions.Reroll)
+		local key = tostring(hero.UserId)
+		check(defenseStore[key] ~= nil, "the player's defense was not published")
+		equal(powerStore[key], ownPower(20), "the player's power was not published")
+		local stored = Duel.sanitizeDefense(defenseStore[key])
+		equal(stored and stored.name, "hero", "published name")
+		equal(stored and stored.level, 20, "published level")
+		equal(stored and #stored.lineup, #Battle.StarterSquad, "published fighters")
+		equal(#last(hero).rivals, RIVALS, "rivals after a reroll")
+		equal(last(hero).rivals[1].name, Duel.SHADOW_NAMES[1], "the player is their own rival")
+		equal(last(hero).rerollEndsAt, clock + Duel.REROLL_COOLDOWN_SECONDS, "reroll cooldown")
+		check(storeCalls.set > sets, "nothing was written")
+		sets = storeCalls.set
+		-- A reroll inside its cooldown does nothing.
+		local sorted = storeCalls.sorted
+		send(hero, Actions.Reroll)
+		equal(storeCalls.sorted, sorted, "a reroll inside the cooldown read the store")
+		clock += Duel.REROLL_COOLDOWN_SECONDS
+		send(hero, Actions.Reroll)
+		equal(storeCalls.sorted, sorted + 1, "a reroll after the cooldown did not read the store")
+		equal(storeCalls.set, sets, "the defense was published again inside PUBLISH_SECONDS")
+		local low, high = Duel.band(ownPower(20))
+		check(lastSorted.low == low and lastSorted.high == high, "the store was not read inside the power band")
+		equal(lastSorted.size, Duel.CANDIDATE_COUNT, "candidates read")
+	end
+
+	-- Real rivals: stored teams inside the band are offered, those outside are not.
+	local own = ownPower(20)
+	local function publishRival(userId: number, name: string, level: number, powerOverride: number?): number
+		local defense = { name = name, level = level, lineup = Battle.StarterSquad }
+		defenseStore[tostring(userId)] = defense
+		powerStore[tostring(userId)] = powerOverride or Duel.power(defense)
+		return Duel.power(defense)
+	end
+	local weakPower = publishRival(9001, "Weak Wei", 19)
+	local evenPower = publishRival(9002, "Even Yan", 20)
+	local strongPower = publishRival(9003, "Strong Shu", 21)
+	publishRival(9004, "Far Above", 200)
+	publishRival(9005, "Far Below", 1)
+	do
+		local low, high = Duel.band(own)
+		check(weakPower >= low and strongPower <= high, "the test rivals are not inside the band")
+	end
+	local before = { power = table.clone(powerStore), defense = table.clone(defenseStore) }
+	clock += Duel.REROLL_COOLDOWN_SECONDS
+	send(hero, Actions.Reroll)
+	do
+		local snapshot = last(hero)
+		equal(#snapshot.rivals, RIVALS, "real rivals offered")
+		local names = {}
+		for slot, rival in snapshot.rivals do
+			names[rival.name] = rival
+			check(slot == 1 or rival.power >= snapshot.rivals[slot - 1].power, "real rivals are not sorted by power")
+		end
+		check(names["Far Above"] == nil and names["Far Below"] == nil, "a rival outside the band was offered")
+		check(names["hero"] == nil, "the player was offered themselves")
+		local real = 0
+		for _, name in { "Weak Wei", "Even Yan", "Strong Shu" } do
+			real += if names[name] then 1 else 0
+		end
+		-- The player is in the band too and takes one of the candidate places.
+		check(real >= 2, `only {real} real rivals were offered`)
+		if names["Even Yan"] then
+			equal(names["Even Yan"].power, evenPower, "a real rival's power is its stored team's")
+			equal(names["Even Yan"].tier, 2, "a real rival's tier")
+		end
+	end
+
+	-- Fighting a real rival fights its stored team and never writes to it.
+	do
+		local snapshot = last(hero)
+		local slot = 1
+		for index, rival in snapshot.rivals do
+			if rival.name == "Strong Shu" or rival.name == "Weak Wei" then
+				slot = index
+			end
+		end
+		local rival = snapshot.rivals[slot]
+		local points, gems, fought = snapshot.points, granted.gems, #fights
+		clock += COOLDOWN
+		send(hero, Actions.Attempt, slot)
+		equal(#fights, fought + 1, "a real rival was not fought")
+		local power = 0
+		for _, unit in fights[#fights].enemies do
+			power += Battle.unitPower(unit)
+		end
+		equal(math.floor(power), rival.power, "the arena did not fight the stored team")
+		equal(last(hero).points, points + Duel.TIER_POINTS[rival.tier], "points after a real win")
+		equal(granted.gems, gems + Duel.TIER_GEMS[rival.tier], "Gems after a real win")
+		equal(reports[#reports].score, last(hero).points, "the report after a real win")
+		for key, value in before.power do
+			equal(powerStore[key], value, `a duel changed {key}'s stored power`)
+		end
+		for key, value in before.defense do
+			equal(defenseStore[key], value, `a duel changed {key}'s stored defense`)
+		end
+	end
+
+	-- A stored team that is junk is skipped, and a shadow takes its place.
+	do
+		defenseStore["9001"] = "junk"
+		defenseStore["9002"] = { name = "Even Yan", level = 20, lineup = {} }
+		defenseStore["9003"] = nil
+		clock += Duel.REROLL_COOLDOWN_SECONDS
+		send(hero, Actions.Reroll)
+		local snapshot = last(hero)
+		equal(#snapshot.rivals, RIVALS, "rivals when the stored teams are junk")
+		for _, rival in snapshot.rivals do
+			check(table.find(Duel.SHADOW_NAMES, rival.name) ~= nil, `junk was offered as rival {rival.name}`)
+		end
+	end
+
+	-- The daily limit: the last attempts are used, then nothing fights until midnight UTC.
+	do
+		local left = last(hero).attemptsLeft
+		check(left > 0, "no attempts left to test the limit with")
+		nextOutcome = "defeat"
+		for _ = 1, left do
+			clock += COOLDOWN
+			send(hero, Actions.Attempt, 2)
+		end
+		equal(last(hero).attemptsLeft, 0, "attempts after the daily limit")
+		equal(saved(hero).attempts, Duel.DAILY_ATTEMPTS, "saved attempts")
+		local fought = #fights
+		clock += COOLDOWN
+		send(hero, Actions.Attempt, 2)
+		equal(#fights, fought, "a duel past the daily limit fought")
+		local _, notice = last(hero)
+		check(notice and notice.ok == false, "no refusal past the daily limit")
+
+		local points = last(hero).points
+		check(points > 0, "no points to carry over midnight")
+		clock = Duel.getResetTime(clock) + 5
+		send(hero, Actions.Refresh)
+		equal(last(hero).attemptsLeft, Duel.DAILY_ATTEMPTS, "attempts after midnight")
+		equal(last(hero).points, points, "midnight inside the week zeroed the points")
+		clock = Tower.getResetTime(clock) + 5
+		send(hero, Actions.Refresh)
+		equal(last(hero).points, 0, "points after the weekly reset")
+		equal(saved(hero).points, 0, "saved points after the weekly reset")
+	end
+
+	-- Beating all three rolls new rivals without a request.
+	do
+		nextOutcome = "victory"
+		local champion = join(
+			"champion",
+			60,
+			30,
+			{ dayId = Duel.getDayId(clock), attempts = 0, weekId = Tower.getWeekId(clock), points = 100 }
+		)
+		equal(last(champion).points, 100, "saved points on load")
+		send(champion, Actions.Refresh)
+		local total = 100
+		for slot = 1, RIVALS do
+			total += Duel.TIER_POINTS[last(champion).rivals[slot].tier]
+			clock += COOLDOWN
+			send(champion, Actions.Attempt, slot)
+		end
+		local snapshot = last(champion)
+		equal(snapshot.points, total, "points after beating all three")
+		equal(#snapshot.rivals, RIVALS, "rivals after beating all three")
+		for slot, rival in snapshot.rivals do
+			equal(rival.beaten, false, `new rival {slot} starts beaten`)
+		end
+		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS - RIVALS, "attempts after beating all three")
+	end
+
+	-- The arena cannot run the fight: the attempt is not spent.
+	do
+		local waiting = join("waiting", 40, 20, nil)
+		send(waiting, Actions.Refresh)
+		nextOutcome = nil
+		send(waiting, Actions.Attempt, 1)
+		local snapshot, notice = last(waiting)
+		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS, "an unfought duel spent an attempt")
+		equal(snapshot.cooldownEndsAt, 0, "an unfought duel spent the cooldown")
+		equal(snapshot.fighting, false, "an unfought duel left the player fighting")
+		check(notice and notice.ok == false, "an unfought duel has no notice")
+		nextOutcome = "victory"
+		send(waiting, Actions.Attempt, 1)
+		equal(last(waiting).attemptsLeft, Duel.DAILY_ATTEMPTS - 1, "the duel after an unfought one")
+	end
+
+	-- A second request while a duel runs is ignored, and the snapshot says so.
+	do
+		local busy = join("busy", 40, 20, nil)
+		send(busy, Actions.Refresh)
+		local fought = #fights
+		local seenFighting = false
+		duringFight = function()
+			duringFight = nil
+			seenFighting = last(busy).fighting == true
+			send(busy, Actions.Attempt, 2)
+			send(busy, Actions.Reroll)
+		end
+		send(busy, Actions.Attempt, 1)
+		equal(#fights, fought + 1, "a second duel ran during a duel")
+		check(seenFighting, "the snapshot during a duel does not say fighting")
+		equal(last(busy).fighting, false, "still fighting after the duel")
+		equal(last(busy).rerollEndsAt, 0, "a reroll ran during a duel")
+	end
+
+	-- Leaving releases the save section and clears the state.
+	do
+		local count = #released
+		Players.PlayerRemoving.fire(hero)
+		equal(#released, count + 1, "leaving did not release the save section")
+		equal(released[#released], "duels", "released section")
+		local profile = Schema.createDefault()
+		profile.duels = "untouched"
+		sectionWriters.duels(hero, profile)
+		equal(profile.duels, "untouched", "the writer wrote for a player who left")
+		local fought = #fights
+		send(hero, Actions.Attempt, 1)
+		equal(#fights, fought, "a player who left can still fight")
+	end
+end
+
+-- The panel -------------------------------------------------------------------------------------------------
+do
+	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/DuelUI.client.luau")
+	check(string.find(panel, "ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets", 1, true) ~= nil, "panel: safe insets")
+	check(
+		string.find(panel, "actionRemote:FireServer(Actions.Attempt, slot)", 1, true) ~= nil,
+		"panel: attempt payload"
+	)
+	check(string.find(panel, "actionRemote:FireServer(Actions.Reroll)", 1, true) ~= nil, "panel: reroll payload")
+	local _, fires = string.gsub(panel, "FireServer%(", "")
+	local _, named = string.gsub(panel, "actionRemote:FireServer%(Actions%.%a+[,%)]", "")
+	equal(fires, named, "panel: a FireServer call does not start with an action name")
+	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+	check(string.find(tower, 'PanelRouter.opener(duelButton, "Duels")', 1, true) ~= nil, "no Duels opener")
+	equal(Remotes.PANEL_NAME, "Duels", "panel name")
+	local boards = fs.readFile("src/ServerScriptService/Leaderboards/Leaderboards.server.luau")
+	check(
+		string.find(boards, "service.report(userId, DuelConfig.BOARD_ID, duels.points)", 1, true) ~= nil,
+		"the week's points are not reported on join"
+	)
+end
+
+if #failures > 0 then
+	for index, failure in failures do
+		if index > 40 then
+			break
+		end
+		print("FAIL " .. failure)
+	end
+	print(`duels: {#failures} of {checks} checks failed`)
+	process.exit(1)
+end
+print(
+	`duels: {Duel.DAILY_ATTEMPTS} duels a day against {RIVALS} rivals within {Duel.BAND_LOW}-{Duel.BAND_HIGH}x power, {checks} checks`
+)
+print("duels: OK")
