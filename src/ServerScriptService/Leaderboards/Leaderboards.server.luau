@@ -26,6 +26,8 @@ local PRIZE_SECTION = "rankPrizes"
 -- A failed read of last week's boards is tried again this many seconds later, this many times.
 local PRIZE_RETRY_SECONDS = 120
 local PRIZE_RETRIES = 5
+-- A grant refused because the player's wallet has not loaded yet is tried again this many seconds later.
+local PRIZE_WALLET_SECONDS = 3
 
 local service = LeaderboardService.new({
 	getStore = function(name: string): any
@@ -48,21 +50,22 @@ local prizeSaves: { [Player]: LeaderboardConfig.PrizeSave } = {}
 -- One player's prize is worked out at a time, so last week's boards are read once per server.
 local prizeBusy = false
 
-local function grantGems(player: Player, amount: number): boolean
+-- True: granted. False: certainly not granted (the wallet is not loaded yet), safe to try again.
+-- Nil: the call threw, so it is unknown whether the Gems landed; never tried again.
+local function grantGems(player: Player, amount: number): boolean?
 	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
 	local grant = if bridge then bridge:FindFirstChild("GrantGems") else nil
 	if not (grant and grant:IsA("BindableFunction")) then
-		warn("[Leaderboards] StoryEconomyBridge.GrantGems missing; ranking prize skipped")
 		return false
 	end
 	local ok, granted = pcall(function(): unknown
 		return grant:Invoke(player, amount)
 	end)
-	if not ok or granted ~= true then
-		warn("[Leaderboards] StoryEconomyBridge.GrantGems failed; ranking prize skipped")
-		return false
+	if not ok then
+		warn("[Leaderboards] StoryEconomyBridge.GrantGems threw; ranking prize skipped")
+		return nil
 	end
-	return true
+	return granted == true
 end
 
 -- 榜賞: pays last week's ranking prize once. The week is stamped paid before the Gems are granted, so a
@@ -93,15 +96,26 @@ local function payPrize(player: Player, save: LeaderboardConfig.PrizeSave)
 			return
 		end
 		if ok and ranks then
+			local paidWeek = save.week
 			save.week = week
 			local gems, places = LeaderboardConfig.prizeFor(ranks)
-			if gems > 0 and grantGems(player, gems) then
+			if gems <= 0 then
+				return
+			end
+			local granted = grantGems(player, gems)
+			if granted then
 				local prize: LeaderboardRemotes.Prize = { gems = gems, places = places }
 				prizeRemote:FireClient(player, prize)
+				return
+			elseif granted == nil then
+				return
 			end
-			return
+			-- The wallet refused (not loaded yet): nothing was paid, so the week is still owed.
+			save.week = paidWeek
+			task.wait(PRIZE_WALLET_SECONDS)
+		else
+			task.wait(PRIZE_RETRY_SECONDS)
 		end
-		task.wait(PRIZE_RETRY_SECONDS)
 	end
 end
 

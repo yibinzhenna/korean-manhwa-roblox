@@ -415,6 +415,23 @@ do
 	equal(w.reads - reads, 3, "final ranks are read once per server")
 	equal(w.data[Config.storeName(duel, week)]["9"], 500, "last week's store is untouched")
 
+	-- A score still unwritten when the week turns is written to last week's board, not dropped.
+	local l = newWorld()
+	l.service.report(6, "tower", 10)
+	l.service.flush()
+	l.service.report(6, "tower", 25) -- inside WRITE_SECONDS: stays pending
+	l.now += WEEK
+	l.service.report(6, "tower", 3)
+	l.service.flush()
+	equal(l.data[Config.storeName(tower, week)]["6"], 25, "a pending score is written to the week it was made in")
+	equal(l.data[Config.storeName(tower, week + 1)]["6"], 3, "the new week's score goes to the new store")
+	local written = #l.writes
+	l.now += Config.WRITE_SECONDS
+	l.service.flush()
+	equal(#l.writes, written, "a late score is written once")
+	l.now += Config.PRIZE_GRACE_SECONDS
+	equal(l.service.finalRanks(6, week).tower, 1, "the late score ranks last week")
+
 	-- A failed read pays nothing and is asked again.
 	local f = newWorld()
 	f.service.report(2, "tower", 10)
@@ -444,7 +461,9 @@ do
 	check(from ~= nil and to ~= nil and from < to, "Leaderboards.server has no payPrize")
 	local body = string.sub(serverSource, from or 1, to or 1)
 	local stamped = string.find(body, "save.week = week", 1, true)
-	local granted = string.find(body, "grantGems(player, gems)", 1, true)
+	local granted = string.find(body, "local granted = grantGems(player, gems)", 1, true)
+	check(has(body, "save.week = paidWeek"), "a refused grant must leave the week owed")
+	check(has(body, "elseif granted == nil then"), "a grant that threw must not be retried")
 	local told = string.find(body, "prizeRemote:FireClient", 1, true)
 	check(
 		stamped ~= nil and granted ~= nil and told ~= nil and stamped < granted and granted < told,
