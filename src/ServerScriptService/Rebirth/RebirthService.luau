@@ -20,6 +20,7 @@ local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 local RebirthRemotes = require(ReplicatedStorage.RebirthRemotes)
 
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 local StageService = require(script.Parent.Parent.Stages.StageService)
 local RebirthBonus = require(script.Parent.RebirthBonus)
@@ -154,6 +155,7 @@ local function rebirth(player: Player, save: SaveData)
 	lastRebirth[player] = os.clock()
 	busy[player] = nil
 	RebirthBonus.set(player, RebirthConfig.getMultiplier(save.daoSeals))
+	AnalyticsHook.record(player, "Rebirth", save.count)
 
 	sync(player, {
 		ok = true,
