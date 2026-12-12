@@ -710,16 +710,17 @@ do
 	for call in string.gmatch(ui, ":FireServer%(([^%)]*)%)") do
 		fires += 1
 		check(
-			-- The one request that is not a refresh: claiming the Play-time gift (tools/verify/playtime.luau).
+			-- The requests that are not a refresh: claiming the Play-time gift and the Daily sign-in.
 			call == "BountyRemotes.Actions.Sync"
 				or call == "PlaytimeRemotes.Actions.Claim"
+				or call == "SignInRemotes.Actions.Claim"
 				or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil
 				-- The shop's sync request carries nothing.
 				or call == "",
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 9, "refresh requests and the Play-time claim")
+	equal(fires, 11, "refresh requests and the two claims")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"

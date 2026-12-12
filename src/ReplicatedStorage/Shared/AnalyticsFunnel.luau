@@ -53,6 +53,8 @@ AnalyticsFunnel.Events = {
 	-- Value: Gems paid by a play-time gift claim / by last week's ranking prize.
 	PlaytimeGift = "PlaytimeGift",
 	RankPrize = "RankPrize",
+	-- A daily sign-in gift was claimed. Value: the day of the 7-day cycle.
+	SignIn = "SignIn",
 	-- A destined hero was named in the Summoning Hall.
 	DestinedHero = "DestinedHero",
 	-- Value: Gems granted by a Gem pack bought for Robux.
