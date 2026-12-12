@@ -122,6 +122,92 @@ for _, outcome in { "ok", "used", "expired", "unknown" } do
 end
 check(string.find(Config.message("ok", first), Config.formatReward(first.reward), 1, true), "ok message names the gift")
 
+-- Live codes -------------------------------------------------------------------------------------------
+
+do
+	local cap = Config.MAX_REWARD
+	local builtIn = Config.Codes[1].code
+	local live = Config.sanitizeLive({
+		SPRING = { gems = 100, edicts = 1, expiresAt = NOW + 100 },
+		BIG = { coins = 1e9, gems = 1e9, edicts = 1e9 },
+		FRACTION = { gems = 10.9 },
+		OLD = { gems = 5, expiresAt = NOW - 1 },
+		[builtIn] = { gems = cap.gems },
+		lower = { gems = 5 },
+		["BAD CODE"] = { gems = 5 },
+		EMPTY = {},
+		NEGATIVE = { gems = -5, coins = 0 / 0 },
+		NOTTABLE = 5,
+		BADEXPIRY = { gems = 5, expiresAt = "soon" },
+		NANEXPIRY = { gems = 5, expiresAt = 0 / 0 },
+		[7] = { gems = 5 },
+	})
+	local count = 0
+	for name, entry in live do
+		count += 1
+		equal(entry.code, name, `live {name} code`)
+		for currency, limit in cap do
+			local amount = entry.reward[currency]
+			check(amount >= 0 and amount <= limit and amount == math.floor(amount), `live {name} {currency} in bounds`)
+		end
+	end
+	equal(count, 4, "only well-formed live codes are kept")
+	check(live.SPRING and live.SPRING.reward.gems == 100 and live.SPRING.reward.edicts == 1, "live reward is read")
+	equal(live.SPRING.reward.coins, 0, "a missing currency is 0")
+	equal(live.SPRING.expiresAt, NOW + 100, "live expiry is read")
+	check(
+		live.BIG.reward.coins == cap.coins and live.BIG.reward.gems == cap.gems and live.BIG.reward.edicts == cap.edicts,
+		"a live reward is capped at MAX_REWARD"
+	)
+	equal(live.FRACTION.reward.gems, 10, "a live amount is floored")
+	equal(live[builtIn], nil, "a live code cannot replace a built-in one")
+	for _, bad in { false, 5, "x", {} } :: { any } do
+		equal(next(Config.sanitizeLive(bad)), nil, "a bad live list is empty")
+	end
+	equal(next(Config.sanitizeLive(nil)), nil, "a missing live list is empty")
+
+	local many = {}
+	for index = 1, Config.MAX_LIVE_CODES + 20 do
+		many[string.format("C%03d", index)] = { gems = 1 }
+	end
+	local kept = 0
+	for _ in Config.sanitizeLive(many) do
+		kept += 1
+	end
+	equal(kept, Config.MAX_LIVE_CODES, "live codes are capped at MAX_LIVE_CODES")
+	check(Config.sanitizeLive(many).C001 ~= nil, "the cap keeps the first codes in order")
+
+	-- Redeeming a live code
+	local save = Config.createDefault()
+	equal((Config.check(save, "spring", NOW)), "unknown", "a live code is unknown without the live list")
+	equal((Config.check(save, "spring", NOW, live)), "ok", "a live code is found in the live list")
+	equal((Config.check(save, "old", NOW, live)), "expired", "an expired live code")
+	local outcome, entry = Config.redeem(save, " Spring ", NOW, live)
+	check(outcome == "ok" and entry == live.SPRING, "a live code redeems")
+	equal((Config.redeem(save, "SPRING", NOW, live)), "used", "a live code redeems once")
+	equal((Config.redeem(save, "SPRING", NOW, {})), "unknown", "a withdrawn live code is unknown")
+	equal(Config.sanitize(save).used.SPRING, true, "a used live code is saved")
+	local builtOutcome, builtEntry = Config.check(Config.createDefault(), builtIn, NOW, { [builtIn] = live.BIG })
+	check(builtOutcome == "ok" and builtEntry == Config.Codes[1], "the built-in code wins at lookup too")
+	-- A full record refuses new codes instead of paying one it cannot remember.
+	local full = Config.createDefault()
+	for index = 1, Config.MAX_USED - 1 do
+		full.used[string.format("U%03d", index)] = true
+	end
+	equal((Config.redeem(full, "SPRING", NOW, live)), "ok", "the last free slot can be used")
+	local fullOutcome = Config.redeem(full, "BIG", NOW, live)
+	equal(fullOutcome, "full", "a full record refuses a new code")
+	equal(full.used.BIG, nil, "a refused code is not marked used")
+	equal((Config.redeem(full, "SPRING", NOW, live)), "used", "a full record still knows its codes")
+	check(#Config.message("full", live.BIG) >= 10, "message for full")
+	local fullCount = 0
+	for _ in Config.sanitize(full).used do
+		fullCount += 1
+	end
+	equal(fullCount, Config.MAX_USED, "a full record survives a save whole")
+	check(Config.LIVE_REFRESH_SECONDS >= 60, "live codes must not be read more than once a minute")
+end
+
 -- Saves ------------------------------------------------------------------------------------------------
 
 equal(next(Config.sanitize(nil).used), nil, "missing save")
@@ -157,11 +243,18 @@ local client = fs.readFile("src/StarterPlayer/StarterPlayerScripts/RedeemUI.clie
 local function has(source: string, text: string): boolean
 	return string.find(source, text, 1, true) ~= nil
 end
-local redeemAt = string.find(server, "RedeemConfig.redeem(save, text, os.time())", 1, true)
+local redeemAt = string.find(server, "RedeemConfig.redeem(save, text, os.time(), liveCodes)", 1, true)
 local grantAt = string.find(server, "grantReward(player, entry.reward)", 1, true)
 check(redeemAt ~= nil and grantAt ~= nil and redeemAt < grantAt, "server must mark the code used before paying")
 check(has(server, 'if outcome == "ok" and entry then'), "server pays only on an ok outcome")
 check(has(server, "REQUEST_COOLDOWN"), "server rate-limits requests")
+check(has(server, "liveCodes = RedeemConfig.sanitizeLive(result)"), "live codes must go through sanitizeLive")
+check(has(server, "RedeemConfig.redeem(save, text, os.time(), liveCodes)"), "server must look in the live list")
+check(
+	has(server, "GetDataStore(RedeemConfig.LIVE_STORE):GetAsync(RedeemConfig.LIVE_KEY)"),
+	"server reads live codes from the configured store"
+)
+check(not has(server, "SetAsync") and not has(server, "UpdateAsync"), "the server must never write the live list")
 check(has(server, "PlayerData.registerSection(SECTION_NAME, writeProfile)"), "server registers its section")
 check(has(server, "PlayerData.releaseSection(player, SECTION_NAME)"), "server releases its section")
 check(has(schema, "redeem = RedeemConfig.sanitize(data.redeem)"), "ProfileSchema sanitizes the redeem key")

@@ -2,10 +2,12 @@
 
 -- 禮券 Gift codes: the server side (profile key `redeem`).
 --
--- The client sends the text it typed and nothing else. The server looks it up in RedeemConfig.Codes, refuses
+-- The client sends the text it typed and nothing else. The server looks it up in RedeemConfig.Codes and in
+-- the live list (read from a data store at start and every few minutes; see RedeemConfig), refuses
 -- a code that is unknown, expired or already used by this player, marks it used, and only then pays the
 -- reward through the existing currency services. One request per REQUEST_COOLDOWN seconds per player.
 
+local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -21,6 +23,21 @@ local REQUEST_COOLDOWN = 1
 local states: { [Player]: RedeemConfig.SaveData } = {}
 local lastRequest: { [Player]: number } = {}
 local resultRemote: RemoteEvent
+-- Codes posted without a code release. Empty until the first read, and kept as it was when a read fails.
+local liveCodes: { [string]: RedeemConfig.Code } = {}
+local liveWarned = false
+
+local function refreshLiveCodes()
+	local ok, result = pcall(function(): unknown
+		return DataStoreService:GetDataStore(RedeemConfig.LIVE_STORE):GetAsync(RedeemConfig.LIVE_KEY)
+	end)
+	if ok then
+		liveCodes = RedeemConfig.sanitizeLive(result)
+	elseif not liveWarned then
+		liveWarned = true
+		warn(`[Redeem] reading live gift codes failed: {result}`)
+	end
+end
 
 local function invokeEconomy(player: Player, bridgeFunction: string, amount: number)
 	if amount <= 0 then
@@ -65,7 +82,7 @@ local function onRequest(player: Player, text: unknown)
 	end
 	lastRequest[player] = now
 
-	local outcome, entry = RedeemConfig.redeem(save, text, os.time())
+	local outcome, entry = RedeemConfig.redeem(save, text, os.time(), liveCodes)
 	if outcome == "ok" and entry then
 		grantReward(player, entry.reward)
 		AnalyticsHook.record(player, "GiftCode", 1)
@@ -129,3 +146,9 @@ Players.PlayerRemoving:Connect(onPlayerRemoving)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, player)
 end
+task.spawn(function()
+	while true do
+		refreshLiveCodes()
+		task.wait(RedeemConfig.LIVE_REFRESH_SECONDS)
+	end
+end)
