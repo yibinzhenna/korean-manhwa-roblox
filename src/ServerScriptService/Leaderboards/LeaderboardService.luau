@@ -52,6 +52,8 @@ function LeaderboardService.new(deps: Deps)
 	local warned: { [string]: boolean } = {}
 	-- Final ranks of an ended week, by `board:week`, then by user id. Read once per server.
 	local finals: { [string]: { [number]: number } } = {}
+	-- Unwritten scores of a period that has ended, set aside when the new period's first score arrives.
+	local late: { { userId: number, board: LeaderboardConfig.Board, entry: Entry } } = {}
 	local service = {}
 
 	local function warnOnce(key: string, message: string)
@@ -105,6 +107,10 @@ function LeaderboardService.new(deps: Deps)
 			entries[userId] = mine
 		end
 		local existing = mine[board.id]
+		if existing and existing.period ~= period and existing.dirty then
+			-- The week turned before this score was written: it still belongs on last week's board.
+			table.insert(late, { userId = userId, board = board, entry = existing })
+		end
 		local entry: Entry = if existing and existing.period == period
 			then existing
 			else { score = 0, period = period, dirty = false }
@@ -127,6 +133,14 @@ function LeaderboardService.new(deps: Deps)
 
 	-- Writes every changed score whose last write is at least WRITE_SECONDS old.
 	function service.flush()
+		local overdue = late
+		late = {}
+		for _, item in overdue do
+			write(item.userId, item.board, item.entry)
+			if item.entry.dirty then
+				table.insert(late, item)
+			end
+		end
 		for userId, mine in entries do
 			for _, board in LeaderboardConfig.Boards do
 				local entry = mine[board.id]
