@@ -339,7 +339,6 @@ local function render()
 		rowPool[index].root.Visible = false
 	end
 	list.CanvasSize = UDim2.fromOffset(0, #rows * ROW_HEIGHT)
-	list.CanvasPosition = Vector2.zero
 
 	emptyLabel.Visible = #rows == 0
 	if not s then
@@ -371,6 +370,7 @@ for _, entry in LeaderboardConfig.Boards do
 	tabs[entry.id].Activated:Connect(function()
 		if selected.id ~= entry.id then
 			selected = entry
+			list.CanvasPosition = Vector2.zero
 			render()
 			request()
 		end
