@@ -228,6 +228,15 @@ function PlayerData.waitForProfile(player: Player): Profile?
 	return session.profile
 end
 
+-- Exports every section and starts a save now instead of at the next autosave. Does not yield.
+function PlayerData.flush(player: Player)
+	local session = sessions[player]
+	if session and session.loaded and session.canSave and not session.leaving and not session.finished then
+		runWriters(player, session, false)
+		task.spawn(saveSession, session)
+	end
+end
+
 function PlayerData.releaseSection(player: Player, name: string)
 	local session = sessions[player]
 	if not session or session.finished then

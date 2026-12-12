@@ -55,6 +55,8 @@ AnalyticsFunnel.Events = {
 	RankPrize = "RankPrize",
 	-- A destined hero was named in the Summoning Hall.
 	DestinedHero = "DestinedHero",
+	-- Value: Gems granted by a Gem pack bought for Robux.
+	GemPack = "GemPack",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"
