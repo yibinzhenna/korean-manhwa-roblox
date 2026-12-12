@@ -6,7 +6,8 @@
 	Loads Shared/OnboardingConfig and Shared/AnalyticsFunnel from source and runs the real
 	src/ServerScriptService/Analytics/Analytics.server.luau against fake services. Checks:
 
-	  * funnel steps are numbered 1..N without gaps, names are unique, Joined is step 1;
+	  * both funnels are numbered 1..N without gaps, names are unique, Joined is onboarding step 1;
+	  * stage milestones go to the separate story funnel, so a guide skip never looks like a finished guide;
 	  * a new profile logs Joined once; a returning profile logs nothing on join;
 	  * finishing guide steps and clearing stage milestones logs exactly the steps crossed, once each;
 	  * skipping the guide logs TutorialSkipped and no guide steps; a stage drop (rebirth) logs nothing;
@@ -50,14 +51,18 @@ local Funnel = loadFunnel()
 
 local guideCount = #OnboardingConfig.Steps
 local DONE = OnboardingConfig.DONE
-equal(#Funnel.Steps, 1 + guideCount + #Funnel.STAGE_MILESTONES, "funnel length")
-equal(Funnel.Steps[1].name, "Joined", "first step")
+equal(#Funnel.Onboarding, 1 + guideCount, "onboarding funnel length")
+equal(#Funnel.Story, #Funnel.STAGE_MILESTONES, "story funnel length")
+equal(Funnel.Onboarding[1].name, "Joined", "first step")
 local names: { [string]: boolean } = {}
-for index, step in Funnel.Steps do
-	equal(step.step, index, `step number of {step.name}`)
-	check(not names[step.name], `step name {step.name} repeats`)
-	names[step.name] = true
-	check(#step.name > 0 and #step.name <= 50, `step name {step.name} must be 1..50 characters`)
+for funnel, list in { onboarding = Funnel.Onboarding, story = Funnel.Story } do
+	for index, step in list do
+		equal(step.funnel, funnel, `funnel of {step.name}`)
+		equal(step.step, index, `step number of {step.name}`)
+		check(not names[step.name], `step name {step.name} repeats`)
+		names[step.name] = true
+		check(#step.name > 0 and #step.name <= 50, `step name {step.name} must be 1..50 characters`)
+	end
 end
 for index = 2, #Funnel.STAGE_MILESTONES do
 	check(Funnel.STAGE_MILESTONES[index] > Funnel.STAGE_MILESTONES[index - 1], "stage milestones must rise")
@@ -140,6 +145,19 @@ local function runServer(failing: boolean)
 			error("throttled")
 		end
 		table.insert(log, `{player.UserId}:funnel:{step}:{name}`)
+	end
+	function analytics.LogFunnelStepEvent(
+		_self: any,
+		player: any,
+		funnel: string,
+		session: string,
+		step: number,
+		name: string
+	)
+		if failing then
+			error("throttled")
+		end
+		table.insert(log, `{player.UserId}:{funnel}@{session}:{step}:{name}`)
 	end
 	function analytics.LogCustomEvent(_self: any, player: any, name: string, value: number)
 		if failing then
@@ -251,7 +269,7 @@ do
 	equal(log[3], "1:custom:TutorialSkipped:1", "skip logged as a custom event")
 	equal(#log, 3, "skip logs no guide steps")
 	fresh:SetAttribute(STAGE, 5)
-	equal(log[4], `1:funnel:{1 + guideCount + 1}:Stage 5 cleared`, "stage 5 logged")
+	equal(log[4], "1:StoryProgress@1:1:Stage 5 cleared", "stage 5 goes to the story funnel, not onboarding")
 	fresh:SetAttribute(STAGE, 0)
 	fresh:SetAttribute(STAGE, 5)
 	equal(#log, 4, "a milestone is logged once per session, even after a rebirth")
@@ -265,7 +283,7 @@ do
 	veteran:SetAttribute(STAGE, 57)
 	equal(#log, 6, "a returning player logs nothing on join")
 	veteran:SetAttribute(STAGE, 60)
-	equal(log[7], `2:funnel:{1 + guideCount + 6}:Stage 60 cleared`, "veteran reaches stage 60")
+	equal(log[7], "2:StoryProgress@2:6:Stage 60 cleared", "veteran reaches stage 60")
 
 	leave(fresh)
 	fresh.attributes[STAGE] = 30
@@ -288,7 +306,7 @@ do
 	check(warnings() >= 3, "failures are warned")
 end
 
-print(`analytics: {#Funnel.Steps} funnel steps, {checks} checks`)
+print(`analytics: {#Funnel.Onboarding} onboarding steps, {#Funnel.Story} story steps, {checks} checks`)
 if #failures > 0 then
 	print(`analytics: {#failures} failure(s)`)
 	for _, message in failures do

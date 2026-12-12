@@ -1,15 +1,19 @@
 --!strict
 
--- The new-player funnel reported to Roblox Analytics (Creator Hub > Analytics > Funnels), as pure data and
--- rules. Analytics.server.luau (server only) turns the steps returned here into
--- AnalyticsService:LogOnboardingFunnelStepEvent calls. Nothing is saved: the server compares the facts it
--- loaded from the profile with the facts after each change and logs only the steps crossed in between.
+-- The funnels reported to Roblox Analytics (Creator Hub > Analytics > Funnels), as pure data and rules.
+-- Analytics.server.luau (server only) turns the steps returned here into AnalyticsService calls. Nothing is
+-- saved: the server compares the facts it loaded from the profile with the facts after each change and logs
+-- only the steps crossed in between.
 --
--- Step numbers are what the dashboard orders by. Append new steps at the end; never renumber.
+-- Two funnels, because Roblox counts every step before a logged one as done:
+--   * onboarding: Joined -> each guide step. A player who skips the guide stops where they skipped.
+--   * story (STORY_FUNNEL): story stage milestones, whether or not the guide was finished.
+-- Step numbers are what the dashboard orders by. Append new steps at the end of a funnel; never renumber.
 
 local OnboardingConfig = require(script.Parent.OnboardingConfig)
 
 export type Step = {
+	funnel: "onboarding" | "story",
 	step: number,
 	name: string,
 }
@@ -32,22 +36,26 @@ AnalyticsFunnel.Events = {
 	Rebirth = "Rebirth",
 }
 
-local steps: { Step } = { { step = 1, name = "Joined" } }
+AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"
+
+local onboarding: { Step } = { { funnel = "onboarding", step = 1, name = "Joined" } }
 local tutorialStep: { number } = {}
 for index, guide in OnboardingConfig.Steps do
-	local step = #steps + 1
+	local step = #onboarding + 1
 	tutorialStep[index] = step
-	table.insert(steps, { step = step, name = `Guide: {guide.id}` })
+	table.insert(onboarding, { funnel = "onboarding", step = step, name = `Guide: {guide.id}` })
 end
+local story: { Step } = {}
 local stageStep: { [number]: number } = {}
 for _, stage in AnalyticsFunnel.STAGE_MILESTONES do
-	local step = #steps + 1
+	local step = #story + 1
 	stageStep[stage] = step
-	table.insert(steps, { step = step, name = `Stage {stage} cleared` })
+	table.insert(story, { funnel = "story", step = step, name = `Stage {stage} cleared` })
 end
 
-AnalyticsFunnel.Steps = steps
-AnalyticsFunnel.JOINED = steps[1]
+AnalyticsFunnel.Onboarding = onboarding
+AnalyticsFunnel.Story = story
+AnalyticsFunnel.JOINED = onboarding[1]
 
 -- A profile that has neither started the guide nor cleared a stage.
 function AnalyticsFunnel.isNewPlayer(facts: Facts): boolean
@@ -70,16 +78,17 @@ local function guideStepsFinished(before: number, after: number): (number, numbe
 	return before + 1, after, false
 end
 
--- Funnel steps crossed between two snapshots, in funnel order, and whether the guide was skipped.
+-- Funnel steps crossed between two snapshots, in funnel order, and whether the guide was skipped. Skipping on
+-- the last guide step cannot be told from finishing it (both publish DONE) and counts as finishing.
 function AnalyticsFunnel.diff(before: Facts, after: Facts): ({ Step }, boolean)
 	local crossed: { Step } = {}
 	local first, last, skipped = guideStepsFinished(before.onboardingStep, after.onboardingStep)
 	for index = first, last do
-		table.insert(crossed, steps[tutorialStep[index]])
+		table.insert(crossed, onboarding[tutorialStep[index]])
 	end
 	for _, stage in AnalyticsFunnel.STAGE_MILESTONES do
 		if before.highestStage < stage and after.highestStage >= stage then
-			table.insert(crossed, steps[stageStep[stage]])
+			table.insert(crossed, story[stageStep[stage]])
 		end
 	end
 	return crossed, skipped

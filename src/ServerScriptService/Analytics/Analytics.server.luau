@@ -3,7 +3,7 @@
 -- Reports the new-player funnel and a few custom events to Roblox Analytics. Server only: it reads the loaded
 -- profile and two server-set player attributes, takes no client input, has no remotes and saves nothing.
 --
---   * Funnel (Shared/AnalyticsFunnel): Joined -> each guide step -> story stage milestones.
+--   * Funnels (Shared/AnalyticsFunnel): onboarding (Joined -> each guide step) and story stage milestones.
 --   * Custom events: TutorialSkipped, Summon (value = pulls), Rebirth (value = rebirth count), sent by other
 --     services through Analytics/AnalyticsHook.
 --
@@ -23,22 +23,29 @@ local STAGE_ATTRIBUTE = "BattleHighestStage"
 
 type State = {
 	facts: AnalyticsFunnel.Facts,
-	logged: { [number]: boolean },
+	logged: { [string]: boolean },
 }
 
 local states: { [Player]: State } = {}
 
 local function logStep(player: Player, state: State, step: AnalyticsFunnel.Step)
-	if state.logged[step.step] then
+	local key = `{step.funnel}:{step.step}`
+	if state.logged[key] then
 		return
 	end
-	state.logged[step.step] = true
+	state.logged[key] = true
 	local ok, err = pcall(function(): boolean
-		AnalyticsService:LogOnboardingFunnelStepEvent(player, step.step, step.name)
+		if step.funnel == "onboarding" then
+			AnalyticsService:LogOnboardingFunnelStepEvent(player, step.step, step.name)
+		else
+			-- One funnel session per player: story progress is a one-time funnel.
+			local session = tostring(player.UserId)
+			AnalyticsService:LogFunnelStepEvent(player, AnalyticsFunnel.STORY_FUNNEL, session, step.step, step.name)
+		end
 		return true
 	end)
 	if not ok then
-		warn(`[Analytics] funnel step {step.step} failed: {err}`)
+		warn(`[Analytics] {key} failed: {err}`)
 	end
 end
 
