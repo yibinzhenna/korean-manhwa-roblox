@@ -582,6 +582,7 @@ tool("profile", "lune", { "run", "tools/verify/profile.luau" }, lastLines(2))
 tool("return gift", "lune", { "run", "tools/verify/returngift.luau" }, lastLines(2))
 tool("agenda", "lune", { "run", "tools/verify/agenda.luau" }, lastLines(2))
 tool("gear sets", "lune", { "run", "tools/verify/gearsets.luau" }, lastLines(2))
+tool("herald", "lune", { "run", "tools/verify/herald.luau" }, lastLines(2))
 tool("companions", "lune", { "run", "tools/verify/companions.luau" }, lastLines(2))
 
 -- 輪迴 rebirth ceremony timeline (3-6s, skip from 1s, ReduceMotion, flash rate <= 3 Hz) and the panel preview.
