@@ -155,6 +155,7 @@ end
 local granted = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
 local fights: { { player: any, stage: any, name: any, enemies: any } } = {}
 local nextOutcome: any = "victory"
+local gemsRefused = false
 local duringFight: (() -> ())? = nil
 do
 	local arena = child("Folder", "ArenaBattleBridge", ServerStorage)
@@ -172,6 +173,9 @@ do
 		return true
 	end
 	child("BindableFunction", "GrantGems", economy).OnInvoke = function(_, amount: number): boolean
+		if gemsRefused then
+			return false
+		end
 		granted.gems += amount
 		return true
 	end
@@ -919,6 +923,44 @@ do
 		equal(storeCalls.get, gets, "a locked player's log was read")
 		equal(#last(locked).log, 0, "a locked player's log")
 
+		-- 守擂 Holds: the server counts the held challenges in the log it read and pays each once.
+		do
+			clock += Duel.LOG_READ_SECONDS
+			logStore[tostring(reader.UserId)] = {
+				{ name = "A", won = false, at = clock - 40 },
+				{ name = "B", won = true, at = clock - 30 },
+				{ name = "C", won = false, at = clock - 20 },
+				{ name = "D", won = false, at = clock - 10 },
+				{ name = "E", won = false, at = clock - 5 },
+			}
+			send(reader, Actions.Refresh)
+			equal(last(reader).holds, Duel.HOLD_DAILY, "holds to claim")
+			local gems = granted.gems
+			-- A wallet that refuses the Gems leaves the holds to claim.
+			gemsRefused = true
+			send(reader, Actions.ClaimHolds)
+			gemsRefused = false
+			equal(last(reader).holds, Duel.HOLD_DAILY, "holds after a refused payment")
+			equal(saved(reader).holds, 0, "holds saved after a refused payment")
+			equal(saved(reader).holdAt, 0, "holdAt saved after a refused payment")
+			send(reader, Actions.ClaimHolds, 99)
+			equal(granted.gems, gems + Duel.HOLD_DAILY * Duel.HOLD_GEMS, "Gems for holds")
+			equal(last(reader).holds, 0, "holds left after the day's limit")
+			equal(saved(reader).holds, Duel.HOLD_DAILY, "holds saved")
+			equal(saved(reader).holdAt, clock - 10, "the newest paid hold saved")
+			send(reader, Actions.ClaimHolds)
+			equal(granted.gems, gems + Duel.HOLD_DAILY * Duel.HOLD_GEMS, "holds were paid twice")
+			-- The fourth hold waits for the next day (the hold rules below cover the day change).
+			send(reader, Actions.Refresh)
+			equal(last(reader).holds, 0, "a hold past the day's limit can be claimed")
+			-- A locked player is paid nothing.
+			logStore[tostring(locked.UserId)] = { { name = "Any", won = false, at = clock } }
+			send(locked, Actions.Refresh)
+			send(locked, Actions.ClaimHolds)
+			equal(last(locked).holds, 0, "a locked player's holds")
+			equal(granted.gems, gems + Duel.HOLD_DAILY * Duel.HOLD_GEMS, "a locked player was paid for holds")
+		end
+
 		-- 雪恥 Avenge: only a lost challenge whose challenger is known can be duelled back.
 		clock += Duel.LOG_READ_SECONDS
 		logStore[tostring(reader.UserId)] = {
@@ -1200,6 +1242,64 @@ do
 		string.find(boards, "service.report(userId, DuelConfig.BOARD_ID, duels.points)", 1, true) ~= nil,
 		"the week's points are not reported on join"
 	)
+end
+
+-- 守擂 Hold rules.
+do
+	local save = Duel.defaultSave()
+	equal(save.holds, 0, "default holds")
+	equal(save.holdAt, 0, "default holdAt")
+	local log = {
+		{ name = "a", won = false, at = 500 },
+		{ name = "b", won = true, at = 400 },
+		{ name = "c", won = false, at = 300 },
+		{ name = "d", won = false, at = 200 },
+		{ name = "e", won = false, at = 100 },
+	}
+	local count, at = Duel.planHolds(save, log)
+	equal(count, Duel.HOLD_DAILY, "planHolds count at the daily limit")
+	equal(at, 300, "planHolds pays the oldest first")
+	save.holds, save.holdAt = 2, 100
+	count, at = Duel.planHolds(save, log)
+	equal(count, 1, "planHolds with one left today")
+	equal(at, 200, "planHolds newest time with one left")
+	save.holds = Duel.HOLD_DAILY
+	count, at = Duel.planHolds(save, log)
+	equal(count, 0, "planHolds past the daily limit")
+	equal(at, 100, "planHolds keeps holdAt when nothing is paid")
+	save.holds, save.holdAt = 0, 500
+	equal((Duel.planHolds(save, log)), 0, "planHolds paid an old hold")
+	equal((Duel.planHolds(Duel.defaultSave(), {})), 0, "planHolds on an empty log")
+	equal(
+		(Duel.planHolds(Duel.defaultSave(), { { name = "b", won = true, at = 400 } })),
+		0,
+		"a lost challenge is a hold"
+	)
+
+	local now = 1_800_000_000
+	local day = Duel.getDayId(now)
+	local kept = Duel.sanitize({ dayId = day, attempts = 1, holds = 2, holdAt = now - 5 }, now)
+	equal(kept.holds, 2, "sanitize keeps holds")
+	equal(kept.holdAt, now - 5, "sanitize keeps holdAt")
+	equal(
+		Duel.sanitize({ dayId = day, attempts = 1, holds = 99, holdAt = -5 }, now).holds,
+		Duel.HOLD_DAILY,
+		"holds clamp"
+	)
+	equal(Duel.sanitize({ dayId = day, attempts = 1, holds = 99, holdAt = -5 }, now).holdAt, 0, "holdAt floor")
+	equal(Duel.sanitize({ holds = 2 }, now).holds, 0, "holds without a day")
+	equal(
+		Duel.sanitize({ holdAt = now * 2 }, now).holdAt,
+		now + Duel.LOG_CLOCK_SLACK_SECONDS,
+		"holdAt ahead of the clock"
+	)
+	equal(Duel.sanitize({ holds = "x", holdAt = 0 / 0 }, now).holdAt, 0, "junk holdAt")
+	Duel.rollover(kept, now + 86400)
+	equal(kept.holds, 0, "a new day gives the holds back")
+	equal(kept.holdAt, now - 5, "a new day keeps holdAt")
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/DuelUI.client.luau")
+	check(string.find(ui, "Actions.ClaimHolds", 1, true) ~= nil, "DuelUI does not send ClaimHolds")
+	check(string.find(ui, "holds * DuelConfig.HOLD_GEMS", 1, true) ~= nil, "DuelUI does not show the hold reward")
 end
 
 -- 雪恥 Avenge rules.

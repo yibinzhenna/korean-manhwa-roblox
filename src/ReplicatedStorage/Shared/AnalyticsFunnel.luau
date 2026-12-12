@@ -57,6 +57,8 @@ AnalyticsFunnel.Events = {
 	DestinedHero = "DestinedHero",
 	-- Value: Gems claimed from the Demon Raid's Joint Subjugation goals.
 	RaidJointClaim = "RaidJointClaim",
+	-- Value: held challenges paid for.
+	DuelHoldClaim = "DuelHoldClaim",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"
