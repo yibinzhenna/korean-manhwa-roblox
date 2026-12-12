@@ -21,6 +21,8 @@ export type Board = {
 	unit: string,
 	store: string,
 	weekly: boolean,
+	-- True when the ranked number can pass MAX_SCORE: the board then stores `logScore` of it.
+	log: boolean?,
 }
 
 LeaderboardConfig.Boards = {
@@ -56,6 +58,15 @@ LeaderboardConfig.Boards = {
 		store = "RankDuelV1",
 		weekly = true,
 	},
+	{
+		id = "raid",
+		title = "Raid",
+		caption = "Most Demon Raid damage this week.",
+		unit = "",
+		store = "RankRaidV1",
+		weekly = true,
+		log = true,
+	},
 } :: { Board }
 
 -- Rows shown per board.
@@ -65,6 +76,8 @@ LeaderboardConfig.REFRESH_SECONDS = 120
 -- Minimum seconds between two writes of one player's score on one board.
 LeaderboardConfig.WRITE_SECONDS = 60
 LeaderboardConfig.MAX_SCORE = 1e9
+-- Score steps per power of ten on a `log` board.
+LeaderboardConfig.LOG_STEPS = 1e7
 
 local byId: { [string]: Board } = {}
 for _, board in LeaderboardConfig.Boards do
@@ -97,7 +110,46 @@ function LeaderboardConfig.resetsAt(board: Board, now: number): number?
 	return if board.weekly then TowerConfig.getResetTime(now) else nil
 end
 
+-- The score a `log` board stores for a ranked number: it rises with the number and stays under MAX_SCORE
+-- for anything a double can hold exactly. 0 for anything that is not a positive number.
+function LeaderboardConfig.logScore(value: unknown): number
+	if type(value) ~= "number" or value ~= value or value < 1 then
+		return 0
+	end
+	local whole = math.min(math.floor(value), 2 ^ 53)
+	return LeaderboardConfig.sanitizeScore(math.log10(1 + whole) * LeaderboardConfig.LOG_STEPS)
+end
+
+-- The ranked number behind a `log` board's score, to within the score's precision (about 1 part in 4
+-- million; exact for whole numbers under a million).
+function LeaderboardConfig.fromLogScore(score: number): number
+	return math.max(math.round(10 ^ (LeaderboardConfig.sanitizeScore(score) / LeaderboardConfig.LOG_STEPS) - 1), 0)
+end
+
+local SUFFIXES = { "M", "B", "T", "Qa" }
+
+-- "0", "123,456", "12.3M", "4.56B", "789T", "1.20Qa"
+function LeaderboardConfig.formatCompact(value: number): string
+	if value < 1e6 then
+		local text = string.format("%d", math.max(value, 0))
+		local grouped = string.gsub(string.reverse(text), "(%d%d%d)", "%1,")
+		return (string.gsub(string.reverse(grouped), "^,", ""))
+	end
+	local tier = math.min(math.floor(math.log10(value) / 3) - 1, #SUFFIXES)
+	local scaled = value / 1000 ^ (tier + 1)
+	-- Three significant digits; a value that rounds up to 1000 moves to the next suffix.
+	if scaled >= 999.5 and tier < #SUFFIXES then
+		tier += 1
+		scaled /= 1000
+	end
+	local decimals = if scaled >= 99.95 then 0 elseif scaled >= 9.995 then 1 else 2
+	return string.format(`%.{decimals}f%s`, scaled, SUFFIXES[tier])
+end
+
 function LeaderboardConfig.formatScore(board: Board, score: number): string
+	if board.log then
+		return LeaderboardConfig.formatCompact(LeaderboardConfig.fromLogScore(score))
+	end
 	return if board.unit == "" then `{score}` else `{board.unit} {score}`
 end
 

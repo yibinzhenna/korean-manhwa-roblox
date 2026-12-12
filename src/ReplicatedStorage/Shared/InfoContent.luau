@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
+local RaidConfig = require(script.Parent.RaidConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
 local FeatConfig = require(script.Parent.FeatConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
@@ -569,6 +570,20 @@ define("Rankings", function(): Entry
 			"New scores can take a few minutes to appear.",
 		},
 		tip = "Open Rankings from the Tower board.",
+	}
+end)
+
+define("Raid", function(): Entry
+	return {
+		title = "Demon Raid",
+		what = "A damage race: strike a boss with endless life as hard as you can before your team falls.",
+		how = {
+			`It opens once you clear story stage {num(RaidConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
+			`The boss is the last story boss you beat, with {num(RaidConfig.HP_SCALE)} times its life and no Defense.`,
+			`You have {num(RaidConfig.ATTEMPTS_PER_DAY)} raids a day. Every raid pays, whatever the damage.`,
+			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
+		},
+		tip = "Damage is all that counts here: bring your hardest hitters and keep them alive.",
 	}
 end)
 

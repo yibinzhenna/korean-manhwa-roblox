@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local LeaderboardRemotes = require(ReplicatedStorage.Shared.LeaderboardRemotes)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
@@ -63,6 +64,10 @@ local function onPlayerAdded(player: Player)
 	local duels = DuelConfig.sanitize(profile.duels, now)
 	if duels.weekId == TowerConfig.getWeekId(now) then
 		service.report(userId, DuelConfig.BOARD_ID, duels.points)
+	end
+	local raid = RaidConfig.sanitize(profile.raid, now)
+	if raid.weekId == TowerConfig.getWeekId(now) then
+		service.report(userId, RaidConfig.BOARD_ID, RaidConfig.boardScore(raid.damage))
 	end
 	player:GetAttributeChangedSignal(STAGE_ATTRIBUTE):Connect(function()
 		service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))

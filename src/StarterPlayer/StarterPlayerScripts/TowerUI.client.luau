@@ -46,7 +46,7 @@ local RESYNC_SECONDS = 5
 -- board's header art. No images, no asset ids.
 local PLACEHOLDER_TOWER_ICON = "塔"
 local PLACEHOLDER_TOWER_BANNER = "萬劍塔"
-local BOARD_SIZE = Vector2.new(460, 634)
+local BOARD_SIZE = Vector2.new(460, 686)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
 local ROWS_TOP = 112
@@ -374,6 +374,22 @@ featButton.Parent = board
 corner(featButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(featButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(featButton, "Feats")
+
+-- Opens the 伏魔 Demon Raid panel (RaidUI), the weekly damage race.
+local raidButton = Instance.new("TextButton")
+raidButton.Name = "Raid"
+raidButton.AutoButtonColor = false
+raidButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+raidButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
+raidButton.BackgroundColor3 = Colors.LacquerLight
+raidButton.FontFace = Faces.Button
+raidButton.TextSize = TextSize.Small
+raidButton.TextColor3 = CREAM
+raidButton.Text = "Demon Raid"
+raidButton.Parent = board
+corner(raidButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(raidButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(raidButton, "Raid")
 
 -- Rendering --------------------------------------------------------------------------------------------
 
