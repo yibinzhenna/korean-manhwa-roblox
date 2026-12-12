@@ -408,6 +408,51 @@ syncRemote.OnClientEvent:Connect(function(snapshot: Snapshot)
 	end
 end)
 
+-- 榜賞: a notice that last week's ranking prize was paid. Shown over whatever is open; tap to dismiss.
+local PRIZE_SECONDS = 10
+local prizeNotice = Instance.new("TextButton")
+prizeNotice.Name = "RankingPrize"
+prizeNotice.AutoButtonColor = false
+prizeNotice.AnchorPoint = Vector2.new(0.5, 0)
+prizeNotice.Position = UDim2.new(0.5, 0, 0, 96)
+prizeNotice.Size = UDim2.fromOffset(340, 64)
+prizeNotice.BackgroundColor3 = Colors.Lacquer
+prizeNotice.FontFace = Faces.Serif
+prizeNotice.TextSize = TextSize.Small
+prizeNotice.TextColor3 = GOLD
+prizeNotice.TextWrapped = true
+prizeNotice.Text = ""
+prizeNotice.Visible = false
+prizeNotice.ZIndex = 20
+prizeNotice.Parent = screenGui
+corner(prizeNotice, UITheme.Sizes.CornerRadiusSmall)
+stroke(prizeNotice, Colors.GoldMuted, 0.15, 2)
+local prizePadding = Instance.new("UIPadding")
+prizePadding.PaddingLeft = UDim.new(0, 12)
+prizePadding.PaddingRight = UDim.new(0, 12)
+prizePadding.Parent = prizeNotice
+local prizeShown = 0
+
+prizeNotice.Activated:Connect(function()
+	prizeNotice.Visible = false
+end)
+
+LeaderboardRemotes.getRemote(LeaderboardRemotes.PRIZE).OnClientEvent:Connect(function(prize: LeaderboardRemotes.Prize)
+	local parts = {}
+	for _, place in prize.places do
+		table.insert(parts, `{place.title} rank {place.rank}`)
+	end
+	prizeNotice.Text = `Last week's rankings: {table.concat(parts, ", ")}.\nPrize: {prize.gems} Gems.`
+	prizeNotice.Visible = true
+	prizeShown += 1
+	local shown = prizeShown
+	task.delay(PRIZE_SECONDS, function()
+		if prizeShown == shown then
+			prizeNotice.Visible = false
+		end
+	end)
+end)
+
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	elapsed += dt

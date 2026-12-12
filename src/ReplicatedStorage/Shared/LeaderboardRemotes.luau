@@ -5,7 +5,7 @@
 --
 -- Client -> server: LeaderboardRequest(boardId). The client can only ask to see a board; it never sends a
 -- score.
--- Server -> client: LeaderboardSync(snapshot).
+-- Server -> client: LeaderboardSync(snapshot); LeaderboardPrize(prize) after last week's prize was paid.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,6 +13,7 @@ local LeaderboardRemotes = {
 	FOLDER_NAME = "LeaderboardRemotes",
 	REQUEST = "LeaderboardRequest",
 	SYNC = "LeaderboardSync",
+	PRIZE = "LeaderboardPrize",
 	PANEL_NAME = "Rankings",
 }
 
@@ -33,6 +34,12 @@ export type Snapshot = {
 	available: boolean,
 	-- Server clock (os.time) at which a weekly board starts over; compare with Workspace:GetServerTimeNow().
 	resetsAt: number?,
+}
+
+-- Sent once, after the Gems were granted. Display only.
+export type Prize = {
+	gems: number,
+	places: { { board: string, title: string, rank: number, gems: number } },
 }
 
 function LeaderboardRemotes.getRemote(name: string): RemoteEvent

@@ -7,6 +7,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
@@ -21,6 +22,10 @@ local STAGE_ATTRIBUTE = "BattleHighestStage"
 local FLUSH_SECONDS = 10
 -- Minimum seconds between two board requests from one player.
 local REQUEST_COOLDOWN = 1
+local PRIZE_SECTION = "rankPrizes"
+-- A failed read of last week's boards is tried again this many seconds later, this many times.
+local PRIZE_RETRY_SECONDS = 120
+local PRIZE_RETRIES = 5
 
 local service = LeaderboardService.new({
 	getStore = function(name: string): any
@@ -38,6 +43,67 @@ local service = LeaderboardService.new({
 local loaded: { [Player]: boolean } = {}
 local lastRequest: { [Player]: number } = {}
 local syncRemote: RemoteEvent
+local prizeRemote: RemoteEvent
+local prizeSaves: { [Player]: LeaderboardConfig.PrizeSave } = {}
+-- One player's prize is worked out at a time, so last week's boards are read once per server.
+local prizeBusy = false
+
+local function grantGems(player: Player, amount: number): boolean
+	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = if bridge then bridge:FindFirstChild("GrantGems") else nil
+	if not (grant and grant:IsA("BindableFunction")) then
+		warn("[Leaderboards] StoryEconomyBridge.GrantGems missing; ranking prize skipped")
+		return false
+	end
+	local ok, granted = pcall(function(): unknown
+		return grant:Invoke(player, amount)
+	end)
+	if not ok or granted ~= true then
+		warn("[Leaderboards] StoryEconomyBridge.GrantGems failed; ranking prize skipped")
+		return false
+	end
+	return true
+end
+
+-- 榜賞: pays last week's ranking prize once. The week is stamped paid before the Gems are granted, so a
+-- repeat can never pay twice; nothing here is asked for or supplied by the client.
+local function payPrize(player: Player, save: LeaderboardConfig.PrizeSave)
+	local function current(): boolean
+		return prizeSaves[player] == save and player.Parent == Players
+	end
+	for _ = 1, PRIZE_RETRIES do
+		local wait = LeaderboardConfig.prizeWait(os.time())
+		if wait > 0 then
+			task.wait(wait)
+		end
+		while prizeBusy and current() do
+			task.wait(0.5)
+		end
+		if not current() then
+			return
+		end
+		local week = LeaderboardConfig.payableWeek(save, os.time())
+		if not week then
+			return
+		end
+		prizeBusy = true
+		local ok, ranks = pcall(service.finalRanks, player.UserId, week)
+		prizeBusy = false
+		if not current() or save.week >= week then
+			return
+		end
+		if ok and ranks then
+			save.week = week
+			local gems, places = LeaderboardConfig.prizeFor(ranks)
+			if gems > 0 and grantGems(player, gems) then
+				local prize: LeaderboardRemotes.Prize = { gems = gems, places = places }
+				prizeRemote:FireClient(player, prize)
+			end
+			return
+		end
+		task.wait(PRIZE_RETRY_SECONDS)
+	end
+end
 
 local function onPlayerAdded(player: Player)
 	if loaded[player] then
@@ -73,9 +139,22 @@ local function onPlayerAdded(player: Player)
 		service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))
 	end)
 	service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))
+
+	local save = LeaderboardConfig.sanitizePrizeSave(profile.rankPrizes, now)
+	prizeSaves[player] = save
+	task.spawn(payPrize, player, save)
+end
+
+local function writeProfile(player: Player, profile: PlayerData.Profile)
+	local save = prizeSaves[player]
+	if save then
+		profile.rankPrizes = { week = save.week }
+	end
 end
 
 local function onPlayerRemoving(player: Player)
+	PlayerData.releaseSection(player, PRIZE_SECTION)
+	prizeSaves[player] = nil
 	loaded[player] = nil
 	lastRequest[player] = nil
 	service.forget(player.UserId)
@@ -93,7 +172,7 @@ local function onRequest(player: Player, boardId: unknown)
 	end
 end
 
-local function createRemotes(): RemoteEvent
+local function createRemotes(): (RemoteEvent, RemoteEvent)
 	local folder = ReplicatedStorage:FindFirstChild(LeaderboardRemotes.FOLDER_NAME)
 	if not folder then
 		folder = Instance.new("Folder")
@@ -103,7 +182,7 @@ local function createRemotes(): RemoteEvent
 	assert(folder, "LeaderboardRemotes folder missing")
 
 	local remotes: { [string]: RemoteEvent } = {}
-	for _, name in { LeaderboardRemotes.REQUEST, LeaderboardRemotes.SYNC } do
+	for _, name in { LeaderboardRemotes.REQUEST, LeaderboardRemotes.SYNC, LeaderboardRemotes.PRIZE } do
 		local remote = folder:FindFirstChild(name) :: RemoteEvent?
 		if not remote then
 			local created = Instance.new("RemoteEvent")
@@ -114,10 +193,11 @@ local function createRemotes(): RemoteEvent
 		remotes[name] = remote :: RemoteEvent
 	end
 	remotes[LeaderboardRemotes.REQUEST].OnServerEvent:Connect(onRequest)
-	return remotes[LeaderboardRemotes.SYNC]
+	return remotes[LeaderboardRemotes.SYNC], remotes[LeaderboardRemotes.PRIZE]
 end
 
-syncRemote = createRemotes()
+syncRemote, prizeRemote = createRemotes()
+PlayerData.registerSection(PRIZE_SECTION, writeProfile)
 LeaderboardScores.bind(function(player: Player, boardId: string, score: number)
 	if loaded[player] then
 		service.report(player.UserId, boardId, score)

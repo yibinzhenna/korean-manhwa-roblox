@@ -79,6 +79,21 @@ LeaderboardConfig.MAX_SCORE = 1e9
 -- Score steps per power of ten on a `log` board.
 LeaderboardConfig.LOG_STEPS = 1e7
 
+-- 榜賞 Ranking prizes: when a week ends, each weekly board pays Gems by final rank. The prize is paid by the
+-- server the next time the player joins (profile key `rankPrizes`), once per week.
+export type PrizeTier = { maxRank: number, gems: number }
+LeaderboardConfig.Prizes = {
+	{ maxRank = 1, gems = 300 },
+	{ maxRank = 3, gems = 200 },
+	{ maxRank = 10, gems = 120 },
+	{ maxRank = 50, gems = 60 },
+} :: { PrizeTier }
+-- Seconds after a week ends before its boards are read as final (servers are still writing last scores).
+LeaderboardConfig.PRIZE_GRACE_SECONDS = 600
+
+-- The last week whose prizes this save has been paid (or checked for); 0 = never.
+export type PrizeSave = { week: number }
+
 local byId: { [string]: Board } = {}
 for _, board in LeaderboardConfig.Boards do
 	byId[board.id] = board
@@ -89,6 +104,77 @@ function LeaderboardConfig.get(id: unknown): Board?
 end
 
 -- A whole score in 0..MAX_SCORE; anything else (nil, NaN, text) is 0.
+-- Gems for finishing a week at `rank` on one weekly board; 0 outside the prize ranks.
+function LeaderboardConfig.prizeGems(rank: unknown): number
+	if type(rank) ~= "number" or rank ~= rank or rank < 1 or rank ~= math.floor(rank) then
+		return 0
+	end
+	for _, tier in LeaderboardConfig.Prizes do
+		if rank <= tier.maxRank then
+			return tier.gems
+		end
+	end
+	return 0
+end
+
+function LeaderboardConfig.defaultPrizeSave(): PrizeSave
+	return { week = 0 }
+end
+
+-- A stamp that is not a whole week, or is later than the week `now` is in, is dropped.
+function LeaderboardConfig.sanitizePrizeSave(data: unknown, now: number): PrizeSave
+	local week = if type(data) == "table" then (data :: any).week else nil
+	if type(week) ~= "number" or week ~= week or week < 0 or week > TowerConfig.getWeekId(now) then
+		return { week = 0 }
+	end
+	return { week = math.floor(week) }
+end
+
+-- Seconds until the week that just ended can be read as final; 0 once it can.
+function LeaderboardConfig.prizeWait(now: number): number
+	local weekStart = TowerConfig.getResetTime(now) - TowerConfig.SECONDS_PER_WEEK
+	return math.max(0, weekStart + LeaderboardConfig.PRIZE_GRACE_SECONDS - math.floor(now))
+end
+
+-- The ended week this save is still to be paid for: always the one just before the current week (older
+-- weeks are not paid), and only once its grace period is over. Nil when there is nothing to pay yet.
+function LeaderboardConfig.payableWeek(save: PrizeSave, now: number): number?
+	local lastWeek = TowerConfig.getWeekId(now) - 1
+	if lastWeek < 1 or save.week >= lastWeek or LeaderboardConfig.prizeWait(now) > 0 then
+		return nil
+	end
+	return lastWeek
+end
+
+-- "300 for rank 1, 200 for the top 3, ..."
+function LeaderboardConfig.describePrizes(): string
+	local parts = {}
+	for _, tier in LeaderboardConfig.Prizes do
+		table.insert(
+			parts,
+			if tier.maxRank == 1 then `{tier.gems} for rank 1` else `{tier.gems} for the top {tier.maxRank}`
+		)
+	end
+	return table.concat(parts, ", ")
+end
+
+export type PrizePlace = { board: string, title: string, rank: number, gems: number }
+
+-- The prize for a set of final ranks ({ [boardId]: rank }), in board order.
+function LeaderboardConfig.prizeFor(ranks: { [string]: number }): (number, { PrizePlace })
+	local total = 0
+	local places: { PrizePlace } = {}
+	for _, board in LeaderboardConfig.Boards do
+		local rank = if board.weekly then ranks[board.id] else nil
+		local gems = LeaderboardConfig.prizeGems(rank)
+		if rank and gems > 0 then
+			total += gems
+			table.insert(places, { board = board.id, title = board.title, rank = rank, gems = gems })
+		end
+	end
+	return total, places
+end
+
 function LeaderboardConfig.sanitizeScore(value: unknown): number
 	if type(value) ~= "number" or value ~= value then
 		return 0

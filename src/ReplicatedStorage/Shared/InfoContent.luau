@@ -575,8 +575,8 @@ define("Rankings", function(): Entry
 		how = {
 			"Story ranks the highest stage you have ever cleared. A Rebirth does not lower it.",
 			"Tower and Duels rank this week's highest floor and Duel points. Both start empty every Monday at midnight UTC.",
-			`Each board shows the top {num(LeaderboardConfig.TOP_COUNT)}. Your own score is always at the bottom.`,
-			"New scores can take a few minutes to appear.",
+			`Each board shows the top {num(LeaderboardConfig.TOP_COUNT)}. New scores can take a few minutes to appear.`,
+			`Weekly boards pay Gems when the week ends: {LeaderboardConfig.describePrizes()}. They arrive when you next join.`,
 		},
 		tip = "Open Rankings from the Tower board.",
 	}
