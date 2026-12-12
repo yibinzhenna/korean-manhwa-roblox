@@ -4,8 +4,9 @@
 -- profile and two server-set player attributes, takes no client input, has no remotes and saves nothing.
 --
 --   * Funnels (Shared/AnalyticsFunnel): onboarding (Joined -> each guide step) and story stage milestones.
---   * Custom events: TutorialSkipped, Summon (value = pulls), Rebirth (value = rebirth count), sent by other
---     services through Analytics/AnalyticsHook.
+--   * Custom events (AnalyticsFunnel.Events): TutorialSkipped, Summon (value = pulls), Rebirth (value =
+--     rebirth count), and mode use (duel wins, Tower floors, raids, Boss Rush wins, Hard clears, story
+--     losses, gift codes, return gifts), sent by other services through Analytics/AnalyticsHook.
 --
 -- Every AnalyticsService call is wrapped: a throttled or failed log must never reach gameplay.
 

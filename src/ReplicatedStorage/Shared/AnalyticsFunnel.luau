@@ -34,6 +34,17 @@ AnalyticsFunnel.Events = {
 	TutorialSkipped = "TutorialSkipped",
 	Summon = "Summon",
 	Rebirth = "Rebirth",
+	-- Mode use. Values: duel rival tier, Tower floor, raids used today, Boss Rush rung, stage number.
+	DuelWin = "DuelWin",
+	TowerFloor = "TowerFloor",
+	RaidFight = "RaidFight",
+	BossRushWin = "BossRushWin",
+	HardClear = "HardClear",
+	StoryLoss = "StoryLoss",
+	HardLoss = "HardLoss",
+	GiftCode = "GiftCode",
+	-- Value: days away the return gift paid for.
+	ReturnGift = "ReturnGift",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"

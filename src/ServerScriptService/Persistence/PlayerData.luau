@@ -18,6 +18,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local OfflineGainsConfig = require(ReplicatedStorage.Shared.OfflineGainsConfig)
 
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local OfflineGains = require(script.Parent.OfflineGains)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local ProfileStore = require(script.Parent.ProfileStore)
@@ -176,6 +177,9 @@ local function loadSession(player: Player, session: Session)
 		task.delay(SUMMARY_DELAY, function()
 			if sessions[player] == session and not session.leaving then
 				offlineSummaryRemote:FireClient(player, message)
+				if message.giftDays > 0 then
+					AnalyticsHook.record(player, "ReturnGift", message.giftDays)
+				end
 			end
 		end)
 	end

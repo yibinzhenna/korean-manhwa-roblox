@@ -29,6 +29,7 @@ local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
 local GearService = require(script.Parent.Parent.Gear.GearService)
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
@@ -312,10 +313,14 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 	if outcome == "victory" then
 		BountyProgress.record(player, "boss")
 		FeatProgress.add(player, "storyWin", 1)
+	else
+		-- Where players get stuck: the value is the stage that beat them.
+		AnalyticsHook.record(player, if hard then "HardLoss" else "StoryLoss", stageIndex)
 	end
 	if firstClear and hard then
 		state.hardStage = stageIndex
 		FeatProgress.reach(player, "hard", stageIndex)
+		AnalyticsHook.record(player, "HardClear", stageIndex)
 		grantRewards(player, stageIndex, rewards, true)
 	elseif firstClear then
 		state.highestStage = stageIndex
