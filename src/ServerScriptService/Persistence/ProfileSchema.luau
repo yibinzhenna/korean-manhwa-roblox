@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AlchemyConfig = require(ReplicatedStorage.Shared.AlchemyConfig)
 local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
+local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local Economy = require(ReplicatedStorage.Shared.Economy)
@@ -59,6 +60,7 @@ export type Profile = {
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
 	redeem: RedeemConfig.SaveData,
+	bossRush: BossRushConfig.SaveData,
 	onboardingStep: number,
 }
 
@@ -100,6 +102,7 @@ function ProfileSchema.createDefault(): Profile
 		rebirth = RebirthConfig.createDefault(),
 		archive = ArchiveConfig.createDefault(),
 		redeem = RedeemConfig.createDefault(),
+		bossRush = BossRushConfig.defaultSave(),
 		onboardingStep = 0,
 	}
 end
@@ -241,6 +244,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		archive = ArchiveConfig.sanitize(data.archive),
 		-- Optional Gift codes key added without a version bump; missing data starts with no code used.
 		redeem = RedeemConfig.sanitize(data.redeem),
+		bossRush = BossRushConfig.sanitize(data.bossRush, os.time()),
 		onboardingStep = 0,
 	}
 	-- Optional key added without a version bump; missing or invalid data falls back to an empty sect.

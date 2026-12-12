@@ -141,6 +141,10 @@ export type Act = {
 
 local StorylineConfig = {}
 
+-- Player attribute the Storyline service sets to the highest Storyline stage cleared, for other server
+-- services to read. Server-written; a client's own write never reaches the server.
+StorylineConfig.STAGE_ATTRIBUTE = "StorylineHighestStage"
+
 StorylineConfig.Acts = {
 	StorylineActI.act,
 	{ number = 2, numeral = "II", title = "Shadow Bamboo Valley", glyph = "竹影", firstStage = 11, lastStage = 15 },

@@ -27,7 +27,8 @@
 		"Shop",
 		"Tower",
 		"Rankings",
-		"Redeem"
+		"Redeem",
+		"BossRush"
 	],
 	"panelButtons": [
 		"MurimArena/Root/BottomNav/Heroes",
