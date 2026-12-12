@@ -1,8 +1,8 @@
 --!strict
 
 -- Remote names and payload types for 功績 Feats.
--- Client -> server: FeatAction:FireServer(action, trackId?). The track id only names which track's next
--- tier to claim; the progress, the tier and the reward are the server's.
+-- Client -> server: FeatAction:FireServer(action, id?). The id only names which track's next tier or which
+-- weekly task to claim; the progress, the tier and the reward are the server's.
 -- Server -> client: FeatSync:FireClient(snapshot, notice?).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +11,10 @@ export type Snapshot = {
 	-- By track id (FeatConfig.Tracks).
 	best: { [string]: number },
 	claimed: { [string]: number },
+	-- This week's tasks by task id (FeatConfig.Tasks).
+	week: { progress: { [string]: number }, claimed: { [string]: boolean } },
+	-- Seconds until the weekly tasks start over.
+	weekLeft: number,
 }
 
 export type Notice = {
@@ -27,6 +31,7 @@ local FeatRemotes = {
 	Actions = {
 		Refresh = "refresh",
 		Claim = "claim", -- (trackId: string)
+		ClaimWeekly = "claimWeekly", -- (taskId: string)
 	},
 }
 

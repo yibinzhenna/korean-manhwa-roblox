@@ -1,8 +1,8 @@
 --!strict
 
--- 功績 Feats: a dark lacquer board with one row per track: the next goal, the progress toward it, what it
--- pays and a Claim button. Opened from the Tower board. Display only: the client sends an action name and,
--- for a claim, the track's id; the progress, the tier and the reward are decided by the Feats service.
+-- 功績 Feats: a dark lacquer board with two tabs, the long tracks and this week's tasks. Each row shows a
+-- goal, the progress toward it, what it pays and a Claim button. Opened from the Tower board. Display only: the client sends an action name and,
+-- for a claim, the track's or task's id; the progress, the tier and the reward are decided by the Feats service.
 -- Opens when LocalPlayer.ActivePanel == "Feats".
 
 local GuiService = game:GetService("GuiService")
@@ -41,10 +41,11 @@ local NOTICE_SECONDS = 4
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
 local PLACEHOLDER_FEAT_BANNER = "功績"
-local BOARD_SIZE = Vector2.new(460, 516)
+local BOARD_SIZE = Vector2.new(460, 566)
 local CLAIM_WIDTH = 88
 local ROW_GAP = 6
-local ROWS_TOP = 112
+local TABS_TOP = 112
+local ROWS_TOP = 162
 local RUNG_HEIGHT = 58
 
 local CREAM = UITheme.textOn("dark")
@@ -192,18 +193,44 @@ InfoTip.attachBeside(closeButton, "Feats")
 local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
 rule.BackgroundTransparency = 0.3
 
--- One track: its next goal with the progress on the right of the text, the reward underneath, and a button.
-type TrackRow = { name: TextLabel, detail: TextLabel, button: TextButton }
-local trackRows: { [string]: TrackRow } = {}
-local onClaim: (trackId: string) -> ()
-for index, track in FeatConfig.Tracks do
+-- Two tabs share the rows: the long tracks and this week's tasks.
+local TABS = { "Feats", "This Week" }
+local activeTab = 1
+local tabButtons: { TextButton } = {}
+local onTab: (index: number) -> ()
+for index, text in TABS do
+	local tab = Instance.new("TextButton")
+	tab.Name = `Tab_{index}`
+	tab.AutoButtonColor = false
+	tab.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
+	tab.Position = UDim2.new((index - 1) * 0.5, if index == 1 then 16 else 4, 0, TABS_TOP)
+	tab.BackgroundColor3 = Colors.LacquerHover
+	tab.FontFace = Faces.Button
+	tab.TextSize = TextSize.Small
+	tab.TextColor3 = DIM
+	tab.Text = text
+	tab.Parent = board
+	corner(tab, UITheme.Sizes.CornerRadiusSmall)
+	MurimFrame.button(tab, { textStroke = true })
+	tab.Activated:Connect(function()
+		onTab(index)
+	end)
+	tabButtons[index] = tab
+end
+
+-- One row: a goal with the progress and the reward underneath, and a button. A row shows the track or the
+-- weekly task at its position in the open tab.
+type Row = { name: TextLabel, detail: TextLabel, button: TextButton }
+local rows: { Row } = {}
+local onClaim: (index: number) -> ()
+for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks) do
 	local strip = frame(
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (RUNG_HEIGHT + ROW_GAP)),
 		Colors.LacquerLight
 	)
-	strip.Name = `Track_{track.id}`
+	strip.Name = `Row_{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
 	stroke(strip, Colors.GoldMuted, 0.6)
 	local button = Instance.new("TextButton")
@@ -221,10 +248,10 @@ for index, track in FeatConfig.Tracks do
 	corner(button, UITheme.Sizes.CornerRadiusSmall)
 	MurimFrame.button(button, { textStroke = true })
 	button.Activated:Connect(function()
-		onClaim(track.id)
+		onClaim(index)
 	end)
-	trackRows[track.id] = {
-		name = label(strip, track.title, {
+	rows[index] = {
+		name = label(strip, "", {
 			Name = "Goal",
 			Position = UDim2.fromOffset(12, 6),
 			Size = UDim2.new(1, -(CLAIM_WIDTH + 28), 0, 22),
@@ -245,34 +272,91 @@ end
 
 -- Rendering --------------------------------------------------------------------------------------------
 
-local function render()
+local function formatLeft(seconds: number): string
+	local hours = math.floor(seconds / 3600)
+	if hours >= 24 then
+		return `{math.floor(hours / 24)}d {hours % 24}h`
+	end
+	return `{hours}h {math.floor(seconds % 3600 / 60)}m`
+end
+
+local function renderRow(row: Row, name: string, detail: string, done: boolean, ready: boolean)
+	row.name.Text = name
+	row.name.TextColor3 = if done then DIM elseif ready then GOLD else CREAM
+	row.detail.Text = detail
+	row.button.Text = if done then "Done" else "Claim"
+	row.button.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
+	row.button.TextColor3 = if ready then CREAM else DIM
+end
+
+local function renderTrack(row: Row, track: FeatConfig.Track)
 	local s = snapshot
-	for _, track in FeatConfig.Tracks do
-		local trackRow = trackRows[track.id]
-		local best = if s then s.best[track.id] or 0 else 0
-		local claimed = if s then s.claimed[track.id] or 0 else 0
-		local tier = claimed + 1
-		local ready = s ~= nil and tier <= FeatConfig.reached(track, best)
-		if tier > #track.thresholds then
-			trackRow.name.Text = `{track.title} · complete`
-			trackRow.name.TextColor3 = DIM
-			trackRow.detail.Text = `All {#track.thresholds} feats claimed.`
-			trackRow.button.Text = "Done"
-		else
-			trackRow.name.Text = FeatConfig.goalText(track, tier)
-			trackRow.name.TextColor3 = if ready then GOLD else CREAM
-			trackRow.detail.Text = `{formatNumber(math.min(best, track.thresholds[tier]))} / {formatNumber(
-				track.thresholds[tier]
-			)} · {FeatConfig.formatReward(FeatConfig.reward(track, tier))}`
-			trackRow.button.Text = "Claim"
+	local best = if s then s.best[track.id] or 0 else 0
+	local tier = (if s then s.claimed[track.id] or 0 else 0) + 1
+	if tier > #track.thresholds then
+		renderRow(row, `{track.title} · complete`, `All {#track.thresholds} feats claimed.`, true, false)
+		return
+	end
+	local detail =
+		`{formatNumber(math.min(best, track.thresholds[tier]))} / {formatNumber(track.thresholds[tier])} · {FeatConfig.formatReward(
+			FeatConfig.reward(track, tier)
+		)}`
+	renderRow(
+		row,
+		FeatConfig.goalText(track, tier),
+		detail,
+		false,
+		s ~= nil and tier <= FeatConfig.reached(track, best)
+	)
+end
+
+-- The snapshot's week in the shape FeatConfig's task rules read.
+local function weekSave(): FeatConfig.SaveData?
+	local s = snapshot
+	if not s then
+		return nil
+	end
+	return { best = {}, claimed = {}, week = { id = 0, progress = s.week.progress, claimed = s.week.claimed } }
+end
+
+local function renderTask(row: Row, weekly: FeatConfig.Task)
+	local save = weekSave()
+	local done = if save then FeatConfig.taskProgress(save, weekly) else 0
+	local detail = `{done} / {weekly.target} · {FeatConfig.formatReward(weekly.reward)}`
+	if save and save.week.claimed[weekly.id] then
+		renderRow(row, weekly.title, "Claimed this week.", true, false)
+	else
+		renderRow(row, weekly.title, detail, false, save ~= nil and FeatConfig.taskClaimable(save, weekly))
+	end
+end
+
+local function render()
+	for index, tab in tabButtons do
+		tab.BackgroundColor3 = if index == activeTab then Colors.Cinnabar else Colors.LacquerHover
+		tab.TextColor3 = if index == activeTab then CREAM else DIM
+	end
+	for index, row in rows do
+		local track = FeatConfig.Tracks[index]
+		local weekly = FeatConfig.Tasks[index]
+		local strip = row.button.Parent :: Frame
+		strip.Visible = if activeTab == 1 then track ~= nil else weekly ~= nil
+		if activeTab == 1 and track then
+			renderTrack(row, track)
+		elseif activeTab == 2 and weekly then
+			renderTask(row, weekly)
 		end
-		trackRow.button.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-		trackRow.button.TextColor3 = if ready then CREAM else DIM
 	end
 end
 
 local function showSubtitle()
-	subtitle.Text = "Long goals. Each pays once, in order."
+	local s = snapshot
+	if activeTab == 1 then
+		subtitle.Text = "Long goals. Each pays once, in order."
+	elseif s then
+		subtitle.Text = `Weekly tasks. New ones in {formatLeft(s.weekLeft)}.`
+	else
+		subtitle.Text = "Weekly tasks. New ones every Monday."
+	end
 	subtitle.TextColor3 = DIM
 end
 
@@ -312,11 +396,31 @@ local function setOpen(open: boolean)
 	end
 end
 
-onClaim = function(trackId: string)
+onClaim = function(index: number)
 	local s = snapshot
-	local track = FeatConfig.get(trackId)
-	if s and track and (s.claimed[trackId] or 0) < FeatConfig.reached(track, s.best[trackId] or 0) then
-		actionRemote:FireServer(Actions.Claim, trackId)
+	if not s then
+		return
+	end
+	if activeTab == 1 then
+		local track = FeatConfig.Tracks[index]
+		if track and (s.claimed[track.id] or 0) < FeatConfig.reached(track, s.best[track.id] or 0) then
+			actionRemote:FireServer(Actions.Claim, track.id)
+		end
+	else
+		local weekly = FeatConfig.Tasks[index]
+		local save = weekSave()
+		if weekly and save and FeatConfig.taskClaimable(save, weekly) then
+			actionRemote:FireServer(Actions.ClaimWeekly, weekly.id)
+		end
+	end
+end
+
+onTab = function(index: number)
+	if index ~= activeTab then
+		activeTab = index
+		noticeToken += 1
+		showSubtitle()
+		render()
 	end
 end
 
@@ -325,6 +429,8 @@ syncRemote.OnClientEvent:Connect(function(newSnapshot: Snapshot, notice: FeatRem
 	render()
 	if notice and isOpen then
 		showNotice(notice)
+	elseif subtitle.TextColor3 == DIM then
+		showSubtitle()
 	end
 end)
 

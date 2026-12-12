@@ -321,6 +321,64 @@ do
 	check(seals[#seals] <= Rebirth.MAX_DAO_SEALS, "the last Dao Seal feat is above the seal cap")
 end
 
+-- Weekly rules ----------------------------------------------------------------------------------------------
+do
+	local weekGems, chests = 0, 0
+	local seen = {}
+	for _, task in Feat.Tasks do
+		check(seen[task.id] == nil, `weekly task {task.id} is listed twice`)
+		seen[task.id] = true
+		check(task.target >= 1 and task.target == math.floor(task.target), `{task.id}: target`)
+		check(task.reward.gems > 0 and task.reward.edicts >= 0, `{task.id}: reward`)
+		weekGems += task.reward.gems
+		if task.chest then
+			chests += 1
+			check(task.target <= #Feat.Tasks - 1, "the chest asks for more tasks than there are")
+		end
+	end
+	equal(chests, 1, "weekly chests")
+	check(weekGems <= 250, `a week pays {weekGems} Gems, over the 250 budget`)
+	for _, id in { "storyWin", "floor", "duel", "rush", "summon", "chest" } do
+		check(Feat.getTask(id) ~= nil, `weekly task {id} is missing (ids are save keys)`)
+	end
+	-- Boss Rush has 3 fights a day and Duels 5: both tasks fit in a week with days to spare.
+	check(Feat.getTask("rush").target <= 3 * 4, "the Boss Rush task needs more than four days")
+	check(Feat.getTask("duel").target <= 5 * 4, "the Duel task needs more than four days")
+
+	local save = Feat.defaultSave()
+	equal(Feat.rollWeek(save, 7), true, "rollWeek on a new save")
+	equal(Feat.rollWeek(save, 7), false, "rollWeek in the same week")
+	equal(Feat.addWeekly(save, "chest", 9), false, "the chest was counted directly")
+	equal(Feat.addWeekly(save, "nope", 9), false, "an unknown weekly task was counted")
+	equal(Feat.addWeekly(save, "summon", 0 / 0), false, "a NaN was counted")
+	equal(Feat.addWeekly(save, "summon", 1e9), true, "addWeekly")
+	equal(save.week.progress.summon, Feat.getTask("summon").target, "weekly progress is capped at the target")
+	equal(Feat.pending(save), 1, "pending counts a finished weekly task")
+	check(Feat.claimTask(save, Feat.getTask("summon")) ~= nil, "claimTask")
+	equal(Feat.claimTask(save, Feat.getTask("summon")), nil, "claimTask twice")
+	equal(Feat.pending(save), 0, "pending after the weekly claim")
+
+	-- Stored claims never exceed the stored progress; the chest needs the kept claims.
+	local clean = Feat.sanitize({
+		week = {
+			id = 7.9,
+			progress = { summon = 99, duel = 3, nope = 5, chest = 9, floor = -2 },
+			claimed = { summon = true, duel = true, chest = true, nope = true, rush = "yes" },
+		},
+	})
+	equal(clean.week.id, 7, "sanitized week id")
+	equal(clean.week.progress.summon, Feat.getTask("summon").target, "sanitized weekly progress")
+	equal(clean.week.progress.duel, 3, "sanitized partial progress")
+	equal(clean.week.progress.nope, nil, "an unknown weekly task was kept")
+	equal(clean.week.progress.chest, nil, "chest progress was stored")
+	equal(clean.week.claimed.summon, true, "a real weekly claim was dropped")
+	equal(clean.week.claimed.duel, nil, "a weekly claim above the progress was kept")
+	equal(clean.week.claimed.chest, nil, "a chest claim without the tasks was kept")
+	equal(Feat.sanitize({}).week.id, 0, "a save without `week`")
+	equal(Feat.rollWeek(clean, 8), true, "rollWeek to the next week")
+	check(next(clean.week.progress) == nil and next(clean.week.claimed) == nil, "rollWeek kept the old week")
+end
+
 -- Rules -----------------------------------------------------------------------------------------------------
 do
 	local story = Feat.get("story")
@@ -601,6 +659,78 @@ do
 		equal(last(stale).best.tower, nil, "last week's Tower floor was seeded")
 	end
 
+	-- Weekly tasks: counted by the server, paid once a week, started over on Monday.
+	do
+		local weekly = join("weekly")
+		local before = { gems = granted.gems, edicts = granted.edicts }
+		local snapshot = last(weekly)
+		check(next(snapshot.week.progress) == nil and next(snapshot.week.claimed) == nil, "a new week has progress")
+		equal(snapshot.weekLeft, Tower.getResetTime(NOW) - NOW, "weekLeft")
+		for _, task in Feat.Tasks do
+			send(weekly, Actions.ClaimWeekly, task.id)
+		end
+		for _, bad in { 5, {}, false, "nope", "story" } :: { any } do
+			send(weekly, Actions.ClaimWeekly, bad)
+		end
+		equal(granted.gems, before.gems, "an unfinished weekly task was paid")
+
+		local duelTask = Feat.getTask("duel")
+		Progress.add(weekly, "duel", duelTask.target - 1)
+		send(weekly, Actions.ClaimWeekly, "duel")
+		equal(granted.gems, before.gems, "a weekly task one short was paid")
+		Progress.add(weekly, "duel", 5)
+		equal(last(weekly).week.progress.duel, duelTask.target, "weekly progress passes its target")
+		equal(last(weekly).best.duel, duelTask.target + 4, "a Duel win did not count for the feat as well")
+		send(weekly, Actions.ClaimWeekly, "duel")
+		send(weekly, Actions.ClaimWeekly, "duel")
+		equal(granted.gems, before.gems + duelTask.reward.gems, "a weekly task was not paid exactly once")
+		equal(last(weekly).week.claimed.duel, true, "weekly claim in the snapshot")
+
+		-- The chest opens on the claims, not on the progress.
+		local chest = Feat.getTask("chest")
+		local paid = before.gems + duelTask.reward.gems
+		local claims = 1
+		for _, task in Feat.Tasks do
+			if not task.chest and task.id ~= "duel" and claims < chest.target then
+				Progress.add(weekly, task.id, task.target)
+				send(weekly, Actions.ClaimWeekly, "chest")
+				equal(granted.gems, paid, "the chest opened early")
+				send(weekly, Actions.ClaimWeekly, task.id)
+				paid += task.reward.gems
+				claims += 1
+			end
+		end
+		send(weekly, Actions.ClaimWeekly, "chest")
+		send(weekly, Actions.ClaimWeekly, "chest")
+		equal(granted.gems, paid + chest.reward.gems, "the chest was not paid exactly once")
+		equal(granted.edicts, before.edicts + chest.reward.edicts, "the chest's Edicts")
+		local save = saved(weekly)
+		equal(save.week.id, Tower.getWeekId(NOW), "saved week id")
+		equal(save.week.claimed.chest, true, "saved chest claim")
+
+		-- A new week: counters and claims start over, feats do not.
+		clock = Tower.getResetTime(NOW)
+		send(weekly, Actions.ClaimWeekly, "duel")
+		equal(granted.gems, paid + chest.reward.gems, "last week's task was paid in the new week")
+		snapshot = last(weekly)
+		check(next(snapshot.week.progress) == nil and next(snapshot.week.claimed) == nil, "the week did not start over")
+		equal(snapshot.best.duel, duelTask.target + 4, "the new week took a feat back")
+		Progress.add(weekly, "duel", duelTask.target)
+		send(weekly, Actions.ClaimWeekly, "duel")
+		equal(granted.gems, paid + chest.reward.gems + duelTask.reward.gems, "the new week's task was not paid")
+
+		-- A save from an older week starts fresh on join.
+		local returning = join("returning", function(profile: any)
+			profile.feats = {
+				best = {},
+				claimed = {},
+				week = { id = Tower.getWeekId(NOW), progress = { duel = duelTask.target }, claimed = {} },
+			}
+		end)
+		equal(next(last(returning).week.progress), nil, "last week's progress was kept on join")
+		clock = NOW
+	end
+
 	-- Leaving releases the save section and clears the state.
 	do
 		local count = #released
@@ -628,10 +758,25 @@ do
 		["src/ServerScriptService/BossRush.server.luau"] = 'FeatProgress.add(player, "rush", 1)',
 	}
 	for path, call in hooks do
-		local source = fs.readFile(path)
-		local _, count = string.gsub(source, "FeatProgress%.%a+%(", "")
-		equal(count, 1, `{path}: FeatProgress calls`)
-		check(string.find(source, call, 1, true) ~= nil, `{path} does not call {call}`)
+		check(string.find(fs.readFile(path), call, 1, true) ~= nil, `{path} does not call {call}`)
+	end
+	-- Weekly tasks: every counted task has exactly one place that counts it.
+	local weeklyHooks = {
+		storyWin = "src/ServerScriptService/Storyline/StorylineService.server.luau",
+		floor = "src/ServerScriptService/Tower.server.luau",
+		duel = "src/ServerScriptService/Duels.server.luau",
+		rush = "src/ServerScriptService/BossRush.server.luau",
+		summon = "src/ServerScriptService/Summoning/SummoningService.server.luau",
+	}
+	for _, weekly in Feat.Tasks do
+		if not weekly.chest then
+			local path = weeklyHooks[weekly.id]
+			check(path ~= nil, `weekly task {weekly.id} has no hook`)
+			if path then
+				local _, count = string.gsub(fs.readFile(path), `FeatProgress%.add%(player, "{weekly.id}",`, "")
+				equal(count, 1, `{path}: FeatProgress.add calls for {weekly.id}`)
+			end
+		end
 	end
 	local hook = fs.readFile("src/ServerScriptService/Feats/FeatProgress.luau")
 	check(
@@ -641,7 +786,14 @@ do
 
 	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/FeatUI.client.luau")
 	check(string.find(panel, "ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets", 1, true) ~= nil, "panel: safe insets")
-	check(string.find(panel, "actionRemote:FireServer(Actions.Claim, trackId)", 1, true) ~= nil, "panel: claim payload")
+	check(
+		string.find(panel, "actionRemote:FireServer(Actions.Claim, track.id)", 1, true) ~= nil,
+		"panel: claim payload"
+	)
+	check(
+		string.find(panel, "actionRemote:FireServer(Actions.ClaimWeekly, weekly.id)", 1, true) ~= nil,
+		"panel: weekly claim payload"
+	)
 	local _, fires = string.gsub(panel, "FireServer%(", "")
 	local _, named = string.gsub(panel, "actionRemote:FireServer%(Actions%.%a+[,%)]", "")
 	equal(fires, named, "panel: a FireServer call does not start with an action name")

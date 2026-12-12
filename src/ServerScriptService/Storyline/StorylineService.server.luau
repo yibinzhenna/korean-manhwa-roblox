@@ -311,6 +311,7 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 	local rewards = if hard then StorylineConfig.hardRewards(stageIndex) else stage.rewards
 	if outcome == "victory" then
 		BountyProgress.record(player, "boss")
+		FeatProgress.add(player, "storyWin", 1)
 	end
 	if firstClear and hard then
 		state.hardStage = stageIndex
