@@ -1,9 +1,9 @@
 --!strict
 
 -- 日程 Today: a dark lacquer board listing what is left to do and to claim across the daily and weekly
--- modes, each row opening that mode's own panel. Opened from the Tower board. Display only: it listens to
--- the sync events the other panels already use, asks each service to refresh, and never claims or fights
--- itself. It also publishes how many rows are alerting as a LocalPlayer attribute for the Tower plaque's dot.
+-- modes, each row opening that mode's own panel. Opened from the Tower board. The rows are display only:
+-- the board listens to the sync events the other panels already use, asks each service to refresh, and
+-- never claims or fights for them. Its one own reward is the Play-time gift strip, claimed here. It also publishes how many rows are alerting as a LocalPlayer attribute for the Tower plaque's dot.
 -- Opens when LocalPlayer.ActivePanel == "Agenda".
 
 local GuiService = game:GetService("GuiService")
@@ -19,6 +19,8 @@ local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
 local BountyRemotes = require(ReplicatedStorage.BountyRemotes)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
+local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
+local PlaytimeRemotes = require(ReplicatedStorage.Shared.PlaytimeRemotes)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local FeatRemotes = require(ReplicatedStorage.Shared.FeatRemotes)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
@@ -52,7 +54,8 @@ local ROWS_TOP = 112
 local GO_WIDTH = 64
 local INVITE_WIDTH = 84
 local COMPANION_TOP = ROWS_TOP + AgendaConfig.ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 6
-local BOARD_SIZE = Vector2.new(460, COMPANION_TOP + ROW_HEIGHT + 14)
+local PLAYTIME_TOP = COMPANION_TOP + ROW_HEIGHT + ROW_GAP
+local BOARD_SIZE = Vector2.new(460, PLAYTIME_TOP + ROW_HEIGHT + 14)
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
@@ -304,11 +307,78 @@ inviteButton.Activated:Connect(function()
 	inviting = false
 end)
 
+-- 駐足 Play-time gifts: Gems for time spent in the game today (PlaytimeConfig). The server counts the time
+-- and pays; the count shown here runs on from the server's last snapshot for display only.
+local playtimeStrip =
+	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, PLAYTIME_TOP), Colors.LacquerLight)
+playtimeStrip.Name = "Playtime"
+corner(playtimeStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(playtimeStrip, Colors.GoldMuted, 0.6)
+label(playtimeStrip, "Play-time Gift", {
+	Name = "Name",
+	Position = UDim2.fromOffset(12, 4),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextSize = TextSize.Small,
+})
+local playtimeText = label(playtimeStrip, AgendaConfig.WAITING, {
+	Name = "Text",
+	Position = UDim2.fromOffset(12, 24),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextColor3 = DIM,
+	TextSize = TextSize.Caption,
+})
+local claimButton = Instance.new("TextButton")
+claimButton.Name = "Claim"
+claimButton.AutoButtonColor = false
+claimButton.AnchorPoint = Vector2.new(1, 0.5)
+claimButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
+claimButton.Position = UDim2.new(1, -2, 0.5, 0)
+claimButton.BackgroundColor3 = Colors.LacquerHover
+claimButton.FontFace = Faces.Button
+claimButton.TextSize = TextSize.Small
+claimButton.TextColor3 = DIM
+claimButton.Text = "Claim"
+claimButton.Parent = playtimeStrip
+corner(claimButton, UITheme.Sizes.CornerRadiusSmall)
+
+local playtime: PlaytimeRemotes.Snapshot? = nil
+local playtimeWaiting = 0
+
+-- Seconds played today, carried on from the last snapshot up to the daily reset.
+local function playedSeconds(snapshot: PlaytimeRemotes.Snapshot): number
+	local now = math.min(Workspace:GetServerTimeNow(), snapshot.resetsAt)
+	return snapshot.seconds + math.max(now - snapshot.at, 0)
+end
+
+-- Returns true when the number of gifts waiting changed.
+local function renderPlaytime(): boolean
+	local snapshot = playtime
+	if not snapshot then
+		return false
+	end
+	local seconds = playedSeconds(snapshot)
+	local waiting = PlaytimeConfig.claimable(seconds, snapshot.claimed)
+	playtimeText.Text = PlaytimeConfig.describe(seconds, snapshot.claimed)
+	playtimeText.TextColor3 = if waiting > 0 then GOLD else DIM
+	claimButton.BackgroundColor3 = if waiting > 0 then Colors.Cinnabar else Colors.LacquerHover
+	claimButton.TextColor3 = if waiting > 0 then CREAM else DIM
+	local changed = waiting ~= playtimeWaiting
+	playtimeWaiting = waiting
+	return changed
+end
+
+claimButton.Activated:Connect(function()
+	if playtimeWaiting > 0 then
+		PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Claim)
+	end
+end)
+
 -- Rendering --------------------------------------------------------------------------------------------
 
 local function render()
+	renderPlaytime()
 	local items = AgendaConfig.build(state)
-	local alerts = AgendaConfig.alerts(items)
+	local alerts = AgendaConfig.alerts(items) + (if playtimeWaiting > 0 then 1 else 0)
 	player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)
 	for index, entry in items do
 		local view = rows[index]
@@ -331,6 +401,7 @@ local function refreshAll()
 	DuelRemotes.getRemote(DuelRemotes.ACTION):FireServer(DuelRemotes.Actions.Refresh)
 	RaidRemotes.getRemote(RaidRemotes.ACTION):FireServer(RaidRemotes.Actions.Refresh)
 	FeatRemotes.getRemote(FeatRemotes.ACTION):FireServer(FeatRemotes.Actions.Refresh)
+	PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Refresh)
 end
 
 local function setOpen(open: boolean)
@@ -375,6 +446,23 @@ listen(BossRushRemotes.getRemote, BossRushRemotes.SYNC, "rush")
 listen(DuelRemotes.getRemote, DuelRemotes.SYNC, "duel")
 listen(RaidRemotes.getRemote, RaidRemotes.SYNC, "raid")
 listen(FeatRemotes.getRemote, FeatRemotes.SYNC, "feat")
+task.spawn(function()
+	PlaytimeRemotes.getRemote(PlaytimeRemotes.SYNC).OnClientEvent:Connect(function(snapshot: unknown)
+		if type(snapshot) ~= "table" then
+			return
+		end
+		local raw = snapshot :: any
+		if
+			type(raw.seconds) == "number"
+			and type(raw.claimed) == "number"
+			and type(raw.at) == "number"
+			and type(raw.resetsAt) == "number"
+		then
+			playtime = raw
+			render()
+		end
+	end)
+end)
 
 -- A new UTC day brings the fights back and a story clear can unlock a mode: ask again so the list and the
 -- dot follow, open or not.
@@ -388,6 +476,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 	elapsed = 0
+	-- A gift coming due lights the dot, open or not.
+	if renderPlaytime() then
+		render()
+	end
 	local day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
 	if (stale or day ~= lastDay) and os.clock() - lastResync >= RESYNC_SECONDS then
 		refreshAll()
