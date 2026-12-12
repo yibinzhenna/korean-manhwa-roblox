@@ -50,6 +50,10 @@ function LeaderboardService.new(deps: Deps)
 	local tops: { [string]: Top } = {}
 	local names: { [number]: string } = {}
 	local warned: { [string]: boolean } = {}
+	-- Final ranks of an ended week, by `board:week`, then by user id. Read once per server.
+	local finals: { [string]: { [number]: number } } = {}
+	-- Unwritten scores of a period that has ended, set aside when the new period's first score arrives.
+	local late: { { userId: number, board: LeaderboardConfig.Board, entry: Entry } } = {}
 	local service = {}
 
 	local function warnOnce(key: string, message: string)
@@ -75,6 +79,11 @@ function LeaderboardService.new(deps: Deps)
 	local function write(userId: number, board: LeaderboardConfig.Board, entry: Entry)
 		local score = entry.score
 		entry.writtenAt = deps.now()
+		if LeaderboardConfig.periodClosed(board, entry.period, entry.writtenAt :: number) then
+			-- Too late: servers may already have paid prizes from that week's final ranks.
+			entry.dirty = false
+			return
+		end
 		local ok, err = pcall(function()
 			local store = deps.getStore(LeaderboardConfig.storeName(board, entry.period))
 			-- Never lowers a stored score: a session that loaded an older profile must not undo a record.
@@ -103,6 +112,10 @@ function LeaderboardService.new(deps: Deps)
 			entries[userId] = mine
 		end
 		local existing = mine[board.id]
+		if existing and existing.period ~= period and existing.dirty then
+			-- The week turned before this score was written: it still belongs on last week's board.
+			table.insert(late, { userId = userId, board = board, entry = existing })
+		end
 		local entry: Entry = if existing and existing.period == period
 			then existing
 			else { score = 0, period = period, dirty = false }
@@ -125,6 +138,14 @@ function LeaderboardService.new(deps: Deps)
 
 	-- Writes every changed score whose last write is at least WRITE_SECONDS old.
 	function service.flush()
+		local overdue = late
+		late = {}
+		for _, item in overdue do
+			write(item.userId, item.board, item.entry)
+			if item.entry.dirty then
+				table.insert(late, item)
+			end
+		end
 		for userId, mine in entries do
 			for _, board in LeaderboardConfig.Boards do
 				local entry = mine[board.id]
@@ -178,6 +199,48 @@ function LeaderboardService.new(deps: Deps)
 				warnOnce(`read:{board.id}`, `[Leaderboards] reading {board.id} failed: {result}`)
 			end
 		end
+	end
+
+	-- The player's final rank on each weekly board for the ended week `week` ({ [boardId]: rank }; a board
+	-- they did not place on is absent). Nil when a board could not be read: ask again later. Yields on the
+	-- first call for a week; the caller must only ask once the week's boards are final.
+	function service.finalRanks(userId: number, week: number): { [string]: number }?
+		local ranks: { [string]: number } = {}
+		for _, board in LeaderboardConfig.Boards do
+			if not board.weekly then
+				continue
+			end
+			local key = `{board.id}:{week}`
+			local final = finals[key]
+			if not final then
+				local ok, result = pcall(function(): { [number]: number }
+					local store = deps.getStore(LeaderboardConfig.storeName(board, week))
+					local page = store:GetSortedAsync(false, LeaderboardConfig.TOP_COUNT):GetCurrentPage()
+					local read: { [number]: number } = {}
+					local rank = 0
+					for _, item in page do
+						local id = tonumber(item.key)
+						if
+							id
+							and LeaderboardConfig.sanitizeScore(item.value) > 0
+							and rank < LeaderboardConfig.TOP_COUNT
+						then
+							rank += 1
+							read[id] = rank
+						end
+					end
+					return read
+				end)
+				if not ok then
+					warnOnce(`final:{board.id}`, `[Leaderboards] reading last week's {board.id} failed: {result}`)
+					return nil
+				end
+				final = finals[key] or result
+				finals[key] = final
+			end
+			ranks[board.id] = final[userId]
+		end
+		return ranks
 	end
 
 	-- What one player sees on one board. Nil for an unknown board.

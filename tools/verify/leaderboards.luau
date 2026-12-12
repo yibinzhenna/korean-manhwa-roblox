@@ -305,6 +305,180 @@ do
 	equal(w.data.RankStageV1["5"], 80, "a lower score from a later session does not lower the record")
 end
 
+-- 榜賞 Ranking prizes -----------------------------------------------------------------------------------------
+
+do
+	-- Tiers rise in rank and fall in Gems, and end at the last shown row.
+	local lastRank, lastGems = 0, math.huge
+	for _, tier in Config.Prizes do
+		check(tier.maxRank > lastRank, `prize tier {tier.maxRank} is not after {lastRank}`)
+		check(
+			tier.gems > 0 and tier.gems < lastGems and tier.gems == math.floor(tier.gems),
+			`prize tier {tier.maxRank} Gems`
+		)
+		lastRank, lastGems = tier.maxRank, tier.gems
+	end
+	equal(Config.Prizes[1].maxRank, 1, "the first tier is rank 1")
+	equal(lastRank, Config.TOP_COUNT, "the last tier ends at TOP_COUNT")
+	for rank = 1, Config.TOP_COUNT do
+		check(Config.prizeGems(rank) > 0, `rank {rank} pays nothing`)
+		check(
+			Config.prizeGems(rank) <= Config.prizeGems(math.max(1, rank - 1)),
+			`rank {rank} pays more than rank {rank - 1}`
+		)
+	end
+	equal(Config.prizeGems(1), Config.Prizes[1].gems, "rank 1 prize")
+	equal(Config.prizeGems(Config.TOP_COUNT + 1), 0, "outside the top pays nothing")
+	for _, bad in { 0, -1, 1.5, 0 / 0, math.huge, "1", {}, true } :: { any } do
+		equal(Config.prizeGems(bad), 0, `prizeGems({tostring(bad)})`)
+	end
+	equal(Config.prizeGems(nil), 0, "prizeGems(nil)")
+	check(#Config.describePrizes() > 0, "describePrizes is empty")
+
+	-- Save
+	local thisWeek = Tower.getWeekId(NOW)
+	equal(Config.defaultPrizeSave().week, 0, "default prize save")
+	equal(Config.sanitizePrizeSave({ week = thisWeek - 1 }, NOW).week, thisWeek - 1, "a valid stamp is kept")
+	equal(Config.sanitizePrizeSave({ week = thisWeek }, NOW).week, thisWeek, "this week's stamp is kept")
+	equal(Config.sanitizePrizeSave({ week = thisWeek - 1.5 }, NOW).week, thisWeek - 2, "a fractional stamp floors")
+	for _, bad in
+		{
+			false,
+			7,
+			"x",
+			{},
+			{ week = "3" },
+			{ week = -1 },
+			{ week = 0 / 0 },
+			{ week = math.huge },
+			{ week = thisWeek + 1 },
+		} :: { any }
+	do
+		equal(Config.sanitizePrizeSave(bad, NOW).week, 0, "a bad prize stamp is dropped")
+	end
+	equal(Config.sanitizePrizeSave(nil, NOW).week, 0, "a missing prize save")
+
+	-- When a week is payable
+	local weekStart = Tower.getResetTime(NOW) - WEEK
+	local grace = Config.PRIZE_GRACE_SECONDS
+	check(grace >= Config.WRITE_SECONDS * 2, "the grace period must outlast the last score writes")
+	equal(Config.prizeWait(weekStart), grace, "prizeWait at the reset")
+	equal(Config.prizeWait(weekStart + grace - 1), 1, "prizeWait one second before the end of grace")
+	equal(Config.prizeWait(weekStart + grace), 0, "prizeWait at the end of grace")
+	equal(Config.prizeWait(NOW), 0, "prizeWait mid-week")
+	equal(Config.payableWeek({ week = 0 }, NOW), thisWeek - 1, "a new save is paid for last week")
+	equal(Config.payableWeek({ week = thisWeek - 2 }, NOW), thisWeek - 1, "an older stamp is paid for last week only")
+	equal(Config.payableWeek({ week = thisWeek - 1 }, NOW), nil, "last week is not paid twice")
+	equal(Config.payableWeek({ week = thisWeek }, NOW), nil, "a stamp of this week pays nothing")
+	equal(Config.payableWeek({ week = 0 }, weekStart + grace - 1), nil, "nothing is paid inside the grace period")
+	equal(Config.payableWeek({ week = 0 }, weekStart + grace), thisWeek - 1, "payable once grace is over")
+	equal(Config.payableWeek({ week = 0 }, Tower.WEEK_EPOCH + 5000), nil, "there is no week before the first")
+
+	-- prizeFor
+	local gems, places = Config.prizeFor({ tower = 1, duel = 7, raid = Config.TOP_COUNT + 1, stage = 1, rebirth = 1 })
+	equal(gems, Config.prizeGems(1) + Config.prizeGems(7), "prizeFor adds the weekly boards only")
+	equal(#places, 2, "prizeFor lists one place per paid board")
+	equal(places[1].board, "tower", "places are in board order")
+	equal(places[2].rank, 7, "a place carries its rank")
+	local none, nonePlaces = Config.prizeFor({})
+	check(none == 0 and #nonePlaces == 0, "no ranks, no prize")
+end
+
+do
+	-- Final ranks come from last week's stores, once per server.
+	local w = newWorld()
+	local s = w.service
+	local duel = Config.get("duel")
+	for userId = 1, Config.TOP_COUNT + 3 do
+		s.report(userId, "tower", userId)
+	end
+	s.report(9, "duel", 500)
+	s.report(8, "duel", 400)
+	s.flush()
+	local week = Tower.getWeekId(NOW)
+	w.now += WEEK + Config.PRIZE_GRACE_SECONDS
+	-- This week's scores must not count for last week.
+	s.report(1, "tower", 999)
+	w.now += Config.WRITE_SECONDS
+	s.flush()
+
+	local reads = w.reads
+	local top = s.finalRanks(Config.TOP_COUNT + 3, week)
+	equal(top.tower, 1, "the highest floor last week is rank 1")
+	equal(top.duel, nil, "no rank on a board the player was not on")
+	equal(w.reads - reads, 3, "one read per weekly board")
+	equal(s.finalRanks(9, week).duel, 1, "duel rank 1")
+	equal(s.finalRanks(8, week).duel, 2, "duel rank 2")
+	equal(s.finalRanks(4, week).tower, Config.TOP_COUNT, "the last ranked row")
+	equal(s.finalRanks(3, week).tower, nil, "outside the top has no rank")
+	equal(s.finalRanks(1, week).tower, nil, "this week's score does not rank last week")
+	equal(w.reads - reads, 3, "final ranks are read once per server")
+	equal(w.data[Config.storeName(duel, week)]["9"], 500, "last week's store is untouched")
+
+	-- A score still unwritten when the week turns is written to last week's board, not dropped.
+	local l = newWorld()
+	l.service.report(6, "tower", 10)
+	l.service.flush()
+	l.service.report(6, "tower", 25) -- inside WRITE_SECONDS: stays pending
+	l.now = Tower.getResetTime(NOW) + 1
+	l.service.report(6, "tower", 3)
+	l.service.flush()
+	equal(l.data[Config.storeName(tower, week)]["6"], 25, "a pending score is written to the week it was made in")
+	equal(l.data[Config.storeName(tower, week + 1)]["6"], 3, "the new week's score goes to the new store")
+	local written = #l.writes
+	l.now += Config.WRITE_SECONDS
+	l.service.flush()
+	equal(#l.writes, written, "a late score is written once")
+	l.now += Config.PRIZE_GRACE_SECONDS
+	equal(l.service.finalRanks(6, week).tower, 1, "the late score ranks last week")
+
+	-- A score that could not be written before the late window closed is dropped, so a final board is final.
+	check(
+		Config.LATE_WRITE_SECONDS < Config.PRIZE_GRACE_SECONDS,
+		"late writes must end before boards are read as final"
+	)
+	check(Config.LATE_WRITE_SECONDS > Config.WRITE_SECONDS, "the late window must outlast one write period")
+	local weekStart = Tower.getResetTime(NOW)
+	check(not Config.periodClosed(tower, week, weekStart - 1), "the current week is open")
+	check(
+		not Config.periodClosed(tower, week, weekStart + Config.LATE_WRITE_SECONDS - 1),
+		"last week is open in the late window"
+	)
+	check(
+		Config.periodClosed(tower, week, weekStart + Config.LATE_WRITE_SECONDS),
+		"last week closes after the late window"
+	)
+	check(Config.periodClosed(tower, week - 1, weekStart), "older weeks are closed")
+	check(not Config.periodClosed(Config.get("stage"), 0, weekStart + WEEK), "a permanent board never closes")
+	local c = newWorld()
+	c.service.report(6, "tower", 10)
+	c.service.flush()
+	c.service.report(6, "tower", 25)
+	c.failing = true
+	c.now = weekStart + 1
+	c.service.report(6, "tower", 3)
+	c.service.flush()
+	c.failing = false
+	c.now = weekStart + Config.LATE_WRITE_SECONDS
+	c.service.flush()
+	equal(c.data[Config.storeName(tower, week)]["6"], 10, "a score is not written to a closed week")
+	local closedWrites = #c.writes
+	c.now += Config.WRITE_SECONDS
+	c.service.flush()
+	equal(#c.writes, closedWrites, "a dropped late score is not tried again")
+
+	-- A failed read pays nothing and is asked again.
+	local f = newWorld()
+	f.service.report(2, "tower", 10)
+	f.service.flush()
+	f.now += WEEK + Config.PRIZE_GRACE_SECONDS
+	f.failing = true
+	local ok, ranks = pcall(f.service.finalRanks, 2, week)
+	check(ok and ranks == nil, "a failed read must return nil, not throw")
+	f.failing = false
+	equal(f.service.finalRanks(2, week).tower, 1, "a failed read is not cached")
+end
+
 -- Wiring ---------------------------------------------------------------------------------------------------
 
 local serverSource = fs.readFile("src/ServerScriptService/Leaderboards/Leaderboards.server.luau")
@@ -313,6 +487,59 @@ check(
 	select(2, string.gsub(serverSource, "OnServerEvent", "")) == 1,
 	"the server must listen to exactly one remote (the board request)"
 )
+do
+	local function has(source: string, text: string): boolean
+		return string.find(source, text, 1, true) ~= nil
+	end
+	local from = string.find(serverSource, "local function payPrize", 1, true)
+	local to = string.find(serverSource, "local function onPlayerAdded", 1, true)
+	check(from ~= nil and to ~= nil and from < to, "Leaderboards.server has no payPrize")
+	local body = string.sub(serverSource, from or 1, to or 1)
+	local stamped = string.find(body, "save.week = week", 1, true)
+	local granted = string.find(body, "local granted = grantGems(player, gems)", 1, true)
+	check(has(body, "save.week = paidWeek"), "a refused grant must leave the week owed")
+	check(has(body, "elseif granted == nil then"), "a grant that threw must not be retried")
+	local told = string.find(body, "prizeRemote:FireClient", 1, true)
+	check(
+		stamped ~= nil and granted ~= nil and told ~= nil and stamped < granted and granted < told,
+		"payPrize must stamp the week, then grant, then tell the client"
+	)
+	check(
+		has(body, "LeaderboardConfig.payableWeek(save, os.time())"),
+		"payPrize must take the week from the server clock"
+	)
+	check(has(body, "save.week >= week"), "payPrize must re-check the stamp after the store read")
+	check(
+		has(serverSource, "LeaderboardConfig.sanitizePrizeSave(profile.rankPrizes, now)"),
+		"the prize save is not loaded"
+	)
+	check(
+		has(serverSource, "PlayerData.registerSection(PRIZE_SECTION, writeProfile)"),
+		"the prize save is not registered"
+	)
+	check(
+		has(serverSource, "PlayerData.releaseSection(player, PRIZE_SECTION)"),
+		"the prize save is not released on leave"
+	)
+	check(has(serverSource, "profile.rankPrizes = { week = save.week }"), "the prize stamp is not written")
+	for _, banned in { "MarketplaceService", "ProcessReceipt", "Robux" } do
+		check(not has(serverSource, banned), `Leaderboards.server mentions {banned}`)
+	end
+	local schema = fs.readFile("src/ServerScriptService/Persistence/ProfileSchema.luau")
+	check(has(schema, "rankPrizes: LeaderboardConfig.PrizeSave,"), "ProfileSchema.Profile has no rankPrizes")
+	check(has(schema, "rankPrizes = LeaderboardConfig.defaultPrizeSave(),"), "the default profile has no rankPrizes")
+	check(
+		has(schema, "rankPrizes = LeaderboardConfig.sanitizePrizeSave(data.rankPrizes, os.time()),"),
+		"migrate does not sanitize rankPrizes"
+	)
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/RankingsUI.client.luau")
+	check(
+		has(ui, "LeaderboardRemotes.getRemote(LeaderboardRemotes.PRIZE).OnClientEvent"),
+		"the client does not show the prize"
+	)
+	check(not has(ui, "LeaderboardRemotes.PRIZE):FireServer"), "the client must never send on the prize remote")
+end
+
 for path, call in
 	{
 		["src/ServerScriptService/Tower.server.luau"] = 'LeaderboardScores.report(player, "tower", floor)',
