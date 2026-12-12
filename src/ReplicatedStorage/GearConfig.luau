@@ -39,6 +39,9 @@ local GearConfig = {
 	STARTING_SPIRIT_IRON = 40,
 	MAX_SPIRIT_IRON = 1e12,
 	MAX_ITEM_COUNT = 999,
+	-- 套裝 Matched set: with an item in every slot, the hero's gear stats grow by the share for the lowest
+	-- tier among them (index = tier).
+	SET_BONUS = { 0.05, 0.1, 0.15, 0.2 },
 	TIER_NAMES = { "Bronze", "Cold Iron", "Spirit Steel", "Heaven-Forged" },
 	TIER_COLORS = {
 		Color3.fromRGB(150, 110, 70),
@@ -181,17 +184,45 @@ function GearConfig.getItemStats(itemId: string, refine: number): { [string]: nu
 	return result
 end
 
+-- Lowest item tier across a hero's slots, or 0 while any slot is empty.
+function GearConfig.getSetTier(heroGear: HeroGear?): number
+	if not heroGear then
+		return 0
+	end
+	local lowest = math.huge
+	for _, slotId in GearConfig.SLOT_IDS do
+		local slot = heroGear[slotId]
+		local item = if slot then itemsById[slot.item] else nil
+		if not item then
+			return 0
+		end
+		lowest = math.min(lowest, item.tier)
+	end
+	return if lowest == math.huge then 0 else lowest
+end
+
+-- Share of gear stats a matched set of this tier adds; 0 for no set.
+function GearConfig.getSetBonus(tier: number): number
+	return GearConfig.SET_BONUS[tier] or 0
+end
+
 function GearConfig.getHeroBonus(heroGear: HeroGear?): { [string]: number }
 	local total: { [string]: number } = { ATK = 0, HP = 0, DEF = 0, SPD = 0 }
 	if not heroGear then
 		return total
 	end
+	local setBonus = GearConfig.getSetBonus(GearConfig.getSetTier(heroGear))
 	for _, slotId in GearConfig.SLOT_IDS do
 		local slot = heroGear[slotId]
 		if slot and slot.item ~= "" then
 			for stat, value in GearConfig.getItemStats(slot.item, slot.refine) do
 				total[stat] += value
 			end
+		end
+	end
+	if setBonus > 0 then
+		for stat, value in total do
+			total[stat] = value + math.floor(value * setBonus)
 		end
 	end
 	return total

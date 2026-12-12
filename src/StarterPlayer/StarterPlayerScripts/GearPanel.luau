@@ -43,7 +43,7 @@ local C = {
 local SERIF_BOLD = UITheme.Faces.Title
 local SANS = UITheme.Faces.Body
 local SANS_BOLD = UITheme.Faces.Button
-local PANEL_SIZE = Vector2.new(500, 400)
+local PANEL_SIZE = Vector2.new(500, 422)
 local ROW_HEIGHT = 56
 
 local GearPanel = {}
@@ -145,6 +145,21 @@ function GearPanel.describeSlot(heroId: string, slotId: string): string
 		return if slot.refine > 0 then `No item · refine +{slot.refine} kept` else "No item equipped"
 	end
 	return `{item.name} +{slot.refine} · {formatStats(GearConfig.getItemStats(item.id, slot.refine))}`
+end
+
+-- 套裝 Matched set line for a hero: the bonus in force and what would raise it.
+function GearPanel.describeSet(heroId: string): string
+	local heroGear = if snapshot then snapshot.heroes[heroId] else nil
+	local tier = GearConfig.getSetTier(heroGear)
+	local percent = function(share: number): number
+		return math.floor(share * 100 + 0.5)
+	end
+	if tier == 0 then
+		return `Set: fill all {#GearConfig.SLOT_IDS} slots for +{percent(GearConfig.getSetBonus(1))}% gear stats`
+	end
+	local text = `{GearConfig.TIER_NAMES[tier]} set: +{percent(GearConfig.getSetBonus(tier))}% gear stats`
+	local nextBonus = GearConfig.getSetBonus(tier + 1)
+	return if nextBonus > 0 then `{text} · all {GearConfig.TIER_NAMES[tier + 1]} +{percent(nextBonus)}%` else text
 end
 
 function GearPanel.onChanged(callback: () -> ())
@@ -257,7 +272,7 @@ local function render()
 	local equipped = GearConfig.getItem(slot.item)
 	local card = new("Frame", {
 		Position = UDim2.fromOffset(12, 10),
-		Size = UDim2.new(1, -24, 0, 62),
+		Size = UDim2.new(1, -24, 0, 84),
 		BackgroundColor3 = C.LacquerSoft,
 		BorderSizePixel = 0,
 	}, body)
@@ -275,6 +290,14 @@ local function render()
 		Size = UDim2.fromOffset(250, 26),
 		TextSize = 15,
 		TextColor3 = C.Tan,
+	})
+	label(card, GearPanel.describeSet(heroId), {
+		Position = UDim2.fromOffset(12, 56),
+		Size = UDim2.new(1, -24, 0, 22),
+		TextSize = 15,
+		TextColor3 = C.GoldPale,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	if equipped then
 		local cost = GearConfig.getRefineCost(slot.refine, equipped.tier)
@@ -295,7 +318,7 @@ local function render()
 
 	-- Forgeable items for this slot, lowest tier first.
 	for index, item in GearConfig.getSlotItems(slotId) do
-		local y = 82 + (index - 1) * ROW_HEIGHT
+		local y = 104 + (index - 1) * ROW_HEIGHT
 		local owned = if snapshot then snapshot.inventory[item.id] or 0 else 0
 		local row = new("Frame", {
 			Position = UDim2.fromOffset(12, y),
