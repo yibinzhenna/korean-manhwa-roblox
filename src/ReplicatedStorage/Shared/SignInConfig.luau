@@ -42,9 +42,9 @@ function SignInConfig.defaultSave(): SaveData
 	return { dayId = 0, count = 0 }
 end
 
--- Reads a stored `signIn` value. A missing or malformed value becomes the defaults. A day that has not
--- begun on this server's clock is read as today, so a clock difference between servers never pays a day
--- twice.
+-- Reads a stored `signIn` value. A missing or malformed value becomes the defaults. A day one ahead of this
+-- server's clock is kept (another server's clock was past midnight), so that day is never paid twice; a
+-- day further ahead is junk and is read as that one day ahead.
 function SignInConfig.sanitize(data: unknown, now: number): SaveData
 	local save = SignInConfig.defaultSave()
 	if typeof(data) ~= "table" then
@@ -55,7 +55,7 @@ function SignInConfig.sanitize(data: unknown, now: number): SaveData
 	if not isFiniteNumber(dayId) or not isFiniteNumber(count) then
 		return save
 	end
-	save.dayId = math.clamp(math.floor(dayId), 0, SignInConfig.getDayId(now))
+	save.dayId = math.clamp(math.floor(dayId), 0, SignInConfig.getDayId(now) + 1)
 	save.count = math.clamp(math.floor(count), 0, SignInConfig.MAX_COUNT)
 	return save
 end

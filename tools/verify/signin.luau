@@ -123,11 +123,20 @@ do
 	equal(save.dayId, TODAY - 2, "sanitize keeps the day")
 	equal(save.count, 9, "sanitize floors the count")
 	check((save :: any).extra == nil and save ~= raw, "sanitize must build a fresh table")
-	-- A day ahead of this server's clock reads as today: signed in, count kept, nothing to claim.
-	local ahead = Config.sanitize({ dayId = TODAY + 3, count = 4 }, NOW)
-	equal(ahead.dayId, TODAY, "a future day reads as today")
-	equal(ahead.count, 4, "a future day keeps the count")
-	equal(Config.canClaim(ahead, NOW), false, "a future day cannot be claimed again today")
+	-- A sign-in made on a server already past midnight is kept by a server still on yesterday, which
+	-- must not pay that day again when its own midnight comes.
+	local late = (TODAY + 1) * DAY - 5
+	local ahead = Config.sanitize({ dayId = TODAY + 1, count = 4 }, late)
+	equal(ahead.dayId, TODAY + 1, "a day one ahead is kept")
+	equal(ahead.count, 4, "a day one ahead keeps the count")
+	equal(Config.canClaim(ahead, late), false, "a day one ahead cannot be claimed before midnight")
+	equal(Config.canClaim(ahead, late + 10), false, "a day one ahead cannot be claimed again after midnight")
+	equal(Config.claim(ahead, late + 10), nil, "a day one ahead is not paid twice")
+	equal(Config.canClaim(ahead, late + 10 + DAY), true, "the day after can be claimed")
+	-- Further ahead is junk: it costs at most one day.
+	local junk = Config.sanitize({ dayId = TODAY + 300, count = 4 }, NOW)
+	equal(junk.dayId, TODAY + 1, "a far future day reads as one day ahead")
+	equal(junk.count, 4, "a far future day keeps the count")
 	equal(Config.sanitize({ dayId = -4, count = -9 }, NOW).dayId, 0, "negative day")
 	equal(Config.sanitize({ dayId = -4, count = -9 }, NOW).count, 0, "negative count")
 	equal(Config.sanitize({ dayId = TODAY, count = 1e12 }, NOW).count, Config.MAX_COUNT, "count cap")
