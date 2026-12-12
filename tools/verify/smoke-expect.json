@@ -29,7 +29,8 @@
 		"Rankings",
 		"Redeem",
 		"BossRush",
-		"Duels"
+		"Duels",
+		"Feats"
 	],
 	"panelButtons": [
 		"MurimArena/Root/BottomNav/Heroes",

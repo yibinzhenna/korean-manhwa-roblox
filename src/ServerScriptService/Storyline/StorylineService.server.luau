@@ -29,6 +29,7 @@ local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
 local GearService = require(script.Parent.Parent.Gear.GearService)
+local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 type Progress = StorylineConfig.Progress
@@ -313,6 +314,7 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 	end
 	if firstClear and hard then
 		state.hardStage = stageIndex
+		FeatProgress.reach(player, "hard", stageIndex)
 		grantRewards(player, stageIndex, rewards, true)
 	elseif firstClear then
 		state.highestStage = stageIndex

@@ -9,6 +9,7 @@ local AlchemyConfig = require(ReplicatedStorage.Shared.AlchemyConfig)
 local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local FeatConfig = require(ReplicatedStorage.Shared.FeatConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local Economy = require(ReplicatedStorage.Shared.Economy)
@@ -63,6 +64,7 @@ export type Profile = {
 	redeem: RedeemConfig.SaveData,
 	bossRush: BossRushConfig.SaveData,
 	duels: DuelConfig.SaveData,
+	feats: FeatConfig.SaveData,
 	onboardingStep: number,
 }
 
@@ -106,6 +108,7 @@ function ProfileSchema.createDefault(): Profile
 		redeem = RedeemConfig.createDefault(),
 		bossRush = BossRushConfig.defaultSave(),
 		duels = DuelConfig.defaultSave(),
+		feats = FeatConfig.defaultSave(),
 		onboardingStep = 0,
 	}
 end
@@ -249,6 +252,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		redeem = RedeemConfig.sanitize(data.redeem),
 		bossRush = BossRushConfig.sanitize(data.bossRush, os.time()),
 		duels = DuelConfig.sanitize(data.duels, os.time()),
+		feats = FeatConfig.sanitize(data.feats),
 		onboardingStep = 0,
 	}
 	-- Optional key added without a version bump; missing or invalid data falls back to an empty sect.
