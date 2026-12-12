@@ -58,10 +58,12 @@ local tracks: { Track } = {
 		thresholds = { 5, 15, 30, 50, 75, 100 },
 	},
 	{
-		id = "rebirth",
+		-- Dao Seals are capped (RebirthConfig.MAX_DAO_SEALS) and Rebirths stop at the cap, so the track
+		-- follows the seals, not the number of Rebirths.
+		id = "seals",
 		title = "Many Lives",
-		goal = "Rebirth {n} times",
-		thresholds = { 1, 3, 5, 10, 20, 40 },
+		goal = "Earn {n} Dao Seals from Rebirths",
+		thresholds = { 1, 25, 75, 150, 250, 330 },
 	},
 	{
 		id = "duel",

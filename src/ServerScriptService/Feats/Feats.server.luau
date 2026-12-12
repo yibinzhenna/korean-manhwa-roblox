@@ -121,7 +121,7 @@ local function onPlayerAdded(player: Player)
 	local storyline = StorylineConfig.sanitize(profile.storyline)
 	FeatConfig.reach(save, "story", storyline.highestStage)
 	FeatConfig.reach(save, "hard", storyline.hardStage)
-	FeatConfig.reach(save, "rebirth", profile.rebirth.count)
+	FeatConfig.reach(save, "seals", profile.rebirth.daoSeals)
 	local now = os.time()
 	local tower = TowerConfig.sanitize(profile.tower, now)
 	if tower.weekId == TowerConfig.getWeekId(now) then

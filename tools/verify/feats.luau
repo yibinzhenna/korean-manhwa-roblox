@@ -266,6 +266,7 @@ local Feat = load(ReplicatedStorage.Shared.FeatConfig)
 local Remotes = load(ReplicatedStorage.Shared.FeatRemotes)
 local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+local Rebirth = load(ReplicatedStorage.RebirthConfig)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
 local Progress = load(ServerScriptService.Feats.FeatProgress)
 
@@ -304,7 +305,7 @@ do
 		equal(Feat.reached(track, 0), 0, `{track.id}: reached at 0`)
 		equal(Feat.reached(track, Feat.MAX_VALUE), #track.thresholds, `{track.id}: reached at the cap`)
 	end
-	for _, id in { "story", "hard", "tower", "rebirth", "duel", "rush" } do
+	for _, id in { "story", "hard", "tower", "seals", "duel", "rush" } do
 		check(Feat.get(id) ~= nil, `track {id} is missing (ids are save keys)`)
 	end
 	for _, odd in { nil, 5, {}, "nope", "" } :: { any } do
@@ -316,6 +317,8 @@ do
 	equal(Feat.get("hard").thresholds[1], Storyline.HARD_UNLOCK_STAGE, "the first Hard feat")
 	local top = Feat.get("tower").thresholds
 	check(top[#top] <= Tower.FLOOR_COUNT, "the last Tower feat is above the Tower")
+	local seals = Feat.get("seals").thresholds
+	check(seals[#seals] <= Rebirth.MAX_DAO_SEALS, "the last Dao Seal feat is above the seal cap")
 end
 
 -- Rules -----------------------------------------------------------------------------------------------------
@@ -360,7 +363,7 @@ do
 	end
 	local clean = Feat.sanitize({
 		best = { story = 60.9, nope = 9, duel = -3, hard = 0 / 0, tower = 1e30 },
-		claimed = { story = 99, nope = 2, duel = 4, rebirth = 3, tower = 2.7 },
+		claimed = { story = 99, nope = 2, duel = 4, seals = 3, tower = 2.7 },
 	})
 	equal(clean.best.story, 60, "best floors")
 	equal(clean.best.nope, nil, "an unknown track's best")
@@ -370,7 +373,7 @@ do
 	equal(clean.claimed.story, Feat.reached(story, 60), "claims above what was reached")
 	equal(clean.claimed.nope, nil, "an unknown track's claims")
 	equal(clean.claimed.duel, nil, "claims with no progress")
-	equal(clean.claimed.rebirth, nil, "claims with no best")
+	equal(clean.claimed.seals, nil, "claims with no best")
 	equal(clean.claimed.tower, 2, "claims floor")
 	local again = Feat.sanitize(clean)
 	check(again.best.story == 60 and again.claimed.tower == 2, "sanitize is not stable")
@@ -566,14 +569,14 @@ do
 		local veteran = join("veteran", function(profile: any)
 			profile.storyline.highestStage = Storyline.STAGE_COUNT
 			profile.storyline.hardStage = 30
-			profile.rebirth.count = 4
+			profile.rebirth.daoSeals = 40
 			profile.tower = { highestFloorThisWeek = 20, weekId = Tower.getWeekId(NOW) }
 			profile.feats = { best = { duel = 80, story = 5 }, claimed = { duel = 2 } }
 		end)
 		local snapshot = last(veteran)
 		equal(snapshot.best.story, Storyline.STAGE_COUNT, "story seeded from the profile")
 		equal(snapshot.best.hard, 30, "hard seeded from the profile")
-		equal(snapshot.best.rebirth, 4, "rebirth seeded from the profile")
+		equal(snapshot.best.seals, 40, "seals seeded from the profile")
 		equal(snapshot.best.tower, 20, "tower seeded from this week's floor")
 		equal(snapshot.best.duel, 80, "a saved counted best")
 		equal(snapshot.claimed.duel, 2, "saved claims")
@@ -620,7 +623,7 @@ do
 	local hooks = {
 		["src/ServerScriptService/Storyline/StorylineService.server.luau"] = 'FeatProgress.reach(player, "hard", stageIndex)',
 		["src/ServerScriptService/Tower.server.luau"] = 'FeatProgress.reach(player, "tower", floor)',
-		["src/ServerScriptService/Rebirth/RebirthService.luau"] = 'FeatProgress.reach(player, "rebirth", save.count)',
+		["src/ServerScriptService/Rebirth/RebirthService.luau"] = 'FeatProgress.reach(player, "seals", save.daoSeals)',
 		["src/ServerScriptService/Duels.server.luau"] = 'FeatProgress.add(player, "duel", 1)',
 		["src/ServerScriptService/BossRush.server.luau"] = 'FeatProgress.add(player, "rush", 1)',
 	}

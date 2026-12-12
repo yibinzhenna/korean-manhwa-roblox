@@ -159,7 +159,7 @@ local function rebirth(player: Player, save: SaveData)
 	RebirthBonus.set(player, RebirthConfig.getMultiplier(save.daoSeals))
 	AnalyticsHook.record(player, "Rebirth", save.count)
 	LeaderboardScores.report(player, "rebirth", save.count)
-	FeatProgress.reach(player, "rebirth", save.count)
+	FeatProgress.reach(player, "seals", save.daoSeals)
 
 	sync(player, {
 		ok = true,

@@ -553,7 +553,7 @@ define("Feats", function(): Entry
 			`The last goal of a track also pays {num(FeatConfig.FINAL_EDICTS)} Edicts.`,
 			"Progress never falls: a Rebirth or a weekly reset does not take a feat back.",
 		},
-		tip = "What you did before Feats arrived already counts for Story, Hard and Rebirth.",
+		tip = "What you did before Feats arrived already counts for Story, Hard and Dao Seals.",
 	}
 end)
 
