@@ -12,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
+local BossRushConfig = require(script.Parent.BossRushConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local CharacterArt = require(script.Parent.CharacterArt)
@@ -505,6 +506,20 @@ define("Redeem", function(): Entry
 			"Each code works once per cultivator, and some stop working after a date.",
 		},
 		tip = "Open Gift Code from the Shop.",
+	}
+end)
+
+define("BossRush", function(): Entry
+	return {
+		title = "Boss Rush",
+		what = "A daily gauntlet: three story bosses you have already beaten come back stronger.",
+		how = {
+			`It opens once you clear story stage {num(BossRushConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
+			"Beat the bosses in order. Each win pays once per day, and the last boss pays the most.",
+			"The bosses come from your newest story clears, so the rush grows as you do.",
+			"Every day at midnight UTC the rush starts over with new bosses.",
+		},
+		tip = "Lost to the last boss? The first two wins are still yours for the day.",
 	}
 end)
 

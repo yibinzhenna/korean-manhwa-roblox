@@ -291,7 +291,7 @@ MurimFrame.button(attemptButton, { textStroke = true })
 local rankingsButton = Instance.new("TextButton")
 rankingsButton.Name = "Rankings"
 rankingsButton.AutoButtonColor = false
-rankingsButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+rankingsButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
 rankingsButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
 rankingsButton.BackgroundColor3 = Colors.LacquerLight
 rankingsButton.FontFace = Faces.Button
@@ -302,6 +302,22 @@ rankingsButton.Parent = board
 corner(rankingsButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(rankingsButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(rankingsButton, "Rankings")
+
+-- Opens the 群雄戰 Boss Rush panel (BossRushUI), the daily gauntlet.
+local rushButton = Instance.new("TextButton")
+rushButton.Name = "BossRush"
+rushButton.AutoButtonColor = false
+rushButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
+rushButton.Position = UDim2.new(0.5, 4, 0, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
+rushButton.BackgroundColor3 = Colors.LacquerLight
+rushButton.FontFace = Faces.Button
+rushButton.TextSize = TextSize.Button
+rushButton.TextColor3 = CREAM
+rushButton.Text = "Boss Rush"
+rushButton.Parent = board
+corner(rushButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(rushButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(rushButton, "BossRush")
 
 -- Rendering --------------------------------------------------------------------------------------------
 
