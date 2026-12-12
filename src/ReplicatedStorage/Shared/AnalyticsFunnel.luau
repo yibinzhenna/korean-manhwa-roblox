@@ -55,6 +55,8 @@ AnalyticsFunnel.Events = {
 	RankPrize = "RankPrize",
 	-- A destined hero was named in the Summoning Hall.
 	DestinedHero = "DestinedHero",
+	-- Value: Gems claimed from the Demon Raid's Joint Subjugation goals.
+	RaidJointClaim = "RaidJointClaim",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"

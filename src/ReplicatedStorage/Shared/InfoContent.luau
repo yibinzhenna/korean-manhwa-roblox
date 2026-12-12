@@ -582,15 +582,25 @@ define("Rankings", function(): Entry
 	}
 end)
 
+local function raidWorldGoals(): string
+	local parts = {}
+	for _, goal in RaidConfig.WORLD_GOALS do
+		table.insert(parts, num(goal.raids))
+	end
+	return table.concat(parts, ", ")
+end
+
 define("Raid", function(): Entry
 	return {
 		title = "Demon Raid",
 		what = "A damage race: strike a boss with endless life as hard as you can before your team falls.",
 		how = {
-			`It opens once you clear story stage {num(RaidConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
-			`The boss is the last story boss you beat, with {num(RaidConfig.HP_SCALE)} times its life and no Defense.`,
+			`It opens after story stage {num(RaidConfig.UNLOCK_STAGE)}, from the Tower board. The boss is the last story boss you beat, with {num(
+				RaidConfig.HP_SCALE
+			)} times its life and no Defense.`,
 			`You have {num(RaidConfig.ATTEMPTS_PER_DAY)} raids a day. Every raid pays, whatever the damage.`,
 			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
+			`Joint Subjugation: all players' raids count toward shared goals ({raidWorldGoals()} a week). Each goal pays Gems to everyone who raided that week.`,
 		},
 		tip = "Damage is all that counts here: bring your hardest hitters and keep them alive.",
 	}

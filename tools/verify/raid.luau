@@ -177,7 +177,36 @@ do
 	end)
 end
 
-local services = { ReplicatedStorage = ReplicatedStorage, ServerStorage = ServerStorage, Players = Players }
+-- The data store behind the week's shared raid count; `storeDown` makes every call fail.
+local worldStore: { [string]: any } = {}
+local storeDown = false
+local storeCalls = { get = 0, update = 0 }
+local fakeStore = {
+	GetAsync = function(_, key: string): any
+		storeCalls.get += 1
+		assert(not storeDown, "store down")
+		return worldStore[key]
+	end,
+	UpdateAsync = function(_, key: string, transform: (any) -> any): any
+		storeCalls.update += 1
+		assert(not storeDown, "store down")
+		worldStore[key] = transform(worldStore[key])
+		return worldStore[key]
+	end,
+}
+local storeNames: { string } = {}
+local DataStoreService = {
+	GetDataStore = function(_, name: string): any
+		table.insert(storeNames, name)
+		return fakeStore
+	end,
+}
+local services = {
+	ReplicatedStorage = ReplicatedStorage,
+	ServerStorage = ServerStorage,
+	Players = Players,
+	DataStoreService = DataStoreService,
+}
 local game = {
 	GetService = function(_, name: string): any
 		return services[name] or {}
@@ -262,6 +291,13 @@ local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Tower = load(ReplicatedStorage.Shared.TowerConfig)
 local Leaderboards = load(ReplicatedStorage.Shared.LeaderboardConfig)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
+
+-- The real shared count, driven by hand: its periodic loop is not started here.
+local World = load(ServerScriptService.RaidWorld)
+local worldStarts = 0
+World.start = function()
+	worldStarts += 1
+end
 
 local DAY = 86400
 -- Wednesday 2026-12-09 12:00:00 UTC.
@@ -797,13 +833,221 @@ end
 do
 	local player = join("bad input", 30, nil)
 	local fought, sent = #fights, #sync.sent
-	for _, bad in { 5, true, {}, "Attempt", "attempt ", "claim", "" } :: { any } do
+	for _, bad in { 5, true, {}, "Attempt", "attempt ", "Claim", "" } :: { any } do
 		send(player, bad)
 	end
 	send(player)
 	send({ Name = "stranger", Parent = Players }, Remotes.Actions.Attempt)
 	equal(#fights, fought, "bad input started a fight")
 	equal(#sync.sent, sent, "bad input was answered")
+end
+
+-- Joint Subjugation: goals and claims -------------------------------------------------------------------------
+do
+	local goals = Raid.WORLD_GOALS
+	check(#goals >= 2, "too few joint goals")
+	local previous = 0
+	local allGems = 0
+	for index, goal in goals do
+		check(goal.raids > previous and goal.raids % 1 == 0, `joint goal {index}: raids do not rise`)
+		check(goal.gems > 0 and goal.gems % 1 == 0, `joint goal {index}: gems`)
+		previous = goal.raids
+		allGems += goal.gems
+		equal(Raid.worldReached(goal.raids - 1), index - 1, `joint goal {index}: one short`)
+		equal(Raid.worldReached(goal.raids), index, `joint goal {index}: reached`)
+	end
+	check(allGems <= 150, "the joint goals pay more than 150 Gems a week")
+	check(goals[#goals].raids <= Raid.WORLD_MAX, "the last goal is past the count's ceiling")
+	for _, bad in { false, "9", -5, 0 / 0, {} } :: { any } do
+		equal(Raid.readWorldTotal(bad), 0, "a malformed count")
+		equal(Raid.worldReached(bad), 0, "a malformed count reaches no goal")
+	end
+	equal(Raid.readWorldTotal(math.huge), 0, "an infinite count")
+	equal(Raid.readWorldTotal(1e12), Raid.WORLD_MAX, "an oversized count")
+	equal(Raid.readWorldTotal(12.9), 12, "a fractional count")
+	equal(Raid.nextWorldGoal(0), goals[1], "the first goal")
+	equal(Raid.nextWorldGoal(goals[1].raids), goals[2], "the second goal")
+	equal(Raid.nextWorldGoal(goals[#goals].raids), nil, "no goal after the last")
+
+	local save = Raid.defaultSave()
+	equal(save.fights, 0, "default fights")
+	equal(save.claimed, 0, "default claimed")
+	local gems, claimed = Raid.worldClaim(save, goals[#goals].raids)
+	equal(gems, 0, "a player who has not raided claims nothing")
+	equal(claimed, 0, "a player who has not raided: claimed")
+	save.fights = 1
+	gems, claimed = Raid.worldClaim(save, goals[2].raids)
+	equal(gems, goals[1].gems + goals[2].gems, "two goals at once")
+	equal(claimed, 2, "two goals at once: claimed")
+	save.claimed = 2
+	gems, claimed = Raid.worldClaim(save, goals[2].raids)
+	equal(gems, 0, "nothing new to claim")
+	equal(claimed, 2, "nothing new: claimed")
+	gems, claimed = Raid.worldClaim(save, goals[#goals].raids * 5)
+	equal(claimed, #goals, "every goal: claimed")
+	equal(gems, allGems - goals[1].gems - goals[2].gems, "every goal: the rest")
+
+	-- The save: sanitised, and the week ends both numbers.
+	local read = Raid.sanitize(
+		{ weekId = THIS_WEEK, dayId = TODAY, damage = 5, best = 5, used = 1, fights = 3.7, claimed = 99 },
+		NOW
+	)
+	equal(read.fights, 3, "saved fights")
+	equal(read.claimed, #goals, "saved claimed is capped")
+	read = Raid.sanitize({ weekId = THIS_WEEK, dayId = TODAY, damage = 5, best = 5, used = 1 }, NOW)
+	equal(read.fights, 0, "a save from before the joint goals: fights")
+	equal(read.claimed, 0, "a save from before the joint goals: claimed")
+	read = Raid.sanitize({ weekId = THIS_WEEK, dayId = TODAY, fights = 1e9, claimed = -1 }, NOW)
+	equal(read.fights, Raid.MAX_WEEK_FIGHTS, "oversized fights")
+	equal(read.claimed, 0, "negative claimed")
+	local rolled = { weekId = THIS_WEEK, damage = 9, best = 9, dayId = TODAY, used = 1, fights = 4, claimed = 2 }
+	Raid.rollover(rolled, NOW + DAY)
+	equal(rolled.fights, 4, "a new day keeps the week's fights")
+	equal(rolled.claimed, 2, "a new day keeps the claims")
+	Raid.rollover(rolled, NOW + 7 * DAY)
+	equal(rolled.fights, 0, "a new week: fights")
+	equal(rolled.claimed, 0, "a new week: claimed")
+	Raid.record(rolled, 5)
+	equal(rolled.fights, 1, "a recorded raid counts as a fight")
+end
+
+-- Joint Subjugation: the shared count and the server --------------------------------------------------------
+do
+	clock = NOW
+	local goals = Raid.WORLD_GOALS
+	local key = tostring(THIS_WEEK)
+	equal(worldStarts, 1, "the Raid service did not start the shared count once")
+	-- Raids fought above are unsent; nothing has touched the store yet.
+	local unsent = World.total(NOW)
+	check(unsent > 0, "earlier raids were not counted")
+	equal(storeCalls.get + storeCalls.update, 0, "the store was called before a round")
+	World.sync(NOW)
+	equal(storeNames[1], Raid.WORLD_STORE, "the store's name")
+	equal(worldStore[key], unsent, "the unsent raids were not added")
+	equal(World.total(NOW), unsent, "the total after sending")
+	-- Nothing to send: a read, which picks up other servers' raids.
+	local updates = storeCalls.update
+	worldStore[key] = unsent + 4
+	World.sync(NOW)
+	equal(storeCalls.update, updates, "a round with nothing to send wrote")
+	equal(World.total(NOW), unsent + 4, "another server's raids")
+	-- A failed round keeps the unsent raids for the next one.
+	World.add(NOW)
+	storeDown = true
+	World.sync(NOW)
+	storeDown = false
+	equal(World.total(NOW), unsent + 5, "a failed round lost a raid")
+	equal(worldStore[key], unsent + 4, "a failed round wrote")
+	World.sync(NOW)
+	equal(worldStore[key], unsent + 5, "the retried raid")
+	equal(World.total(NOW), unsent + 5, "the retried raid was counted twice")
+	-- A malformed or lower stored value never lowers what this server shows.
+	worldStore[key] = "broken"
+	World.sync(NOW)
+	equal(World.total(NOW), unsent + 5, "a malformed stored count")
+	-- The store's ceiling.
+	worldStore[key] = Raid.WORLD_MAX - 1
+	World.add(NOW)
+	World.add(NOW)
+	World.sync(NOW)
+	equal(worldStore[key], Raid.WORLD_MAX, "the count passed its ceiling")
+	equal(World.total(NOW), Raid.WORLD_MAX, "the total passed its ceiling")
+	-- A new week starts from nothing, under its own key.
+	equal(World.total(NOW + 7 * DAY), 0, "a new week's count")
+	World.add(NOW + 7 * DAY)
+	World.sync(NOW + 7 * DAY)
+	equal(worldStore[tostring(THIS_WEEK + 1)], 1, "a new week's key")
+	equal(worldStore[key], Raid.WORLD_MAX, "the old week's key was rewritten")
+
+	-- Back in this week, with a known count just short of the first goal.
+	worldStore[key] = goals[1].raids - 1
+	World.total(NOW)
+	World.sync(NOW)
+	equal(World.total(NOW), goals[1].raids - 1, "the count for the claim tests")
+
+	-- A player who has not raided this week cannot claim, whatever the count.
+	local idle = join("idle", 40, nil)
+	equal(last(idle).worldTotal, goals[1].raids - 1, "snapshot: the shared count")
+	equal(last(idle).fights, 0, "snapshot: fights")
+	equal(last(idle).claimed, 0, "snapshot: claimed")
+	local before = granted.gems
+	send(idle, Remotes.Actions.Claim)
+	local _, notice = last(idle)
+	equal(notice and notice.ok, false, "an idle claim's notice")
+	equal(granted.gems, before, "an idle claim paid")
+
+	-- A raid takes the count to the first goal; the claim pays it once.
+	local player = join("joint", 40, nil)
+	nextOutcome, nextDamage = "defeat", 100
+	send(player, Remotes.Actions.Attempt)
+	equal(last(player).fights, 1, "a raid: fights")
+	equal(last(player).worldTotal, goals[1].raids, "a raid adds to the shared count")
+	before = granted.gems
+	send(player, Remotes.Actions.Claim, 9999, { gems = 1e6 })
+	local snapshot
+	snapshot, notice = last(player)
+	equal(notice and notice.ok, true, "a claim's notice")
+	equal(granted.gems - before, goals[1].gems, "the first goal's Gems")
+	equal(snapshot.claimed, 1, "a claim: claimed")
+	equal(saved(player).claimed, 1, "a claim is saved")
+	equal(saved(player).fights, 1, "the week's fights are saved")
+	send(player, Remotes.Actions.Claim)
+	_, notice = last(player)
+	equal(notice and notice.ok, false, "a second claim's notice")
+	equal(granted.gems - before, goals[1].gems, "a second claim paid")
+
+	-- The idle player still gets nothing; after a raid they get the goal too.
+	send(idle, Remotes.Actions.Claim)
+	equal(granted.gems - before, goals[1].gems, "an idle player was paid after the goal")
+
+	-- Two more goals reached at once are paid together.
+	World.sync(NOW)
+	worldStore[key] = goals[3].raids
+	World.sync(NOW)
+	before = granted.gems
+	send(player, Remotes.Actions.Claim)
+	equal(granted.gems - before, goals[2].gems + goals[3].gems, "two goals paid together")
+	equal(last(player).claimed, 3, "two goals: claimed")
+
+	-- A wallet that refuses leaves the goal unclaimed.
+	worldStore[key] = goals[#goals].raids
+	World.sync(NOW)
+	local economy = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = economy:FindFirstChild("GrantGems")
+	local real = grant.OnInvoke
+	grant.OnInvoke = function(): boolean
+		return false
+	end
+	local warned = #failures
+	send(player, Remotes.Actions.Claim)
+	grant.OnInvoke = real
+	check(#failures > warned, "a refused joint reward did not warn")
+	while #failures > warned do
+		table.remove(failures)
+	end
+	_, notice = last(player)
+	equal(notice and notice.ok, false, "a refused claim's notice")
+	equal(last(player).claimed, 3, "a refused claim was marked claimed")
+	before = granted.gems
+	send(player, Remotes.Actions.Claim)
+	equal(granted.gems - before, goals[#goals].gems, "the retried claim")
+	equal(last(player).claimed, #goals, "every goal claimed")
+
+	-- Next week nothing carries over.
+	clock = NOW + 7 * DAY
+	before = granted.gems
+	send(player, Remotes.Actions.Claim)
+	equal(granted.gems, before, "a claim in a new week paid")
+	equal(last(player).claimed, 0, "a new week: snapshot claimed")
+	equal(last(player).fights, 0, "a new week: snapshot fights")
+	equal(last(player).worldTotal, 0, "a new week: snapshot count")
+	clock = NOW
+
+	local world = fs.readFile("src/ServerScriptService/RaidWorld.luau")
+	check(string.find(world, "UpdateAsync", 1, true) ~= nil, "the shared count is not added atomically")
+	check(string.find(world, "SetAsync", 1, true) == nil, "the shared count is overwritten")
+	check(string.find(world, "BindToClose", 1, true) ~= nil, "unsent raids are not sent at shutdown")
+	check(Raid.WORLD_SYNC_SECONDS >= 30, "the shared count is synced too often for the data store budget")
 end
 
 -- Wiring ----------------------------------------------------------------------------------------------------
@@ -828,7 +1072,9 @@ do
 	local _, fires = string.gsub(panel, "actionRemote:FireServer%(", "")
 	local _, refreshes = string.gsub(panel, "actionRemote:FireServer%(Actions%.Refresh%)", "")
 	local _, attempts = string.gsub(panel, "actionRemote:FireServer%(Actions%.Attempt%)", "")
-	equal(fires, refreshes + attempts, "the panel sends something other than an action name")
+	local _, claims = string.gsub(panel, "actionRemote:FireServer%(Actions%.Claim%)", "")
+	equal(fires, refreshes + attempts + claims, "the panel sends something other than an action name")
+	equal(claims, 1, "panel claim calls")
 	equal(attempts, 1, "panel attempt calls")
 	check(string.find(panel, 'InfoTip.attachBeside(closeButton, "Raid")', 1, true) ~= nil, "the panel has no info seal")
 	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
