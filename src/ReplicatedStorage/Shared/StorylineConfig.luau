@@ -690,6 +690,15 @@ function StorylineConfig.recommendedPower(index: number): number
 	return total
 end
 
+-- What to do after a lost stage, as one line: the gap to the stage's power, or a lineup change when the
+-- team already has it. `format` writes a power the way the panel does.
+function StorylineConfig.defeatAdvice(teamPower: number, neededPower: number, format: (number) -> string): string
+	if teamPower < neededPower then
+		return `Team power {format(teamPower)} against {format(neededPower)}. Level up your heroes, forge gear or summon, then return.`
+	end
+	return "Your power is enough for this stage. Change your lineup or raise your weakest hero, then try again."
+end
+
 -- Hard mode --------------------------------------------------------------------------------------
 
 function StorylineConfig.isHardOpen(progress: Progress): boolean
