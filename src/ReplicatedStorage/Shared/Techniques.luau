@@ -109,11 +109,13 @@ Techniques.ByHero = {
 	zhang_qing = define("山門掃", "Mountain Gate Sweep", "sweep", 0.6, 90),
 	song_yuan = define("北斗陣", "Big Dipper Array", "stun", 1.2, 100),
 	feng_yu = define("梯雲縱", "Ladder to the Clouds", "strike", 2.2, 100),
+	he_lan = define("白鶴亮翅", "White Crane Spreads Wings", "strike", 2, 100),
 	-- Tang Clan
 	tang_lian = define("暴雨梨花", "Rain of Pear Blossoms", "sweep", 0.65, 100),
 	tang_gang = define("縛鐵網", "Binding Iron Web", "stun", 1.1, 90),
 	tang_yao = define("百草霧", "Hundred Herb Mist", "heal", 1.1, 100),
 	tang_patriarch = define("封天武庫", "Heaven-Sealing Arsenal", "sweep", 0.75, 100),
+	tang_xiu = define("繡花針", "Embroidery Needles", "stun", 1, 90),
 	-- Blood Sect
 	general_wei = define("血旗衝鋒", "Blood Banner Charge", "strike", 1.9, 90),
 	xue_ying = define("赤月斬", "Crimson Crescent", "strike", 2.1, 100),

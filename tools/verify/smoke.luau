@@ -3577,7 +3577,7 @@ do
 			fail(where, "GrantSummons accepted a boss id as a hero")
 		end
 
-		-- The Heroes panel draws all three (owned or as silhouettes) and counts 19.
+		-- The Heroes panel draws all three (owned or as silhouettes) and counts 21.
 		METHODS.SetAttribute(player, "ActivePanel", "Heroes")
 		ltask.wait(0.3)
 		-- An earlier phase may have left a sect filter on: press "All" so every card is on the grid.
@@ -3595,7 +3595,7 @@ do
 		end
 		ltask.wait(0.2)
 		local shown: { [string]: boolean } = {}
-		local ownedOf19 = false
+		local ownedOfAll = false
 		for _, inst in METHODS.GetDescendants(playerGui) do
 			local key = S[inst].attrs.SpriteKey
 			if key and S[inst].name == "HeroPixelSprite" then
@@ -3604,9 +3604,9 @@ do
 			if
 				S[inst].class == "TextLabel"
 				and string.find(inst.Text, "Owned", 1, true)
-				and string.find(inst.Text, "/ 19", 1, true)
+				and string.find(inst.Text, "/ 21", 1, true)
 			then
-				ownedOf19 = true
+				ownedOfAll = true
 			end
 		end
 		for _, id in ARC_IV do
@@ -3614,8 +3614,8 @@ do
 				fail(where, `the Heroes panel does not draw {id}`)
 			end
 		end
-		if not ownedOf19 then
-			fail(where, "the Heroes panel does not count the roster as 19")
+		if not ownedOfAll then
+			fail(where, "the Heroes panel does not count the roster as 21")
 		end
 		METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		ltask.wait(0.1)
