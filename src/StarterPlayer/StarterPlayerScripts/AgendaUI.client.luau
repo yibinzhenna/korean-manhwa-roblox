@@ -28,6 +28,8 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
+local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
+local SignInRemotes = require(ReplicatedStorage.Shared.SignInRemotes)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
@@ -57,7 +59,8 @@ local GO_WIDTH = 64
 local INVITE_WIDTH = 84
 local COMPANION_TOP = ROWS_TOP + AgendaConfig.ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 6
 local PLAYTIME_TOP = COMPANION_TOP + ROW_HEIGHT + ROW_GAP
-local BOARD_SIZE = Vector2.new(460, PLAYTIME_TOP + ROW_HEIGHT + 14)
+local SIGN_IN_TOP = PLAYTIME_TOP + ROW_HEIGHT + ROW_GAP
+local BOARD_SIZE = Vector2.new(460, SIGN_IN_TOP + ROW_HEIGHT + 14)
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
@@ -375,17 +378,75 @@ claimButton.Activated:Connect(function()
 	end
 end)
 
+-- 簽到 Daily sign-in: one gift a day on a 7-day cycle (SignInConfig). The server decides the day and pays.
+local signInStrip =
+	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, SIGN_IN_TOP), Colors.LacquerLight)
+signInStrip.Name = "SignIn"
+corner(signInStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(signInStrip, Colors.GoldMuted, 0.6)
+label(signInStrip, "Daily Sign-in", {
+	Name = "Name",
+	Position = UDim2.fromOffset(12, 4),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextSize = TextSize.Small,
+})
+local signInText = label(signInStrip, AgendaConfig.WAITING, {
+	Name = "Text",
+	Position = UDim2.fromOffset(12, 24),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextColor3 = DIM,
+	TextSize = TextSize.Caption,
+})
+local signInButton = Instance.new("TextButton")
+signInButton.Name = "Claim"
+signInButton.AutoButtonColor = false
+signInButton.AnchorPoint = Vector2.new(1, 0.5)
+signInButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
+signInButton.Position = UDim2.new(1, -2, 0.5, 0)
+signInButton.BackgroundColor3 = Colors.LacquerHover
+signInButton.FontFace = Faces.Button
+signInButton.TextSize = TextSize.Small
+signInButton.TextColor3 = DIM
+signInButton.Text = "Claim"
+signInButton.Parent = signInStrip
+corner(signInButton, UITheme.Sizes.CornerRadiusSmall)
+
+local signIn: SignInRemotes.Snapshot? = nil
+local signInWaiting = false
+
+local function renderSignIn()
+	local snapshot = signIn
+	if not snapshot then
+		return
+	end
+	-- A snapshot from before midnight says nothing about today; the daily resync replaces it.
+	signInWaiting = snapshot.claimable and Workspace:GetServerTimeNow() < snapshot.resetsAt
+	signInText.Text = SignInConfig.describe(snapshot.count, snapshot.claimable)
+	signInText.TextColor3 = if signInWaiting then GOLD else DIM
+	signInButton.BackgroundColor3 = if signInWaiting then Colors.Cinnabar else Colors.LacquerHover
+	signInButton.TextColor3 = if signInWaiting then CREAM else DIM
+end
+
+signInButton.Activated:Connect(function()
+	if signInWaiting then
+		SignInRemotes.getRemote(SignInRemotes.ACTION):FireServer(SignInRemotes.Actions.Claim)
+	end
+end)
+
 -- Rendering --------------------------------------------------------------------------------------------
 
 local function render()
 	renderPlaytime()
+	renderSignIn()
 	local now = Workspace:GetServerTimeNow()
 	state.now = now
 	state.day = math.floor(now / SECONDS_PER_DAY)
 	local highestStage = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
 	state.story = if type(highestStage) == "number" then { highestStage = highestStage } else nil
 	local items = AgendaConfig.build(state)
-	local alerts = AgendaConfig.alerts(items) + (if playtimeWaiting > 0 then 1 else 0)
+	local alerts = AgendaConfig.alerts(items)
+		+ (if playtimeWaiting > 0 then 1 else 0)
+		+ (if signInWaiting then 1 else 0)
 	player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)
 	for index, entry in items do
 		local view = rows[index]
@@ -411,6 +472,7 @@ local function refreshAll()
 	StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomySync):FireServer()
 	FeatRemotes.getRemote(FeatRemotes.ACTION):FireServer(FeatRemotes.Actions.Refresh)
 	PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Refresh)
+	SignInRemotes.getRemote(SignInRemotes.ACTION):FireServer(SignInRemotes.Actions.Refresh)
 end
 
 local function setOpen(open: boolean)
@@ -470,6 +532,19 @@ task.spawn(function()
 			and type(raw.resetsAt) == "number"
 		then
 			playtime = raw
+			render()
+		end
+	end)
+end)
+
+task.spawn(function()
+	SignInRemotes.getRemote(SignInRemotes.SYNC).OnClientEvent:Connect(function(snapshot: unknown)
+		if type(snapshot) ~= "table" then
+			return
+		end
+		local raw = snapshot :: any
+		if type(raw.count) == "number" and type(raw.claimable) == "boolean" and type(raw.resetsAt) == "number" then
+			signIn = raw
 			render()
 		end
 	end)

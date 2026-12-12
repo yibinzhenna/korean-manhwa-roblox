@@ -27,6 +27,7 @@ local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
 local PillConfig = require(script.Parent.PillConfig)
 local PlaytimeConfig = require(script.Parent.PlaytimeConfig)
+local SignInConfig = require(script.Parent.SignInConfig)
 local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
 local Realms = require(script.Parent.Realms)
 local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
@@ -622,7 +623,7 @@ define("Agenda", function(): Entry
 			"Each row is a mode: the Storyline, Daily Bounties, the Daily Deal, the Tower, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
 			"A gold row has a reward to claim or fights left today, and lights the Tower plaque's dot. Go opens that mode.",
 			"Fights come back at midnight UTC. Weekly Tasks start over every Monday.",
-			`Play-time Gift: staying in the game pays Gems at {playtimeMarks()} minutes each day. Claim them here.`,
+			`Play-time Gift pays Gems at {playtimeMarks()} minutes played each day. Daily Sign-in pays once a day, more each day of its {#SignInConfig.Rewards}-day cycle.`,
 		},
 		tip = "Each Roblox friend in your server adds 10% Coins to arena waves, up to 3 friends. Invite them from this board.",
 	}
