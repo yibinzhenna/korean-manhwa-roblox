@@ -10,6 +10,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -17,6 +18,7 @@ local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
 local BountyRemotes = require(ReplicatedStorage.BountyRemotes)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
+local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local FeatRemotes = require(ReplicatedStorage.Shared.FeatRemotes)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
@@ -48,7 +50,9 @@ local ROW_HEIGHT = 48
 local ROW_GAP = 6
 local ROWS_TOP = 112
 local GO_WIDTH = 64
-local BOARD_SIZE = Vector2.new(460, ROWS_TOP + AgendaConfig.ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 10)
+local INVITE_WIDTH = 84
+local COMPANION_TOP = ROWS_TOP + AgendaConfig.ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 6
+local BOARD_SIZE = Vector2.new(460, COMPANION_TOP + ROW_HEIGHT + 14)
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
@@ -239,6 +243,66 @@ for index, entry in AgendaConfig.build({}) do
 	end)
 	rows[index] = view
 end
+
+-- 結義 Sworn Companions: friends in this server add Coins to arena waves (CompanionConfig). The count is the
+-- server's; Invite opens Roblox's own invite prompt.
+local companionStrip =
+	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, COMPANION_TOP), Colors.LacquerLight)
+companionStrip.Name = "Companions"
+corner(companionStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(companionStrip, Colors.GoldMuted, 0.6)
+label(companionStrip, "Sworn Companions", {
+	Name = "Name",
+	Position = UDim2.fromOffset(12, 4),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextSize = TextSize.Small,
+})
+local companionText = label(companionStrip, "", {
+	Name = "Text",
+	Position = UDim2.fromOffset(12, 24),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextColor3 = DIM,
+	TextSize = TextSize.Caption,
+})
+local inviteButton = Instance.new("TextButton")
+inviteButton.Name = "Invite"
+inviteButton.AutoButtonColor = false
+inviteButton.AnchorPoint = Vector2.new(1, 0.5)
+inviteButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
+inviteButton.Position = UDim2.new(1, -2, 0.5, 0)
+inviteButton.BackgroundColor3 = Colors.LacquerHover
+inviteButton.FontFace = Faces.Button
+inviteButton.TextSize = TextSize.Small
+inviteButton.TextColor3 = CREAM
+inviteButton.Text = "Invite"
+inviteButton.Parent = companionStrip
+corner(inviteButton, UITheme.Sizes.CornerRadiusSmall)
+
+local function renderCompanions()
+	local count = CompanionConfig.readCount(player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
+	companionText.Text = CompanionConfig.describe(count)
+	companionText.TextColor3 = if count > 0 then GOLD else DIM
+end
+player:GetAttributeChangedSignal(CompanionConfig.COUNT_ATTRIBUTE):Connect(renderCompanions)
+renderCompanions()
+
+local inviting = false
+inviteButton.Activated:Connect(function()
+	if inviting then
+		return
+	end
+	inviting = true
+	-- Both calls can fail (no friends, invites switched off, Studio): the button then does nothing.
+	local ok, allowed = pcall(function(): boolean
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	if ok and allowed then
+		pcall(function()
+			SocialService:PromptGameInvite(player)
+		end)
+	end
+	inviting = false
+end)
 
 -- Rendering --------------------------------------------------------------------------------------------
 
