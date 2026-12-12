@@ -493,6 +493,8 @@ do
 		local outcome = last(result, hero)
 		equal(outcome.hard, true, "Hard loss result: hard")
 		equal(outcome.firstClear, false, "Hard loss result: firstClear")
+		equal(outcome.teamPower, last(sync, hero).teamPower, "Hard loss result: the team power fought with")
+		check(type(outcome.teamPower) == "number" and outcome.teamPower > 0, "Hard loss result: no team power")
 		equal(outcome.rewards, nil, "Hard loss result: rewards")
 		equal(last(sync, hero).hardStage, 0, "a Hard loss advanced")
 		equal(totalGranted(), paid, "a Hard loss paid")
@@ -554,6 +556,36 @@ do
 	)
 	check(string.find(panel, "StorylineConfig.isHardStageUnlocked(s, index)", 1, true) ~= nil, "panel: Hard unlock")
 	check(string.find(panel, "StorylineConfig.hardRewards(index)", 1, true) ~= nil, "panel: Hard rewards")
+end
+
+-- Defeat advice: names the gap while the team is short, and never tells a strong enough team to train.
+do
+	local function plain(value: number): string
+		return tostring(math.floor(value))
+	end
+	local short = Storyline.defeatAdvice(1200, 2000, plain)
+	check(string.find(short, "1200 against 2000", 1, true) ~= nil, `defeat advice names the gap: {short}`)
+	local enough = Storyline.defeatAdvice(2000, 2000, plain)
+	check(string.find(enough, "%d") == nil, `defeat advice at equal power quotes a number: {enough}`)
+	check(string.find(enough, "lineup", 1, true) ~= nil, "defeat advice at equal power does not name the lineup")
+	check(enough ~= short and Storyline.defeatAdvice(9e9, 1, plain) == enough, "defeat advice above the stage")
+	local longest = Storyline.defeatAdvice(999999999999, 999999999999 + 1, function(): string
+		return "999,999,999,999"
+	end)
+	check(#longest <= 120 and #enough <= 120, `defeat advice is too long: {#longest}`)
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/StorylineUI.client.luau")
+	check(
+		string.find(ui, 'lines = { stage.defeat, { speaker = "", side = "narrator", text = advice } }', 1, true) ~= nil,
+		"the defeat scene does not say the advice"
+	)
+	check(
+		string.find(ui, "defeatAdvice(result.teamPower or s.teamPower,", 1, true) ~= nil,
+		"the advice does not use the power the fight was fought with"
+	)
+	check(
+		string.find(ui, "then StorylineConfig.hardRecommendedPower(index)", 1, true) ~= nil,
+		"a Hard defeat is not measured against Hard power"
+	)
 end
 
 if #failures > 0 then

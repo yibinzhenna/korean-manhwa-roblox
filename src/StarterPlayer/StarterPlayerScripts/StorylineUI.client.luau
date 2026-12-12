@@ -614,11 +614,15 @@ onChallenge = function(index: number)
 			showNotice(opened, UNLOCK_NOTICE_SECONDS)
 		end
 	else
+		local needed = if hard
+			then StorylineConfig.hardRecommendedPower(index)
+			else StorylineConfig.recommendedPower(index)
+		local advice = StorylineConfig.defeatAdvice(result.teamPower or s.teamPower, needed, formatNumber)
 		playScene({
 			banner = if result.outcome == "timeout"
 				then "The duel stalls · Train and return"
 				else "Defeat · Train and return",
-			lines = { stage.defeat },
+			lines = { stage.defeat, { speaker = "", side = "narrator", text = advice } },
 		})
 	end
 
