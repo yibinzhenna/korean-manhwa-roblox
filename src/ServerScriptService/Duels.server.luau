@@ -62,6 +62,8 @@ type State = {
 	-- 戰書 Challenges to this player's team, newest first, and when they were last read.
 	log: { DuelConfig.LogEntry },
 	logReadAt: number?,
+	-- 雪恥 Challenges avenged this session, by DuelConfig.logId.
+	avenged: { [string]: boolean },
 	-- True while a roll or a fight is running for this player.
 	busy: boolean,
 	fighting: boolean,
@@ -122,8 +124,17 @@ local function sync(player: Player, notice: DuelRemotes.Notice?)
 		rerollEndsAt = if state.lastReroll then state.lastReroll + DuelConfig.REROLL_COOLDOWN_SECONDS else 0,
 		resetsAt = DuelConfig.getResetTime(now),
 		fighting = state.fighting,
-		log = table.move(state.log, 1, DuelConfig.LOG_SHOWN, 1, {}),
+		log = {},
 	}
+	for line = 1, math.min(#state.log, DuelConfig.LOG_SHOWN) do
+		local entry = state.log[line]
+		snapshot.log[line] = {
+			name = entry.name,
+			won = entry.won,
+			at = entry.at,
+			canAvenge = DuelConfig.canAvenge(entry) and not state.avenged[DuelConfig.logId(entry)],
+		}
+	end
 	syncRemote:FireClient(player, snapshot, notice)
 end
 
@@ -274,31 +285,35 @@ local function allBeaten(state: State): boolean
 	return true
 end
 
-local function attempt(player: Player, state: State, slot: unknown)
+-- True when the player may duel now; otherwise tells them why not.
+local function mayDuel(player: Player, state: State): boolean
+	local now = os.time()
+	DuelConfig.rollover(state.save, now)
+	local refusal = DuelConfig.planAttempt(state.save, player:GetAttribute(STAGE_ATTRIBUTE), state.lastAttempt, now)
+	if not refusal then
+		return true
+	end
+	local wait = DuelConfig.cooldownRemaining(state.lastAttempt, DuelConfig.ATTEMPT_COOLDOWN_SECONDS, now)
+	local message = if refusal == "locked"
+		then `Clear story stage {DuelConfig.UNLOCK_STAGE} to open Duels.`
+		elseif refusal == "spent" then "No duels left today. They return at midnight UTC."
+		else `Catch your breath: {wait}s until the next duel.`
+	sync(player, { ok = false, message = message })
+	return false
+end
+
+-- Fights `rival` (one of the offered rivals, or an avenged challenger) and settles the duel. Returns true
+-- when the player won. The caller has checked `mayDuel`.
+local function duel(player: Player, state: State, rival: Rival): boolean
 	local save = state.save
 	local now = os.time()
-	DuelConfig.rollover(save, now)
-	local refusal = DuelConfig.planAttempt(save, player:GetAttribute(STAGE_ATTRIBUTE), state.lastAttempt, now)
-	if refusal then
-		local wait = DuelConfig.cooldownRemaining(state.lastAttempt, DuelConfig.ATTEMPT_COOLDOWN_SECONDS, now)
-		local message = if refusal == "locked"
-			then `Clear story stage {DuelConfig.UNLOCK_STAGE} to open Duels.`
-			elseif refusal == "spent" then "No duels left today. They return at midnight UTC."
-			else `Catch your breath: {wait}s until the next duel.`
-		sync(player, { ok = false, message = message })
-		return
-	end
-	local rival = if type(slot) == "number" and slot == slot and slot % 1 == 0 then state.rivals[slot] else nil
-	if not rival or rival.beaten then
-		sync(player)
-		return
-	end
 
 	-- The team may have changed since the rivals were rolled: the win pays for the team that fights now.
 	state.power = DuelConfig.power(ownDefense(player))
 	for _, offered in state.rivals do
 		offered.tier = DuelConfig.tier(state.power, offered.power)
 	end
+	rival.tier = DuelConfig.tier(state.power, rival.power)
 
 	local previousAttempt = state.lastAttempt
 	state.lastAttempt = now
@@ -308,14 +323,14 @@ local function attempt(player: Player, state: State, slot: unknown)
 	local outcome = fight(player, rival)
 	state.fighting = false
 	if states[player] ~= state then
-		return
+		return false
 	end
 	if not outcome then
 		-- Never fought: the attempt is not spent.
 		state.busy = false
 		state.lastAttempt = previousAttempt
 		sync(player, { ok = false, message = "The arena is busy. Try again in a moment." })
-		return
+		return false
 	end
 
 	DuelConfig.rollover(save, os.time())
@@ -326,6 +341,7 @@ local function attempt(player: Player, state: State, slot: unknown)
 		task.spawn(
 			DuelLog.append,
 			defenderKey,
+			tostring(player.UserId),
 			string.sub(player.Name, 1, DuelConfig.MAX_NAME_LENGTH),
 			outcome == "victory",
 			os.time()
@@ -345,7 +361,7 @@ local function attempt(player: Player, state: State, slot: unknown)
 		if allBeaten(state) then
 			rollRivals(player, state)
 			if states[player] ~= state then
-				return
+				return true
 			end
 		end
 	else
@@ -353,6 +369,70 @@ local function attempt(player: Player, state: State, slot: unknown)
 	end
 	state.busy = false
 	sync(player, notice)
+	return outcome == "victory"
+end
+
+local function attempt(player: Player, state: State, slot: unknown)
+	if not mayDuel(player, state) then
+		return
+	end
+	local rival = if type(slot) == "number" and slot == slot and slot % 1 == 0 then state.rivals[slot] else nil
+	if not rival or rival.beaten then
+		sync(player)
+		return
+	end
+	duel(player, state, rival)
+end
+
+-- 雪恥 Avenge: duels back the challenger on a line of the challenge log, with the team they have saved now.
+-- An ordinary duel in every other way: it spends one of the day's duels and pays by the rival's tier.
+-- `at` is the time of the challenge the player saw on that line: the log may have been read again since.
+local function avenge(player: Player, state: State, line: unknown, at: unknown)
+	if not mayDuel(player, state) then
+		return
+	end
+	local entry = if type(line) == "number"
+			and line == line
+			and line % 1 == 0
+			and line <= DuelConfig.LOG_SHOWN
+		then state.log[line]
+		else nil
+	local key = if entry then entry.key else nil
+	if
+		not entry
+		or not key
+		or entry.at ~= at
+		or not DuelConfig.canAvenge(entry)
+		or state.avenged[DuelConfig.logId(entry)]
+	then
+		sync(player)
+		return
+	end
+	state.busy = true
+	local ok, stored = pcall(function(): unknown
+		return DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE):GetAsync(key)
+	end)
+	if states[player] ~= state then
+		return
+	end
+	state.busy = false
+	local defense = if ok then DuelConfig.sanitizeDefense(stored) else nil
+	if not defense then
+		sync(player, { ok = false, message = `{entry.name}'s team could not be found. Try again later.` })
+		return
+	end
+	local rival: Rival = {
+		name = defense.name,
+		power = DuelConfig.power(defense),
+		tier = 1,
+		beaten = false,
+		defense = defense,
+		key = key,
+	}
+	if duel(player, state, rival) and states[player] == state then
+		state.avenged[DuelConfig.logId(entry)] = true
+		sync(player)
+	end
 end
 
 local function reroll(player: Player, state: State)
@@ -394,13 +474,14 @@ local function refresh(player: Player, state: State)
 	sync(player)
 end
 
-local handlers: { [string]: (Player, State, unknown) -> () } = {
+local handlers: { [string]: (Player, State, unknown, unknown) -> () } = {
 	[Actions.Refresh] = refresh,
 	[Actions.Reroll] = reroll,
 	[Actions.Attempt] = attempt,
+	[Actions.Avenge] = avenge,
 }
 
-local function onAction(player: Player, action: unknown, slot: unknown)
+local function onAction(player: Player, action: unknown, slot: unknown, detail: unknown)
 	local state = states[player]
 	if not state or typeof(action) ~= "string" or state.busy then
 		return
@@ -414,7 +495,7 @@ local function onAction(player: Player, action: unknown, slot: unknown)
 		return
 	end
 	lastAction[player] = now
-	handler(player, state, slot)
+	handler(player, state, slot, detail)
 end
 
 local function writeProfile(player: Player, profile: PlayerData.Profile)
@@ -435,7 +516,8 @@ local function onPlayerAdded(player: Player)
 	local now = os.time()
 	local save = DuelConfig.sanitize(profile.duels, now)
 	DuelConfig.rollover(save, now)
-	states[player] = { save = save, rivals = {}, power = 0, roll = 0, log = {}, busy = false, fighting = false }
+	states[player] =
+		{ save = save, rivals = {}, power = 0, roll = 0, log = {}, avenged = {}, busy = false, fighting = false }
 	sync(player)
 end
 

@@ -24,8 +24,14 @@ local function warnOnce(message: string)
 end
 
 -- Adds one challenge to the defender's list. Yields.
-function DuelLog.append(defenderKey: string, challengerName: string, challengerWon: boolean, now: number)
-	local entry: DuelConfig.LogEntry = { name = challengerName, won = challengerWon, at = now }
+function DuelLog.append(
+	defenderKey: string,
+	challengerKey: string,
+	challengerName: string,
+	challengerWon: boolean,
+	now: number
+)
+	local entry: DuelConfig.LogEntry = { name = challengerName, won = challengerWon, at = now, key = challengerKey }
 	local ok, err = pcall(function()
 		DataStoreService:GetDataStore(DuelConfig.LOG_STORE):UpdateAsync(defenderKey, function(stored: unknown): unknown
 			return DuelConfig.appendLog(stored, entry, now)
