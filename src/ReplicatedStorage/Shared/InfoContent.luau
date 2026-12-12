@@ -599,7 +599,7 @@ define("Agenda", function(): Entry
 			"The Tower plaque shows a gold dot while any row is gold.",
 			"Fights come back at midnight UTC. Weekly Tasks start over every Monday.",
 		},
-		tip = "Empty the gold rows once a day and you will never miss a reward.",
+		tip = "Each Roblox friend in your server adds 10% Coins to arena waves, up to 3 friends. Invite them from the last row.",
 	}
 end)
 

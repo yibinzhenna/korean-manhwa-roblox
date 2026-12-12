@@ -32,6 +32,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
+local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local HeroPassives = require(ReplicatedStorage.Shared.HeroPassives)
 
 local BountyProgress = require(ServerScriptService.Bounties.BountyProgress)
@@ -366,8 +367,15 @@ local function grantXp(state: PlayerState, amount: number): number?
 	return leveled
 end
 
-local function applyIdleRewards(state: PlayerState, stage: number, wave: number): BattleConfig.Rewards
+-- `companions` is the player's CompanionConfig.COUNT_ATTRIBUTE: friends in this server add Coins.
+local function applyIdleRewards(
+	state: PlayerState,
+	stage: number,
+	wave: number,
+	companions: unknown
+): BattleConfig.Rewards
 	local rewards = BattleConfig.idleWaveRewards(stage, wave)
+	rewards.gold = CompanionConfig.scaleCoins(rewards.gold, companions)
 	if random() < BattleConfig.IDLE_SCROLL_CHANCE then
 		rewards.scrolls = 1
 	end
@@ -553,7 +561,7 @@ local function runBattle(
 		if story then
 			rewards, firstClear = applyStoryRewards(state, stage)
 		else
-			rewards = applyIdleRewards(state, stage, wave)
+			rewards = applyIdleRewards(state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
 		end
 		levelUp = grantXp(state, (rewards :: BattleConfig.Rewards).xp)
 		GearService.grantArenaRewards(player, mode, stage, firstClear)
