@@ -19,6 +19,7 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
+local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -379,7 +380,7 @@ PanelRouter.opener(featButton, "Feats")
 local raidButton = Instance.new("TextButton")
 raidButton.Name = "Raid"
 raidButton.AutoButtonColor = false
-raidButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+raidButton.Size = UDim2.new(1 / 2, -20, 0, Viewport.TOUCH_MIN)
 raidButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
 raidButton.BackgroundColor3 = Colors.LacquerLight
 raidButton.FontFace = Faces.Button
@@ -390,6 +391,41 @@ raidButton.Parent = board
 corner(raidButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(raidButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(raidButton, "Raid")
+
+-- Opens the 日程 Today panel (AgendaUI): what is left to do and to claim across the modes. AgendaUI
+-- publishes how many of its rows are alerting; the count shows here and lights a dot on the Tower plaque.
+local agendaButton = Instance.new("TextButton")
+agendaButton.Name = "Agenda"
+agendaButton.AutoButtonColor = false
+agendaButton.Size = UDim2.new(1 / 2, -20, 0, Viewport.TOUCH_MIN)
+agendaButton.Position = UDim2.new(1 / 2, 4, 0, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
+agendaButton.BackgroundColor3 = Colors.LacquerLight
+agendaButton.FontFace = Faces.Button
+agendaButton.TextSize = TextSize.Small
+agendaButton.TextColor3 = CREAM
+agendaButton.Text = "Today"
+agendaButton.Parent = board
+corner(agendaButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(agendaButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(agendaButton, AgendaConfig.PANEL_NAME)
+
+local agendaDot = frame(toggle, UDim2.fromOffset(12, 12), UDim2.new(1, -2, 0, 2), Colors.Gold)
+agendaDot.Name = "AgendaDot"
+agendaDot.AnchorPoint = Vector2.new(0.5, 0.5)
+agendaDot.Visible = false
+agendaDot.ZIndex = 4
+corner(agendaDot, 6)
+stroke(agendaDot, Colors.Cinnabar, 0, 2)
+
+local function renderAgenda()
+	local alerts = player:GetAttribute(AgendaConfig.ALERT_ATTRIBUTE)
+	local count = if type(alerts) == "number" then alerts else 0
+	agendaDot.Visible = count > 0
+	agendaButton.Text = if count > 0 then `Today ({count})` else "Today"
+	agendaButton.TextColor3 = if count > 0 then GOLD else CREAM
+end
+player:GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE):Connect(renderAgenda)
+renderAgenda()
 
 -- Rendering --------------------------------------------------------------------------------------------
 

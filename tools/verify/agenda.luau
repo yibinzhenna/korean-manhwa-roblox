@@ -1,0 +1,553 @@
+--!strict
+
+-- 日程 Today verifier (`lune run tools/verify/agenda.luau`).
+--
+-- Loads the real AgendaConfig with the real mode configs and checks the list it builds:
+--   * the rows, their order and the panels they open (each one a panel some script registers);
+--   * every row waits until its snapshot arrives, and locks below the mode's unlock stage;
+--   * counts and alerts follow the snapshots: claims, fights left, done; Boss Rush never alerts;
+--   * junk in a snapshot never yields a negative, fractional or oversized count;
+--   * the board and the Tower button are wired to it and the board never claims or fights itself.
+
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+
+local failures: { string } = {}
+local checks = 0
+local function check(condition: any, message: string)
+	checks += 1
+	if not condition then
+		table.insert(failures, message)
+	end
+end
+local function equal(actual: any, expected: any, what: string)
+	check(actual == expected, `{what}: got {tostring(actual)}, expected {tostring(expected)}`)
+end
+
+-- Source tree as script-like nodes ------------------------------------------------------------------------
+local function node(name: string, parent: any, path: string?): any
+	local self = { Name = name, Parent = parent, __path = path }
+	if parent then
+		parent[name] = self
+	end
+	return self
+end
+local function mount(dir: string, parent: any)
+	for _, entry in fs.readDir(dir) do
+		local path = `{dir}/{entry}`
+		if fs.isDir(path) then
+			mount(path, node(entry, parent))
+		else
+			local stem = string.match(entry, "^(.+)%.luau$")
+			if stem and not string.find(stem, "%.") then
+				node(stem, parent, path)
+			end
+		end
+	end
+end
+local ReplicatedStorage = node("ReplicatedStorage", nil)
+local ServerScriptService = node("ServerScriptService", nil)
+mount("src/ReplicatedStorage", ReplicatedStorage)
+mount("src/ServerScriptService", ServerScriptService)
+
+-- Fake world ------------------------------------------------------------------------------------------------
+local clock = 0 -- os.time()
+local ticks = 0 -- os.clock()
+local fakeOs = setmetatable({
+	time = function(): number
+		return clock
+	end,
+	clock = function(): number
+		return ticks
+	end,
+}, { __index = os })
+
+local function signal(): any
+	local listeners = {}
+	return {
+		Connect = function(_, listener: (...any) -> ())
+			table.insert(listeners, listener)
+		end,
+		fire = function(...: any)
+			for _, listener in listeners do
+				listener(...)
+			end
+		end,
+	}
+end
+
+local Instance = {}
+local instanceMeta = {}
+instanceMeta.__index = function(self: any, key: string): any
+	return rawget(self, "__methods")[key] or rawget(self, "__children")[key]
+end
+instanceMeta.__newindex = function(self: any, key: string, value: any)
+	if key == "Parent" and value then
+		local children = rawget(value, "__children")
+		if children then
+			children[rawget(self, "Name")] = self
+		else
+			value[rawget(self, "Name")] = self
+		end
+	end
+	rawset(self, key, value)
+end
+function Instance.new(className: string): any
+	local self: any = { ClassName = className, Name = className, __children = {} }
+	self.__methods = {
+		IsA = function(_, name: string): boolean
+			return name == className
+		end,
+		FindFirstChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+		WaitForChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+	}
+	if className == "RemoteEvent" then
+		self.OnServerEvent = signal()
+		self.sent = {}
+		self.__methods.FireClient = function(_, player: any, ...: any)
+			table.insert(self.sent, { player = player, args = { ... } })
+		end
+	elseif className == "BindableFunction" then
+		self.__methods.Invoke = function(_, ...: any): ...any
+			return self.OnInvoke(...)
+		end
+	elseif className == "BindableEvent" then
+		self.Event = signal()
+		self.__methods.Fire = function(_, ...: any)
+			self.Event.fire(...)
+		end
+	end
+	return setmetatable(self, instanceMeta)
+end
+local function child(className: string, name: string, parent: any): any
+	local instance = Instance.new(className)
+	instance.Name = name
+	instance.Parent = parent
+	return instance
+end
+
+ReplicatedStorage.FindFirstChild = function(self: any, name: string): any
+	return rawget(self, name)
+end
+ReplicatedStorage.WaitForChild = ReplicatedStorage.FindFirstChild
+
+local ServerStorage = Instance.new("ServerStorage")
+local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
+function Players.GetPlayers(): { any }
+	return {}
+end
+
+-- The currency services and the arena, as the bridges the real ones publish.
+local granted = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+local fights: { { player: any, stage: any, name: any, enemies: any } } = {}
+local nextOutcome: any = "defeat"
+local nextDamage: any = 0
+local duringFight: (() -> ())? = nil
+do
+	local arena = child("Folder", "ArenaBattleBridge", ServerStorage)
+	local run = child("BindableFunction", "RunStoryline", arena)
+	run.OnInvoke = function(player: any, stage: any, name: any, enemies: any): (any, number, any)
+		table.insert(fights, { player = player, stage = stage, name = name, enemies = enemies })
+		if duringFight then
+			duringFight()
+		end
+		return nextOutcome, 7, nextDamage
+	end
+	local economy = child("Folder", "StoryEconomyBridge", ServerStorage)
+	child("BindableFunction", "GrantCoins", economy).OnInvoke = function(_, amount: number): boolean
+		granted.coins += amount
+		return true
+	end
+	child("BindableFunction", "GrantGems", economy).OnInvoke = function(_, amount: number): boolean
+		granted.gems += amount
+		return true
+	end
+	local summoning = child("Folder", "SummoningBridge", ServerStorage)
+	child("BindableEvent", "GrantEdicts", summoning).Event:Connect(function(_, amount: number)
+		granted.edicts += amount
+	end)
+end
+
+local services = { ReplicatedStorage = ReplicatedStorage, ServerStorage = ServerStorage, Players = Players }
+local game = {
+	GetService = function(_, name: string): any
+		return services[name] or {}
+	end,
+}
+local Color3 = {
+	fromRGB = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+	fromHex = function(hex: string): any
+		return { hex = hex }
+	end,
+	new = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+}
+
+-- Stand-ins for the server modules the Raid script calls into; everything else is the real source.
+local reports: { { player: any, board: string, score: number } } = {}
+local profiles: { [any]: any } = {}
+local sectionWriters: { [string]: (any, any) -> () } = {}
+local released: { string } = {}
+local overrides: { [string]: any } = {
+	["src/ServerScriptService/Gear/GearService.luau"] = {
+		grantSpiritIron = function(_, amount: number): boolean
+			granted.spiritIron += amount
+			return true
+		end,
+	},
+	["src/ServerScriptService/Leaderboards/LeaderboardScores.luau"] = {
+		report = function(player: any, boardId: string, score: number)
+			table.insert(reports, { player = player, board = boardId, score = score })
+		end,
+	},
+	["src/ServerScriptService/Persistence/PlayerData.luau"] = {
+		registerSection = function(name: string, writer: (any, any) -> ())
+			sectionWriters[name] = writer
+		end,
+		waitForProfile = function(player: any): any
+			return profiles[player]
+		end,
+		releaseSection = function(_, name: string)
+			table.insert(released, name)
+		end,
+	},
+}
+
+local loaded: { [string]: any } = {}
+local function load(target: any): any
+	local path = target.__path
+	assert(path, "require of something that is not a module")
+	if overrides[path] ~= nil then
+		return overrides[path]
+	end
+	if loaded[path] == nil then
+		loaded[path] = luau.load(fs.readFile(path), {
+			debugName = path,
+			environment = {
+				script = target,
+				require = load,
+				game = game,
+				os = fakeOs,
+				Color3 = Color3,
+				Instance = Instance,
+				task = {
+					spawn = function(callback: (...any) -> (), ...: any)
+						callback(...)
+					end,
+				},
+				warn = function(...: any)
+					table.insert(failures, "warn: " .. table.concat({ ... }, " "))
+				end,
+			},
+		})()
+	end
+	return loaded[path]
+end
+
+local Agenda = load(ReplicatedStorage.Shared.AgendaConfig)
+local Feat = load(ReplicatedStorage.Shared.FeatConfig)
+local Bounty = load(ReplicatedStorage.BountyConfig)
+local Rush = load(ReplicatedStorage.Shared.BossRushConfig)
+local Duel = load(ReplicatedStorage.Shared.DuelConfig)
+local Raid = load(ReplicatedStorage.Shared.RaidConfig)
+
+local function byId(items: any): { [string]: any }
+	local map = {}
+	for _, entry in items do
+		map[entry.id] = entry
+	end
+	return map
+end
+
+local function featSnapshot(): any
+	return {
+		best = {},
+		claimed = {},
+		week = { progress = {}, claimed = {} },
+		weekLeft = 100,
+		season = { points = 0, claimed = 0, today = 0 },
+		seasonLeft = 100,
+	}
+end
+
+local function bountySnapshot(): any
+	return { dayKey = "d", resetsAt = 0, progress = {}, claimed = {}, chests = {} }
+end
+
+-- Rows and panels.
+do
+	local items = Agenda.build({})
+	local order = {}
+	for _, entry in items do
+		table.insert(order, entry.id)
+		equal(entry.text, Agenda.WAITING, `{entry.id} text before any snapshot`)
+		equal(entry.count, 0, `{entry.id} count before any snapshot`)
+		equal(entry.alert, false, `{entry.id} alert before any snapshot`)
+		equal(entry.locked, false, `{entry.id} lock before any snapshot`)
+		check(type(entry.name) == "string" and #entry.name > 0 and #entry.name <= 16, `{entry.id} name`)
+	end
+	equal(table.concat(order, ","), "bounty,rush,duel,raid,week,season,feat", "the rows")
+	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
+	equal(Agenda.alerts(items), 0, "alerts before any snapshot")
+	local scripts = ""
+	for _, name in fs.readDir("src/StarterPlayer/StarterPlayerScripts") do
+		scripts ..= fs.readFile("src/StarterPlayer/StarterPlayerScripts/" .. name)
+	end
+	local remotes = ""
+	for _, name in { "BossRushRemotes", "DuelRemotes", "FeatRemotes", "RaidRemotes" } do
+		remotes ..= fs.readFile(`src/ReplicatedStorage/Shared/{name}.luau`)
+	end
+	for _, entry in items do
+		check(
+			string.find(scripts, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil
+				or string.find(remotes, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil,
+			`{entry.id} opens {entry.panel}, which no panel is named`
+		)
+	end
+end
+
+-- Bounties.
+do
+	local snapshot = bountySnapshot()
+	local row = byId(Agenda.build({ bounty = snapshot })).bounty
+	equal(row.count, 0, "bounty count with nothing done")
+	equal(row.alert, false, "bounty alert with nothing done")
+	equal(row.text, `0 of {#Bounty.Bounties} claimed today`, "bounty text with nothing done")
+	local first = Bounty.Bounties[1]
+	snapshot.progress[first.id] = first.target
+	row = byId(Agenda.build({ bounty = snapshot })).bounty
+	equal(row.count, 1, "bounty count with one ready")
+	equal(row.alert, true, "bounty alert with one ready")
+	equal(row.text, "1 reward to claim", "bounty text with one ready")
+	for _, bounty in Bounty.Bounties do
+		snapshot.progress[bounty.id] = bounty.target
+		snapshot.claimed[bounty.id] = true
+	end
+	row = byId(Agenda.build({ bounty = snapshot })).bounty
+	local chests = 0
+	for _, chest in Bounty.Chests do
+		if chest.required <= #Bounty.Bounties then
+			chests += 1
+		end
+	end
+	equal(row.count, chests, "bounty count with every chest ready")
+	equal(row.text, `{chests} rewards to claim`, "bounty text with chests ready")
+	for _, chest in Bounty.Chests do
+		snapshot.chests[chest.id] = true
+	end
+	row = byId(Agenda.build({ bounty = snapshot })).bounty
+	equal(row.count, 0, "bounty count with all claimed")
+	equal(row.alert, false, "bounty alert with all claimed")
+	equal(row.text, `{#Bounty.Bounties} of {#Bounty.Bounties} claimed today`, "bounty text with all claimed")
+end
+
+-- Boss Rush: locks, counts down, never alerts.
+do
+	local locked = byId(Agenda.build({ rush = { cleared = 0, highestStage = Rush.UNLOCK_STAGE - 1 } })).rush
+	equal(locked.locked, true, "rush lock below the unlock stage")
+	equal(locked.text, `Clear story stage {Rush.UNLOCK_STAGE}`, "rush lock text")
+	equal(locked.count, 0, "rush count while locked")
+	for cleared = 0, Rush.RUNG_COUNT do
+		local row = byId(Agenda.build({ rush = { cleared = cleared, highestStage = Rush.UNLOCK_STAGE } })).rush
+		equal(row.locked, false, "rush lock at the unlock stage")
+		equal(row.count, Rush.RUNG_COUNT - cleared, `rush count at {cleared}`)
+		equal(row.alert, false, `rush alert at {cleared}`)
+	end
+	local one = byId(Agenda.build({ rush = { cleared = Rush.RUNG_COUNT - 1, highestStage = 50 } })).rush
+	equal(one.text, "1 boss left today", "rush text with one left")
+	local done = byId(Agenda.build({ rush = { cleared = Rush.RUNG_COUNT, highestStage = 50 } })).rush
+	equal(done.text, "Done for today", "rush text when done")
+end
+
+-- Duels and the Demon Raid: lock, alert while fights are left.
+do
+	local locked = byId(Agenda.build({ duel = { unlocked = false, attemptsLeft = 5 } })).duel
+	equal(locked.locked, true, "duel lock")
+	equal(locked.alert, false, "duel alert while locked")
+	equal(locked.text, `Clear story stage {Duel.UNLOCK_STAGE}`, "duel lock text")
+	for left = 0, Duel.DAILY_ATTEMPTS do
+		local row = byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = left } })).duel
+		equal(row.count, left, `duel count at {left}`)
+		equal(row.alert, left > 0, `duel alert at {left}`)
+	end
+	equal(
+		byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 1 } })).duel.text,
+		"1 duel left today",
+		"duel text"
+	)
+	equal(byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0 } })).duel.text, "Done for today", "duel done")
+
+	local raidLocked = byId(Agenda.build({ raid = { used = 0, highestStage = Raid.UNLOCK_STAGE - 1 } })).raid
+	equal(raidLocked.locked, true, "raid lock")
+	equal(raidLocked.alert, false, "raid alert while locked")
+	equal(raidLocked.text, `Clear story stage {Raid.UNLOCK_STAGE}`, "raid lock text")
+	for used = 0, Raid.ATTEMPTS_PER_DAY do
+		local row = byId(Agenda.build({ raid = { used = used, highestStage = Raid.UNLOCK_STAGE } })).raid
+		equal(row.count, Raid.ATTEMPTS_PER_DAY - used, `raid count at {used}`)
+		equal(row.alert, used < Raid.ATTEMPTS_PER_DAY, `raid alert at {used}`)
+	end
+	equal(
+		byId(Agenda.build({ raid = { used = 0, highestStage = 99 } })).raid.text,
+		`{Raid.ATTEMPTS_PER_DAY} raids left today`,
+		"raid text"
+	)
+end
+
+-- Feats: the three rows agree with FeatConfig.pending.
+do
+	local snapshot = featSnapshot()
+	local rows = byId(Agenda.build({ feat = snapshot }))
+	equal(rows.week.text, `0 of {#Feat.Tasks} claimed this week`, "week text with nothing done")
+	equal(rows.season.text, `Tier 0 · 0 of {Feat.SEASON_DAILY_POINTS} points today`, "season text at the start")
+	equal(rows.feat.text, "Nothing to claim", "feat text with nothing reached")
+	equal(Agenda.alerts(Agenda.build({ feat = snapshot })), 0, "alerts with nothing reached")
+
+	local task = Feat.Tasks[1]
+	snapshot.week.progress[task.id] = task.target
+	snapshot.season.points = Feat.SEASON_TIER_POINTS * 3 + 5
+	snapshot.season.claimed = 1
+	snapshot.season.today = 40
+	local track = Feat.Tracks[1]
+	snapshot.best[track.id] = track.thresholds[2]
+	rows = byId(Agenda.build({ feat = snapshot }))
+	equal(rows.week.count, 1, "week count")
+	equal(rows.week.text, "1 reward to claim", "week text")
+	equal(rows.season.count, 2, "season count")
+	equal(rows.season.text, "2 tiers to claim", "season text")
+	equal(rows.feat.count, 2, "feat count")
+	equal(rows.feat.text, "2 rewards to claim", "feat text")
+	for _, id in { "week", "season", "feat" } do
+		equal(rows[id].alert, true, `{id} alert`)
+		equal(rows[id].panel, "Feats", `{id} panel`)
+	end
+	local save = Feat.sanitize({
+		best = snapshot.best,
+		claimed = snapshot.claimed,
+		week = { id = 1, progress = snapshot.week.progress, claimed = snapshot.week.claimed },
+		season = { id = 1, points = snapshot.season.points, claimed = 1, dayId = 1, today = 40 },
+	})
+	equal(
+		rows.week.count + rows.season.count + rows.feat.count,
+		Feat.pending(save),
+		"the rows against FeatConfig.pending"
+	)
+
+	snapshot.season.claimed = 3
+	equal(
+		byId(Agenda.build({ feat = snapshot })).season.text,
+		`Tier 3 · 40 of {Feat.SEASON_DAILY_POINTS} points today`,
+		"season text with nothing to claim"
+	)
+	snapshot.season.points = Feat.SEASON_TIERS * Feat.SEASON_TIER_POINTS
+	snapshot.season.claimed = Feat.SEASON_TIERS
+	equal(byId(Agenda.build({ feat = snapshot })).season.text, "Every tier claimed", "season text at the end")
+	snapshot.season.today = 1e9
+	snapshot.season.claimed = 0
+	snapshot.season.points = 10
+	check(
+		string.find(byId(Agenda.build({ feat = snapshot })).season.text, `{Feat.SEASON_DAILY_POINTS} of`, 1, true)
+			~= nil,
+		"today's points are not capped in the text"
+	)
+end
+
+-- Alerts add up, and junk never yields a bad count.
+do
+	local state = {
+		bounty = bountySnapshot(),
+		rush = { cleared = 0, highestStage = 99 },
+		duel = { unlocked = true, attemptsLeft = 5 },
+		raid = { used = 0, highestStage = 99 },
+		feat = featSnapshot(),
+	}
+	equal(Agenda.alerts(Agenda.build(state)), 2, "alerts for a fresh day")
+	state.duel.attemptsLeft = 0
+	state.raid.used = Raid.ATTEMPTS_PER_DAY
+	equal(Agenda.alerts(Agenda.build(state)), 0, "alerts once the fights are spent")
+
+	local junk: { any } = { -5, 2.7, 1e300, math.huge, -math.huge, 0 / 0, "3", true }
+	for _, value in junk do
+		local items = Agenda.build({
+			rush = { cleared = value, highestStage = 99 },
+			duel = { unlocked = true, attemptsLeft = value },
+			raid = { used = value, highestStage = 99 },
+		})
+		for _, entry in items do
+			check(
+				type(entry.count) == "number"
+					and entry.count == entry.count
+					and entry.count >= 0
+					and entry.count <= 5
+					and entry.count % 1 == 0,
+				`{entry.id} count {entry.count} from {tostring(value)}`
+			)
+			check(entry.alert == false or entry.count > 0, `{entry.id} alerts with nothing to do`)
+		end
+	end
+	local unlocked = byId(Agenda.build({ duel = { unlocked = "yes", attemptsLeft = 3 } })).duel
+	equal(unlocked.locked, true, "a non-boolean unlock")
+end
+
+-- Wiring.
+do
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
+	check(string.find(ui, "PanelRouter.register(PANEL_NAME", 1, true) ~= nil, "the board is not registered")
+	check(string.find(ui, 'InfoTip.attachBeside(closeButton, "Agenda")', 1, true) ~= nil, "the board has no info seal")
+	check(string.find(ui, "AgendaConfig.build(state)", 1, true) ~= nil, "the board does not render AgendaConfig.build")
+	check(
+		string.find(ui, "player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)", 1, true) ~= nil,
+		"the board does not publish its alerts"
+	)
+	check(string.find(ui, "PanelRouter.open(view.panel)", 1, true) ~= nil, "Go does not open the row's panel")
+	local fires = 0
+	for call in string.gmatch(ui, ":FireServer%(([^%)]*)%)") do
+		fires += 1
+		check(
+			call == "BountyRemotes.Actions.Sync" or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil,
+			`the board sends {call}`
+		)
+	end
+	equal(fires, 5, "refresh requests")
+	for _, key in { "bounty", "rush", "duel", "raid", "feat" } do
+		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
+	end
+	check(string.find(ui, "rbxassetid", 1, true) == nil, "the board uses an asset id")
+
+	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+	check(
+		string.find(tower, "PanelRouter.opener(agendaButton, AgendaConfig.PANEL_NAME)", 1, true) ~= nil,
+		"the Tower board has no Today button"
+	)
+	check(
+		string.find(tower, "GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE)", 1, true) ~= nil,
+		"the Tower board does not follow the alerts"
+	)
+	check(string.find(tower, "agendaDot.Visible = count > 0", 1, true) ~= nil, "the Tower plaque has no dot")
+
+	for _, entry in fs.readDir("src/ServerScriptService") do
+		check(string.find(string.lower(entry), "agenda", 1, true) == nil, "Today has a server script")
+	end
+	local schema = fs.readFile("src/ServerScriptService/Persistence/ProfileSchema.luau")
+	check(string.find(string.lower(schema), "agenda", 1, true) == nil, "Today has a save key")
+end
+
+if #failures > 0 then
+	for index, failure in failures do
+		if index > 40 then
+			break
+		end
+		print("FAIL " .. failure)
+	end
+	print(`agenda: {#failures} of {checks} checks failed`)
+	process.exit(1)
+end
+print(`agenda: {Agenda.ROW_COUNT} rows, {checks} checks`)
+print("agenda: OK")
