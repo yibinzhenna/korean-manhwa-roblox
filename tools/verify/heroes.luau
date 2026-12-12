@@ -476,7 +476,7 @@ do
 		"the server must pick the favoured hero from its own clock"
 	)
 	check(
-		string.find(service, "state.pity, pullCount, state.totalPulls, featuredHero())", 1, true) ~= nil,
+		string.find(service, "state.pity, pullCount, state.totalPulls, featuredHero(), state.wish)", 1, true) ~= nil,
 		"summons must roll with the favoured hero"
 	)
 	check(string.find(service, "featuredHeroId = featuredHero()", 1, true) ~= nil, "the snapshot must name the hero")
@@ -554,6 +554,102 @@ do
 					>= HeroRoster.Rarities[SummoningConfig.MULTI_FLOOR_RARITY].order
 		end
 		check(floor, "a 10x summon with nothing Epic or better")
+	end
+	-- 命定 Destined hero: a pity-forced Legendary is the named hero; nothing else changes.
+	do
+		local pool = SummoningConfig.wishPool()
+		check(#pool >= 2, "the destined pool needs at least two heroes")
+		for _, id in pool do
+			equal((HeroRoster.getHero(id) :: any).rarity, SummoningConfig.PITY_MIN_RARITY, `{id} is the pity tier`)
+			check(SummoningConfig.isValidWish(id), `{id} is a valid wish`)
+		end
+		for _, junk in { "", "nobody", 5, true, {}, 0 / 0 } :: { any } do
+			check(not SummoningConfig.isValidWish(junk), `wish {tostring(junk)} must be refused`)
+			equal(SummoningConfig.sanitize({ wish = junk }, 0).wish, "", `saved wish {tostring(junk)} is dropped`)
+		end
+		check(not SummoningConfig.isValidWish(nil), "nil wish must be refused")
+		equal(SummoningConfig.createDefault().wish, "", "a new save has no destined hero")
+		equal(SummoningConfig.sanitize({ wish = pool[2] }, 0).wish, pool[2], "a saved wish is kept")
+		-- Stepping walks the whole pool once, then none, then starts again.
+		local step = ""
+		for index = 1, #pool do
+			step = SummoningConfig.nextWish(step)
+			equal(step, pool[index], `nextWish step {index}`)
+		end
+		equal(SummoningConfig.nextWish(step), "", "after the last hero comes none")
+		equal(SummoningConfig.nextWish("junk"), pool[1], "an unknown wish steps to the first hero")
+		equal(SummoningConfig.nextWish(nil), pool[1], "a missing wish steps to the first hero")
+
+		local wish = pool[#pool]
+		local forcedLegendary, forcedHigher, unforcedWish, unforcedLegendary = 0, 0, 0, 0
+		for seed = 1, 4000 do
+			math.randomseed(seed)
+			local with, pityWith =
+				SummoningConfig.rollBatch(random, SummoningConfig.PITY_THRESHOLD - 1, 1, nil, nil, wish)
+			math.randomseed(seed)
+			local without, pityWithout = SummoningConfig.rollBatch(random, SummoningConfig.PITY_THRESHOLD - 1, 1)
+			equal(with[1].rarity, without[1].rarity, "the wish must not change the rarity")
+			equal(pityWith, pityWithout, "the wish must not change the counter")
+			check(with[1].pity, "the forced summon is marked")
+			if with[1].rarity == SummoningConfig.PITY_MIN_RARITY then
+				forcedLegendary += 1
+				equal(with[1].heroId, wish, "a forced Legendary is the destined hero")
+			else
+				forcedHigher += 1
+				equal(with[1].heroId, without[1].heroId, "a forced higher tier is untouched")
+			end
+			-- An unforced summon ignores the wish entirely.
+			math.randomseed(seed)
+			local free = SummoningConfig.rollBatch(random, 0, 1, nil, nil, wish)[1]
+			math.randomseed(seed)
+			local plain = SummoningConfig.rollBatch(random, 0, 1)[1]
+			equal(free.heroId, plain.heroId, "an unforced summon ignores the wish")
+			if free.rarity == SummoningConfig.PITY_MIN_RARITY then
+				unforcedLegendary += 1
+				if free.heroId == wish then
+					unforcedWish += 1
+				end
+			end
+		end
+		check(forcedLegendary > 0 and forcedHigher > 0, "both forced outcomes must be sampled")
+		check(unforcedLegendary > 0 and unforcedWish < unforcedLegendary, "unforced Legendaries stay random")
+		-- A wish outside the pool does nothing.
+		for seed = 1, 200 do
+			math.randomseed(seed)
+			local bad = SummoningConfig.rollBatch(random, SummoningConfig.PITY_THRESHOLD - 1, 1, nil, nil, "nobody")[1]
+			math.randomseed(seed)
+			local plain = SummoningConfig.rollBatch(random, SummoningConfig.PITY_THRESHOLD - 1, 1)[1]
+			equal(bad.heroId, plain.heroId, "an unknown wish is ignored")
+		end
+		-- The first 10x spread keeps ten different heroes even with a wish.
+		for seed = 1, 100 do
+			math.randomseed(seed)
+			local spread = SummoningConfig.rollBatch(random, 0, SummoningConfig.MULTI_COUNT, 0, nil, wish)
+			local seen = {}
+			for _, roll in spread do
+				check(not seen[roll.heroId], "the first 10x repeats a hero with a wish set")
+				seen[roll.heroId] = true
+			end
+		end
+		local service = (
+			string.gsub(fs.readFile("src/ServerScriptService/Summoning/SummoningService.server.luau"), "%s+", " ")
+		)
+		check(
+			string.find(service, "featuredHero(), state.wish)", 1, true) ~= nil,
+			"the service must roll with the saved wish"
+		)
+		check(
+			string.find(service, "SummoningConfig.isValidWish(heroId)", 1, true) ~= nil,
+			"the service must validate the wish"
+		)
+		check(string.find(service, "[Actions.Wish] = wish", 1, true) ~= nil, "the Wish action must be handled")
+		local ui = (
+			string.gsub(fs.readFile("src/StarterPlayer/StarterPlayerScripts/SummoningHallUI.client.luau"), "%s+", " ")
+		)
+		check(
+			string.find(ui, "send(Actions.Wish, SummoningConfig.nextWish(state.wishHeroId))", 1, true) ~= nil,
+			"the Hall must ask the server for the next wish"
+		)
 	end
 	-- Ordinary batches above omit totalPulls, so they are not the first-multi spread.
 	-- The first 10x (saved totalPulls still 0) is ten different heroes and includes a Legendary or better.

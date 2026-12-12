@@ -467,7 +467,7 @@ define("SummoningHall", function(): Entry
 				SummoningConfig.FEATURED_SHARE
 			)} of the summons of their rarity.`,
 			`A {num(SummoningConfig.MULTI_COUNT)}x summon always brings at least one {SummoningConfig.MULTI_FLOOR_RARITY} or better.`,
-			`After {num(pity - 1)} summons with no {SummoningConfig.PITY_MIN_RARITY}, summon {num(pity)} is sure to be {SummoningConfig.PITY_MIN_RARITY} or better.`,
+			`After {num(pity - 1)} summons with no {SummoningConfig.PITY_MIN_RARITY}, summon {num(pity)} is sure to be {SummoningConfig.PITY_MIN_RARITY} or better. Tap Destined hero to choose which {SummoningConfig.PITY_MIN_RARITY} that summon brings.`,
 			`A hero you already own becomes shards for Star Up: {num(SummoningConfig.getDuplicateShards(lowest))} to {num(
 				SummoningConfig.getDuplicateShards(highest)
 			)}, more for rarer heroes.`,

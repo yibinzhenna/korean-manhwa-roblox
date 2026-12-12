@@ -16,6 +16,10 @@
 -- 貴客 Favoured hero: each week one hero of a FEATURED_RARITIES tier is favoured. A summon that lands on
 -- that hero's tier is that hero FEATURED_SHARE of the time and one of the tier's other heroes otherwise.
 -- The tier rates, pity and the first-10x spread are unchanged. Nothing is saved.
+--
+-- 命定 Destined hero: the player may name one PITY_MIN_RARITY hero (`wish`). When the pity counter forces a
+-- summon and that summon lands on PITY_MIN_RARITY, it is the destined hero instead of a random one of the
+-- tier. The tier rates and the counter are unchanged; a forced summon that rolls a higher tier is untouched.
 
 local HeroRoster = require(script.Parent.Parent.HeroRoster)
 
@@ -24,6 +28,8 @@ export type Summoning = {
 	pity: number,
 	totalPulls: number,
 	accrualAt: number,
+	-- 命定: the destined hero's id; "" = none.
+	wish: string,
 }
 
 export type Roll = {
@@ -98,6 +104,23 @@ function SummoningConfig.featuredFor(weekId: unknown): string?
 	return featuredHeroes[math.floor(math.abs(weekId)) % #featuredHeroes + 1]
 end
 
+-- The heroes a player may name as destined: every PITY_MIN_RARITY hero, in roster order.
+function SummoningConfig.wishPool(): { string }
+	return table.clone(heroesByRarity[SummoningConfig.PITY_MIN_RARITY] or {})
+end
+
+function SummoningConfig.isValidWish(heroId: unknown): boolean
+	local pool = heroesByRarity[SummoningConfig.PITY_MIN_RARITY]
+	return type(heroId) == "string" and pool ~= nil and table.find(pool, heroId) ~= nil
+end
+
+-- The choice after `current` when stepping through the pool: first hero, ..., last hero, then "" (none).
+function SummoningConfig.nextWish(current: unknown): string
+	local pool = heroesByRarity[SummoningConfig.PITY_MIN_RARITY] or {}
+	local index = if type(current) == "string" then table.find(pool, current) else nil
+	return pool[(index or 0) + 1] or ""
+end
+
 local function rarityOrder(rarityId: string): number
 	local rarity = HeroRoster.Rarities[rarityId]
 	return if rarity then rarity.order else 0
@@ -125,6 +148,7 @@ function SummoningConfig.createDefault(): Summoning
 		pity = 0,
 		totalPulls = 0,
 		accrualAt = 0,
+		wish = "",
 	}
 end
 
@@ -146,6 +170,7 @@ function SummoningConfig.sanitize(raw: unknown, now: number): Summoning
 	summoning.pity = readInteger(data.pity, 0, 0, SummoningConfig.PITY_THRESHOLD - 1)
 	summoning.totalPulls = readInteger(data.totalPulls, 0, 0, SummoningConfig.MAX_TOTAL_PULLS)
 	summoning.accrualAt = readInteger(data.accrualAt, 0, 0, now)
+	summoning.wish = if SummoningConfig.isValidWish(data.wish) then data.wish else ""
 	return summoning
 end
 
@@ -303,12 +328,14 @@ end
 -- any count other than 0, for an ordinary batch — the rate and pity checks depend on that.
 -- `featured` is the week's favoured hero id (featuredFor); omit it for plain equal shares. The first-multi
 -- spread ignores it.
+-- `wish` is the player's destined hero (Summoning.wish); a pity-forced PITY_MIN_RARITY summon is that hero.
 function SummoningConfig.rollBatch(
 	random: () -> number,
 	pity: number,
 	count: number,
 	totalPulls: number?,
-	featured: string?
+	featured: string?,
+	wish: string?
 ): ({ Roll }, number)
 	local rolls: { Roll } = {}
 	local pityOrder = rarityOrder(SummoningConfig.PITY_MIN_RARITY)
@@ -333,6 +360,8 @@ function SummoningConfig.rollBatch(
 		if isFirstMulti then
 			heroId, rarityId = pickDistinct(random, rarityId, minOrder, used)
 			used[heroId] = true
+		elseif forcedByPity and rarityId == SummoningConfig.PITY_MIN_RARITY and SummoningConfig.isValidWish(wish) then
+			heroId = wish :: string
 		else
 			heroId = pickHero(random, rarityId, featured)
 		end

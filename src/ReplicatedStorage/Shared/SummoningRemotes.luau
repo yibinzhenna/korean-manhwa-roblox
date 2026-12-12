@@ -13,6 +13,7 @@ export type Snapshot = {
 	totalPulls: number,
 	nextEdictIn: number?, -- seconds; nil while accrual is paused at the cap
 	featuredHeroId: string?, -- this week's favoured hero (SummoningConfig.featuredFor)
+	wishHeroId: string, -- the player's destined hero (SummoningConfig wish); "" = none
 }
 
 export type Pull = {
@@ -47,6 +48,7 @@ local SummoningRemotes = {
 SummoningRemotes.Actions = {
 	Sync = "Sync",
 	Summon = "Summon", -- (count: 1 | 10)
+	Wish = "Wish", -- (heroId: a SummoningConfig.wishPool id, or "" for none)
 }
 
 function SummoningRemotes.getRemote(name: string): RemoteEvent

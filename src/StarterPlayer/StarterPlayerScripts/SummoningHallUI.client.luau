@@ -587,6 +587,25 @@ label(skipRow, "Skip Animation", {
 	TextColor3 = C.Ink,
 })
 
+-- 命定 Destined hero: each tap steps to the next hero of the pity tier (then to none). The server stores
+-- the choice and applies it; this button only asks and shows what the server reports.
+local WISH_NONE = "Destined hero: none"
+local wishButton = new("TextButton", {
+	Name = "DestinedHero",
+	Text = WISH_NONE,
+	AutoButtonColor = true,
+	BorderSizePixel = 0,
+	BackgroundColor3 = C.Parchment,
+	Position = UDim2.fromOffset(230, 398),
+	Size = UDim2.new(1, -230, 0, 44),
+	FontFace = SERIF_BOLD,
+	TextSize = 15,
+	TextColor3 = C.Ink,
+	TextWrapped = true,
+}, column)
+corner(wishButton, 6)
+border(wishButton, C.Lacquer, 1.5, 0.15)
+
 local toast = label(column, "", {
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.new(0, 0, 1, -4),
@@ -1008,6 +1027,8 @@ render = function()
 			else `{SummoningConfig.PITY_MIN_RARITY} or finer assured within {remaining} summons`
 		pityCount.Text = `Thread {state.pity} / {threshold}`
 		totalLabel.Text = `Summons recorded: {state.totalPulls}`
+		local destined = if type(state.wishHeroId) == "string" then HeroRoster.getHero(state.wishHeroId) else nil
+		wishButton.Text = if destined then `Destined hero: {destined.name}` else WISH_NONE
 		TweenService:Create(pityFill, FADE, { Size = UDim2.fromScale(math.clamp(state.pity / threshold, 0, 1), 1) })
 			:Play()
 	end
@@ -1034,6 +1055,14 @@ local function updateTimer()
 	edictTimer.Text =
 		`Next Edict in {formatTime(remaining)}\n1 every {SummoningConfig.EDICT_INTERVAL // 60} min, up to {SummoningConfig.ACCRUAL_CAP}`
 end
+
+wishButton.Activated:Connect(function()
+	local state = snapshot
+	if pending or revealing or not state then
+		return
+	end
+	send(Actions.Wish, SummoningConfig.nextWish(state.wishHeroId))
+end)
 
 requestSummon = function(count: number)
 	local state = snapshot
