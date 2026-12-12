@@ -367,7 +367,7 @@ local function onBuyShopItem(player: Player, itemId: unknown)
 		player,
 		"success",
 		if isDeal then "Daily Deal" else "Purchased",
-		`{item.name}: {Economy.describeGrant(grant)}`
+		`{item.name}: {Economy.describeGrant(grant)} for {cost} Gems.`
 	)
 	sync(player)
 end

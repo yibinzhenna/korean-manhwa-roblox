@@ -171,6 +171,11 @@ do
 	check(has(ui, "Economy.priceOf(item, today, state.shopDealDay)"), "the shop does not show the deal price")
 	check(has(ui, "Economy.dayId(Workspace:GetServerTimeNow())"), "the shop does not use the server clock")
 	check(has(ui, "fire(StoryEconomyNet.BuyShopItem, item.id)"), "the shop sends more than the item id")
+	check(
+		has(ui, "task.wait(Economy.SECONDS_PER_DAY - now % Economy.SECONDS_PER_DAY + 1)"),
+		"an open shop is not redrawn at UTC midnight"
+	)
+	check(has(body, "for {cost} Gems."), "the purchase toast does not state the Gems charged")
 	local _, sends = string.gsub(ui, "StoryEconomyNet%.BuyShopItem", "")
 	equal(sends, 1, "BuyShopItem sends in the shop UI")
 end

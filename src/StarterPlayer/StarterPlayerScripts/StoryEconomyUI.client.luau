@@ -656,6 +656,17 @@ local function onSync(newSnapshot: Snapshot)
 	renderActive()
 end
 
+-- The Daily Deal changes at UTC midnight: redraw an open shop then, so it never offers yesterday's price.
+task.spawn(function()
+	while true do
+		local now = Workspace:GetServerTimeNow()
+		task.wait(Economy.SECONDS_PER_DAY - now % Economy.SECONDS_PER_DAY + 1)
+		if activePage == "Shop" then
+			renderShop()
+		end
+	end
+end)
+
 StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomySync).OnClientEvent:Connect(onSync)
 StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomyNotice).OnClientEvent:Connect(showNotice)
 fire(StoryEconomyNet.StoryEconomySync)
