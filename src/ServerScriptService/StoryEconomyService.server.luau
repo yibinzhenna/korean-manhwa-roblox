@@ -9,6 +9,7 @@ local Gear = require(ReplicatedStorage.Shared.Gear)
 local StoryActs = require(ReplicatedStorage.Shared.StoryActs)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 
+local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.Bounties.BountyProgress)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
@@ -369,6 +370,11 @@ local function onBuyShopItem(player: Player, itemId: unknown)
 		if isDeal then "Daily Deal" else "Purchased",
 		`{item.name}: {Economy.describeGrant(grant)} for {cost} Gems.`
 	)
+	if isDeal then
+		AnalyticsHook.record(player, "DailyDeal", cost)
+	else
+		AnalyticsHook.record(player, "ShopBuy", cost)
+	end
 	sync(player)
 end
 

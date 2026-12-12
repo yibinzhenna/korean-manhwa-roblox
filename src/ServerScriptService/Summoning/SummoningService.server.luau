@@ -189,6 +189,7 @@ local function wish(player: Player, state: Summoning, heroId: unknown)
 		reply(player, true, "No destined hero.")
 	elseif SummoningConfig.isValidWish(heroId) then
 		state.wish = heroId :: string
+		AnalyticsHook.record(player, "DestinedHero", 1)
 		local hero = HeroRoster.getHero(state.wish)
 		reply(player, true, `Destined hero: {if hero then hero.name else state.wish}.`)
 	end
