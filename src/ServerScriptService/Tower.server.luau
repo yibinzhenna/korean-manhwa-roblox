@@ -55,8 +55,8 @@ local function sync(player: Player, notice: TowerRemotes.Notice?)
 	syncRemote:FireClient(player, snapshot, notice)
 end
 
-local function buildEnemies(floor: number): { BattleConfig.Unit }
-	local enemies = BattleConfig.buildSquad(TowerConfig.floorEnemy(floor).templates, 1)
+local function buildEnemies(floor: number, weekId: number): { BattleConfig.Unit }
+	local enemies = BattleConfig.buildSquad(TowerConfig.weekEnemy(floor, weekId).templates, 1)
 	for slot, unit in enemies do
 		unit.side = "enemy"
 		unit.uid = `e{slot}`
@@ -65,9 +65,9 @@ local function buildEnemies(floor: number): { BattleConfig.Unit }
 	return enemies
 end
 
--- Fights the floor in the player's arena and yields until it ends. Nil when it could not be fought (the
+-- Fights the floor, under that week's trial, in the player's arena and yields until it ends. Nil when it could not be fought (the
 -- arena service is missing, the player left, or another arena fight is queued).
-local function fight(player: Player, floor: number): string?
+local function fight(player: Player, floor: number, weekId: number): string?
 	local bridge = ServerStorage:FindFirstChild("ArenaBattleBridge")
 	local run = if bridge then bridge:FindFirstChild("RunStoryline") else nil
 	if not (run and run:IsA("BindableFunction")) then
@@ -75,7 +75,7 @@ local function fight(player: Player, floor: number): string?
 		return nil
 	end
 	local ok, outcome = pcall(function(): unknown
-		return run:Invoke(player, floor, STAGE_NAME, buildEnemies(floor))
+		return run:Invoke(player, floor, STAGE_NAME, buildEnemies(floor, weekId))
 	end)
 	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") then
 		return outcome :: string
@@ -135,7 +135,7 @@ local function attempt(player: Player, save: TowerConfig.SaveData, requestedFloo
 	lastAttempt[player] = now
 	fighting[player] = true
 	sync(player)
-	local outcome = fight(player, floor)
+	local outcome = fight(player, floor, weekId)
 	fighting[player] = nil
 	if states[player] ~= save then
 		return

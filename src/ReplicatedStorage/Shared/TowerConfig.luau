@@ -157,6 +157,85 @@ function TowerConfig.floorEnemy(floor: number): FloorEnemy
 	}
 end
 
+-- Weekly trial -------------------------------------------------------------------------------------------
+
+-- One trial rules the whole tower each week, chosen by the week id alone, so every cultivator climbs under
+-- the same one. A trial reshapes the enemy squad (stat multipliers) at about the same power:
+-- tools/verify/tower.luau holds every floor under every trial to TRIAL_POWER_MIN..TRIAL_POWER_MAX x the
+-- floor's base power. Rewards do not change.
+export type Trial = {
+	id: string,
+	name: string,
+	-- One line for the panel, in plain words.
+	text: string,
+	hp: number,
+	atk: number,
+	def: number,
+	spd: number,
+}
+
+TowerConfig.TRIAL_POWER_MIN = 0.97
+TowerConfig.TRIAL_POWER_MAX = 1.08
+
+TowerConfig.Trials = {
+	{
+		id = "iron",
+		name = "Iron Bulwark",
+		text = "Enemies have much more Defense and a little less Attack.",
+		hp = 1,
+		atk = 0.9,
+		def = 1.8,
+		spd = 1,
+	},
+	{
+		id = "frenzy",
+		name = "Blood Frenzy",
+		text = "Enemies hit harder and have less Health.",
+		hp = 0.75,
+		atk = 1.2,
+		def = 1,
+		spd = 1,
+	},
+	{
+		id = "tide",
+		name = "Endless Tide",
+		text = "Enemies have much more Health, less Defense and a little less Attack.",
+		hp = 1.4,
+		atk = 0.9,
+		def = 0.5,
+		spd = 1,
+	},
+	{
+		id = "gale",
+		name = "Gale Step",
+		text = "Enemies are much faster, so they often strike first, and have a little less Health.",
+		hp = 0.9,
+		atk = 1,
+		def = 1,
+		spd = 1.3,
+	},
+} :: { Trial }
+
+-- The trial in force during the given week.
+function TowerConfig.weekTrial(weekId: number): Trial
+	local index = if isFiniteNumber(weekId) then math.floor(math.abs(weekId)) else 0
+	return TowerConfig.Trials[(index % #TowerConfig.Trials) + 1]
+end
+
+-- The floor's enemy squad as it is fought in the given week: `floorEnemy` reshaped by that week's trial.
+function TowerConfig.weekEnemy(floor: number, weekId: number): FloorEnemy
+	local enemy = TowerConfig.floorEnemy(floor)
+	local trial = TowerConfig.weekTrial(weekId)
+	for _, template in enemy.templates do
+		template.hp = math.max(1, math.floor(template.hp * trial.hp))
+		template.atk = math.max(1, math.floor(template.atk * trial.atk))
+		template.def = math.max(0, math.floor(template.def * trial.def))
+		template.spd = math.max(1, math.floor(template.spd * trial.spd))
+	end
+	enemy.power = squadPower(enemy.templates)
+	return enemy
+end
+
 -- What the Storyline stage paid on its first clear, in the currencies the tower uses (hero shards left out).
 function TowerConfig.storyReward(stage: number): Reward
 	local story = StorylineConfig.getStage(stage)

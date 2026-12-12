@@ -45,10 +45,11 @@ local RESYNC_SECONDS = 5
 -- board's header art. No images, no asset ids.
 local PLACEHOLDER_TOWER_ICON = "塔"
 local PLACEHOLDER_TOWER_BANNER = "萬劍塔"
-local BOARD_SIZE = Vector2.new(460, 504)
+local BOARD_SIZE = Vector2.new(460, 580)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
 local ROWS_TOP = 112
+local TRIAL_HEIGHT = 68
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
@@ -247,7 +248,31 @@ local resetValue = row(5, "Week resets in")
 floorValue.TextColor3 = GOLD
 rewardValue.TextSize = TextSize.Caption
 
-local ATTEMPT_TOP = ROWS_TOP + 5 * (ROW_HEIGHT + ROW_GAP) + 8
+-- This week's trial (TowerConfig.weekTrial): its name and what it does to every floor's enemies.
+local TRIAL_TOP = ROWS_TOP + 5 * (ROW_HEIGHT + ROW_GAP)
+local trialStrip =
+	frame(board, UDim2.new(1, -32, 0, TRIAL_HEIGHT), UDim2.fromOffset(16, TRIAL_TOP), Colors.LacquerLight)
+trialStrip.Name = "Trial"
+corner(trialStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(trialStrip, Colors.GoldMuted, 0.6)
+local trialName = label(trialStrip, "", {
+	Name = "TrialName",
+	Position = UDim2.fromOffset(12, 4),
+	Size = UDim2.new(1, -24, 0, 22),
+	TextColor3 = GOLD,
+	TextSize = TextSize.Small,
+})
+local trialText = label(trialStrip, "", {
+	Name = "TrialText",
+	Position = UDim2.fromOffset(12, 26),
+	Size = UDim2.new(1, -24, 0, 38),
+	TextColor3 = CREAM,
+	TextSize = TextSize.Caption,
+	TextWrapped = true,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+
+local ATTEMPT_TOP = TRIAL_TOP + TRIAL_HEIGHT + 8
 local attemptButton = Instance.new("TextButton")
 attemptButton.Name = "Attempt"
 attemptButton.AutoButtonColor = false
@@ -321,13 +346,18 @@ local function render()
 		floorValue.Text = "..."
 		powerValue.Text = "..."
 		rewardValue.Text = "..."
+		trialName.Text = "This week's trial"
+		trialText.Text = "..."
 		renderClock()
 		return
 	end
 	floorValue.Text = `{s.highestFloorThisWeek} / {TowerConfig.FLOOR_COUNT}`
+	local trial = TowerConfig.weekTrial(s.weekId)
+	trialName.Text = `This week's trial: {trial.name}`
+	trialText.Text = trial.text
 	local nextFloor = s.nextFloor
 	if nextFloor then
-		powerValue.Text = `Floor {nextFloor}: {formatNumber(TowerConfig.floorEnemy(nextFloor).power)}`
+		powerValue.Text = `Floor {nextFloor}: {formatNumber(TowerConfig.weekEnemy(nextFloor, s.weekId).power)}`
 		rewardValue.Text = TowerConfig.formatReward(TowerConfig.floorReward(nextFloor))
 	else
 		powerValue.Text = "None left this week"

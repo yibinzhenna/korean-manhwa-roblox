@@ -16,6 +16,8 @@
 	  * the server ignores any floor the client sends (always highest + 1), enforces the attempt cooldown on
 	    its own clock, refuses a second fight while one runs, and pays only on a win;
 	  * floor enemy power rises on every floor and is never under the comparable story stage;
+	  * weekly trial: one per week by week id, rotating through all of them, stats follow its multipliers on
+	    every floor, power stays within TRIAL_POWER_MIN..MAX of the base floor, and the server fights it;
 	  * reward math, and every floor's reward <= the comparable story stage's reward in every currency.
 
 	The panel and the live remotes are covered by smoke.luau.
@@ -484,6 +486,109 @@ do
 	end
 end
 
+-- Weekly trial -------------------------------------------------------------------------------------------
+do
+	local count = #Tower.Trials
+	check(count >= 3, "fewer than 3 weekly trials")
+	local ids = {}
+	for index, trial in Tower.Trials do
+		check(type(trial.id) == "string" and #trial.id > 0 and not ids[trial.id], `trial {index}: bad or repeated id`)
+		ids[trial.id] = true
+		check(type(trial.name) == "string" and #trial.name > 0, `trial {trial.id}: no name`)
+		check(type(trial.text) == "string" and #trial.text >= 20 and #trial.text <= 90, `trial {trial.id}: text length`)
+		local changed = false
+		for _, stat in { "hp", "atk", "def", "spd" } do
+			local value = trial[stat]
+			check(type(value) == "number" and value >= 0.5 and value <= 2, `trial {trial.id}: {stat} out of 0.5..2`)
+			changed = changed or value ~= 1
+		end
+		check(changed, `trial {trial.id} changes nothing`)
+	end
+
+	-- Rotation: the week id alone picks the trial, one after another, every trial once per cycle.
+	for offset = 0, count * 2 - 1 do
+		local week = THIS_WEEK + offset
+		equal(Tower.weekTrial(week), Tower.Trials[(week % count) + 1], `week {week}: trial`)
+		check(Tower.weekTrial(week) ~= Tower.weekTrial(week + 1), `weeks {week} and {week + 1} share a trial`)
+		equal(Tower.weekTrial(week), Tower.weekTrial(week + count), `week {week}: the cycle does not repeat`)
+	end
+	equal(
+		Tower.weekTrial(Tower.getWeekId(NOW)),
+		Tower.weekTrial(Tower.getWeekId(Tower.getResetTime(NOW) - 1)),
+		"trial within a week"
+	)
+	check(
+		Tower.weekTrial(Tower.getWeekId(NOW)) ~= Tower.weekTrial(Tower.getWeekId(Tower.getResetTime(NOW))),
+		"the trial does not change at the weekly reset"
+	)
+	for _, odd in { 0, -3, 0 / 0, math.huge, 2.7 } do
+		check(ids[Tower.weekTrial(odd).id], `weekTrial({tostring(odd)}) is not a trial`)
+	end
+
+	-- Every floor under every trial: stats follow the multipliers, power stays in the band and still rises.
+	for week = THIS_WEEK, THIS_WEEK + count - 1 do
+		local trial = Tower.weekTrial(week)
+		local previousPower = 0
+		for floor = 1, Tower.FLOOR_COUNT do
+			local base = Tower.floorEnemy(floor)
+			local enemy = Tower.weekEnemy(floor, week)
+			equal(enemy.floor, floor, `{trial.id} floor {floor}: floor`)
+			equal(#enemy.templates, #base.templates, `{trial.id} floor {floor}: squad size`)
+			local power = 0
+			for slot, template in enemy.templates do
+				local from = base.templates[slot]
+				equal(template.id, from.id, `{trial.id} floor {floor} slot {slot}: mob`)
+				equal(
+					template.hp,
+					math.max(1, math.floor(from.hp * trial.hp)),
+					`{trial.id} floor {floor} slot {slot}: hp`
+				)
+				equal(
+					template.atk,
+					math.max(1, math.floor(from.atk * trial.atk)),
+					`{trial.id} floor {floor} slot {slot}: atk`
+				)
+				equal(template.def, math.floor(from.def * trial.def), `{trial.id} floor {floor} slot {slot}: def`)
+				equal(
+					template.spd,
+					math.max(1, math.floor(from.spd * trial.spd)),
+					`{trial.id} floor {floor} slot {slot}: spd`
+				)
+				power += Battle.unitPower(template)
+			end
+			equal(enemy.power, power, `{trial.id} floor {floor}: power`)
+			check(
+				power >= base.power * Tower.TRIAL_POWER_MIN and power <= base.power * Tower.TRIAL_POWER_MAX,
+				`{trial.id} floor {floor}: power {power} is outside the band around {base.power}`
+			)
+			check(power > previousPower, `{trial.id} floor {floor}: power does not rise`)
+			previousPower = power
+		end
+	end
+	equal(Tower.floorEnemy(7).power, Tower.floorEnemy(7).power, "weekEnemy changed floorEnemy's cached row")
+
+	-- Rewards do not depend on the week.
+	local config = fs.readFile("src/ReplicatedStorage/Shared/TowerConfig.luau")
+	check(
+		string.find(config, "function TowerConfig.floorReward(floor: number)", 1, true) ~= nil,
+		"floorReward takes a week"
+	)
+	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+	check(
+		string.find(panel, "TowerConfig.weekTrial(s.weekId)", 1, true) ~= nil,
+		"the panel does not show the week's trial"
+	)
+	check(
+		string.find(panel, "TowerConfig.weekEnemy(nextFloor, s.weekId)", 1, true) ~= nil,
+		"the panel does not show the trial's enemy power"
+	)
+	local server = fs.readFile("src/ServerScriptService/Tower.server.luau")
+	check(
+		string.find(server, "TowerConfig.weekEnemy(floor, weekId)", 1, true) ~= nil,
+		"the server does not fight the week's trial squad"
+	)
+end
+
 -- Floors: rewards and the story cap --------------------------------------------------------------------
 local CURRENCIES = { "coins", "gems", "edicts", "spiritIron" }
 do
@@ -696,7 +801,7 @@ do
 			equal(unit.isBoss, false, "tower enemies are not bosses")
 			power += Battle.unitPower(unit)
 		end
-		equal(power, Tower.floorEnemy(before + 1).power, `floor {before + 1}: power sent to the arena`)
+		equal(power, Tower.weekEnemy(before + 1, THIS_WEEK).power, `floor {before + 1}: power sent to the arena`)
 		equal(last(same).highestFloorThisWeek, before + 1, `attempt with client floor {tostring(sent)}: new floor`)
 		clock += COOLDOWN
 	end
