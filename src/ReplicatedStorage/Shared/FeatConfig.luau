@@ -139,6 +139,20 @@ local tracks: { Track } = {
 		goal = "Win {n} Boss Rush fights",
 		thresholds = { 3, 15, 45, 90, 180, 360 },
 	},
+	-- Added later: both count from the day the track was added (the services reported these numbers
+	-- before, but nothing kept them).
+	{
+		id = "raid",
+		title = "Demon Queller",
+		goal = "Fight {n} Demon Raids",
+		thresholds = { 2, 10, 30, 60, 120, 240 },
+	},
+	{
+		id = "summon",
+		title = "Gathering of Heroes",
+		goal = "Summon {n} times",
+		thresholds = { 10, 50, 150, 300, 600, 1000 },
+	},
 }
 
 local byId: { [string]: Track } = {}

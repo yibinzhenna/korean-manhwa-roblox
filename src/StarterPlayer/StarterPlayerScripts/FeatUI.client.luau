@@ -41,12 +41,13 @@ local NOTICE_SECONDS = 4
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
 local PLACEHOLDER_FEAT_BANNER = "功績"
-local BOARD_SIZE = Vector2.new(460, 566)
 local CLAIM_WIDTH = 88
 local ROW_GAP = 6
 local TABS_TOP = 112
 local ROWS_TOP = 162
 local RUNG_HEIGHT = 58
+-- Tall enough for the tab with the most rows (the tracks); 566 with six.
+local BOARD_SIZE = Vector2.new(460, ROWS_TOP + #FeatConfig.Tracks * (RUNG_HEIGHT + ROW_GAP) + 20)
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
