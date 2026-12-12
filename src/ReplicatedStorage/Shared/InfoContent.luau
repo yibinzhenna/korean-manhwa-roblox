@@ -200,7 +200,7 @@ define("Shop", function(): Entry
 	end
 	return {
 		title = "Shop",
-		what = "The Pavilion of Treasures, where Gems buy Coins, Spirit Stones and Refinement Scrolls.",
+		what = "The Pavilion of Treasures, where Gems buy Coins, Recruitment Edicts and Refinement Scrolls.",
 		how = how,
 		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Its card has a gold border.`,
 	}

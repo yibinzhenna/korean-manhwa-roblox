@@ -228,6 +228,8 @@ local function onGrantEdicts(player: Player, amount: unknown)
 	if amount <= 0 or amount > MAX_EDICT_GRANT then
 		return
 	end
+	-- Edicts earned so far are settled first; a stack at the accrual cap banks none of them.
+	SummoningConfig.accrue(state, os.time())
 	state.edicts = math.min(state.edicts + amount, SummoningConfig.MAX_EDICTS)
 	reply(player, true, `+{amount} Recruitment Edict{if amount == 1 then "" else "s"}.`)
 end

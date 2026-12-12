@@ -54,6 +54,9 @@ export type Profile = {
 	-- How many of the purchased Spirit Stones have been added to `spiritStones`. Never above the purchased
 	-- total; the difference is owed and is paid on the next load (CultivationService).
 	spiritStonesCredited: number,
+	-- How many of the purchased Spirit Stones have been repaid as Recruitment Edicts
+	-- (Economy.edictsForStones): nothing can spend the stones since the Martial Summon was retired.
+	spiritStonesRefunded: number,
 	refinementScrolls: number,
 	-- The UTC day (Economy.dayId) of the last Daily Deal bought in the shop; 0 = never.
 	shopDealDay: number,
@@ -118,6 +121,7 @@ function ProfileSchema.createDefault(): Profile
 		spiritStones = Summons.STARTER_GRANT,
 		spiritStonesPurchased = 0,
 		spiritStonesCredited = 0,
+		spiritStonesRefunded = 0,
 		refinementScrolls = 0,
 		shopDealDay = 0,
 		manuals = {},
@@ -257,6 +261,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		spiritStones = readInteger(data.spiritStones, defaults.spiritStones, 0, MAX_AMOUNT),
 		spiritStonesPurchased = readInteger(data.spiritStonesPurchased, 0, 0, MAX_AMOUNT),
 		spiritStonesCredited = readInteger(data.spiritStonesCredited, 0, 0, MAX_AMOUNT),
+		spiritStonesRefunded = readInteger(data.spiritStonesRefunded, 0, 0, MAX_AMOUNT),
 		refinementScrolls = readInteger(data.refinementScrolls, 0, 0, MAX_COUNT),
 		shopDealDay = readInteger(data.shopDealDay, 0, 0, MAX_COUNT),
 		manuals = readCounts(data.manuals, isKnownManual),
@@ -306,6 +311,16 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	-- Optional onboarding key added without a version bump; missing data starts the guide unless the player
 	-- already cleared Stage 1, who skips it.
 	profile.onboardingStep = OnboardingConfig.sanitize(data.onboardingStep, profile.stages.highestCleared)
+
+	-- Shop Spirit Stones not yet repaid as Edicts. Marked repaid here and saved with the Edicts, so a load
+	-- that is never saved repays again from the same stored numbers rather than twice.
+	if profile.spiritStonesPurchased > profile.spiritStonesRefunded then
+		local owed = Economy.edictsForStones(profile.spiritStonesPurchased - profile.spiritStonesRefunded)
+		-- Edicts earned while away are settled first; a stack at the accrual cap banks none of them.
+		SummoningConfig.accrue(profile.summoning, os.time())
+		profile.summoning.edicts = math.min(profile.summoning.edicts + owed, SummoningConfig.MAX_EDICTS)
+	end
+	profile.spiritStonesRefunded = profile.spiritStonesPurchased
 
 	-- Keys written by a newer build are carried through as stored (see the header). Sorted so the same
 	-- keys are kept on every load when there are too many.

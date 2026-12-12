@@ -500,7 +500,7 @@ local SHOP_INTRO_HEIGHT = 44
 local SHOP_GIFT_WIDTH = 140
 label(
 	shopPage,
-	"Gems are earned from story clears and act milestones. Exchange them for Coins, summon stones, or scrolls.",
+	"Gems are earned from story clears and act milestones. Exchange them for Coins, Recruitment Edicts, or scrolls.",
 	UDim2.new(1, -SHOP_GIFT_WIDTH - 12, 0, SHOP_INTRO_HEIGHT),
 	{ textSize = 15, color = Palette.PaperDim }
 )
@@ -591,7 +591,7 @@ end
 
 local PAGE_HEADERS: { [PageName]: { string } } = {
 	Gear = { "Forge & Refine", "Spend Coins to strengthen each disciple's equipment." },
-	Shop = { "Pavilion of Treasures", "Spend Gems on Coins, Spirit Stones, and Refinement Scrolls." },
+	Shop = { "Pavilion of Treasures", "Spend Gems on Coins, Recruitment Edicts, and Refinement Scrolls." },
 }
 
 local function renderActive()
