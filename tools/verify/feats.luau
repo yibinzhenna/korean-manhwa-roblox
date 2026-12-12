@@ -998,6 +998,7 @@ do
 		duel = "src/ServerScriptService/Duels.server.luau",
 		rush = "src/ServerScriptService/BossRush.server.luau",
 		summon = "src/ServerScriptService/Summoning/SummoningService.server.luau",
+		raid = "src/ServerScriptService/Raid.server.luau",
 	}
 	for _, weekly in Feat.Tasks do
 		if not weekly.chest then
@@ -1010,8 +1011,7 @@ do
 		end
 	end
 	-- Season: every source has exactly one place that counts it.
-	local seasonHooks = table.clone(weeklyHooks)
-	seasonHooks.raid = "src/ServerScriptService/Raid.server.luau"
+	local seasonHooks = weeklyHooks
 	for _, source in Feat.SeasonSources do
 		local path = seasonHooks[source.id]
 		check(path ~= nil, `season source {source.id} has no hook`)

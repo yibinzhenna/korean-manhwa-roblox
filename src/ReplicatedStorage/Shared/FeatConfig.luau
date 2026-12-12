@@ -180,6 +180,8 @@ local tasks: { Task } = {
 	{ id = "duel", title = "Win 10 Duels", target = 10, reward = { gems = 30, edicts = 0 } },
 	{ id = "rush", title = "Win 6 Boss Rush fights", target = 6, reward = { gems = 30, edicts = 0 } },
 	{ id = "summon", title = "Summon 10 times", target = 10, reward = { gems = 30, edicts = 0 } },
+	-- Added later; the chest still asks for 4, so a player without the Demon Raid can finish the week.
+	{ id = "raid", title = "Fight 6 Demon Raids", target = 6, reward = { gems = 30, edicts = 0 } },
 	{
 		id = "chest",
 		title = "Finish 4 weekly tasks",
