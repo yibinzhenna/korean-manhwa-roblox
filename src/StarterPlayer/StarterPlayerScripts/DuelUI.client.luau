@@ -45,7 +45,9 @@ local RESYNC_SECONDS = 5
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
 local PLACEHOLDER_DUEL_BANNER = "論劍"
-local BOARD_SIZE = Vector2.new(460, 516)
+local LOG_LINE_HEIGHT = 18
+local LOG_HEIGHT = 30 + DuelConfig.LOG_SHOWN * LOG_LINE_HEIGHT
+local BOARD_SIZE = Vector2.new(460, 516 + LOG_HEIGHT + 6)
 local DUEL_WIDTH = 88
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
@@ -308,6 +310,35 @@ rerollButton.Parent = board
 corner(rerollButton, UITheme.Sizes.CornerRadiusSmall)
 MurimFrame.button(rerollButton, { textStroke = true })
 
+-- 戰書 Challenges to the player's saved team while they were away, newest first.
+local logStrip = frame(
+	board,
+	UDim2.new(1, -32, 0, LOG_HEIGHT),
+	UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8 + Viewport.TOUCH_MIN + ROW_GAP),
+	Colors.LacquerLight
+)
+logStrip.Name = "ChallengeLog"
+corner(logStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(logStrip, Colors.GoldMuted, 0.6)
+label(logStrip, "Challenges to your team", {
+	Name = "Caption",
+	Position = UDim2.fromOffset(12, 4),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = DIM,
+	TextSize = TextSize.Small,
+})
+local logLines: { TextLabel } = {}
+for index = 1, DuelConfig.LOG_SHOWN do
+	logLines[index] = label(logStrip, "", {
+		Name = `Line{index}`,
+		Position = UDim2.fromOffset(12, 24 + (index - 1) * LOG_LINE_HEIGHT),
+		Size = UDim2.new(1, -24, 0, LOG_LINE_HEIGHT),
+		TextColor3 = CREAM,
+		TextSize = TextSize.Caption,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+end
+
 -- Rendering --------------------------------------------------------------------------------------------
 
 local function secondsUntil(serverTime: number): number
@@ -358,7 +389,27 @@ local function renderClock()
 	rerollButton.TextColor3 = if canReroll then CREAM else DIM
 end
 
+local function renderLog()
+	local s = snapshot
+	local now = Workspace:GetServerTimeNow()
+	for index, line in logLines do
+		local entry = if s then s.log[index] else nil
+		if entry then
+			line.Text = DuelConfig.logLine(entry, now)
+			line.TextColor3 = if entry.won then GOLD else Colors.JadePale
+		else
+			line.Text = if index > 1
+				then ""
+				elseif not s then "..."
+				elseif s.unlocked then "No one has challenged your team yet."
+				else "Locked"
+			line.TextColor3 = DIM
+		end
+	end
+end
+
 local function render()
+	renderLog()
 	local s = snapshot
 	for slot, rivalRow in rivalRows do
 		local rival = if s then s.rivals[slot] else nil

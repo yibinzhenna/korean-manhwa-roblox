@@ -6,8 +6,9 @@
 -- offered. The rivals, their teams, the points and the Gems are decided here. A rival is another player's
 -- published defense (DuelConfig.DEFENSE_STORE) whose power (DuelConfig.POWER_STORE) is close to the
 -- challenger's, or a shadow of the challenger's own team when the stores have too few or cannot be read.
--- Every store call is protected, so Duels still work with shadows alone. A duel never writes to the
--- defender: only the challenger's attempts, points and Gems change.
+-- Every store call is protected, so Duels still work with shadows alone. Only the challenger's attempts,
+-- points and Gems change in a duel; the defender only gets a line in their challenge log (DuelLog), which
+-- this server reads back for its own players at most once every DuelConfig.LOG_READ_SECONDS.
 --
 -- The fight itself is the arena's: ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService).
 -- Attempts come back at 00:00 UTC and points start over each TowerConfig week, both lazily
@@ -25,6 +26,7 @@ local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
+local DuelLog = require(script.Parent.DuelLog)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
@@ -43,6 +45,8 @@ type Rival = {
 	tier: number,
 	beaten: boolean,
 	defense: DuelConfig.Defense,
+	-- The defender's store key (user id); nil for a shadow.
+	key: string?,
 }
 
 type State = {
@@ -55,6 +59,9 @@ type State = {
 	lastAttempt: number?,
 	lastReroll: number?,
 	publishedAt: number?,
+	-- 戰書 Challenges to this player's team, newest first, and when they were last read.
+	log: { DuelConfig.LogEntry },
+	logReadAt: number?,
 	-- True while a roll or a fight is running for this player.
 	busy: boolean,
 	fighting: boolean,
@@ -115,6 +122,7 @@ local function sync(player: Player, notice: DuelRemotes.Notice?)
 		rerollEndsAt = if state.lastReroll then state.lastReroll + DuelConfig.REROLL_COOLDOWN_SECONDS else 0,
 		resetsAt = DuelConfig.getResetTime(now),
 		fighting = state.fighting,
+		log = table.move(state.log, 1, DuelConfig.LOG_SHOWN, 1, {}),
 	}
 	syncRemote:FireClient(player, snapshot, notice)
 end
@@ -141,8 +149,13 @@ local function publish(player: Player, state: State, defense: DuelConfig.Defense
 end
 
 -- Other players' defenses near `power`, at most RIVAL_COUNT. Yields; empty when the stores cannot be read.
-local function readRivals(selfKey: string, power: number, roll: number): { DuelConfig.Defense }
+local function readRivals(
+	selfKey: string,
+	power: number,
+	roll: number
+): ({ DuelConfig.Defense }, { [DuelConfig.Defense]: string })
 	local found: { DuelConfig.Defense } = {}
+	local keysOf: { [DuelConfig.Defense]: string } = {}
 	local ok, err = pcall(function()
 		local low, high = DuelConfig.band(power)
 		-- Alternate ends of the band so rerolls reach both weaker and stronger rivals.
@@ -160,13 +173,27 @@ local function readRivals(selfKey: string, power: number, roll: number): { DuelC
 			local defense = DuelConfig.sanitizeDefense(store:GetAsync(key))
 			if defense then
 				table.insert(found, defense)
+				keysOf[defense] = key
 			end
 		end
 	end)
 	if not ok then
 		warnOnce("read", `[Duels] reading rivals failed: {err}`)
 	end
-	return found
+	return found, keysOf
+end
+
+-- 戰書 Reads the challenges to the player's team, at most once every LOG_READ_SECONDS. Yields.
+local function readLog(player: Player, state: State)
+	local now = os.time()
+	if state.logReadAt and now - state.logReadAt < DuelConfig.LOG_READ_SECONDS then
+		return
+	end
+	state.logReadAt = now
+	local log = DuelLog.read(tostring(player.UserId), now)
+	if log and states[player] == state then
+		state.log = log
+	end
 end
 
 -- Offers a new set of rivals: real ones first, shadows for the rest, weakest first. Yields.
@@ -176,7 +203,7 @@ local function rollRivals(player: Player, state: State)
 	local roll = state.roll
 	state.roll += 1
 	publish(player, state, own, power)
-	local defenses = readRivals(tostring(player.UserId), power, roll)
+	local defenses, keysOf = readRivals(tostring(player.UserId), power, roll)
 	if states[player] ~= state then
 		return
 	end
@@ -194,6 +221,7 @@ local function rollRivals(player: Player, state: State)
 			tier = DuelConfig.tier(power, rivalPower),
 			beaten = false,
 			defense = defense,
+			key = keysOf[defense],
 		})
 	end
 	table.sort(rivals, function(a: Rival, b: Rival): boolean
@@ -292,6 +320,17 @@ local function attempt(player: Player, state: State, slot: unknown)
 
 	DuelConfig.rollover(save, os.time())
 	save.attempts = math.min(save.attempts + 1, DuelConfig.DAILY_ATTEMPTS)
+	local defenderKey = rival.key
+	if defenderKey then
+		-- A real rival hears of it; the duel does not wait for the write.
+		task.spawn(
+			DuelLog.append,
+			defenderKey,
+			string.sub(player.Name, 1, DuelConfig.MAX_NAME_LENGTH),
+			outcome == "victory",
+			os.time()
+		)
+	end
 	local notice: DuelRemotes.Notice
 	if outcome == "victory" then
 		local points = DuelConfig.TIER_POINTS[rival.tier]
@@ -339,9 +378,14 @@ end
 
 local function refresh(player: Player, state: State)
 	DuelConfig.rollover(state.save, os.time())
-	if #state.rivals == 0 and isUnlocked(player) then
+	if isUnlocked(player) then
 		state.busy = true
-		rollRivals(player, state)
+		if #state.rivals == 0 then
+			rollRivals(player, state)
+		end
+		if states[player] == state then
+			readLog(player, state)
+		end
 		if states[player] ~= state then
 			return
 		end
@@ -391,7 +435,7 @@ local function onPlayerAdded(player: Player)
 	local now = os.time()
 	local save = DuelConfig.sanitize(profile.duels, now)
 	DuelConfig.rollover(save, now)
-	states[player] = { save = save, rivals = {}, power = 0, roll = 0, busy = false, fighting = false }
+	states[player] = { save = save, rivals = {}, power = 0, roll = 0, log = {}, busy = false, fighting = false }
 	sync(player)
 end
 
