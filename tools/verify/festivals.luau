@@ -146,6 +146,129 @@ for week = 0, #Festival.Festivals - 1 do
 	equal(Festival.scale(weekend, "nope", reward).coins, 101, "an unknown mode was scaled")
 end
 
+-- The live festival ----------------------------------------------------------------------------------------
+
+do
+	local T0 = 1_800_000_000
+	local good = { id = "duel", startsAt = T0, endsAt = T0 + 3 * 86400 }
+	local clean = Festival.sanitizeLive(good)
+	check(clean ~= nil and clean ~= good, "a well-formed live festival is kept, as a copy")
+	equal(clean.id, "duel", "live id")
+	equal(clean.endsAt, T0 + 3 * 86400, "live end")
+	local long = Festival.sanitizeLive({ id = "tower", startsAt = T0, endsAt = T0 + 400 * 86400 })
+	equal(long.endsAt, T0 + Festival.MAX_LIVE_LENGTH, "a long live festival is cut")
+	equal(
+		Festival.sanitizeLive({ id = "rush", startsAt = T0 + 0.9, endsAt = T0 + 10.9 }).startsAt,
+		T0,
+		"times are floored"
+	)
+	local junk: { any } = {
+		false,
+		true,
+		5,
+		"duel",
+		{},
+		{ id = "nope", startsAt = T0, endsAt = T0 + 10 },
+		{ id = 5, startsAt = T0, endsAt = T0 + 10 },
+		{ id = "duel", startsAt = T0, endsAt = T0 },
+		{ id = "duel", startsAt = T0, endsAt = T0 - 5 },
+		{ id = "duel", startsAt = -5, endsAt = T0 },
+		{ id = "duel", startsAt = "x", endsAt = T0 },
+		{ id = "duel", startsAt = T0, endsAt = 0 / 0 },
+		{ id = "duel", startsAt = T0, endsAt = math.huge },
+		{ id = "duel", startsAt = -math.huge, endsAt = T0 },
+		{ id = "duel", endsAt = T0 },
+	}
+	for index, raw in junk do
+		check(Festival.sanitizeLive(raw) == nil, `junk live festival {index} must be dropped`)
+	end
+	check(Festival.sanitizeLive(nil) == nil, "nil live festival")
+
+	-- The attribute text round-trips and refuses anything else.
+	equal(Festival.encodeLive(nil), "", "no live festival encodes to nothing")
+	equal(Festival.encodeLive(clean), `duel|{T0}|{T0 + 3 * 86400}`, "encoding")
+	local back = Festival.decodeLive(Festival.encodeLive(clean))
+	check(back and back.id == "duel" and back.startsAt == T0 and back.endsAt == clean.endsAt, "round trip")
+	for _, text in
+		{ "", "duel", "duel|1|", "nope|1|2", "duel|2|1", "duel|-1|5", "duel|1|2|3", "duel|1e3|2e3", 5, true } :: { any }
+	do
+		check(Festival.decodeLive(text) == nil, `attribute {tostring(text)} must be refused`)
+	end
+	check(Festival.decodeLive(nil) == nil, "a missing attribute is no festival")
+
+	-- A weekday inside the live window: the live festival runs, scales its own mode only, and ends at endsAt.
+	local resetAfter = Tower.getResetTime(T0)
+	local monday = resetAfter + 3600 -- an hour into a week: a weekday
+	check(Festival.active(monday) == nil, "the test time must be a weekday")
+	local weekEnd = Festival.endTime(monday)
+	Festival.setLive({ id = "duel", startsAt = monday - 60, endsAt = monday + 600 })
+	local running = Festival.active(monday)
+	check(running ~= nil and running.id == "duel", "the live festival runs on a weekday")
+	equal(Festival.endTime(monday), monday + 600, "live end time")
+	equal(Festival.scale(monday, "duel", { gems = 7 }).gems, 14, "live festival scales its mode")
+	equal(Festival.scale(monday, "tower", { coins = 7 }).coins, 7, "live festival leaves other modes")
+	check(Festival.active(monday - 61) == nil, "not before startsAt")
+	check(Festival.active(monday + 600) == nil, "not at endsAt")
+	equal(Festival.endTime(monday + 600), weekEnd, "after the live festival the week end is back")
+	local copy = Festival.getLive()
+	copy.id = "tower"
+	equal(Festival.getLive().id, "duel", "getLive returns a copy")
+
+	-- On a weekend it replaces the weekend festival while it runs, and the weekend one returns after.
+	local saturday = Festival.startTime(monday) + 3600
+	local weekendFestival = Festival.active(saturday)
+	local other = if weekendFestival.id == "tower" then "rush" else "tower"
+	Festival.setLive({ id = other, startsAt = saturday - 10, endsAt = saturday + 10 })
+	equal(Festival.active(saturday).id, other, "live replaces the weekend festival")
+	equal(Festival.active(saturday + 10).id, weekendFestival.id, "the weekend festival returns")
+	equal(Festival.ofWeek(saturday).id, weekendFestival.id, "ofWeek ignores the live festival")
+
+	-- Clearing: nil, false and junk all end it.
+	for _, raw in { false, "x", { id = "nope" } } :: { any } do
+		Festival.setLive({ id = "duel", startsAt = monday - 60, endsAt = monday + 600 })
+		Festival.setLive(raw)
+		check(Festival.active(monday) == nil and Festival.getLive() == nil, `setLive({tostring(raw)}) must clear`)
+	end
+	Festival.setLive({ id = "duel", startsAt = monday - 60, endsAt = monday + 600 })
+	Festival.setLive(nil)
+	check(Festival.active(monday) == nil, "setLive(nil) must clear")
+
+	-- Wiring: the server only reads the store and keeps the old festival on a failed read; clients only copy.
+	local server = (string.gsub(fs.readFile("src/ServerScriptService/Festival.server.luau"), "%s+", " "))
+	check(
+		string.find(server, "GetDataStore(FestivalConfig.LIVE_STORE):GetAsync(FestivalConfig.LIVE_KEY)", 1, true) ~= nil,
+		"server read"
+	)
+	for _, write in { "SetAsync", "UpdateAsync", "RemoveAsync", "IncrementAsync", "RemoteEvent", "RemoteFunction" } do
+		check(string.find(server, write, 1, true) == nil, `the festival server must not use {write}`)
+	end
+	check(
+		string.find(server, "if ok then%s+FestivalConfig.setLive%(result%)") ~= nil,
+		"a failed read must keep the festival"
+	)
+	check(
+		string.find(server, "SetAttribute( FestivalConfig.LIVE_ATTRIBUTE", 1, true) ~= nil,
+		"server shares the festival"
+	)
+	local client = fs.readFile("src/StarterPlayer/StarterPlayerScripts/FestivalLive.client.luau")
+	check(
+		string.find(
+			client,
+			"FestivalConfig.decodeLive(ReplicatedStorage:GetAttribute(FestivalConfig.LIVE_ATTRIBUTE))",
+			1,
+			true
+		) ~= nil,
+		"client copies the attribute"
+	)
+	check(
+		string.find(client, "GetAttributeChangedSignal(FestivalConfig.LIVE_ATTRIBUTE)", 1, true) ~= nil,
+		"client follows changes"
+	)
+	check(string.find(client, "FireServer", 1, true) == nil, "the festival client sends nothing")
+	equal(Festival.LIVE_STORE, "LiveConfigV1", "live store")
+	equal(Festival.LIVE_KEY, "festival", "live key")
+end
+
 -- The services and panels ------------------------------------------------------------------------------
 
 local uses = {
