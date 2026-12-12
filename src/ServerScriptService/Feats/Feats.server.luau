@@ -3,7 +3,7 @@
 -- 功績 Feats: the server side of the long-term goals (profile key `feats`).
 --
 -- Progress comes only from the server: the StorylineHighestStage attribute, the loaded profile, and
--- FeatProgress calls made by the Storyline, Tower, Rebirth, Duels and Boss Rush services. The client can
+-- FeatProgress calls made by the Storyline, Tower, Rebirth, Duels, Boss Rush and Summoning services. The client can
 -- only ask for a refresh or to claim the next tier of a track it names; the tier and its reward are decided
 -- here (FeatConfig.claim) and granted through the existing currency services.
 
@@ -34,7 +34,14 @@ local function sync(player: Player, notice: FeatRemotes.Notice?)
 	if not save then
 		return
 	end
-	local snapshot: FeatRemotes.Snapshot = { best = table.clone(save.best), claimed = table.clone(save.claimed) }
+	local now = os.time()
+	FeatConfig.rollWeek(save, TowerConfig.getWeekId(now))
+	local snapshot: FeatRemotes.Snapshot = {
+		best = table.clone(save.best),
+		claimed = table.clone(save.claimed),
+		week = { progress = table.clone(save.week.progress), claimed = table.clone(save.week.claimed) },
+		weekLeft = math.max(TowerConfig.getResetTime(now) - now, 0),
+	}
 	syncRemote:FireClient(player, snapshot, notice)
 end
 
@@ -44,6 +51,10 @@ local function onProgress(player: Player, metric: string, value: number, counted
 		return
 	end
 	local rose = if counted then FeatConfig.add(save, metric, value) else FeatConfig.reach(save, metric, value)
+	if counted then
+		FeatConfig.rollWeek(save, TowerConfig.getWeekId(os.time()))
+		rose = FeatConfig.addWeekly(save, metric, value) or rose
+	end
 	if rose then
 		sync(player)
 	end
@@ -73,7 +84,7 @@ local function grant(player: Player, reward: FeatConfig.Reward)
 	end
 end
 
-local function onAction(player: Player, action: unknown, trackId: unknown)
+local function onAction(player: Player, action: unknown, id: unknown)
 	local save = states[player]
 	if not save or typeof(action) ~= "string" then
 		return
@@ -86,7 +97,7 @@ local function onAction(player: Player, action: unknown, trackId: unknown)
 	if action == Actions.Refresh then
 		sync(player)
 	elseif action == Actions.Claim then
-		local track = FeatConfig.get(trackId)
+		local track = FeatConfig.get(id)
 		if not track then
 			return
 		end
@@ -98,6 +109,21 @@ local function onAction(player: Player, action: unknown, trackId: unknown)
 		end
 		grant(player, reward)
 		sync(player, { ok = true, message = `{track.title} {tier}: {FeatConfig.formatReward(reward)}.` })
+	elseif action == Actions.ClaimWeekly then
+		local weekly = FeatConfig.getTask(id)
+		if not weekly then
+			return
+		end
+		-- A claim that arrives after Monday midnight belongs to a week that is over.
+		FeatConfig.rollWeek(save, TowerConfig.getWeekId(os.time()))
+		-- The task is marked claimed before anything is granted.
+		local reward = FeatConfig.claimTask(save, weekly)
+		if not reward then
+			sync(player)
+			return
+		end
+		grant(player, reward)
+		sync(player, { ok = true, message = `{weekly.title}: {FeatConfig.formatReward(reward)}.` })
 	end
 end
 

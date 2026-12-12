@@ -552,6 +552,7 @@ define("Feats", function(): Entry
 			`There are {num(#FeatConfig.Tracks)} tracks, each with rising goals. Claim them in order.`,
 			`The last goal of a track also pays {num(FeatConfig.FINAL_EDICTS)} Edicts.`,
 			"Progress never falls: a Rebirth or a weekly reset does not take a feat back.",
+			`This Week holds {num(#FeatConfig.Tasks)} weekly tasks. They start over every Monday at midnight UTC.`,
 		},
 		tip = "What you did before Feats arrived already counts for Story, Hard and Dao Seals.",
 	}

@@ -161,6 +161,7 @@ local function attempt(player: Player, save: TowerConfig.SaveData, requestedFloo
 	save.highestFloorThisWeek = floor
 	LeaderboardScores.report(player, "tower", floor)
 	FeatProgress.reach(player, "tower", floor)
+	FeatProgress.add(player, "floor", 1)
 	local reward = TowerConfig.floorReward(floor)
 	grantReward(player, reward)
 	sync(player, { ok = true, message = `Floor {floor} cleared: {TowerConfig.formatReward(reward)}.` })

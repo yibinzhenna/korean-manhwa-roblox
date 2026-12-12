@@ -19,6 +19,7 @@ local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
 
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
+local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 type Summoning = SummoningConfig.Summoning
@@ -162,6 +163,7 @@ local function summon(player: Player, state: Summoning, count: unknown)
 	end
 	resultRemote:FireClient(player, { count = pullCount, pulls = pulls })
 	BountyProgress.record(player, "summon", pullCount)
+	FeatProgress.add(player, "summon", pullCount)
 	AnalyticsHook.record(player, "Summon", pullCount)
 	local bestHero = HeroRoster.getHero(best.heroId)
 	reply(player, true, `{pullCount}x summon complete. Finest: {if bestHero then bestHero.name else best.heroId}.`)
