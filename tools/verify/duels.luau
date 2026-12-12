@@ -947,6 +947,23 @@ do
 		equal(last(busy).rerollEndsAt, 0, "a reroll ran during a duel")
 	end
 
+	-- Rivals rolled for a weak team do not pay as stronger rivals once the team is strong again.
+	do
+		local swapper = join("swapper", 40, 10, nil)
+		send(swapper, Actions.Refresh)
+		equal(last(swapper).rivals[3].tier, 3, "swapper: the rolled tier")
+		swapper.level = 30
+		local gems, fought = granted.gems, #fights
+		nextOutcome = "victory"
+		send(swapper, Actions.Attempt, 3)
+		equal(#fights, fought + 1, "swapper did not fight")
+		local snapshot = last(swapper)
+		equal(snapshot.power, ownPower(30), "the power is not the fighting team's")
+		equal(snapshot.rivals[3].tier, 1, "the tier was not set against the fighting team")
+		equal(snapshot.points, Duel.TIER_POINTS[1], "a stale tier paid points")
+		equal(granted.gems, gems + Duel.TIER_GEMS[1], "a stale tier paid Gems")
+	end
+
 	-- Leaving releases the save section and clears the state.
 	do
 		local count = #released

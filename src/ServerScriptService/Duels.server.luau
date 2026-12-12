@@ -263,6 +263,12 @@ local function attempt(player: Player, state: State, slot: unknown)
 		return
 	end
 
+	-- The team may have changed since the rivals were rolled: the win pays for the team that fights now.
+	state.power = DuelConfig.power(ownDefense(player))
+	for _, offered in state.rivals do
+		offered.tier = DuelConfig.tier(state.power, offered.power)
+	end
+
 	local previousAttempt = state.lastAttempt
 	state.lastAttempt = now
 	state.busy = true
