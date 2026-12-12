@@ -1,0 +1,299 @@
+--[[
+	Headless test of the analytics funnel (run with Lune from the repo root):
+
+	  lune run tools/verify/analytics.luau
+
+	Loads Shared/OnboardingConfig and Shared/AnalyticsFunnel from source and runs the real
+	src/ServerScriptService/Analytics/Analytics.server.luau against fake services. Checks:
+
+	  * funnel steps are numbered 1..N without gaps, names are unique, Joined is step 1;
+	  * a new profile logs Joined once; a returning profile logs nothing on join;
+	  * finishing guide steps and clearing stage milestones logs exactly the steps crossed, once each;
+	  * skipping the guide logs TutorialSkipped and no guide steps; a stage drop (rebirth) logs nothing;
+	  * Summon / Rebirth hooks become custom events, and a failing AnalyticsService never throws.
+]]
+
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+
+local failures: { string } = {}
+local checks = 0
+local function check(condition: any, message: string)
+	checks += 1
+	if not condition then
+		table.insert(failures, message)
+	end
+end
+local function equal(actual: any, expected: any, what: string)
+	check(actual == expected, `{what}: got {tostring(actual)}, expected {tostring(expected)}`)
+end
+
+local SHARED = "src/ReplicatedStorage/Shared/"
+local SERVER = "src/ServerScriptService/"
+
+local OnboardingConfig = luau.load(fs.readFile(SHARED .. "OnboardingConfig.luau"), { debugName = "OnboardingConfig" })()
+local function loadFunnel(): any
+	return luau.load(fs.readFile(SHARED .. "AnalyticsFunnel.luau"), {
+		debugName = "AnalyticsFunnel",
+		environment = {
+			script = { Parent = { OnboardingConfig = "OnboardingConfig" } },
+			require = function(_module: any): any
+				return OnboardingConfig
+			end,
+		},
+	})()
+end
+local Funnel = loadFunnel()
+
+-- Pure rules ----------------------------------------------------------------------------------------------
+
+local guideCount = #OnboardingConfig.Steps
+local DONE = OnboardingConfig.DONE
+equal(#Funnel.Steps, 1 + guideCount + #Funnel.STAGE_MILESTONES, "funnel length")
+equal(Funnel.Steps[1].name, "Joined", "first step")
+local names: { [string]: boolean } = {}
+for index, step in Funnel.Steps do
+	equal(step.step, index, `step number of {step.name}`)
+	check(not names[step.name], `step name {step.name} repeats`)
+	names[step.name] = true
+	check(#step.name > 0 and #step.name <= 50, `step name {step.name} must be 1..50 characters`)
+end
+for index = 2, #Funnel.STAGE_MILESTONES do
+	check(Funnel.STAGE_MILESTONES[index] > Funnel.STAGE_MILESTONES[index - 1], "stage milestones must rise")
+end
+
+local function crossedNames(before: any, after: any): (string, boolean)
+	local crossed, skipped = Funnel.diff(before, after)
+	local list = {}
+	for _, step in crossed do
+		table.insert(list, step.name)
+	end
+	return table.concat(list, "|"), skipped
+end
+local function facts(step: number, stage: number): any
+	return { onboardingStep = step, highestStage = stage }
+end
+
+check(Funnel.isNewPlayer(facts(0, 0)), "0/0 is a new player")
+check(not Funnel.isNewPlayer(facts(1, 0)), "guide step 1 is not a new player")
+check(not Funnel.isNewPlayer(facts(DONE, 3)), "a finished guide is not a new player")
+
+equal((crossedNames(facts(0, 0), facts(0, 0))), "", "no change")
+equal((crossedNames(facts(0, 0), facts(1, 0))), `Guide: {OnboardingConfig.Steps[1].id}`, "first guide step")
+equal(
+	(crossedNames(facts(1, 0), facts(3, 0))),
+	`Guide: {OnboardingConfig.Steps[2].id}|Guide: {OnboardingConfig.Steps[3].id}`,
+	"two guide steps at once"
+)
+do
+	local list, skipped = crossedNames(facts(guideCount - 1, 1), facts(DONE, 1))
+	equal(list, `Guide: {OnboardingConfig.Steps[guideCount].id}`, "last guide step")
+	equal(skipped, false, "finishing is not skipping")
+	list, skipped = crossedNames(facts(2, 0), facts(DONE, 0))
+	equal(list, "", "skip finishes no guide step")
+	equal(skipped, true, "skip is reported")
+	list, skipped = crossedNames(facts(DONE, 9), facts(DONE, 9))
+	equal(list, "", "done stays done")
+	equal(skipped, false, "done is not a skip")
+end
+equal((crossedNames(facts(DONE, 4), facts(DONE, 5))), "Stage 5 cleared", "stage 5")
+equal((crossedNames(facts(DONE, 5), facts(DONE, 6))), "", "between milestones")
+equal((crossedNames(facts(DONE, 8), facts(DONE, 21))), "Stage 10 cleared|Stage 20 cleared", "jump over two")
+equal((crossedNames(facts(DONE, 60), facts(DONE, 11))), "", "stage drop after a rebirth")
+equal((crossedNames(facts(DONE, 124), facts(DONE, 125))), "Stage 125 cleared", "last stage")
+
+-- The real server script against fake services --------------------------------------------------------------
+
+type FakePlayer = {
+	Parent: any,
+	UserId: number,
+	attributes: { [string]: any },
+	listeners: { [string]: { () -> () } },
+	GetAttribute: (FakePlayer, string) -> any,
+	SetAttribute: (FakePlayer, string, any) -> (),
+	GetAttributeChangedSignal: (FakePlayer, string) -> any,
+}
+
+local function runServer(failing: boolean)
+	local log: { string } = {}
+	local playersService: any = { list = {} }
+	local added: { (any) -> () } = {}
+	local removing: { (any) -> () } = {}
+	playersService.PlayerAdded = {
+		Connect = function(_self: any, callback: (any) -> ())
+			table.insert(added, callback)
+		end,
+	}
+	playersService.PlayerRemoving = {
+		Connect = function(_self: any, callback: (any) -> ())
+			table.insert(removing, callback)
+		end,
+	}
+	function playersService.GetPlayers(_self: any): { any }
+		return playersService.list
+	end
+
+	local analytics = {}
+	function analytics.LogOnboardingFunnelStepEvent(_self: any, player: any, step: number, name: string)
+		if failing then
+			error("throttled")
+		end
+		table.insert(log, `{player.UserId}:funnel:{step}:{name}`)
+	end
+	function analytics.LogCustomEvent(_self: any, player: any, name: string, value: number)
+		if failing then
+			error("throttled")
+		end
+		table.insert(log, `{player.UserId}:custom:{name}:{value}`)
+	end
+
+	local profiles: { [any]: any } = {}
+	local PlayerData = {
+		waitForProfile = function(player: any): any
+			return profiles[player]
+		end,
+	}
+	local hookSource = fs.readFile(SERVER .. "Analytics/AnalyticsHook.luau")
+	local Hook = luau.load(hookSource, {
+		debugName = "AnalyticsHook",
+		environment = {
+			task = {
+				spawn = function(callback: (...any) -> (), ...: any)
+					callback(...)
+				end,
+			},
+		},
+	})()
+
+	local replicated = { Shared = { AnalyticsFunnel = "AnalyticsFunnel", OnboardingConfig = "OnboardingConfig" } }
+	local analyticsFolder =
+		{ AnalyticsHook = "AnalyticsHook", Parent = { Persistence = { PlayerData = "PlayerData" } } }
+	local modules =
+		{ AnalyticsFunnel = Funnel, OnboardingConfig = OnboardingConfig, PlayerData = PlayerData, AnalyticsHook = Hook }
+	local services = { AnalyticsService = analytics, Players = playersService, ReplicatedStorage = replicated }
+	local warnings = 0
+	luau.load(fs.readFile(SERVER .. "Analytics/Analytics.server.luau"), {
+		debugName = "Analytics.server",
+		environment = {
+			game = {
+				GetService = function(_self: any, name: string): any
+					return services[name]
+				end,
+			},
+			script = { Parent = analyticsFolder },
+			require = function(name: string): any
+				return modules[name]
+			end,
+			task = {
+				spawn = function(callback: (...any) -> (), ...: any)
+					callback(...)
+				end,
+			},
+			warn = function()
+				warnings += 1
+			end,
+		},
+	})()
+
+	local function join(userId: number, onboardingStep: number?, highestCleared: number): any
+		local player = { Parent = playersService, UserId = userId, attributes = {}, listeners = {} } :: FakePlayer
+		function player.GetAttribute(self: FakePlayer, name: string): any
+			return self.attributes[name]
+		end
+		function player.SetAttribute(self: FakePlayer, name: string, value: any)
+			if self.attributes[name] == value then
+				return
+			end
+			self.attributes[name] = value
+			for _, callback in self.listeners[name] or {} do
+				callback()
+			end
+		end
+		function player.GetAttributeChangedSignal(self: FakePlayer, name: string): any
+			return {
+				Connect = function(_signal: any, callback: () -> ())
+					self.listeners[name] = self.listeners[name] or {}
+					table.insert(self.listeners[name], callback)
+				end,
+			}
+		end
+		profiles[player] = { onboardingStep = onboardingStep, stages = { highestCleared = highestCleared } }
+		table.insert(playersService.list, player)
+		for _, callback in added do
+			callback(player)
+		end
+		return player
+	end
+	local function leave(player: any)
+		for _, callback in removing do
+			callback(player)
+		end
+		player.Parent = nil
+	end
+	return log, join, leave, Hook, function(): number
+		return warnings
+	end
+end
+
+do
+	local log, join, leave, Hook = runServer(false)
+	local STEP, STAGE = OnboardingConfig.ATTRIBUTE, "BattleHighestStage"
+
+	local fresh = join(1, 0, 0)
+	equal(table.concat(log, ","), "1:funnel:1:Joined", "new player logs Joined")
+	fresh:SetAttribute(STEP, 0)
+	fresh:SetAttribute(STAGE, 0)
+	equal(#log, 1, "first attribute publish logs nothing new")
+	fresh:SetAttribute(STEP, 1)
+	equal(log[2], `1:funnel:2:Guide: {OnboardingConfig.Steps[1].id}`, "guide step 1 logged")
+	fresh:SetAttribute(STEP, DONE)
+	equal(log[3], "1:custom:TutorialSkipped:1", "skip logged as a custom event")
+	equal(#log, 3, "skip logs no guide steps")
+	fresh:SetAttribute(STAGE, 5)
+	equal(log[4], `1:funnel:{1 + guideCount + 1}:Stage 5 cleared`, "stage 5 logged")
+	fresh:SetAttribute(STAGE, 0)
+	fresh:SetAttribute(STAGE, 5)
+	equal(#log, 4, "a milestone is logged once per session, even after a rebirth")
+	Hook.record(fresh, "Summon", 10)
+	equal(log[5], "1:custom:Summon:10", "summon hook")
+	Hook.record(fresh, "Rebirth", 2)
+	equal(log[6], "1:custom:Rebirth:2", "rebirth hook")
+
+	local veteran = join(2, nil, 57)
+	veteran:SetAttribute(STEP, DONE)
+	veteran:SetAttribute(STAGE, 57)
+	equal(#log, 6, "a returning player logs nothing on join")
+	veteran:SetAttribute(STAGE, 60)
+	equal(log[7], `2:funnel:{1 + guideCount + 6}:Stage 60 cleared`, "veteran reaches stage 60")
+
+	leave(fresh)
+	fresh.attributes[STAGE] = 30
+	for _, callback in fresh.listeners[STAGE] do
+		callback()
+	end
+	Hook.record(fresh, "Summon", 1)
+	equal(#log, 7, "nothing is logged for a player who left")
+end
+
+do
+	local log, join, _, Hook, warnings = runServer(true)
+	local ok = pcall(function()
+		local player = join(3, 0, 0)
+		player:SetAttribute("BattleHighestStage", 10)
+		Hook.record(player, "Rebirth", 1)
+	end)
+	check(ok, "a failing AnalyticsService must not throw into gameplay")
+	equal(#log, 0, "failing service logs nothing")
+	check(warnings() >= 3, "failures are warned")
+end
+
+print(`analytics: {#Funnel.Steps} funnel steps, {checks} checks`)
+if #failures > 0 then
+	print(`analytics: {#failures} failure(s)`)
+	for _, message in failures do
+		print("  " .. message)
+	end
+	process.exit(1)
+end
+print("analytics: OK")
