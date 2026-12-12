@@ -594,6 +594,12 @@ onChallenge = function(index: number)
 		for _, line in stage.outro do
 			table.insert(victoryLines, line)
 		end
+		-- What this clear opened. Said as the scene's last line, which is on screen on every device, and
+		-- again in the panel's notice for a player who skipped the scene.
+		local opened = if not hard and result.firstClear then AgendaConfig.unlockNotice(index) else nil
+		if opened then
+			table.insert(victoryLines, { speaker = "", side = "narrator", text = opened })
+		end
 		playScene({
 			banner = if rewards then `Victory · {rewardText(rewards)}` else "Victory",
 			lines = victoryLines,
@@ -604,7 +610,6 @@ onChallenge = function(index: number)
 			showNotice(`Act {nextAct.numeral} · {nextAct.title} is open.`)
 		end
 		-- A mode opening matters more than the next act, whose tab is already selected.
-		local opened = if not hard and result.firstClear then AgendaConfig.unlockNotice(index) else nil
 		if opened then
 			showNotice(opened, UNLOCK_NOTICE_SECONDS)
 		end
