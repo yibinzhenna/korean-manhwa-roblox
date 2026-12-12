@@ -24,6 +24,8 @@ export type Result = {
 	firstClear: boolean,
 	rounds: number,
 	rewards: StorylineConfig.Rewards?,
+	-- The team's power as the fight began (the panel's snapshot can be older).
+	teamPower: number?,
 }
 
 local StorylineRemotes = {

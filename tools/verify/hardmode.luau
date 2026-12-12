@@ -493,6 +493,8 @@ do
 		local outcome = last(result, hero)
 		equal(outcome.hard, true, "Hard loss result: hard")
 		equal(outcome.firstClear, false, "Hard loss result: firstClear")
+		equal(outcome.teamPower, last(sync, hero).teamPower, "Hard loss result: the team power fought with")
+		check(type(outcome.teamPower) == "number" and outcome.teamPower > 0, "Hard loss result: no team power")
 		equal(outcome.rewards, nil, "Hard loss result: rewards")
 		equal(last(sync, hero).hardStage, 0, "a Hard loss advanced")
 		equal(totalGranted(), paid, "a Hard loss paid")
@@ -575,6 +577,10 @@ do
 	check(
 		string.find(ui, 'lines = { stage.defeat, { speaker = "", side = "narrator", text = advice } }', 1, true) ~= nil,
 		"the defeat scene does not say the advice"
+	)
+	check(
+		string.find(ui, "defeatAdvice(result.teamPower or s.teamPower,", 1, true) ~= nil,
+		"the advice does not use the power the fight was fought with"
 	)
 	check(
 		string.find(ui, "then StorylineConfig.hardRecommendedPower(index)", 1, true) ~= nil,

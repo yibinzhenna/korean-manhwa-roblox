@@ -302,6 +302,7 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 
 	local stage = StorylineConfig.getStage(stageIndex) :: StorylineConfig.Stage
 	fighting[player] = true
+	local power = teamPower(player)
 	local outcome, rounds = fight(player, stageIndex, if hard then `{stage.name} · Hard` else stage.name, hard)
 	fighting[player] = nil
 	if not outcome or states[player] ~= state then
@@ -335,6 +336,7 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 		firstClear = firstClear,
 		rounds = rounds,
 		rewards = if firstClear then rewards else nil,
+		teamPower = power,
 	}
 	resultRemote:FireClient(player, result)
 	sync(player)
