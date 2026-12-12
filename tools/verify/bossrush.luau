@@ -14,7 +14,7 @@
 	    of the player's highest stage;
 	  * save: defaults, sanitize, lazy daily rollover, old profiles through the real ProfileSchema.migrate;
 	  * the server: locked under UNLOCK_STAGE, always fights rung cleared + 1 against the boss it picks from
-	    the server-owned BattleHighestStage, pays only on a win and once per rung per day, enforces the
+	    the server-owned StorylineHighestStage, pays only on a win and once per rung per day, enforces the
 	    cooldown, refuses a second fight while one runs, and drops a win when the day turned mid-fight.
 
 	The panel and the live remotes are covered by smoke.luau.
@@ -491,6 +491,19 @@ do
 	check(string.find(source, "task.wait", 1, true) == nil, "BossRush.server.luau has a timed loop")
 	check(string.find(source, "while true", 1, true) == nil, "BossRush.server.luau has a loop")
 	check(string.find(source, "SetAttribute", 1, true) == nil, "BossRush.server.luau writes an attribute")
+	-- Progress is the Storyline's own (the bosses are Storyline bosses), not the arena campaign's.
+	equal(Storyline.STAGE_ATTRIBUTE, "StorylineHighestStage", "STAGE_ATTRIBUTE")
+	check(string.find(source, "BattleHighestStage", 1, true) == nil, "BossRush.server.luau reads arena progress")
+	check(
+		string.find(source, "GetAttribute(STAGE_ATTRIBUTE)", 1, true) ~= nil
+			and string.find(source, "STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE", 1, true) ~= nil,
+		"BossRush.server.luau does not read Storyline progress"
+	)
+	do
+		local storyline = fs.readFile("src/ServerScriptService/Storyline/StorylineService.server.luau")
+		local _, writes = string.gsub(storyline, "SetAttribute%(StorylineConfig%.STAGE_ATTRIBUTE,", "")
+		equal(writes, 2, "StorylineService: writes of the stage attribute (on load and on first clear)")
+	end
 
 	clock, ticks = NOW, 100
 	luau.load(source, {
@@ -523,7 +536,7 @@ do
 	local function join(name: string, highest: number, bossRush: any): any
 		local player = { Name = name, Parent = Players, highest = highest }
 		function player.GetAttribute(self: any, attribute: string): any
-			return if attribute == "BattleHighestStage" then self.highest else nil
+			return if attribute == Storyline.STAGE_ATTRIBUTE then self.highest else nil
 		end
 		local profile = Schema.createDefault()
 		profile.bossRush = bossRush

@@ -295,6 +295,7 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown)
 	end
 	if firstClear then
 		state.highestStage = stageIndex
+		player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, stageIndex)
 		grantRewards(player, stageIndex, stage.rewards)
 	end
 
@@ -366,6 +367,7 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	states[player] = StorylineConfig.sanitize(profile.storyline)
+	player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, states[player].highestStage)
 	sync(player)
 end
 

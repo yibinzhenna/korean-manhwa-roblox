@@ -4,7 +4,7 @@
 --
 -- The client can only ask to "attempt the next rung". The rung is always `cleared + 1`
 -- (BossRushConfig.planAttempt), the boss is picked here from the day id and the player's server-owned
--- BattleHighestStage attribute, at most once every BossRushConfig.ATTEMPT_COOLDOWN_SECONDS on this
+-- StorylineHighestStage attribute, at most once every BossRushConfig.ATTEMPT_COOLDOWN_SECONDS on this
 -- server's clock, and never while another rush fight runs. The fight itself is the arena's:
 -- ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService), the same entry point Storyline stages
 -- use. Rewards are the rung's (BossRushConfig.getRung) and are granted here only, through the existing
@@ -20,11 +20,12 @@ local ServerStorage = game:GetService("ServerStorage")
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local GearService = require(script.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "bossRush"
-local STAGE_ATTRIBUTE = "BattleHighestStage"
+local STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE
 -- Minimum seconds between any two remote calls from one player.
 local ACTION_COOLDOWN = 0.5
 local STAGE_NAME = "Boss Rush"
