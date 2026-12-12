@@ -422,6 +422,15 @@ do
 		local again = Schema.migrate(Schema.clone(profile))
 		equal(again.summoning.edicts, profile.summoning.edicts, `{what}: a second load repays nothing`)
 	end
+	-- Edicts earned while away are settled before the repayment lifts the stack past the accrual cap.
+	do
+		local before = clock
+		clock = 1800000000
+		local away = { edicts = 0, accrualAt = clock - 6000 }
+		local repaid = Schema.migrate({ summoning = away, spiritStonesPurchased = 45000 })
+		clock = before
+		equal(repaid.summoning.edicts, 10 + 1000, "away Edicts are kept with the repayment")
+	end
 	local _, rich = edictsAfter(1e15, nil)
 	check(rich.summoning.edicts <= 1e6, "repaid Edicts stay under the Edict ceiling")
 end

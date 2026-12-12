@@ -316,6 +316,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	-- that is never saved repays again from the same stored numbers rather than twice.
 	if profile.spiritStonesPurchased > profile.spiritStonesRefunded then
 		local owed = Economy.edictsForStones(profile.spiritStonesPurchased - profile.spiritStonesRefunded)
+		-- Edicts earned while away are settled first; a stack at the accrual cap banks none of them.
+		SummoningConfig.accrue(profile.summoning, os.time())
 		profile.summoning.edicts = math.min(profile.summoning.edicts + owed, SummoningConfig.MAX_EDICTS)
 	end
 	profile.spiritStonesRefunded = profile.spiritStonesPurchased
