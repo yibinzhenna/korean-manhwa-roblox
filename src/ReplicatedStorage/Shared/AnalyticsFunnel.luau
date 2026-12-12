@@ -45,6 +45,8 @@ AnalyticsFunnel.Events = {
 	GiftCode = "GiftCode",
 	-- Value: days away the return gift paid for.
 	ReturnGift = "ReturnGift",
+	-- Value: floors a Tower Swift Ascent skipped.
+	TowerSweep = "TowerSweep",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"

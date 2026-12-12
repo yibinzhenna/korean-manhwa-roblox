@@ -501,8 +501,8 @@ define("Tower", function(): Entry
 		how = {
 			`There are {num(TowerConfig.FLOOR_COUNT)} floors. You always fight the floor above your highest one.`,
 			`A win pays that floor once, such as {TowerConfig.formatReward(TowerConfig.floorReward(1))} for Floor 1.`,
-			"Each week has one trial that changes every enemy, such as more Defense or more Speed.",
-			"Every Monday at midnight UTC the climb starts again from Floor 1 under a new trial.",
+			"Each week has one trial that changes every enemy. Every Monday at midnight UTC the climb starts again from Floor 1.",
+			`Swift Ascent then skips to {num(TowerConfig.SWEEP_MARGIN)} floors below last week's highest and pays every floor it passes.`,
 		},
 		tip = "Every Saturday and Sunday (UTC) a festival doubles some rewards of the Tower, Duels or the Boss Rush.",
 	}

@@ -4,7 +4,8 @@
 -- the folder and remotes at startup; clients must go through `getRemote`.
 --
 -- Client -> server: TowerAction(action). Anything else the client sends (a floor number, say) is ignored:
--- the server always fights `highestFloorThisWeek + 1`.
+-- the server always fights `highestFloorThisWeek + 1`, and a Swift Ascent always ends at its own
+-- `TowerConfig.sweepTarget`.
 -- Server -> client: TowerSync(snapshot, notice?).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +18,7 @@ local TowerRemotes = {
 	Actions = {
 		Refresh = "refresh",
 		Attempt = "attempt",
+		Sweep = "sweep",
 	},
 }
 
@@ -25,6 +27,8 @@ export type Snapshot = {
 	highestFloorThisWeek: number,
 	-- Nil at the summit.
 	nextFloor: number?,
+	-- The floor a Swift Ascent would reach now (TowerConfig.sweepTarget). Nil when there is none.
+	sweepFloor: number?,
 	-- Server clock (os.time) values; compare with Workspace:GetServerTimeNow().
 	cooldownEndsAt: number,
 	resetsAt: number,
