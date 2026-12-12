@@ -550,10 +550,12 @@ define("Feats", function(): Entry
 		title = "Feats",
 		what = "Long goals across the whole game. Each one pays Gems once when you claim it.",
 		how = {
-			`There are {num(#FeatConfig.Tracks)} tracks, each with rising goals. Claim them in order.`,
-			`The last goal of a track also pays {num(FeatConfig.FINAL_EDICTS)} Edicts.`,
-			"Progress never falls: a Rebirth or a weekly reset does not take a feat back.",
+			`There are {num(#FeatConfig.Tracks)} tracks, each with rising goals. Claim them in order. Progress never falls.`,
 			`This Week holds {num(#FeatConfig.Tasks)} weekly tasks. They start over every Monday at midnight UTC.`,
+			`Season: fights and summons earn points, up to {num(FeatConfig.SEASON_DAILY_POINTS)} a day. Every {num(
+				FeatConfig.SEASON_TIER_POINTS
+			)} points is a tier with a reward, {num(FeatConfig.SEASON_TIERS)} tiers in all.`,
+			`A season lasts {num(FeatConfig.SEASON_WEEKS)} weeks. Claim its rewards before it ends.`,
 		},
 		tip = "What you did before Feats arrived already counts for Story, Hard and Dao Seals.",
 	}

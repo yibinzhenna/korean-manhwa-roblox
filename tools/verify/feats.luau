@@ -449,6 +449,134 @@ do
 	check(keptFeats.best.duel == 12 and keptFeats.claimed.duel == 2, "a valid feats key is not kept")
 end
 
+-- Season rules ----------------------------------------------------------------------------------------------
+do
+	local DAILY, TIER, TIERS = Feat.SEASON_DAILY_POINTS, Feat.SEASON_TIER_POINTS, Feat.SEASON_TIERS
+	equal(Feat.SEASON_MAX_POINTS, TIER * TIERS, "SEASON_MAX_POINTS")
+	equal(Feat.seasonId(0), 1, "the first season")
+	equal(Feat.seasonId(Feat.SEASON_WEEKS - 1), 1, "the last week of the first season")
+	equal(Feat.seasonId(Feat.SEASON_WEEKS), 2, "the first week of the second season")
+	equal(Feat.seasonId(-3), 1, "a negative week")
+	for week = 0, 40 do
+		local id = Feat.seasonId(week)
+		check(week < Feat.seasonEndWeek(id), `week {week} is past its season's end`)
+		check(week >= Feat.seasonEndWeek(id) - Feat.SEASON_WEEKS, `week {week} is before its season`)
+	end
+	-- The season can be finished, but not in under half of it.
+	local days = Feat.SEASON_WEEKS * 7
+	check(DAILY * days >= Feat.SEASON_MAX_POINTS, "the season cannot be finished")
+	check(DAILY * days / 2 < Feat.SEASON_MAX_POINTS, "the season is finished in under half its days")
+	-- A day of the capped modes alone (5 Duels, 3 Boss Rush fights, 2 Demon Raids) does not fill the day.
+	local sources: { [string]: number } = {}
+	local seen = 0
+	for _, source in Feat.SeasonSources do
+		check(sources[source.id] == nil, `season source {source.id} is listed twice`)
+		check(source.points >= 1 and source.points == math.floor(source.points), `season source {source.id}: points`)
+		check(#source.label > 0, `season source {source.id}: label`)
+		sources[source.id] = source.points
+		seen += 1
+	end
+	equal(seen, 6, "season sources")
+	check(sources.duel * 5 + sources.rush * 3 + sources.raid * 2 < DAILY, "the capped modes alone fill the day")
+	-- Rewards.
+	local gems, edicts = 0, 0
+	for tier = 1, TIERS do
+		local reward = Feat.seasonReward(tier)
+		check(reward.gems > 0, `season tier {tier} pays no Gems`)
+		if tier == TIERS then
+			equal(reward.gems, Feat.SEASON_FINAL_REWARD.gems, "the final tier's Gems")
+			equal(reward.edicts, Feat.SEASON_FINAL_REWARD.edicts, "the final tier's Edicts")
+		elseif tier % Feat.SEASON_MILESTONE == 0 then
+			equal(reward.gems, Feat.SEASON_MILESTONE_REWARD.gems, `milestone tier {tier}: Gems`)
+			equal(reward.edicts, Feat.SEASON_MILESTONE_REWARD.edicts, `milestone tier {tier}: Edicts`)
+		else
+			equal(reward.gems, Feat.SEASON_TIER_GEMS, `tier {tier}: Gems`)
+			equal(reward.edicts, 0, `tier {tier}: Edicts`)
+		end
+		gems += reward.gems
+		edicts += reward.edicts
+	end
+	check(gems <= 800, `a season pays {gems} Gems, over the 800 budget`)
+	check(edicts <= 10, `a season pays {edicts} Edicts, over the 10 budget`)
+	equal(Feat.seasonTier(0), 0, "tier at 0 points")
+	equal(Feat.seasonTier(TIER - 1), 0, "tier one point short")
+	equal(Feat.seasonTier(TIER), 1, "tier at the first threshold")
+	equal(Feat.seasonTier(1e9), TIERS, "tier past the end")
+
+	local save = Feat.defaultSave()
+	equal(save.season.id, 0, "default season id")
+	equal(Feat.rollSeason(save, 9, 100), true, "rollSeason on a new save")
+	equal(Feat.rollSeason(save, 9, 100), false, "rollSeason twice")
+	equal(Feat.addSeason(save, "nope", 5), false, "an unknown season source")
+	equal(Feat.addSeason(save, "seals", 5), false, "a track that is not a season source")
+	for _, odd in { 0 / 0, "9", {}, -5, false, 0 } :: { any } do
+		equal(Feat.addSeason(save, "duel", odd), false, `addSeason({tostring(odd)})`)
+	end
+	equal(save.season.points, 0, "points after refused adds")
+	equal(Feat.addSeason(save, "duel", 2), true, "addSeason")
+	equal(save.season.points, 2 * sources.duel, "points after two Duel wins")
+	equal(save.season.today, 2 * sources.duel, "today after two Duel wins")
+	equal(Feat.addSeason(save, "summon", 1e9), true, "addSeason up to the day's cap")
+	equal(save.season.points, DAILY, "points at the day's cap")
+	equal(Feat.addSeason(save, "raid", 1), false, "addSeason past the day's cap")
+	equal(Feat.rollSeason(save, 9, 101), true, "rollSeason on the next day")
+	equal(save.season.today, 0, "today on the next day")
+	equal(save.season.points, DAILY, "points on the next day")
+	equal(Feat.seasonClaimable(save.season), Feat.seasonTier(DAILY), "claimable tiers")
+	equal(Feat.pending(save), Feat.seasonTier(DAILY), "pending counts season tiers")
+	local count, reward = Feat.claimSeason(save)
+	equal(count, Feat.seasonTier(DAILY), "claimSeason count")
+	local expected = 0
+	for tier = 1, Feat.seasonTier(DAILY) do
+		expected += Feat.seasonReward(tier).gems
+	end
+	equal(reward and reward.gems, expected, "claimSeason Gems")
+	count, reward = Feat.claimSeason(save)
+	check(count == nil and reward == nil, "claimSeason twice")
+	-- The whole season, day by day: every tier is paid once and the total is the budget.
+	local paidGems, paidEdicts = reward and 0 or expected, 0
+	for day = 102, 101 + days do
+		Feat.rollSeason(save, 9, day)
+		Feat.addSeason(save, "raid", 1000)
+		local _, got = Feat.claimSeason(save)
+		if got then
+			paidGems += got.gems
+			paidEdicts += got.edicts
+		end
+	end
+	equal(save.season.points, Feat.SEASON_MAX_POINTS, "points at the season's cap")
+	equal(save.season.claimed, TIERS, "claimed at the season's end")
+	equal(paidGems, gems, "Gems over a whole season")
+	equal(paidEdicts, edicts, "Edicts over a whole season")
+	equal(Feat.addSeason(save, "raid", 1), false, "addSeason past the season's cap")
+	-- The shared reward tables are not handed out for mutation.
+	equal(Feat.SEASON_FINAL_REWARD.gems, 100, "the final reward changed")
+	equal(Feat.rollSeason(save, 10, 200), true, "rollSeason into the next season")
+	check(
+		save.season.points == 0 and save.season.claimed == 0 and save.season.today == 0,
+		"the season did not start over"
+	)
+	equal(save.season.id, 10, "season id after the roll")
+
+	local clean = Feat.sanitize({
+		season = { id = 9.7, points = TIER * 3 + 5.5, claimed = 99, dayId = 100, today = 1e9 },
+	})
+	equal(clean.season.id, 9, "sanitized season id")
+	equal(clean.season.points, TIER * 3 + 5, "sanitized points")
+	equal(clean.season.claimed, 3, "claims above the tiers reached")
+	equal(clean.season.today, DAILY, "sanitized today")
+	clean = Feat.sanitize({ season = { id = "x", points = -5, claimed = 0 / 0, dayId = {}, today = false } })
+	check(
+		clean.season.id == 0 and clean.season.points == 0 and clean.season.claimed == 0 and clean.season.dayId == 0,
+		"a malformed season"
+	)
+	equal(Feat.sanitize({ season = { points = 1e12 } }).season.points, Feat.SEASON_MAX_POINTS, "points cap")
+	equal(Feat.sanitize({}).season.id, 0, "a save without `season`")
+	local old = Schema.createDefault()
+	old.feats = { best = { duel = 3 }, claimed = {} }
+	equal(Schema.migrate(old).feats.season.points, 0, "an older feats save has no season")
+end
+
 -- The real server script ------------------------------------------------------------------------------------
 do
 	local source = fs.readFile("src/ServerScriptService/Feats/Feats.server.luau")
@@ -731,6 +859,103 @@ do
 		clock = NOW
 	end
 
+	-- The season: counted by the server, capped by the day, paid once per tier, started over every
+	-- SEASON_WEEKS weeks.
+	do
+		clock = NOW
+		local DAILY, TIER = Feat.SEASON_DAILY_POINTS, Feat.SEASON_TIER_POINTS
+		local seasonEnd = Tower.WEEK_EPOCH
+			+ Feat.seasonEndWeek(Feat.seasonId(Tower.getWeekId(NOW))) * Tower.SECONDS_PER_WEEK
+		local raider = join("season")
+		local before = { gems = granted.gems, edicts = granted.edicts }
+		local snapshot = last(raider)
+		equal(snapshot.season.points, 0, "a new season has points")
+		equal(snapshot.seasonLeft, seasonEnd - NOW, "seasonLeft")
+		check(
+			snapshot.seasonLeft > 0 and snapshot.seasonLeft <= Feat.SEASON_WEEKS * Tower.SECONDS_PER_WEEK,
+			"seasonLeft range"
+		)
+		send(raider, Actions.ClaimSeason)
+		equal(granted.gems, before.gems, "a season claim with no tier was paid")
+
+		Progress.add(raider, "raid", 1)
+		equal(last(raider).season.points, 10, "a Demon Raid's season points")
+		Progress.reach(raider, "tower", 50)
+		equal(last(raider).season.points, 10, "a reached metric earned season points")
+		Progress.add(raider, "nope", 50)
+		equal(last(raider).season.points, 10, "an unknown metric earned season points")
+		Progress.add(raider, "raid", 1000)
+		equal(last(raider).season.points, DAILY, "the day's cap")
+		equal(last(raider).season.today, DAILY, "today at the cap")
+		local sent = #sync.sent
+		Progress.add(raider, "raid", 1)
+		equal(#sync.sent, sent, "points past the cap were synced")
+
+		local tiers = Feat.seasonTier(DAILY)
+		local gems = 0
+		for tier = 1, tiers do
+			gems += Feat.seasonReward(tier).gems
+		end
+		-- Whatever else the client sends is ignored: the server pays the tiers it counted.
+		send(raider, Actions.ClaimSeason, 30, { points = 1e9 })
+		local _, notice = last(raider)
+		equal(granted.gems, before.gems + gems, "the season claim's Gems")
+		equal(last(raider).season.claimed, tiers, "claimed after the season claim")
+		check(notice and notice.ok == true, "a season claim has no notice")
+		send(raider, Actions.ClaimSeason)
+		equal(granted.gems, before.gems + gems, "a season claim was paid twice")
+		local save = saved(raider)
+		equal(save.season.points, DAILY, "saved season points")
+		equal(save.season.claimed, tiers, "saved season claims")
+		equal(save.season.id, Feat.seasonId(Tower.getWeekId(NOW)), "saved season id")
+
+		-- The next day the cap is back; the points and claims stay.
+		clock = NOW + 86400
+		if clock < seasonEnd then
+			Progress.add(raider, "duel", 1)
+			equal(last(raider).season.points, DAILY + 4, "points on the next day")
+			equal(last(raider).season.today, 4, "today on the next day")
+			equal(last(raider).season.claimed, tiers, "claims on the next day")
+		else
+			table.insert(failures, "the fixture's next day is in another season")
+		end
+
+		-- A new season starts from nothing; a tier left unclaimed is gone.
+		Progress.add(raider, "raid", 1000)
+		check(Feat.seasonTier(last(raider).season.points) > tiers, "the fixture has no unclaimed tier")
+		clock = seasonEnd
+		local paid = granted.gems
+		send(raider, Actions.ClaimSeason)
+		equal(granted.gems, paid, "last season's tier was paid in the new season")
+		snapshot = last(raider)
+		check(snapshot.season.points == 0 and snapshot.season.claimed == 0, "the season did not start over")
+		equal(snapshot.seasonLeft, Feat.SEASON_WEEKS * Tower.SECONDS_PER_WEEK, "seasonLeft at the start of a season")
+
+		-- A save from an older season starts fresh on join; one from this season is kept.
+		local stale = join("stale season", function(profile: any)
+			profile.feats = {
+				season = { id = Feat.seasonId(Tower.getWeekId(NOW)), points = 500, claimed = 2, dayId = 1, today = 50 },
+			}
+		end)
+		equal(last(stale).season.points, 0, "last season's points were kept on join")
+		clock = NOW
+		local kept = join("kept season", function(profile: any)
+			profile.feats = {
+				season = {
+					id = Feat.seasonId(Tower.getWeekId(NOW)),
+					points = 500,
+					claimed = 2,
+					dayId = math.floor(NOW / 86400),
+					today = 50,
+				},
+			}
+		end)
+		equal(last(kept).season.points, 500, "this season's points on join")
+		equal(last(kept).season.claimed, 2, "this season's claims on join")
+		equal(last(kept).season.today, 50, "today's points on join")
+		equal(TIER > 0, true, "tier points")
+	end
+
 	-- Leaving releases the save section and clears the state.
 	do
 		local count = #released
@@ -778,6 +1003,17 @@ do
 			end
 		end
 	end
+	-- Season: every source has exactly one place that counts it.
+	local seasonHooks = table.clone(weeklyHooks)
+	seasonHooks.raid = "src/ServerScriptService/Raid.server.luau"
+	for _, source in Feat.SeasonSources do
+		local path = seasonHooks[source.id]
+		check(path ~= nil, `season source {source.id} has no hook`)
+		if path then
+			local _, count = string.gsub(fs.readFile(path), `FeatProgress%.add%(player, "{source.id}",`, "")
+			equal(count, 1, `{path}: FeatProgress.add calls for {source.id}`)
+		end
+	end
 	local hook = fs.readFile("src/ServerScriptService/Feats/FeatProgress.luau")
 	check(
 		string.find(hook, "require(", 1, true) == nil,
@@ -793,6 +1029,10 @@ do
 	check(
 		string.find(panel, "actionRemote:FireServer(Actions.ClaimWeekly, weekly.id)", 1, true) ~= nil,
 		"panel: weekly claim payload"
+	)
+	check(
+		string.find(panel, "actionRemote:FireServer(Actions.ClaimSeason)", 1, true) ~= nil,
+		"panel: season claim payload"
 	)
 	local _, fires = string.gsub(panel, "FireServer%(", "")
 	local _, named = string.gsub(panel, "actionRemote:FireServer%(Actions%.%a+[,%)]", "")

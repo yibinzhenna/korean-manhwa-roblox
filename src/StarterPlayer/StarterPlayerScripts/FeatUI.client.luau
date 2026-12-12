@@ -1,8 +1,8 @@
 --!strict
 
--- 功績 Feats: a dark lacquer board with two tabs, the long tracks and this week's tasks. Each row shows a
+-- 功績 Feats: a dark lacquer board with three tabs: the long tracks, this week's tasks and the season. Each row shows a
 -- goal, the progress toward it, what it pays and a Claim button. Opened from the Tower board. Display only: the client sends an action name and,
--- for a claim, the track's or task's id; the progress, the tier and the reward are decided by the Feats service.
+-- for a track or task claim, its id; the progress, the tier and the reward are decided by the Feats service.
 -- Opens when LocalPlayer.ActivePanel == "Feats".
 
 local GuiService = game:GetService("GuiService")
@@ -193,8 +193,11 @@ InfoTip.attachBeside(closeButton, "Feats")
 local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
 rule.BackgroundTransparency = 0.3
 
--- Two tabs share the rows: the long tracks and this week's tasks.
-local TABS = { "Feats", "This Week" }
+-- Three tabs share the rows: the long tracks, this week's tasks and the season.
+local TABS = { "Feats", "This Week", "Season" }
+local SEASON_TAB = 3
+-- Season rows: the tier (with the Claim button), today's points, then the ways to earn two to a row.
+local SEASON_ROWS = 2 + math.ceil(#FeatConfig.SeasonSources / 2)
 local activeTab = 1
 local tabButtons: { TextButton } = {}
 local onTab: (index: number) -> ()
@@ -202,8 +205,8 @@ for index, text in TABS do
 	local tab = Instance.new("TextButton")
 	tab.Name = `Tab_{index}`
 	tab.AutoButtonColor = false
-	tab.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
-	tab.Position = UDim2.new((index - 1) * 0.5, if index == 1 then 16 else 4, 0, TABS_TOP)
+	tab.Size = UDim2.new(1 / #TABS, -14, 0, Viewport.TOUCH_MIN)
+	tab.Position = UDim2.new((index - 1) / #TABS, 16 - (index - 1) * 9, 0, TABS_TOP)
 	tab.BackgroundColor3 = Colors.LacquerHover
 	tab.FontFace = Faces.Button
 	tab.TextSize = TextSize.Small
@@ -223,7 +226,7 @@ end
 type Row = { name: TextLabel, detail: TextLabel, button: TextButton }
 local rows: { Row } = {}
 local onClaim: (index: number) -> ()
-for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks) do
+for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks, SEASON_ROWS) do
 	local strip = frame(
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
@@ -284,6 +287,7 @@ local function renderRow(row: Row, name: string, detail: string, done: boolean, 
 	row.name.Text = name
 	row.name.TextColor3 = if done then DIM elseif ready then GOLD else CREAM
 	row.detail.Text = detail
+	row.button.Visible = true
 	row.button.Text = if done then "Done" else "Claim"
 	row.button.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
 	row.button.TextColor3 = if ready then CREAM else DIM
@@ -316,7 +320,12 @@ local function weekSave(): FeatConfig.SaveData?
 	if not s then
 		return nil
 	end
-	return { best = {}, claimed = {}, week = { id = 0, progress = s.week.progress, claimed = s.week.claimed } }
+	return {
+		best = {},
+		claimed = {},
+		week = { id = 0, progress = s.week.progress, claimed = s.week.claimed },
+		season = { id = 0, points = 0, claimed = 0, dayId = 0, today = 0 },
+	}
 end
 
 local function renderTask(row: Row, weekly: FeatConfig.Task)
@@ -330,6 +339,48 @@ local function renderTask(row: Row, weekly: FeatConfig.Task)
 	end
 end
 
+-- A season row that only tells: no button.
+local function renderNote(row: Row, name: string, detail: string)
+	renderRow(row, name, detail, false, false)
+	row.button.Visible = false
+end
+
+local function renderSeason(row: Row, index: number)
+	local s = snapshot
+	local season = if s then s.season else { points = 0, claimed = 0, today = 0 }
+	if index == 1 then
+		local tier = FeatConfig.seasonTier(season.points)
+		local waiting = tier - season.claimed
+		local name = `Season tier {tier} / {FeatConfig.SEASON_TIERS}`
+		if waiting > 0 then
+			name ..= if waiting == 1 then " · 1 reward waiting" else ` · {waiting} rewards waiting`
+		end
+		if tier >= FeatConfig.SEASON_TIERS then
+			renderRow(row, name, "The season is complete.", waiting <= 0, waiting > 0)
+			return
+		end
+		local into = season.points - tier * FeatConfig.SEASON_TIER_POINTS
+		local nextReward = FeatConfig.formatReward(FeatConfig.seasonReward(tier + 1))
+		renderRow(
+			row,
+			name,
+			`{into} / {FeatConfig.SEASON_TIER_POINTS} to tier {tier + 1} · {nextReward}`,
+			false,
+			waiting > 0
+		)
+	elseif index == 2 then
+		renderNote(
+			row,
+			`Today: {season.today} / {FeatConfig.SEASON_DAILY_POINTS} points`,
+			"The daily points return at midnight UTC."
+		)
+	else
+		local first = FeatConfig.SeasonSources[(index - 3) * 2 + 1]
+		local second = FeatConfig.SeasonSources[(index - 3) * 2 + 2]
+		renderNote(row, `{first.label} +{first.points}`, if second then `{second.label} +{second.points}` else "")
+	end
+end
+
 local function render()
 	for index, tab in tabButtons do
 		tab.BackgroundColor3 = if index == activeTab then Colors.Cinnabar else Colors.LacquerHover
@@ -339,11 +390,18 @@ local function render()
 		local track = FeatConfig.Tracks[index]
 		local weekly = FeatConfig.Tasks[index]
 		local strip = row.button.Parent :: Frame
-		strip.Visible = if activeTab == 1 then track ~= nil else weekly ~= nil
-		if activeTab == 1 and track then
-			renderTrack(row, track)
-		elseif activeTab == 2 and weekly then
-			renderTask(row, weekly)
+		if activeTab == SEASON_TAB then
+			strip.Visible = index <= SEASON_ROWS
+			if index <= SEASON_ROWS then
+				renderSeason(row, index)
+			end
+		else
+			strip.Visible = if activeTab == 1 then track ~= nil else weekly ~= nil
+			if activeTab == 1 and track then
+				renderTrack(row, track)
+			elseif activeTab == 2 and weekly then
+				renderTask(row, weekly)
+			end
 		end
 	end
 end
@@ -352,6 +410,10 @@ local function showSubtitle()
 	local s = snapshot
 	if activeTab == 1 then
 		subtitle.Text = "Long goals. Each pays once, in order."
+	elseif activeTab == SEASON_TAB then
+		subtitle.Text = if s
+			then `Season ends in {formatLeft(s.seasonLeft)}. Claim before then.`
+			else "Earn points, climb tiers, claim before the season ends."
 	elseif s then
 		subtitle.Text = `Weekly tasks. New ones in {formatLeft(s.weekLeft)}.`
 	else
@@ -405,6 +467,10 @@ onClaim = function(index: number)
 		local track = FeatConfig.Tracks[index]
 		if track and (s.claimed[track.id] or 0) < FeatConfig.reached(track, s.best[track.id] or 0) then
 			actionRemote:FireServer(Actions.Claim, track.id)
+		end
+	elseif activeTab == SEASON_TAB then
+		if index == 1 and FeatConfig.seasonTier(s.season.points) > s.season.claimed then
+			actionRemote:FireServer(Actions.ClaimSeason)
 		end
 	else
 		local weekly = FeatConfig.Tasks[index]

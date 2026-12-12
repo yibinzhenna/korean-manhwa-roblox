@@ -2,7 +2,7 @@
 
 -- Remote names and payload types for 功績 Feats.
 -- Client -> server: FeatAction:FireServer(action, id?). The id only names which track's next tier or which
--- weekly task to claim; the progress, the tier and the reward are the server's.
+-- weekly task to claim (a season claim has none); the progress, the tier and the reward are the server's.
 -- Server -> client: FeatSync:FireClient(snapshot, notice?).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +15,9 @@ export type Snapshot = {
 	week: { progress: { [string]: number }, claimed: { [string]: boolean } },
 	-- Seconds until the weekly tasks start over.
 	weekLeft: number,
+	season: { points: number, claimed: number, today: number },
+	-- Seconds until the season ends.
+	seasonLeft: number,
 }
 
 export type Notice = {
@@ -32,6 +35,7 @@ local FeatRemotes = {
 		Refresh = "refresh",
 		Claim = "claim", -- (trackId: string)
 		ClaimWeekly = "claimWeekly", -- (taskId: string)
+		ClaimSeason = "claimSeason", -- every season tier reached and not yet paid
 	},
 }
 
