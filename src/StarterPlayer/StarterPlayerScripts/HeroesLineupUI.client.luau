@@ -16,6 +16,7 @@ local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
+local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
@@ -2799,9 +2800,13 @@ local function renderArchive()
 			TextSize = TS.Small,
 		}, "dark")
 	end
-	local reward = if nextMilestone
-		then `Next chest at {nextMilestone.owned} heroes: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Jade Gems, {nextMilestone.shards} shards`
-		else "Every Archive chest claimed."
+	-- 英雄譜 Collection bonus, then the next chest.
+	local reward = CollectionConfig.describe(owned)
+		.. (
+			if nextMilestone
+				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Jade Gems, {nextMilestone.shards} shards`
+				else " Every Archive chest claimed."
+		)
 	local narrow = Viewport.isPhone()
 	label(archiveFooter, reward, {
 		Position = if narrow then UDim2.fromOffset(0, 108) else UDim2.fromOffset(650, 4),
