@@ -6,7 +6,7 @@
 --   * Funnels (Shared/AnalyticsFunnel): onboarding (Joined -> each guide step) and story stage milestones.
 --   * Custom events (AnalyticsFunnel.Events): TutorialSkipped, Summon (value = pulls), Rebirth (value =
 --     rebirth count), and mode use (duel wins, Tower floors, raids, Boss Rush wins, Hard clears, story
---     losses, gift codes, return gifts), sent by other services through Analytics/AnalyticsHook.
+--     losses, gift codes, return gifts, shop purchases, play-time gifts, ranking prizes), sent by other services through Analytics/AnalyticsHook.
 --
 -- Every AnalyticsService call is wrapped: a throttled or failed log must never reach gameplay.
 

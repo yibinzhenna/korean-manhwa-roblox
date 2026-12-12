@@ -16,6 +16,7 @@ local LeaderboardRemotes = require(ReplicatedStorage.Shared.LeaderboardRemotes)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local LeaderboardScores = require(script.Parent.LeaderboardScores)
 local LeaderboardService = require(script.Parent.LeaderboardService)
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local STAGE_ATTRIBUTE = "BattleHighestStage"
@@ -106,6 +107,7 @@ local function payPrize(player: Player, save: LeaderboardConfig.PrizeSave)
 			if granted then
 				local prize: LeaderboardRemotes.Prize = { gems = gems, places = places }
 				prizeRemote:FireClient(player, prize)
+				AnalyticsHook.record(player, "RankPrize", gems)
 				return
 			elseif granted == nil then
 				return

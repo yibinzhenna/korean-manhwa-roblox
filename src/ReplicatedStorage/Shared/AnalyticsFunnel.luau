@@ -47,6 +47,14 @@ AnalyticsFunnel.Events = {
 	ReturnGift = "ReturnGift",
 	-- Value: floors a Tower Swift Ascent skipped.
 	TowerSweep = "TowerSweep",
+	-- Gem shop. Value: Gems charged. A Daily Deal purchase is DailyDeal, any other is ShopBuy.
+	ShopBuy = "ShopBuy",
+	DailyDeal = "DailyDeal",
+	-- Value: Gems paid by a play-time gift claim / by last week's ranking prize.
+	PlaytimeGift = "PlaytimeGift",
+	RankPrize = "RankPrize",
+	-- A destined hero was named in the Summoning Hall.
+	DestinedHero = "DestinedHero",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"

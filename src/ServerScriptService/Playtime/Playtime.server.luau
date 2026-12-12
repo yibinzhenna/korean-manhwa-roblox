@@ -12,6 +12,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
 local PlaytimeRemotes = require(ReplicatedStorage.Shared.PlaytimeRemotes)
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "playtime"
@@ -78,6 +79,7 @@ local function onAction(player: Player, action: unknown)
 		local gems = PlaytimeConfig.claim(save)
 		if gems > 0 then
 			grantGems(player, gems)
+			AnalyticsHook.record(player, "PlaytimeGift", gems)
 		end
 	elseif action ~= Actions.Refresh then
 		return
