@@ -15,6 +15,7 @@ local GearConfig = require(ReplicatedStorage.GearConfig)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
+local RedeemConfig = require(ReplicatedStorage.Shared.RedeemConfig)
 local SectConfig = require(ReplicatedStorage.Shared.SectConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local StoryActs = require(ReplicatedStorage.Shared.StoryActs)
@@ -57,6 +58,7 @@ export type Profile = {
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
+	redeem: RedeemConfig.SaveData,
 	onboardingStep: number,
 }
 
@@ -97,6 +99,7 @@ function ProfileSchema.createDefault(): Profile
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
 		archive = ArchiveConfig.createDefault(),
+		redeem = RedeemConfig.createDefault(),
 		onboardingStep = 0,
 	}
 end
@@ -236,6 +239,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		rebirth = RebirthConfig.sanitize(data.rebirth),
 		-- Optional Archive of Deeds key added without a version bump; missing data starts with no deeds sealed.
 		archive = ArchiveConfig.sanitize(data.archive),
+		-- Optional Gift codes key added without a version bump; missing data starts with no code used.
+		redeem = RedeemConfig.sanitize(data.redeem),
 		onboardingStep = 0,
 	}
 	-- Optional key added without a version bump; missing or invalid data falls back to an empty sect.

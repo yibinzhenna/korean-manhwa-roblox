@@ -494,13 +494,29 @@ end
 -- Shop page ---------------------------------------------------------------------
 
 local shopPage = pages.Shop
+-- The intro line wraps to two lines beside the Gift Code button.
+local SHOP_INTRO_HEIGHT = 44
+local SHOP_GIFT_WIDTH = 140
 label(
 	shopPage,
 	"Gems are earned from story clears and act milestones. Exchange them for Coins, summon stones, or scrolls.",
-	UDim2.new(1, 0, 0, 20),
+	UDim2.new(1, -SHOP_GIFT_WIDTH - 12, 0, SHOP_INTRO_HEIGHT),
 	{ textSize = 15, color = Palette.PaperDim }
 )
-local shopColumns = frame(shopPage, UDim2.new(1, 0, 1, -30), UDim2.fromOffset(0, 30))
+-- Opens the 禮券 Gift Code panel (RedeemUI).
+local giftButton = button(
+	shopPage,
+	"Gift Code",
+	UDim2.fromOffset(SHOP_GIFT_WIDTH, if Viewport.isPhone() then Viewport.TOUCH_MIN else 30),
+	"ghost",
+	function() end
+)
+giftButton.Name = "GiftCode"
+giftButton.AnchorPoint = Vector2.new(1, 0)
+giftButton.Position = UDim2.fromScale(1, 0)
+PanelRouter.opener(giftButton, "Redeem")
+local shopColumns =
+	frame(shopPage, UDim2.new(1, 0, 1, -(SHOP_INTRO_HEIGHT + 8)), UDim2.fromOffset(0, SHOP_INTRO_HEIGHT + 8))
 
 local function renderShop()
 	local state = snapshot
