@@ -9217,7 +9217,7 @@ do
 		for _, episode in config.Episodes do
 			seen[episode.id] = true
 		end
-		local snapshot = { highestStage = finale - 1, seenEpisodes = seen, teamPower = 1 }
+		local snapshot = { highestStage = finale - 1, hardStage = 0, seenEpisodes = seen, teamPower = 1 }
 		toClient(storySync, snapshot)
 		asClient(function()
 			METHODS.SetAttribute(player, "ActivePanel", "Storyline")
@@ -9227,6 +9227,33 @@ do
 		local storyGui = METHODS.FindFirstChild(playerGui, "StorylineScroll")
 		local row = storyGui and METHODS.FindFirstChild(storyGui, `Stage{finale}`, true)
 		local button = row and METHODS.FindFirstChild(row, "Challenge")
+		-- The finale is a Normal first clear: leave 險境 Hard mode if an earlier press switched to it, after
+		-- checking the switch works both ways.
+		local mode = storyGui and METHODS.FindFirstChild(storyGui, "Mode", true)
+		if not mode then
+			fail(where, "the Storyline panel has no Hard mode switch")
+		else
+			local before = mode.Text
+			for _ = 1, 2 do
+				spawnIn(clientCtx, function()
+					fireIfExists(mode, "Activated", nil, 1)
+				end)
+				ltask.wait(SETTLE)
+				if mode.Text == before then
+					fail(where, `the Hard mode switch stayed on "{before}" with every stage cleared but the finale`)
+				end
+				before = mode.Text
+			end
+			if mode.Text == "Hard" then
+				spawnIn(clientCtx, function()
+					fireIfExists(mode, "Activated", nil, 1)
+				end)
+				ltask.wait(SETTLE)
+			end
+			if mode.Text ~= "Normal" then
+				fail(where, `the Hard mode switch reads "{mode.Text}", not Normal`)
+			end
+		end
 		if not button then
 			fail(where, `no Challenge button for finale stage {finale}`)
 		else
@@ -9360,6 +9387,7 @@ do
 			end
 			toClient(storyResult, {
 				stage = finale,
+				hard = false,
 				outcome = "victory",
 				firstClear = true,
 				rounds = 6,
@@ -9380,7 +9408,7 @@ do
 			waitUntil(2, function()
 				return not dialogue.isPlaying() and button.Text ~= ""
 			end)
-			toClient(storySync, { highestStage = finale, seenEpisodes = seen, teamPower = 1 })
+			toClient(storySync, { highestStage = finale, hardStage = 0, seenEpisodes = seen, teamPower = 1 })
 			ltask.wait(SETTLE)
 			spawnIn(clientCtx, function()
 				fireIfExists(button, "Activated", nil, 1)

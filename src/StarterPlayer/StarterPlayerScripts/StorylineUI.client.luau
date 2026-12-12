@@ -57,6 +57,7 @@ local SANS = UITheme.Faces.Body
 local SANS_BOLD = UITheme.Faces.Button
 
 local PANEL_SIZE = Vector2.new(600, 640)
+local MODE_WIDTH = 84
 -- The stage is fought in the arena: the fight must start within START_TIMEOUT of the challenge, and its
 -- result must arrive within FIGHT_TIMEOUT of that (15 rounds at 1x speed run a little over a minute).
 local START_TIMEOUT = 10
@@ -232,7 +233,7 @@ new("Frame", {
 
 -- Act selector tabs: one fixed-width tab per act in a row that scrolls sideways. The plaque above names the act.
 local tabBar = new("ScrollingFrame", {
-	Size = UDim2.new(1, -44, 0, 32),
+	Size = UDim2.new(1, -44 - MODE_WIDTH - 8, 0, 32),
 	Position = UDim2.fromOffset(22, 102),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
@@ -249,6 +250,26 @@ new("UIListLayout", {
 }, tabBar)
 local tabs: { [number]: TextButton } = {}
 local render: () -> ()
+
+-- 險境 Hard mode switch, at the end of the act tabs. The server decides what Hard allows.
+local hardMode = false
+local modeButton: TextButton = new("TextButton", {
+	Name = "Mode",
+	Size = UDim2.fromOffset(MODE_WIDTH, 32),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -22, 0, 102),
+	FontFace = SANS_BOLD,
+	TextSize = 15,
+	Text = "Normal",
+}, body)
+Viewport.touchRow(modeButton, 32)
+MurimFrame.button(modeButton, { textStroke = false })
+modeButton.Activated:Connect(function()
+	if not busy then
+		hardMode = not hardMode
+		render()
+	end
+end)
 for _, act in StorylineConfig.Acts do
 	local tab: TextButton = new("TextButton", {
 		Size = UDim2.new(0, 84, 1, 0),
@@ -285,7 +306,7 @@ local notice = text(body, {
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
 
-type StageRow = { frame: Frame, button: TextButton, status: TextLabel, power: TextLabel }
+type StageRow = { frame: Frame, button: TextButton, status: TextLabel, power: TextLabel, normalPower: string }
 local rows: { [number]: StageRow } = {}
 local episodeHeaders: { [Frame]: number } = {}
 local onChallenge: (index: number) -> ()
@@ -334,10 +355,11 @@ for _, episode in StorylineConfig.Episodes do
 			FontFace = SERIF_BOLD,
 			TextSize = 18,
 		})
+		local normalPower = `{stage.boss.name} · Rec. power {formatNumber(StorylineConfig.recommendedPower(index))}`
 		local power = text(row, {
 			Size = UDim2.new(1, -200, 0, 18),
 			Position = UDim2.fromOffset(68, 30),
-			Text = `{stage.boss.name} · Rec. power {formatNumber(StorylineConfig.recommendedPower(index))}`,
+			Text = normalPower,
 			TextSize = 15,
 			TextColor3 = C.InkSoft,
 		})
@@ -359,7 +381,7 @@ for _, episode in StorylineConfig.Episodes do
 		button.Activated:Connect(function()
 			onChallenge(index)
 		end)
-		rows[index] = { frame = row, button = button, status = status, power = power }
+		rows[index] = { frame = row, button = button, status = status, power = power, normalPower = normalPower }
 	end
 end
 
@@ -377,8 +399,18 @@ render = function()
 	local actTotal = act.lastStage - act.firstStage + 1
 	-- Act I has no act before it, and the first render runs before the server's snapshot arrives.
 	local previousAct = StorylineConfig.getAct(act.number - 1)
-	progressLabel.Text = if actOpen
-		then `Cleared {actCleared} / {actTotal}  ·  Team power {formatNumber(teamPower)}`
+	local hardOpen = s ~= nil and StorylineConfig.isHardOpen(s)
+	local hard = hardMode and hardOpen
+	local hardHighest = if s then s.hardStage else 0
+	if hard then
+		actCleared = math.clamp(hardHighest - act.firstStage + 1, 0, actTotal)
+	end
+	modeButton.Text = if hard then "Hard" else "Normal"
+	modeButton.BackgroundColor3 = if hard then C.Seal elseif hardOpen then C.Lacquer else C.ParchmentShade
+	modeButton.TextColor3 = if hardOpen then C.Cream else C.InkSoft
+	progressLabel.Text = if hard
+		then `Hard · Cleared {actCleared} / {actTotal}  ·  Team power {formatNumber(teamPower)}`
+		elseif actOpen then `Cleared {actCleared} / {actTotal}  ·  Team power {formatNumber(teamPower)}`
 		elseif previousAct then `Sealed · Clear Act {previousAct.numeral} to enter`
 		else "Unrolling the chronicle…"
 	for number, tab in tabs do
@@ -395,6 +427,28 @@ render = function()
 	for index, row in rows do
 		local stage = StorylineConfig.getStage(index) :: Stage
 		row.frame.Visible = stage.actNumber == selectedAct
+		if hard and s then
+			-- Only the selected act's rows are worked out: the Hard squad is rebuilt for each one.
+			if not row.frame.Visible then
+				continue
+			end
+			local cleared = index <= hardHighest
+			local open = StorylineConfig.isHardStageUnlocked(s, index)
+			local needed = StorylineConfig.hardRecommendedPower(index)
+			row.button.Text = if cleared then "Replay" elseif open then "Challenge" else "Locked"
+			row.button.BackgroundColor3 = if cleared then C.Lacquer elseif open then C.Seal else C.ParchmentShade
+			row.button.TextColor3 = if open then C.Cream else C.InkSoft
+			row.button.AutoButtonColor = open and not busy
+			row.status.Text = if cleared
+				then "Hard cleared"
+				elseif index > highest then "Clear it on Normal first"
+				else `Hard clear: {rewardText(StorylineConfig.hardRewards(index))}`
+			row.status.TextColor3 = if cleared then C.Jade else C.Seal
+			row.power.Text = `{stage.boss.name} · Hard power {formatNumber(needed)}`
+			row.power.TextColor3 = if open and not cleared and teamPower < needed then C.Seal else C.InkSoft
+			continue
+		end
+		row.power.Text = row.normalPower
 		local cleared = index <= highest
 		local open = s ~= nil and StorylineConfig.isStageUnlocked(s, index)
 		row.button.Text = if cleared then "Replay" elseif open then "Challenge" else "Locked"
@@ -453,11 +507,11 @@ end
 
 -- Scene flow -------------------------------------------------------------------------------------
 
-local function waitForResult(index: number): Result?
+local function waitForResult(index: number, hard: boolean): Result?
 	local start = os.clock()
 	while os.clock() - start < (if fightStarted then FIGHT_TIMEOUT else START_TIMEOUT) do
 		local result = latestResult
-		if result and result.stage == index then
+		if result and result.stage == index and result.hard == hard then
 			return result
 		end
 		task.wait(0.1)
@@ -474,14 +528,21 @@ end
 onChallenge = function(index: number)
 	local s = snapshot
 	local stage = StorylineConfig.getStage(index)
-	if busy or not s or not stage or not StorylineConfig.isStageUnlocked(s, index) then
+	if busy or not s or not stage then
+		return
+	end
+	local hard = hardMode and StorylineConfig.isHardOpen(s)
+	local unlocked = if hard
+		then StorylineConfig.isHardStageUnlocked(s, index)
+		else StorylineConfig.isStageUnlocked(s, index)
+	if not unlocked then
 		return
 	end
 	busy = true
 	render()
 
 	local episode = StorylineConfig.getEpisodeForStage(index)
-	if episode and index == episode.firstStage and not s.seenEpisodes[episode.id] then
+	if not hard and episode and index == episode.firstStage and not s.seenEpisodes[episode.id] then
 		playScene({ lines = episode.opening })
 		send(Actions.MarkEpisodeSeen, episode.id)
 	end
@@ -489,7 +550,7 @@ onChallenge = function(index: number)
 	-- Presentation only: the server decides the fight when Actions.Challenge is sent below.
 	local act = StorylineConfig.getActForStage(index)
 	-- The finale card is for the first attempt on an act's last stage; replays keep only the boss entrance.
-	if act and index == act.lastStage and index > s.highestStage and BossEntrance.has(stage.boss) then
+	if not hard and act and index == act.lastStage and index > s.highestStage and BossEntrance.has(stage.boss) then
 		gui.Enabled = false
 		BossEntrance.finaleCard(act, stage.boss)
 		gui.Enabled = true
@@ -502,7 +563,7 @@ onChallenge = function(index: number)
 
 	local lastLine = StorylineConfig.getVersusLine(stage)
 	playScene({
-		title = stage.name,
+		title = if hard then `{stage.name} · Hard` else stage.name,
 		subtitle = `Act {(StorylineConfig.getActForStage(index) :: Act).numeral} · Stage {StorylineConfig.stageNumberInAct(
 			index
 		)} · {stage.boss.name}, {stage.boss.title}`,
@@ -516,8 +577,8 @@ onChallenge = function(index: number)
 	fightStarted = false
 	PanelRouter.close(PANEL_NAME)
 	task.wait(0.2)
-	send(Actions.Challenge, index)
-	local result = waitForResult(index)
+	send(if hard then Actions.ChallengeHard else Actions.Challenge, index)
+	local result = waitForResult(index, hard)
 	-- Come back for the outcome scene unless the player opened another panel during the fight.
 	if PanelRouter.current() == PanelRouter.NONE then
 		PanelRouter.open(PANEL_NAME)
@@ -535,7 +596,7 @@ onChallenge = function(index: number)
 			lines = victoryLines,
 		})
 		local nextAct = if act then StorylineConfig.getAct(act.number + 1) else nil
-		if result.firstClear and act and nextAct and index == act.lastStage then
+		if not hard and result.firstClear and act and nextAct and index == act.lastStage then
 			selectedAct = nextAct.number
 			showNotice(`Act {nextAct.numeral} · {nextAct.title} is open.`)
 		end
