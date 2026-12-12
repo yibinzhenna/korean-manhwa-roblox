@@ -254,6 +254,7 @@ define("Storyline", function(): Entry
 			`The first win on a stage pays a reward, once. Stage 1 pays {pay(StorylineConfig.Stages[1])}; Stage {num(
 				count
 			)} pays {pay(StorylineConfig.Stages[count])}.`,
+			`After stage {num(StorylineConfig.HARD_UNLOCK_STAGE)}, the Normal button switches to Hard: cleared stages return in order with stronger foes and pay a second, smaller reward, once.`,
 		},
 		tip = "Stuck on a boss? Level up your heroes or wake a new bond, then try again.",
 	}

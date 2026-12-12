@@ -162,8 +162,11 @@ local function buildAllies(player: Player): { Unit }
 	return BattleConfig.buildSquad(readLineup(player), readSquadLevel(player))
 end
 
-local function buildEnemies(stageIndex: number): { Unit }
-	local enemies = BattleConfig.buildSquad(StorylineConfig.buildEnemyTemplates(stageIndex), 1)
+local function buildEnemies(stageIndex: number, hard: boolean): { Unit }
+	local templates = if hard
+		then StorylineConfig.buildHardEnemyTemplates(stageIndex)
+		else StorylineConfig.buildEnemyTemplates(stageIndex)
+	local enemies = BattleConfig.buildSquad(templates, 1)
 	for slot, unit in enemies do
 		unit.side = "enemy"
 		unit.uid = `e{slot}`
@@ -183,7 +186,12 @@ end
 
 -- Fights the stage in the player's arena and yields until it ends. Nil when it could not be fought (the
 -- arena service is missing, the player left, or a Storyline fight is already queued).
-local function fight(player: Player, stageIndex: number, stageName: string): (StorylineRemotes.Outcome?, number)
+local function fight(
+	player: Player,
+	stageIndex: number,
+	stageName: string,
+	hard: boolean
+): (StorylineRemotes.Outcome?, number)
 	local bridge = ServerStorage:FindFirstChild("ArenaBattleBridge")
 	local run = if bridge then bridge:FindFirstChild("RunStoryline") else nil
 	if not (run and run:IsA("BindableFunction")) then
@@ -191,7 +199,7 @@ local function fight(player: Player, stageIndex: number, stageName: string): (St
 		return nil, 0
 	end
 	local ok, outcome, rounds = pcall(function(): (unknown, unknown)
-		return run:Invoke(player, stageIndex, stageName, buildEnemies(stageIndex))
+		return run:Invoke(player, stageIndex, stageName, buildEnemies(stageIndex, hard))
 	end)
 	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") and type(rounds) == "number" then
 		return outcome :: StorylineRemotes.Outcome, rounds
@@ -219,10 +227,14 @@ local function invokeEconomy(player: Player, bridgeFunction: string, amount: num
 	end
 end
 
-local function grantRewards(player: Player, stageIndex: number, rewards: StorylineConfig.Rewards)
+-- `hard` rewards carry Spirit Iron as a plain amount; a Normal first clear pays it from the story cache.
+local function grantRewards(player: Player, stageIndex: number, rewards: StorylineConfig.Rewards, hard: boolean)
 	invokeEconomy(player, "GrantCoins", rewards.coins)
 	invokeEconomy(player, "GrantGems", rewards.gems)
-	if rewards.spiritIron then
+	local spiritIron = rewards.spiritIron
+	if hard and spiritIron and spiritIron > 0 then
+		GearService.grantSpiritIron(player, spiritIron)
+	elseif not hard and spiritIron then
 		GearService.grantArenaRewards(player, "story", stageIndex, true)
 	end
 
@@ -260,17 +272,21 @@ local function sync(player: Player)
 	end
 	local snapshot: StorylineRemotes.Snapshot = {
 		highestStage = state.highestStage,
+		hardStage = state.hardStage,
 		seenEpisodes = table.clone(state.seenEpisodes),
 		teamPower = teamPower(player),
 	}
 	syncRemote:FireClient(player, snapshot)
 end
 
-local function onChallenge(player: Player, state: Progress, stageIndex: unknown)
+local function onChallenge(player: Player, state: Progress, stageIndex: unknown, hard: boolean)
 	if typeof(stageIndex) ~= "number" or stageIndex ~= math.floor(stageIndex) then
 		return
 	end
-	if not StorylineConfig.isStageUnlocked(state, stageIndex) then
+	local unlocked = if hard
+		then StorylineConfig.isHardStageUnlocked(state, stageIndex)
+		else StorylineConfig.isStageUnlocked(state, stageIndex)
+	if not unlocked then
 		return
 	end
 	local now = os.clock()
@@ -284,27 +300,33 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown)
 
 	local stage = StorylineConfig.getStage(stageIndex) :: StorylineConfig.Stage
 	fighting[player] = true
-	local outcome, rounds = fight(player, stageIndex, stage.name)
+	local outcome, rounds = fight(player, stageIndex, if hard then `{stage.name} · Hard` else stage.name, hard)
 	fighting[player] = nil
 	if not outcome or states[player] ~= state then
 		return
 	end
-	local firstClear = outcome == "victory" and stageIndex > state.highestStage
+	local cleared = if hard then state.hardStage else state.highestStage
+	local firstClear = outcome == "victory" and stageIndex > cleared
+	local rewards = if hard then StorylineConfig.hardRewards(stageIndex) else stage.rewards
 	if outcome == "victory" then
 		BountyProgress.record(player, "boss")
 	end
-	if firstClear then
+	if firstClear and hard then
+		state.hardStage = stageIndex
+		grantRewards(player, stageIndex, rewards, true)
+	elseif firstClear then
 		state.highestStage = stageIndex
 		player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, stageIndex)
-		grantRewards(player, stageIndex, stage.rewards)
+		grantRewards(player, stageIndex, rewards, false)
 	end
 
 	local result: StorylineRemotes.Result = {
 		stage = stageIndex,
+		hard = hard,
 		outcome = outcome :: StorylineRemotes.Outcome,
 		firstClear = firstClear,
 		rounds = rounds,
-		rewards = if firstClear then stage.rewards else nil,
+		rewards = if firstClear then rewards else nil,
 	}
 	resultRemote:FireClient(player, result)
 	sync(player)
@@ -339,7 +361,9 @@ local function onAction(player: Player, action: unknown, arg: unknown)
 	if action == Actions.Sync then
 		sync(player)
 	elseif action == Actions.Challenge then
-		onChallenge(player, state, arg)
+		onChallenge(player, state, arg, false)
+	elseif action == Actions.ChallengeHard then
+		onChallenge(player, state, arg, true)
 	elseif action == Actions.MarkEpisodeSeen then
 		onMarkEpisodeSeen(player, state, arg)
 	end
@@ -354,6 +378,7 @@ local function writeProfile(player: Player, profile: PlayerData.Profile)
 	end
 	profile.storyline = {
 		highestStage = state.highestStage,
+		hardStage = state.hardStage,
 		seenEpisodes = table.clone(state.seenEpisodes),
 	}
 end

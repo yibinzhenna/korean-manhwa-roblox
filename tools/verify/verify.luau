@@ -573,6 +573,7 @@ tool("leaderboards", "lune", { "run", "tools/verify/leaderboards.luau" }, lastLi
 -- Gift codes: the code list, once-per-player redemption, expiry and save sanitising.
 tool("redeem", "lune", { "run", "tools/verify/redeem.luau" }, lastLines(2))
 tool("boss rush", "lune", { "run", "tools/verify/bossrush.luau" }, lastLines(2))
+tool("hard mode", "lune", { "run", "tools/verify/hardmode.luau" }, lastLines(2))
 
 -- 輪迴 rebirth ceremony timeline (3-6s, skip from 1s, ReduceMotion, flash rate <= 3 Hz) and the panel preview.
 tool("rebirth ceremony", "lune", { "run", "tools/verify/rebirthcinematic.luau" }, lastLines(2))

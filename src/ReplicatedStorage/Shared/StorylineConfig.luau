@@ -127,6 +127,8 @@ export type Episode = {
 
 export type Progress = {
 	highestStage: number,
+	-- Highest stage cleared on Hard, in order from stage 1. Never above highestStage.
+	hardStage: number,
 	seenEpisodes: { [string]: boolean },
 }
 
@@ -144,6 +146,18 @@ local StorylineConfig = {}
 -- Player attribute the Storyline service sets to the highest Storyline stage cleared, for other server
 -- services to read. Server-written; a client's own write never reaches the server.
 StorylineConfig.STAGE_ATTRIBUTE = "StorylineHighestStage"
+
+-- 險境 Hard mode: every cleared stage can be fought again, in order, with a stronger squad for a second,
+-- smaller one-time reward. It opens once Act I is cleared.
+StorylineConfig.HARD_UNLOCK_STAGE = 10
+-- Multiplier on every Hard enemy's HP and ATK.
+StorylineConfig.HARD_SCALE = 1.5
+-- Share of the stage's first-clear Coins and Spirit Iron paid by its first Hard clear.
+StorylineConfig.HARD_REWARD_SHARE = 0.5
+StorylineConfig.HARD_GEMS = 10
+-- An act's last stage pays more Gems and one Edict.
+StorylineConfig.HARD_FINALE_GEMS = 30
+StorylineConfig.HARD_FINALE_EDICTS = 1
 
 StorylineConfig.Acts = {
 	StorylineActI.act,
@@ -676,6 +690,52 @@ function StorylineConfig.recommendedPower(index: number): number
 	return total
 end
 
+-- Hard mode --------------------------------------------------------------------------------------
+
+function StorylineConfig.isHardOpen(progress: Progress): boolean
+	return progress.highestStage >= StorylineConfig.HARD_UNLOCK_STAGE
+end
+
+-- A stage can be fought on Hard once it is cleared on Normal and every stage before it is cleared on Hard.
+function StorylineConfig.isHardStageUnlocked(progress: Progress, index: number): boolean
+	return StorylineConfig.isHardOpen(progress)
+		and stages[index] ~= nil
+		and index <= progress.highestStage
+		and index <= progress.hardStage + 1
+end
+
+-- The stage's squad with HARD_SCALE on HP and ATK.
+function StorylineConfig.buildHardEnemyTemplates(index: number): { BattleConfig.UnitTemplate }
+	local templates = StorylineConfig.buildEnemyTemplates(index)
+	for _, template in templates do
+		template.hp = math.floor(template.hp * StorylineConfig.HARD_SCALE)
+		template.atk = math.floor(template.atk * StorylineConfig.HARD_SCALE)
+	end
+	return templates
+end
+
+function StorylineConfig.hardRecommendedPower(index: number): number
+	local total = 0
+	for _, template in StorylineConfig.buildHardEnemyTemplates(index) do
+		total += BattleConfig.unitPower(template)
+	end
+	return total
+end
+
+-- What the first Hard clear of a stage pays. Spirit Iron here is a plain amount, not the story cache.
+function StorylineConfig.hardRewards(index: number): Rewards
+	local stage = stages[index]
+	local act = actByStage[index]
+	local finale = act ~= nil and index == act.lastStage
+	local share = StorylineConfig.HARD_REWARD_SHARE
+	return {
+		edicts = if finale then StorylineConfig.HARD_FINALE_EDICTS else 0,
+		coins = math.floor((stage.rewards.coins or 0) * share),
+		gems = if finale then StorylineConfig.HARD_FINALE_GEMS else StorylineConfig.HARD_GEMS,
+		spiritIron = math.floor((stage.rewards.spiritIron or 0) * share),
+	}
+end
+
 -- The ally line shown on the VS card: the last thing an ally says before the fight.
 function StorylineConfig.getVersusLine(stage: Stage): Line
 	for index = #stage.intro, 1, -1 do
@@ -687,7 +747,7 @@ function StorylineConfig.getVersusLine(stage: Stage): Line
 end
 
 function StorylineConfig.createDefault(): Progress
-	return { highestStage = 0, seenEpisodes = {} }
+	return { highestStage = 0, hardStage = 0, seenEpisodes = {} }
 end
 
 function StorylineConfig.sanitize(raw: unknown): Progress
@@ -699,6 +759,10 @@ function StorylineConfig.sanitize(raw: unknown): Progress
 	local highest = data.highestStage
 	if typeof(highest) == "number" and highest == highest then
 		progress.highestStage = math.clamp(math.floor(highest), 0, StorylineConfig.STAGE_COUNT)
+	end
+	local hard = data.hardStage
+	if typeof(hard) == "number" and hard == hard then
+		progress.hardStage = math.clamp(math.floor(hard), 0, progress.highestStage)
 	end
 	if typeof(data.seenEpisodes) == "table" then
 		for episodeId, seen in data.seenEpisodes do

@@ -10,6 +10,7 @@ local StorylineConfig = require(script.Parent.StorylineConfig)
 
 export type Snapshot = {
 	highestStage: number,
+	hardStage: number,
 	seenEpisodes: { [string]: boolean },
 	teamPower: number,
 }
@@ -18,6 +19,7 @@ export type Outcome = "victory" | "defeat" | "timeout"
 
 export type Result = {
 	stage: number,
+	hard: boolean,
 	outcome: Outcome,
 	firstClear: boolean,
 	rounds: number,
@@ -36,6 +38,7 @@ local StorylineRemotes = {
 StorylineRemotes.Actions = {
 	Sync = "Sync",
 	Challenge = "Challenge", -- (stage: number)
+	ChallengeHard = "ChallengeHard", -- (stage: number)
 	MarkEpisodeSeen = "MarkEpisodeSeen", -- (episodeId: string)
 }
 
