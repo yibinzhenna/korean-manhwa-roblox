@@ -294,7 +294,7 @@ do
 		equal(entry.locked, false, `{entry.id} lock before any snapshot`)
 		check(type(entry.name) == "string" and #entry.name > 0 and #entry.name <= 16, `{entry.id} name`)
 	end
-	equal(table.concat(order, ","), "bounty,rush,duel,raid,week,season,feat", "the rows")
+	equal(table.concat(order, ","), "bounty,deal,tower,rush,duel,raid,week,season,feat", "the rows")
 	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
 	equal(Agenda.alerts(items), 0, "alerts before any snapshot")
 	local scripts = ""
@@ -308,10 +308,61 @@ do
 	for _, entry in items do
 		check(
 			string.find(scripts, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil
-				or string.find(remotes, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil,
+				or string.find(remotes, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil
+				-- The shop registers its pages by name: `{ "Shop", ... }` in StoryEconomyUI.
+				or string.find(scripts, `\{ "{entry.panel}", `, 1, true) ~= nil,
 			`{entry.id} opens {entry.panel}, which no panel is named`
 		)
 	end
+end
+
+-- Daily Deal and Tower.
+do
+	local Economy = load(ReplicatedStorage.Shared.Economy)
+	local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+	local DAY = 20000
+	local offer = Economy.dailyDeal(DAY)
+	equal(byId(Agenda.build({ shop = { shopDealDay = 0 } })).deal.text, Agenda.WAITING, "deal row without a day")
+	equal(byId(Agenda.build({ day = DAY })).deal.text, Agenda.WAITING, "deal row without the shop")
+	local open = byId(Agenda.build({ day = DAY, shop = { shopDealDay = DAY - 1 } })).deal
+	equal(open.count, 1, "deal open count")
+	equal(open.alert, false, "the deal never alerts (it costs Gems)")
+	equal(open.panel, "Shop", "the deal opens the shop")
+	check(string.find(open.text, offer.name, 1, true) ~= nil, "deal row names today's item")
+	check(string.find(open.text, `{Economy.dealCost(offer)} Gems`, 1, true) ~= nil, "deal row shows the deal price")
+	check(string.find(open.text, tostring(offer.gemCost), 1, true) ~= nil, "deal row shows the list price")
+	local bought = byId(Agenda.build({ day = DAY, shop = { shopDealDay = DAY } })).deal
+	check(bought.count == 0 and bought.text == "Bought today", "deal row once bought")
+	for _, junk in { -5, 0 / 0, "3", true, math.huge } :: { any } do
+		local row = byId(Agenda.build({ day = DAY, shop = { shopDealDay = junk } })).deal
+		check(row.count == 0 or row.count == 1, `deal count from {tostring(junk)}`)
+		check(
+			byId(Agenda.build({ day = junk, shop = { shopDealDay = 0 } })).deal.alert == false,
+			"deal with a junk day"
+		)
+	end
+
+	local function towerRow(snapshot: any): any
+		return byId(Agenda.build({ tower = snapshot })).tower
+	end
+	local fresh = towerRow({ highestFloorThisWeek = 0 })
+	check(fresh.count == 0 and not fresh.alert and fresh.text == "Not climbed this week", "tower row before a climb")
+	equal(towerRow({ highestFloorThisWeek = 12, nextFloor = 13 }).text, "Floor 12 this week", "tower row mid-climb")
+	local sweep = towerRow({ highestFloorThisWeek = 0, nextFloor = 1, sweepFloor = 25 })
+	check(sweep.count == 1 and sweep.alert, "a ready Swift Ascent alerts")
+	equal(sweep.text, "Swift Ascent to Floor 25 is ready", "sweep text")
+	equal(towerRow({ highestFloorThisWeek = 30, sweepFloor = 25 }).alert, false, "a sweep below the floor reached")
+	equal(towerRow({ highestFloorThisWeek = Tower.FLOOR_COUNT }).text, "Summit reached this week", "tower summit")
+	for _, junk in { -5, 0 / 0, "3", true, math.huge, 1e300 } :: { any } do
+		local row = towerRow({ highestFloorThisWeek = junk, sweepFloor = junk })
+		check(row.count == 0 or row.count == 1, `tower count from {tostring(junk)}`)
+		check(type(row.text) == "string" and #row.text > 0, `tower text from {tostring(junk)}`)
+	end
+	equal(
+		Agenda.alerts(Agenda.build({ tower = { highestFloorThisWeek = 0, sweepFloor = 9 } })),
+		1,
+		"sweep alert is counted"
+	)
 end
 
 -- Bounties.
@@ -514,12 +565,22 @@ do
 			-- The one request that is not a refresh: claiming the Play-time gift (tools/verify/playtime.luau).
 			call == "BountyRemotes.Actions.Sync"
 				or call == "PlaytimeRemotes.Actions.Claim"
-				or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil,
+				or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil
+				-- The shop's sync request carries nothing.
+				or call == "",
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 7, "refresh requests and the Play-time claim")
-	for _, key in { "bounty", "rush", "duel", "raid", "feat" } do
+	equal(fires, 9, "refresh requests and the Play-time claim")
+	check(
+		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
+		"the board does not listen for the shop"
+	)
+	check(
+		string.find(ui, "state.day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)", 1, true) ~= nil,
+		"the board does not take the day from the server clock"
+	)
+	for _, key in { "bounty", "rush", "duel", "raid", "feat", "tower" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
 	end
 	check(
