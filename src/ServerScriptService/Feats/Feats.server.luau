@@ -17,6 +17,7 @@ local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 local FeatProgress = require(script.Parent.FeatProgress)
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 
 local SECTION_NAME = "feats"
 local SECONDS_PER_DAY = 86400
@@ -125,6 +126,7 @@ local function onAction(player: Player, action: unknown, id: unknown)
 			return
 		end
 		grant(player, reward)
+		AnalyticsHook.record(player, "FeatClaim", tier)
 		sync(player, { ok = true, message = `{track.title} {tier}: {FeatConfig.formatReward(reward)}.` })
 	elseif action == Actions.ClaimWeekly then
 		local weekly = FeatConfig.getTask(id)
@@ -140,6 +142,7 @@ local function onAction(player: Player, action: unknown, id: unknown)
 			return
 		end
 		grant(player, reward)
+		AnalyticsHook.record(player, "WeeklyTaskClaim", 1)
 		sync(player, { ok = true, message = `{weekly.title}: {FeatConfig.formatReward(reward)}.` })
 	elseif action == Actions.ClaimSeason then
 		-- A claim that arrives after the season ended belongs to a season that is over.
@@ -151,6 +154,7 @@ local function onAction(player: Player, action: unknown, id: unknown)
 			return
 		end
 		grant(player, reward)
+		AnalyticsHook.record(player, "SeasonClaim", count)
 		local tiers = if count == 1 then "1 season tier" else `{count} season tiers`
 		sync(player, { ok = true, message = `{tiers}: {FeatConfig.formatReward(reward)}.` })
 	end
