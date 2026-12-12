@@ -25,6 +25,8 @@ type PlayerState = {
 	lastToggleTime: number,
 	lastBreakthroughTime: number,
 	spiritStones: number,
+	-- Spirit Stones bought in the Gem shop that have reached `spiritStones` (profile.spiritStonesCredited).
+	stonesCredited: number,
 	ownedSummons: { [string]: number },
 	qiMultiplier: number,
 	lastSummonTime: number,
@@ -85,6 +87,7 @@ local function initializePlayerState(_player: Player): PlayerState
 		lastToggleTime = now,
 		lastBreakthroughTime = now,
 		spiritStones = Summons.STARTER_GRANT,
+		stonesCredited = 0,
 		ownedSummons = {},
 		qiMultiplier = 1.0,
 		lastSummonTime = now,
@@ -118,7 +121,11 @@ end
 local function applyProfile(state: PlayerState, profile: PlayerData.Profile)
 	state.qi = profile.qi
 	state.realmIndex = profile.realm
-	state.spiritStones = profile.spiritStones
+	-- Shop Spirit Stones the save paid Gems for but never received (every purchase before this was wired,
+	-- or one made while this state was not loaded) are paid now. Crediting is by total, so it pays once.
+	local credited, owed = Summons.settlePurchased(profile.spiritStonesPurchased, profile.spiritStonesCredited)
+	state.spiritStones = math.min(profile.spiritStones + owed, Summons.MAX_SPIRIT_STONES)
+	state.stonesCredited = credited
 	state.ownedSummons = table.clone(profile.manuals)
 	state.ownedCharacters = table.clone(profile.characters)
 	state.prologueCompleted = profile.story.prologueDone
@@ -134,6 +141,7 @@ local function writeProfile(player: Player, profile: PlayerData.Profile)
 	profile.qi = state.qi
 	profile.realm = state.realmIndex
 	profile.spiritStones = state.spiritStones
+	profile.spiritStonesCredited = state.stonesCredited
 	profile.manuals = table.clone(state.ownedSummons)
 	profile.characters = table.clone(state.ownedCharacters)
 	profile.story.prologueDone = state.prologueCompleted
@@ -410,8 +418,34 @@ local function tickLoop()
 	end
 end
 
+-- StoryEconomyService fires this after it has taken the Gems for a shop Spirit Stone item.
+local function onSpiritStonesGranted(player: unknown, amount: unknown)
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return
+	end
+	local state = playerStates[player :: Player]
+	local stones = Summons.readGrant(amount)
+	if not state or not stones then
+		return -- not loaded: the purchase stays owed and is paid on the next load
+	end
+	state.spiritStones = math.min(state.spiritStones + stones, Summons.MAX_SPIRIT_STONES)
+	state.stonesCredited += stones
+	sendStateSync(player :: Player, state)
+end
+
 local function initialize()
 	createRemotes()
+	task.spawn(function()
+		local bridge = ServerStorage:WaitForChild("StoryEconomyBridge", 30)
+		local granted = bridge and bridge:WaitForChild("SpiritStonesGranted", 30)
+		if granted and granted:IsA("BindableEvent") then
+			granted.Event:Connect(onSpiritStonesGranted)
+		else
+			warn(
+				"[CultivationService] StoryEconomyBridge.SpiritStonesGranted missing; shop stones wait for the next load"
+			)
+		end
+	end)
 	PlayerData.registerSection("cultivation", writeProfile)
 
 	Players.PlayerAdded:Connect(onPlayerAdded)

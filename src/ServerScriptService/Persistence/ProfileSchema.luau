@@ -50,6 +50,9 @@ export type Profile = {
 	gems: number,
 	spiritStones: number,
 	spiritStonesPurchased: number,
+	-- How many of the purchased Spirit Stones have been added to `spiritStones`. Never above the purchased
+	-- total; the difference is owed and is paid on the next load (CultivationService).
+	spiritStonesCredited: number,
 	refinementScrolls: number,
 	-- The UTC day (Economy.dayId) of the last Daily Deal bought in the shop; 0 = never.
 	shopDealDay: number,
@@ -111,6 +114,7 @@ function ProfileSchema.createDefault(): Profile
 		gems = Economy.STARTING_GEMS,
 		spiritStones = Summons.STARTER_GRANT,
 		spiritStonesPurchased = 0,
+		spiritStonesCredited = 0,
 		refinementScrolls = 0,
 		shopDealDay = 0,
 		manuals = {},
@@ -248,6 +252,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		gems = readInteger(data.gems, defaults.gems, 0, MAX_AMOUNT),
 		spiritStones = readInteger(data.spiritStones, defaults.spiritStones, 0, MAX_AMOUNT),
 		spiritStonesPurchased = readInteger(data.spiritStonesPurchased, 0, 0, MAX_AMOUNT),
+		spiritStonesCredited = readInteger(data.spiritStonesCredited, 0, 0, MAX_AMOUNT),
 		refinementScrolls = readInteger(data.refinementScrolls, 0, 0, MAX_COUNT),
 		shopDealDay = readInteger(data.shopDealDay, 0, 0, MAX_COUNT),
 		manuals = readCounts(data.manuals, isKnownManual),
