@@ -37,6 +37,9 @@ local DuelConfig = {
 	DEFENSE_STORE = "DuelDefenseV1",
 	-- 戰書 Challenge log: the newest LOG_MAX challenges per defender; the board shows LOG_SHOWN of them and
 	-- a server reads a player's list at most once every LOG_READ_SECONDS.
+	-- 守擂 Holding the ring: each challenge the saved team held pays the defender, a few times a day.
+	HOLD_GEMS = 5,
+	HOLD_DAILY = 3,
 	LOG_STORE = "DuelLogV1",
 	LOG_MAX = 10,
 	LOG_SHOWN = 3,
@@ -70,6 +73,9 @@ export type SaveData = {
 	-- TowerConfig week the points belong to; 0 until the first load.
 	weekId: number,
 	points: number,
+	-- 守擂 Held challenges paid for on dayId, and the time (LogEntry.at) of the newest one ever paid for.
+	holds: number,
+	holdAt: number,
 }
 
 export type Defense = {
@@ -344,6 +350,26 @@ function DuelConfig.logId(entry: LogEntry): string
 	return `{entry.key or ""}:{entry.at}`
 end
 
+-- 守擂 Holds that can be paid now: challenges in `log` the team held, newer than the last one paid for, up
+-- to what is left of the day's HOLD_DAILY. `newestAt` is the time of the newest of them, to save as
+-- `holdAt`. The oldest are paid first, so holds past the day's limit wait for tomorrow while they stay in
+-- the log. Call `rollover` first.
+function DuelConfig.planHolds(save: SaveData, log: { LogEntry }): (number, number)
+	local room = DuelConfig.HOLD_DAILY - save.holds
+	local times: { number } = {}
+	for _, entry in log do
+		if not entry.won and entry.at > save.holdAt then
+			table.insert(times, entry.at)
+		end
+	end
+	table.sort(times)
+	local count = math.clamp(#times, 0, math.max(room, 0))
+	if count == 0 then
+		return 0, save.holdAt
+	end
+	return count, times[count]
+end
+
 -- "just now", "5m ago", "3h ago", "2d ago"
 function DuelConfig.formatAge(seconds: number): string
 	if seconds ~= seconds or seconds < 60 then
@@ -365,7 +391,7 @@ end
 -- Save ----------------------------------------------------------------------------------------------------
 
 function DuelConfig.defaultSave(): SaveData
-	return { dayId = 0, attempts = 0, weekId = 0, points = 0 }
+	return { dayId = 0, attempts = 0, weekId = 0, points = 0, holds = 0, holdAt = 0 }
 end
 
 -- Any stored value -> a valid SaveData. Each half (day + attempts, week + points) is kept only when its
@@ -398,6 +424,14 @@ function DuelConfig.sanitize(data: unknown, now: number): SaveData
 		save.weekId = weekId :: number
 		save.points = math.clamp(math.floor(points :: number), 0, DuelConfig.MAX_POINTS)
 	end
+	local holds, holdAt = raw.holds, raw.holdAt
+	if isFiniteNumber(holds) and save.dayId > 0 then
+		save.holds = math.clamp(math.floor(holds :: number), 0, DuelConfig.HOLD_DAILY)
+	end
+	if isFiniteNumber(holdAt) then
+		-- A time ahead of the clock would refuse every later hold.
+		save.holdAt = math.clamp(math.floor(holdAt :: number), 0, now + DuelConfig.LOG_CLOCK_SLACK_SECONDS)
+	end
 	return save
 end
 
@@ -408,6 +442,7 @@ function DuelConfig.rollover(save: SaveData, now: number): boolean
 	if save.dayId ~= dayId then
 		save.dayId = dayId
 		save.attempts = 0
+		save.holds = 0
 		changed = true
 	end
 	local weekId = TowerConfig.getWeekId(now)

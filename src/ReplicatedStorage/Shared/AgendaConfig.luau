@@ -32,7 +32,7 @@ export type State = {
 	shop: { shopDealDay: number }?,
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
-	duel: { unlocked: boolean, attemptsLeft: number }?,
+	duel: { unlocked: boolean, attemptsLeft: number, holds: number? }?,
 	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
 	feat: {
 		best: { [string]: number },
@@ -181,6 +181,12 @@ local function duels(state: State): Item
 	entry.count = math.min(whole(snapshot.attemptsLeft), DuelConfig.DAILY_ATTEMPTS)
 	entry.alert = entry.count > 0
 	entry.text = if entry.count > 0 then `{plural(entry.count, "duel", "duels")} left today` else "Done for today"
+	-- 守擂 Challenges the saved team held, not yet claimed.
+	local holds = math.min(whole(snapshot.holds), DuelConfig.HOLD_DAILY)
+	if holds > 0 then
+		entry.alert = true
+		entry.text ..= ` · held reward {holds * DuelConfig.HOLD_GEMS} Gems`
+	end
 	return entry
 end
 

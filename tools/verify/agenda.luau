@@ -435,6 +435,24 @@ do
 		"duel text"
 	)
 	equal(byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0 } })).duel.text, "Done for today", "duel done")
+	-- 守擂 Held challenges waiting to be claimed light the row, even with no duels left.
+	local held = byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0, holds = 2 } })).duel
+	equal(held.alert, true, "duel alert with holds to claim")
+	equal(held.text, `Done for today · held reward {2 * Duel.HOLD_GEMS} Gems`, "duel text with holds")
+	local many = byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0, holds = 1e9 } })).duel
+	equal(many.text, `Done for today · held reward {Duel.HOLD_DAILY * Duel.HOLD_GEMS} Gems`, "duel holds ceiling")
+	for _, junk in { -1, 0 / 0, "2", {} } do
+		equal(
+			byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0, holds = junk } })).duel.alert,
+			false,
+			"duel alert with junk holds"
+		)
+	end
+	equal(
+		byId(Agenda.build({ duel = { unlocked = false, attemptsLeft = 0, holds = 2 } })).duel.alert,
+		false,
+		"locked duel alert with holds"
+	)
 
 	local raidLocked = byId(Agenda.build({ raid = { used = 0, highestStage = Raid.UNLOCK_STAGE - 1 } })).raid
 	equal(raidLocked.locked, true, "raid lock")

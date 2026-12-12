@@ -38,6 +38,8 @@ export type Snapshot = {
 	fighting: boolean,
 	-- 戰書 The newest challenges to this player's saved team (at most DuelConfig.LOG_SHOWN), newest first.
 	log: { LogLine },
+	-- 守擂 Held challenges that can be claimed now, each for DuelConfig.HOLD_GEMS.
+	holds: number,
 }
 
 export type Notice = {
@@ -58,6 +60,8 @@ local DuelRemotes = {
 		-- 雪恥 Duel back the challenger on line 1..LOG_SHOWN of the challenge log; `at` is that line's time as
 		-- the board showed it, so a log that moved since is not fought by mistake.
 		Avenge = "avenge", -- (line: number, at: number)
+		-- 守擂 Claim the Gems for the challenges the saved team held. No arguments: the server counts them.
+		ClaimHolds = "claimHolds",
 	},
 }
 

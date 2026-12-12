@@ -125,6 +125,7 @@ local function sync(player: Player, notice: DuelRemotes.Notice?)
 		resetsAt = DuelConfig.getResetTime(now),
 		fighting = state.fighting,
 		log = {},
+		holds = if isUnlocked(player) then DuelConfig.planHolds(state.save, state.log) else 0,
 	}
 	for line = 1, math.min(#state.log, DuelConfig.LOG_SHOWN) do
 		local entry = state.log[line]
@@ -474,11 +475,37 @@ local function refresh(player: Player, state: State)
 	sync(player)
 end
 
+-- 守擂 Pays for the challenges the saved team held, from the log this server read: the client sends nothing.
+local function claimHolds(player: Player, state: State)
+	if not isUnlocked(player) then
+		sync(player)
+		return
+	end
+	local save = state.save
+	DuelConfig.rollover(save, os.time())
+	local count, newestAt = DuelConfig.planHolds(save, state.log)
+	if count <= 0 then
+		sync(player)
+		return
+	end
+	-- Marked paid before the grant, so nothing can pay the same hold twice.
+	save.holds += count
+	save.holdAt = newestAt
+	local gems = count * DuelConfig.HOLD_GEMS
+	grantGems(player, gems)
+	AnalyticsHook.record(player, "DuelHoldClaim", count)
+	sync(player, {
+		ok = true,
+		message = `Your team held {count} {if count == 1 then "challenge" else "challenges"}: {gems} Gems.`,
+	})
+end
+
 local handlers: { [string]: (Player, State, unknown, unknown) -> () } = {
 	[Actions.Refresh] = refresh,
 	[Actions.Reroll] = reroll,
 	[Actions.Attempt] = attempt,
 	[Actions.Avenge] = avenge,
+	[Actions.ClaimHolds] = claimHolds,
 }
 
 local function onAction(player: Player, action: unknown, slot: unknown, detail: unknown)
