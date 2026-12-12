@@ -202,7 +202,7 @@ define("Shop", function(): Entry
 		title = "Shop",
 		what = "The Pavilion of Treasures, where Gems buy Coins, Spirit Stones and Refinement Scrolls.",
 		how = how,
-		tip = "Gems come from bounties, deeds and story stages. Spend them where you are stuck.",
+		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Its card has a gold border.`,
 	}
 end)
 

@@ -51,6 +51,8 @@ export type Profile = {
 	spiritStones: number,
 	spiritStonesPurchased: number,
 	refinementScrolls: number,
+	-- The UTC day (Economy.dayId) of the last Daily Deal bought in the shop; 0 = never.
+	shopDealDay: number,
 	manuals: { [string]: number },
 	characters: { [string]: number },
 	story: StoryProgress,
@@ -110,6 +112,7 @@ function ProfileSchema.createDefault(): Profile
 		spiritStones = Summons.STARTER_GRANT,
 		spiritStonesPurchased = 0,
 		refinementScrolls = 0,
+		shopDealDay = 0,
 		manuals = {},
 		characters = {},
 		story = {
@@ -246,6 +249,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		spiritStones = readInteger(data.spiritStones, defaults.spiritStones, 0, MAX_AMOUNT),
 		spiritStonesPurchased = readInteger(data.spiritStonesPurchased, 0, 0, MAX_AMOUNT),
 		refinementScrolls = readInteger(data.refinementScrolls, 0, 0, MAX_COUNT),
+		shopDealDay = readInteger(data.shopDealDay, 0, 0, MAX_COUNT),
 		manuals = readCounts(data.manuals, isKnownManual),
 		characters = readCounts(data.characters, isKnownCharacter),
 		story = {

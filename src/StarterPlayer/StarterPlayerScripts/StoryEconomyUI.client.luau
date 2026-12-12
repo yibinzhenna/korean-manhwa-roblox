@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
@@ -530,6 +531,7 @@ local function renderShop()
 		l.VerticalAlignment = Enum.VerticalAlignment.Top
 	end
 
+	local today = Economy.dayId(Workspace:GetServerTimeNow())
 	local columnCount = #Economy.CategoryOrder
 	for columnIndex, category in Economy.CategoryOrder do
 		local column = frame(shopColumns, UDim2.new(1 / columnCount, -7, 1, 0))
@@ -547,7 +549,7 @@ local function renderShop()
 			local card = frame(column, UDim2.new(1, 0, 0, 144), nil, Palette.LacquerRaised)
 			card.LayoutOrder = order
 			corner(card, 4)
-			stroke(card, Palette.GoldDim, 0.6)
+			local border = stroke(card, Palette.GoldDim, 0.6)
 			pad(card, 10)
 			MurimFrame.carve(card)
 
@@ -563,10 +565,16 @@ local function renderShop()
 				textSize = 15,
 				color = Palette.Jade,
 			})
-			local affordable = state.gems >= item.gemCost
+			-- Display only: the server prices the purchase again (Economy.priceOf).
+			local cost, isDeal = Economy.priceOf(item, today, state.shopDealDay)
+			if isDeal then
+				border.Color = Palette.Gold
+				border.Transparency = 0
+			end
+			local affordable = state.gems >= cost
 			local buy = button(
 				card,
-				`{item.gemCost} Gems`,
+				if isDeal then `Deal: {cost} Gems (was {item.gemCost})` else `{cost} Gems`,
 				UDim2.new(1, 0, 0, if Viewport.isPhone() then Viewport.TOUCH_MIN else 30),
 				if affordable then "primary" else "disabled",
 				function()
@@ -647,6 +655,17 @@ local function onSync(newSnapshot: Snapshot)
 	snapshot = newSnapshot
 	renderActive()
 end
+
+-- The Daily Deal changes at UTC midnight: redraw an open shop then, so it never offers yesterday's price.
+task.spawn(function()
+	while true do
+		local now = Workspace:GetServerTimeNow()
+		task.wait(Economy.SECONDS_PER_DAY - now % Economy.SECONDS_PER_DAY + 1)
+		if activePage == "Shop" then
+			renderShop()
+		end
+	end
+end)
 
 StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomySync).OnClientEvent:Connect(onSync)
 StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomyNotice).OnClientEvent:Connect(showNotice)
