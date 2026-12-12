@@ -589,6 +589,20 @@ define("Raid", function(): Entry
 	}
 end)
 
+define("Agenda", function(): Entry
+	return {
+		title = "Today",
+		what = "One list of what is left to do and to claim across the daily and weekly modes.",
+		how = {
+			"Each row is a mode: Daily Bounties, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
+			"A gold row has a reward to claim or fights left today. Go opens that mode.",
+			"The Tower plaque shows a gold dot while any row is gold.",
+			"Fights come back at midnight UTC. Weekly Tasks start over every Monday.",
+		},
+		tip = "Empty the gold rows once a day and you will never miss a reward.",
+	}
+end)
+
 function InfoContent.get(id: string): Entry?
 	return InfoContent.Entries[id]
 end

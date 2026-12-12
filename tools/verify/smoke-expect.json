@@ -31,7 +31,8 @@
 		"BossRush",
 		"Duels",
 		"Feats",
-		"Raid"
+		"Raid",
+		"Agenda"
 	],
 	"panelButtons": [
 		"MurimArena/Root/BottomNav/Heroes",

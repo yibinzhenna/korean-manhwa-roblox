@@ -1,0 +1,224 @@
+--!strict
+
+-- 日程 Today: one list of what is left to do and to claim across the daily and weekly modes. Pure rules
+-- over the snapshots the other services already send (Bounties, Boss Rush, Duels, Demon Raid, Feats); it
+-- adds no save data, no remote and no reward. The Today board (AgendaUI) renders `build` and each row
+-- opens that mode's own panel, where the server still decides everything.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BossRushConfig = require(script.Parent.BossRushConfig)
+local BountyConfig = require(ReplicatedStorage.BountyConfig)
+local DuelConfig = require(script.Parent.DuelConfig)
+local FeatConfig = require(script.Parent.FeatConfig)
+local RaidConfig = require(script.Parent.RaidConfig)
+
+-- The fields of each service's sync snapshot that the list reads.
+export type State = {
+	bounty: {
+		dayKey: string,
+		progress: { [string]: number },
+		claimed: { [string]: boolean },
+		chests: { [string]: boolean },
+	}?,
+	rush: { cleared: number, highestStage: number }?,
+	duel: { unlocked: boolean, attemptsLeft: number }?,
+	raid: { used: number, highestStage: number }?,
+	feat: {
+		best: { [string]: number },
+		claimed: { [string]: number },
+		week: { progress: { [string]: number }, claimed: { [string]: boolean } },
+		season: { points: number, claimed: number, today: number },
+	}?,
+}
+
+export type Item = {
+	id: string,
+	name: string,
+	-- The PanelRouter panel the row opens.
+	panel: string,
+	text: string,
+	-- Rewards to claim or fights left.
+	count: number,
+	-- True when `count` can always be brought to zero today, so it may light the Tower plaque's dot.
+	alert: boolean,
+	locked: boolean,
+}
+
+local AgendaConfig = {
+	PANEL_NAME = "Agenda",
+	-- LocalPlayer attribute (set by AgendaUI on this client only): how many rows are alerting.
+	ALERT_ATTRIBUTE = "AgendaAlerts",
+	WAITING = "...",
+}
+
+local function plural(count: number, one: string, many: string): string
+	return if count == 1 then `1 {one}` else `{count} {many}`
+end
+
+local function whole(value: unknown): number
+	if type(value) ~= "number" or value ~= value or value <= 0 then
+		return 0
+	end
+	return math.floor(math.min(value, 1e6))
+end
+
+local function item(id: string, name: string, panel: string): Item
+	return { id = id, name = name, panel = panel, text = AgendaConfig.WAITING, count = 0, alert = false, locked = false }
+end
+
+local function lock(entry: Item, stage: number)
+	entry.locked = true
+	entry.text = `Clear story stage {stage}`
+end
+
+local function bounties(state: State): Item
+	local entry = item("bounty", "Daily Bounties", "Bounties")
+	local save = state.bounty
+	if not save then
+		return entry
+	end
+	local ready = 0
+	for _, bounty in BountyConfig.Bounties do
+		if BountyConfig.isBountyClaimable(save, bounty) then
+			ready += 1
+		end
+	end
+	for _, chest in BountyConfig.Chests do
+		if BountyConfig.isChestClaimable(save, chest) then
+			ready += 1
+		end
+	end
+	entry.count = ready
+	entry.alert = ready > 0
+	entry.text = if ready > 0
+		then `{plural(ready, "reward", "rewards")} to claim`
+		else `{BountyConfig.countClaimed(save)} of {#BountyConfig.Bounties} claimed today`
+	return entry
+end
+
+local function rush(state: State): Item
+	local entry = item("rush", "Boss Rush", "BossRush")
+	local snapshot = state.rush
+	if not snapshot then
+		return entry
+	end
+	if not BossRushConfig.isUnlocked(snapshot.highestStage) then
+		lock(entry, BossRushConfig.UNLOCK_STAGE)
+		return entry
+	end
+	-- Never an alert: a boss the team cannot beat yet would leave the dot lit all day.
+	entry.count = math.max(BossRushConfig.RUNG_COUNT - whole(snapshot.cleared), 0)
+	entry.text = if entry.count > 0 then `{plural(entry.count, "boss", "bosses")} left today` else "Done for today"
+	return entry
+end
+
+local function duels(state: State): Item
+	local entry = item("duel", "Duels", "Duels")
+	local snapshot = state.duel
+	if not snapshot then
+		return entry
+	end
+	if snapshot.unlocked ~= true then
+		lock(entry, DuelConfig.UNLOCK_STAGE)
+		return entry
+	end
+	entry.count = math.min(whole(snapshot.attemptsLeft), DuelConfig.DAILY_ATTEMPTS)
+	entry.alert = entry.count > 0
+	entry.text = if entry.count > 0 then `{plural(entry.count, "duel", "duels")} left today` else "Done for today"
+	return entry
+end
+
+local function raid(state: State): Item
+	local entry = item("raid", "Demon Raid", "Raid")
+	local snapshot = state.raid
+	if not snapshot then
+		return entry
+	end
+	if not RaidConfig.isUnlocked(snapshot.highestStage) then
+		lock(entry, RaidConfig.UNLOCK_STAGE)
+		return entry
+	end
+	entry.count = math.max(RaidConfig.ATTEMPTS_PER_DAY - whole(snapshot.used), 0)
+	entry.alert = entry.count > 0
+	entry.text = if entry.count > 0 then `{plural(entry.count, "raid", "raids")} left today` else "Done for today"
+	return entry
+end
+
+-- The Feats board's three tabs, one row each.
+local function feats(state: State): { Item }
+	local week = item("week", "Weekly Tasks", "Feats")
+	local season = item("season", "Season", "Feats")
+	local tracks = item("feat", "Feats", "Feats")
+	local snapshot = state.feat
+	if not snapshot then
+		return { week, season, tracks }
+	end
+	local save: FeatConfig.SaveData = {
+		best = snapshot.best,
+		claimed = snapshot.claimed,
+		week = { id = 0, progress = snapshot.week.progress, claimed = snapshot.week.claimed },
+		season = {
+			id = 0,
+			points = snapshot.season.points,
+			claimed = snapshot.season.claimed,
+			dayId = 0,
+			today = snapshot.season.today,
+		},
+	}
+
+	local claimed = 0
+	for _, weekly in FeatConfig.Tasks do
+		if FeatConfig.taskClaimable(save, weekly) then
+			week.count += 1
+		end
+		if save.week.claimed[weekly.id] then
+			claimed += 1
+		end
+	end
+	week.alert = week.count > 0
+	week.text = if week.count > 0
+		then `{plural(week.count, "reward", "rewards")} to claim`
+		else `{claimed} of {#FeatConfig.Tasks} claimed this week`
+
+	season.count = FeatConfig.seasonClaimable(save.season)
+	season.alert = season.count > 0
+	local tier = FeatConfig.seasonTier(save.season.points)
+	season.text = if season.count > 0
+		then `{plural(season.count, "tier", "tiers")} to claim`
+		elseif tier >= FeatConfig.SEASON_TIERS then "Every tier claimed"
+		else `Tier {tier} · {math.min(whole(save.season.today), FeatConfig.SEASON_DAILY_POINTS)} of {FeatConfig.SEASON_DAILY_POINTS} points today`
+
+	for _, track in FeatConfig.Tracks do
+		tracks.count += math.max(FeatConfig.reached(track, save.best[track.id] or 0) - (save.claimed[track.id] or 0), 0)
+	end
+	tracks.alert = tracks.count > 0
+	tracks.text = if tracks.count > 0
+		then `{plural(tracks.count, "reward", "rewards")} to claim`
+		else "Nothing to claim"
+	return { week, season, tracks }
+end
+
+-- Every row, in display order. A mode whose snapshot has not arrived yet shows WAITING.
+function AgendaConfig.build(state: State): { Item }
+	local items = { bounties(state), rush(state), duels(state), raid(state) }
+	for _, entry in feats(state) do
+		table.insert(items, entry)
+	end
+	return items
+end
+
+-- How many rows are alerting.
+function AgendaConfig.alerts(items: { Item }): number
+	local count = 0
+	for _, entry in items do
+		if entry.alert then
+			count += 1
+		end
+	end
+	return count
+end
+
+AgendaConfig.ROW_COUNT = #AgendaConfig.build({})
+
+return AgendaConfig
