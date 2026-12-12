@@ -22,6 +22,7 @@ type StoryEconomyState = {
 	gems: number,
 	spiritStonesPurchased: number,
 	refinementScrolls: number,
+	shopDealDay: number,
 	clearedEpisodes: { [string]: number },
 	clearedActs: { [string]: boolean },
 	gearLevels: Gear.GearLevels,
@@ -136,6 +137,7 @@ local function createDefaultState(): StoryEconomyState
 		gems = Economy.STARTING_GEMS,
 		spiritStonesPurchased = 0,
 		refinementScrolls = 0,
+		shopDealDay = 0,
 		clearedEpisodes = {},
 		clearedActs = {},
 		gearLevels = gearLevels,
@@ -156,6 +158,8 @@ local function applyProfile(state: StoryEconomyState, profile: PlayerData.Profil
 	state.gems = profile.gems
 	state.spiritStonesPurchased = profile.spiritStonesPurchased
 	state.refinementScrolls = profile.refinementScrolls
+	-- A stamp from a day that has not begun on this server's clock is dropped, not honoured.
+	state.shopDealDay = if profile.shopDealDay > Economy.dayId(os.time()) then 0 else profile.shopDealDay
 	state.clearedEpisodes = table.clone(profile.story.clearedEpisodes)
 	state.clearedActs = table.clone(profile.story.clearedActs)
 	state.gearLevels = copyGearLevels(profile.gear)
@@ -171,6 +175,7 @@ local function writeProfile(player: Player, profile: PlayerData.Profile)
 	profile.gems = state.gems
 	profile.spiritStonesPurchased = state.spiritStonesPurchased
 	profile.refinementScrolls = state.refinementScrolls
+	profile.shopDealDay = state.shopDealDay
 	profile.story.clearedEpisodes = table.clone(state.clearedEpisodes)
 	profile.story.clearedActs = table.clone(state.clearedActs)
 	profile.gear = copyGearLevels(state.gearLevels)
@@ -182,6 +187,7 @@ local function buildSnapshot(state: StoryEconomyState): Snapshot
 		gems = state.gems,
 		spiritStonesPurchased = state.spiritStonesPurchased,
 		refinementScrolls = state.refinementScrolls,
+		shopDealDay = state.shopDealDay,
 		clearedEpisodes = table.clone(state.clearedEpisodes),
 		clearedActs = table.clone(state.clearedActs),
 		gearLevels = copyGearLevels(state.gearLevels),
@@ -333,12 +339,18 @@ local function onBuyShopItem(player: Player, itemId: unknown)
 	if not item then
 		return
 	end
-	if state.gems < item.gemCost then
-		notify(player, "error", "Insufficient Gems", `{item.name} costs {item.gemCost} Gems.`)
+	-- The price is the server's: the Daily Deal applies only on its own UTC day and once per player.
+	local today = Economy.dayId(os.time())
+	local cost, isDeal = Economy.priceOf(item, today, state.shopDealDay)
+	if state.gems < cost then
+		notify(player, "error", "Insufficient Gems", `{item.name} costs {cost} Gems.`)
 		return
 	end
 
-	state.gems -= item.gemCost
+	state.gems -= cost
+	if isDeal then
+		state.shopDealDay = today
+	end
 	local grant = item.grant
 	if grant.coins then
 		state.coins += grant.coins
@@ -351,7 +363,12 @@ local function onBuyShopItem(player: Player, itemId: unknown)
 		spiritStonesGranted:Fire(player, grant.spiritStones)
 	end
 
-	notify(player, "success", "Purchased", `{item.name}: {Economy.describeGrant(grant)}`)
+	notify(
+		player,
+		"success",
+		if isDeal then "Daily Deal" else "Purchased",
+		`{item.name}: {Economy.describeGrant(grant)}`
+	)
 	sync(player)
 end
 

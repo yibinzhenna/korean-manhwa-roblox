@@ -30,6 +30,8 @@ export type Snapshot = {
 	gems: number,
 	spiritStonesPurchased: number,
 	refinementScrolls: number,
+	-- The UTC day (Economy.dayId) the player last bought a Daily Deal; 0 = never.
+	shopDealDay: number,
 	clearedEpisodes: { [string]: number },
 	clearedActs: { [string]: boolean },
 	gearLevels: { [string]: { [string]: number } },
