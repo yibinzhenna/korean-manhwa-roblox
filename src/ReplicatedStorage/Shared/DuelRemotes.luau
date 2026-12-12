@@ -7,14 +7,22 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local DuelConfig = require(script.Parent.DuelConfig)
-
 export type Rival = {
 	name: string,
 	power: number,
 	-- 1 weaker, 2 even, 3 stronger (DuelConfig.tier).
 	tier: number,
 	beaten: boolean,
+}
+
+-- 戰書 One line of the challenge log as the board shows it.
+export type LogLine = {
+	name: string,
+	-- True when the challenger won.
+	won: boolean,
+	at: number,
+	-- 雪恥 True when the player can duel this challenger back.
+	canAvenge: boolean,
 }
 
 export type Snapshot = {
@@ -29,7 +37,7 @@ export type Snapshot = {
 	resetsAt: number,
 	fighting: boolean,
 	-- 戰書 The newest challenges to this player's saved team (at most DuelConfig.LOG_SHOWN), newest first.
-	log: { DuelConfig.LogEntry },
+	log: { LogLine },
 }
 
 export type Notice = {
@@ -47,6 +55,9 @@ local DuelRemotes = {
 		Refresh = "refresh",
 		Reroll = "reroll",
 		Attempt = "attempt", -- (slot: number)
+		-- 雪恥 Duel back the challenger on line 1..LOG_SHOWN of the challenge log; `at` is that line's time as
+		-- the board showed it, so a log that moved since is not fought by mistake.
+		Avenge = "avenge", -- (line: number, at: number)
 	},
 }
 

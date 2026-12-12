@@ -870,6 +870,7 @@ do
 		equal(written and written[1].name, "hero", "the log names the challenger")
 		equal(written and written[1].won, true, "the log's result")
 		equal(written and written[1].at, clock, "the log's time")
+		equal(written and written[1].key, tostring(hero.UserId), "the log's challenger key")
 		equal(logStore[tostring(hero.UserId)], nil, "the challenger's own log was written")
 		local entries = 0
 		for _ in logStore do
@@ -917,6 +918,72 @@ do
 		send(locked, Actions.Refresh)
 		equal(storeCalls.get, gets, "a locked player's log was read")
 		equal(#last(locked).log, 0, "a locked player's log")
+
+		-- 雪恥 Avenge: only a lost challenge whose challenger is known can be duelled back.
+		clock += Duel.LOG_READ_SECONDS
+		logStore[tostring(reader.UserId)] = {
+			{ name = "Nameless", won = true, at = clock - 1 },
+			{ name = "Loser", won = false, at = clock - 2, key = "9001" },
+			{ name = "Even Yan", won = true, at = clock - 3, key = "9002" },
+		}
+		send(reader, Actions.Refresh)
+		local lines = last(reader).log
+		equal(lines[1].canAvenge, false, "a challenge without a key can be avenged")
+		equal(lines[2].canAvenge, false, "a challenge the team held can be avenged")
+		equal(lines[3].canAvenge, true, "a lost challenge cannot be avenged")
+		equal((lines[3] :: any).key, nil, "the challenger's key was sent to the client")
+		local fought, attempts = #fights, last(reader).attemptsLeft
+		for _, line in { 1, 2, 0, 4, 1.5, "3", 0 / 0 } do
+			send(reader, Actions.Avenge, line, if type(line) == "number" and lines[line] then lines[line].at else clock)
+		end
+		-- The line must still be the challenge the board showed.
+		send(reader, Actions.Avenge, 3)
+		send(reader, Actions.Avenge, 3, lines[3].at + 1)
+		send(reader, Actions.Avenge, 3, tostring(lines[3].at))
+		equal(#fights, fought, "a line that cannot be avenged was fought")
+		-- It fights the challenger's stored team, spends a duel and pays by tier, like any duel.
+		local points, gems = last(reader).points, granted.gems
+		nextOutcome = "defeat"
+		send(reader, Actions.Avenge, 3, lines[3].at)
+		nextOutcome = "victory"
+		equal(#fights, fought + 1, "an avenge was not fought")
+		equal(last(reader).attemptsLeft, attempts - 1, "duels left after a lost avenge")
+		equal(last(reader).points, points, "a lost avenge paid points")
+		equal(last(reader).log[3].canAvenge, true, "a lost avenge cannot be tried again")
+		send(reader, Actions.Avenge, 3, lines[3].at)
+		equal(#fights, fought + 1, "an avenge ignored the cooldown")
+		clock += COOLDOWN
+		send(reader, Actions.Avenge, 3, lines[3].at)
+		equal(#fights, fought + 2, "a second avenge was not fought")
+		local power = 0
+		for _, unit in fights[#fights].enemies do
+			power += Battle.unitPower(unit)
+		end
+		equal(
+			math.floor(power),
+			Duel.power(Duel.sanitizeDefense(defenseStore["9002"]) :: any),
+			"avenge fought another team"
+		)
+		local tier =
+			Duel.tier(Duel.power(Duel.sanitizeDefense(defenseStore[tostring(reader.UserId)]) :: any), math.floor(power))
+		equal(last(reader).points, points + Duel.TIER_POINTS[tier], "points after an avenge")
+		equal(granted.gems, gems + Duel.TIER_GEMS[tier], "Gems after an avenge")
+		equal(last(reader).attemptsLeft, attempts - 2, "duels left after an avenge")
+		equal(last(reader).log[3].canAvenge, false, "a challenge can be avenged twice")
+		local theirs = logStore["9002"]
+		equal(theirs and theirs[1].name, "reader", "the avenged challenger's log")
+		equal(theirs and theirs[1].key, tostring(reader.UserId), "the avenged challenger's log key")
+		clock += COOLDOWN
+		send(reader, Actions.Avenge, 3, lines[3].at)
+		equal(#fights, fought + 2, "an avenged challenge was fought again")
+		-- A challenger whose team is gone is refused without spending a duel.
+		clock += Duel.LOG_READ_SECONDS
+		logStore[tostring(reader.UserId)] = { { name = "Gone", won = true, at = clock - 1, key = "424242" } }
+		send(reader, Actions.Refresh)
+		send(reader, Actions.Avenge, 1, clock - 1)
+		equal(#fights, fought + 2, "a missing team was fought")
+		equal(last(reader).attemptsLeft, attempts - 2, "a missing team spent a duel")
+		equal(last(reader).log[1].canAvenge, true, "a missing team was marked avenged")
 	end
 
 	-- A stored team that is junk is skipped, and a shadow takes its place.
@@ -1133,6 +1200,24 @@ do
 		string.find(boards, "service.report(userId, DuelConfig.BOARD_ID, duels.points)", 1, true) ~= nil,
 		"the week's points are not reported on join"
 	)
+end
+
+-- 雪恥 Avenge rules.
+do
+	local entry = { name = "Wei", won = true, at = 1000, key = "77" }
+	equal(Duel.canAvenge(entry), true, "canAvenge for a lost challenge")
+	equal(Duel.canAvenge({ name = "Wei", won = false, at = 1000, key = "77" }), false, "canAvenge for a held challenge")
+	equal(Duel.canAvenge({ name = "Wei", won = true, at = 1000 }), false, "canAvenge without a key")
+	equal(Duel.logId(entry), "77:1000", "logId")
+	for _, bad in { 77, "", "7a", "-7", string.rep("7", 21), {}, true } do
+		local kept = Duel.sanitizeLog({ { name = "Wei", won = true, at = 1000, key = bad } }, 2000)
+		equal(#kept, 1, "an entry with a bad key was dropped")
+		equal(kept[1].key, nil, `a bad challenger key was kept: {tostring(bad)}`)
+	end
+	equal(Duel.sanitizeLog({ entry }, 2000)[1].key, "77", "a challenger key was lost")
+	equal(Duel.appendLog({}, entry, 2000)[1].key, "77", "appendLog lost the challenger key")
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/DuelUI.client.luau")
+	check(string.find(ui, "Actions.Avenge", 1, true) ~= nil, "DuelUI does not send Avenge")
 end
 
 -- DuelLog warns once, the first time a store call fails; the store-failure cases above make it do so.
