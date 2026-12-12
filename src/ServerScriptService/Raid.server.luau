@@ -27,6 +27,7 @@ local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
 local GearService = require(script.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
+local RaidWorld = require(script.Parent.RaidWorld)
 
 local SECTION_NAME = "raid"
 local STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE
@@ -62,6 +63,9 @@ local function sync(player: Player, notice: RaidRemotes.Notice?)
 		cooldownEndsAt = if attemptedAt then attemptedAt + RaidConfig.ATTEMPT_COOLDOWN_SECONDS else 0,
 		resetsAt = RaidConfig.getResetTime(now),
 		weekResetsAt = TowerConfig.getResetTime(now),
+		fights = save.fights,
+		claimed = save.claimed,
+		worldTotal = RaidWorld.total(now),
 		fighting = fighting[player] == true,
 	}
 	syncRemote:FireClient(player, snapshot, notice)
@@ -97,22 +101,24 @@ local function fight(player: Player, boss: RaidConfig.Boss): (string?, unknown)
 	return nil, nil
 end
 
-local function invokeEconomy(player: Player, bridgeFunction: string, amount: number)
+local function invokeEconomy(player: Player, bridgeFunction: string, amount: number): boolean
 	if amount <= 0 then
-		return
+		return false
 	end
 	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
 	local grant = if bridge then bridge:FindFirstChild(bridgeFunction) else nil
 	if not (grant and grant:IsA("BindableFunction")) then
 		warn(`[Raid] StoryEconomyBridge.{bridgeFunction} missing; reward skipped`)
-		return
+		return false
 	end
 	local ok, granted = pcall(function(): unknown
 		return grant:Invoke(player, amount)
 	end)
 	if not ok or granted ~= true then
 		warn(`[Raid] StoryEconomyBridge.{bridgeFunction} failed; reward skipped`)
+		return false
 	end
+	return true
 end
 
 local function grantReward(player: Player, reward: RaidConfig.Reward)
@@ -168,6 +174,7 @@ local function attempt(player: Player, save: RaidConfig.SaveData)
 	RaidConfig.rollover(save, os.time())
 	local damage = RaidConfig.readDamage(dealt, boss)
 	RaidConfig.record(save, damage)
+	RaidWorld.add(os.time())
 	LeaderboardScores.report(player, RaidConfig.BOARD_ID, RaidConfig.boardScore(save.damage))
 	FeatProgress.add(player, "raid", 1)
 	AnalyticsHook.record(player, "RaidFight", save.used)
@@ -178,12 +185,35 @@ local function attempt(player: Player, save: RaidConfig.SaveData)
 	})
 end
 
+-- 群英 Joint Subjugation: pays every goal the week's shared count has reached and this player has not
+-- claimed. The count is the server's (RaidWorld); the goals are marked claimed only once the Gems are paid.
+local function claim(player: Player, save: RaidConfig.SaveData)
+	local now = os.time()
+	RaidConfig.rollover(save, now)
+	local gems, claimed = RaidConfig.worldClaim(save, RaidWorld.total(now))
+	if gems <= 0 then
+		local message = if save.fights <= 0
+			then "Fight a raid this week to share in the joint rewards."
+			else "No joint reward to claim yet."
+		sync(player, { ok = false, message = message })
+		return
+	end
+	if not invokeEconomy(player, "GrantGems", gems) then
+		sync(player, { ok = false, message = "The reward could not be paid. Try again in a moment." })
+		return
+	end
+	save.claimed = claimed
+	AnalyticsHook.record(player, "RaidJointClaim", gems)
+	sync(player, { ok = true, message = `Joint Subjugation: {gems} Gems.` })
+end
+
 local handlers: { [string]: (Player, RaidConfig.SaveData) -> () } = {
 	[Actions.Refresh] = function(player: Player, save: RaidConfig.SaveData)
 		RaidConfig.rollover(save, os.time())
 		sync(player)
 	end,
 	[Actions.Attempt] = attempt,
+	[Actions.Claim] = claim,
 }
 
 local function onAction(player: Player, action: unknown)
@@ -258,6 +288,7 @@ local function createRemotes(): RemoteEvent
 end
 
 syncRemote = createRemotes()
+RaidWorld.start()
 PlayerData.registerSection(SECTION_NAME, writeProfile)
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)

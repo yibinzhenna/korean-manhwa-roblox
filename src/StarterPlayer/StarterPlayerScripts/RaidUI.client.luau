@@ -44,7 +44,7 @@ local RESYNC_SECONDS = 5
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
 local PLACEHOLDER_RAID_BANNER = "伏魔"
-local BOARD_SIZE = Vector2.new(460, 462)
+local BOARD_SIZE = Vector2.new(460, 564)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
 local ROWS_TOP = 112
@@ -257,7 +257,9 @@ local damageValue = row(1, "Damage this week")
 local bestValue = row(2, "Best raid this week")
 local attemptsValue = row(3, "Raids left today")
 local resetValue = row(4, "Ranking starts over in")
-local ROW_COUNT = 4
+-- 群英 Joint Subjugation: the week's raids by every player, against the next shared goal.
+local jointValue = row(5, "All players' raids")
+local ROW_COUNT = 5
 
 local attemptButton = Instance.new("TextButton")
 attemptButton.Name = "Attempt"
@@ -272,6 +274,21 @@ attemptButton.Text = "Raid"
 attemptButton.Parent = board
 corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
 MurimFrame.button(attemptButton, { textStroke = true })
+
+local claimButton = Instance.new("TextButton")
+claimButton.Name = "JointClaim"
+claimButton.AutoButtonColor = false
+claimButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+claimButton.Position =
+	UDim2.fromOffset(16, INFO_TOP + ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 8 + Viewport.TOUCH_MIN + ROW_GAP)
+claimButton.BackgroundColor3 = Colors.LacquerHover
+claimButton.FontFace = Faces.Button
+claimButton.TextSize = TextSize.Button
+claimButton.TextColor3 = DIM
+claimButton.Text = "Joint reward"
+claimButton.Parent = board
+corner(claimButton, UITheme.Sizes.CornerRadiusSmall)
+MurimFrame.button(claimButton, { textStroke = true })
 
 -- Rendering --------------------------------------------------------------------------------------------
 
@@ -318,7 +335,40 @@ local function renderClock()
 	end
 end
 
+-- Gems the player could claim from the joint goals now.
+local function jointGems(s: Snapshot): number
+	local save = RaidConfig.defaultSave()
+	save.fights = s.fights
+	save.claimed = s.claimed
+	return (RaidConfig.worldClaim(save, s.worldTotal))
+end
+
+local function renderJoint()
+	local s = snapshot
+	if not s or not RaidConfig.isUnlocked(s.highestStage) then
+		jointValue.Text = if s then "Locked" else "..."
+		claimButton.Text = "Joint reward"
+		claimButton.BackgroundColor3 = Colors.LacquerHover
+		claimButton.TextColor3 = DIM
+		return
+	end
+	local goal = RaidConfig.nextWorldGoal(s.worldTotal)
+	jointValue.Text = if goal
+		then `{s.worldTotal} / {goal.raids} · {goal.gems} Gems`
+		else `{s.worldTotal} · all goals reached`
+	local gems = jointGems(s)
+	local ready = gems > 0
+	claimButton.Text = if ready
+		then `Claim joint reward: {gems} Gems`
+		elseif s.fights <= 0 then "Raid this week to share the joint reward"
+		elseif goal then `Joint reward at {goal.raids} raids`
+		else "Joint rewards claimed"
+	claimButton.BackgroundColor3 = if ready then Colors.Jade else Colors.LacquerHover
+	claimButton.TextColor3 = if ready then CREAM else DIM
+end
+
 local function render()
+	renderJoint()
 	local s = snapshot
 	if not s then
 		bossName.Text = "..."
@@ -384,6 +434,13 @@ local function setOpen(open: boolean)
 		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
 	end
 end
+
+claimButton.Activated:Connect(function()
+	local s = snapshot
+	if s and jointGems(s) > 0 then
+		actionRemote:FireServer(Actions.Claim)
+	end
+end)
 
 attemptButton.Activated:Connect(function()
 	local s = snapshot

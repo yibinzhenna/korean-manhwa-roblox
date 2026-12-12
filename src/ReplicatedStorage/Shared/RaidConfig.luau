@@ -39,6 +39,16 @@ export type SaveData = {
 	best: number, -- best single fight this week
 	dayId: number,
 	used: number, -- fights today, 0..ATTEMPTS_PER_DAY
+	fights: number, -- fights this week
+	claimed: number, -- 群英 Joint Subjugation goals claimed this week, 0..#WORLD_GOALS
+}
+
+-- 群英 Joint Subjugation: every raid fought by any player in any server adds one to the week's shared
+-- count (RaidWorld, server). Each goal the count reaches pays its Gems once to every player who has
+-- fought at least one raid that week; unclaimed goals end with the week.
+export type WorldGoal = {
+	raids: number,
+	gems: number,
 }
 
 local RaidConfig = {
@@ -56,7 +66,19 @@ local RaidConfig = {
 	-- Ceiling of a boss's life and of a week's damage; whole numbers stay exact in a double up to here.
 	MAX_DAMAGE = 1e15,
 	MAX_DAY_ID = 1e7,
+	-- The most fights a week holds: 7 days of ATTEMPTS_PER_DAY, with room for a day boundary.
+	MAX_WEEK_FIGHTS = 100,
+	WORLD_STORE = "RaidWorldV1",
+	WORLD_SYNC_SECONDS = 60,
+	WORLD_MAX = 1e9,
 }
+
+RaidConfig.WORLD_GOALS = {
+	{ raids = 10, gems = 10 },
+	{ raids = 50, gems = 15 },
+	{ raids = 200, gems = 25 },
+	{ raids = 1000, gems = 50 },
+} :: { WorldGoal }
 
 local function isFiniteNumber(value: unknown): boolean
 	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -150,7 +172,7 @@ end
 -- Save --------------------------------------------------------------------------------------------------
 
 function RaidConfig.defaultSave(): SaveData
-	return { weekId = 0, damage = 0, best = 0, dayId = 0, used = 0 }
+	return { weekId = 0, damage = 0, best = 0, dayId = 0, used = 0, fights = 0, claimed = 0 }
 end
 
 -- Reads a stored `raid` value. A missing or malformed value, or one stamped with a week or day that has
@@ -176,6 +198,8 @@ function RaidConfig.sanitize(data: unknown, now: number): SaveData
 	save.damage = readCount(raw.damage, RaidConfig.MAX_DAMAGE)
 	save.best = math.min(readCount(raw.best, RaidConfig.MAX_DAMAGE), save.damage)
 	save.used = readCount(raw.used, RaidConfig.ATTEMPTS_PER_DAY)
+	save.fights = readCount(raw.fights, RaidConfig.MAX_WEEK_FIGHTS)
+	save.claimed = readCount(raw.claimed, #RaidConfig.WORLD_GOALS)
 	return save
 end
 
@@ -194,6 +218,8 @@ function RaidConfig.rollover(save: SaveData, now: number): boolean
 		save.weekId = week
 		save.damage = 0
 		save.best = 0
+		save.fights = 0
+		save.claimed = 0
 		changed = true
 	end
 	return changed
@@ -234,6 +260,45 @@ function RaidConfig.record(save: SaveData, damage: number)
 	save.used = math.min(save.used + 1, RaidConfig.ATTEMPTS_PER_DAY)
 	save.damage = math.min(save.damage + damage, RaidConfig.MAX_DAMAGE)
 	save.best = math.max(save.best, damage)
+	save.fights = math.min(save.fights + 1, RaidConfig.MAX_WEEK_FIGHTS)
+end
+
+-- Joint Subjugation ---------------------------------------------------------------------------------------
+
+-- A stored or replicated week's raid count as a whole number in 0..WORLD_MAX.
+function RaidConfig.readWorldTotal(value: unknown): number
+	return readCount(value, RaidConfig.WORLD_MAX)
+end
+
+-- How many goals the week's count has reached.
+function RaidConfig.worldReached(total: unknown): number
+	local count = RaidConfig.readWorldTotal(total)
+	local reached = 0
+	for index, goal in RaidConfig.WORLD_GOALS do
+		if count >= goal.raids then
+			reached = index
+		end
+	end
+	return reached
+end
+
+-- The next goal the week's count has not reached, or nil when all are.
+function RaidConfig.nextWorldGoal(total: unknown): WorldGoal?
+	return RaidConfig.WORLD_GOALS[RaidConfig.worldReached(total) + 1]
+end
+
+-- What a rolled-over save may claim now: the Gems of every reached goal it has not claimed, and the
+-- claimed count afterwards. Nothing for a player who has not raided this week.
+function RaidConfig.worldClaim(save: SaveData, total: unknown): (number, number)
+	local reached = RaidConfig.worldReached(total)
+	if save.fights <= 0 or reached <= save.claimed then
+		return 0, save.claimed
+	end
+	local gems = 0
+	for index = save.claimed + 1, reached do
+		gems += RaidConfig.WORLD_GOALS[index].gems
+	end
+	return gems, reached
 end
 
 return RaidConfig

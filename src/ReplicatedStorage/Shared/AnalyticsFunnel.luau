@@ -57,6 +57,8 @@ AnalyticsFunnel.Events = {
 	DestinedHero = "DestinedHero",
 	-- Value: Gems granted by a Gem pack bought for Robux.
 	GemPack = "GemPack",
+	-- Value: Gems claimed from the Demon Raid's Joint Subjugation goals.
+	RaidJointClaim = "RaidJointClaim",
 }
 
 AnalyticsFunnel.STORY_FUNNEL = "StoryProgress"

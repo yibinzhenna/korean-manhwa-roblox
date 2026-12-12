@@ -18,6 +18,8 @@ local RaidRemotes = {
 	Actions = {
 		Refresh = "refresh",
 		Attempt = "attempt",
+		-- 群英 Joint Subjugation: claim every reached goal not yet claimed.
+		Claim = "claim",
 	},
 }
 
@@ -34,6 +36,11 @@ export type Snapshot = {
 	-- When today's attempts return, and when the weekly damage starts over.
 	resetsAt: number,
 	weekResetsAt: number,
+	-- 群英 Joint Subjugation: the player's fights and claimed goals this week, and the week's raids by
+	-- every player as this server knows them.
+	fights: number,
+	claimed: number,
+	worldTotal: number,
 	-- True while a raid fight is running for this player.
 	fighting: boolean,
 }
