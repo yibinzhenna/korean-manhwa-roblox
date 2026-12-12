@@ -609,7 +609,7 @@ define("Agenda", function(): Entry
 		title = "Today",
 		what = "One list of what is left to do and to claim across the daily and weekly modes.",
 		how = {
-			"Each row is a mode: Daily Bounties, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
+			"Each row is a mode: Daily Bounties, the Daily Deal, the Tower, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
 			"A gold row has a reward to claim or fights left today, and lights the Tower plaque's dot. Go opens that mode.",
 			"Fights come back at midnight UTC. Weekly Tasks start over every Monday.",
 			`Play-time Gift: staying in the game pays Gems at {playtimeMarks()} minutes each day. Claim them here.`,

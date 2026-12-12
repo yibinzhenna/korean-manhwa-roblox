@@ -1,7 +1,8 @@
 --!strict
 
 -- 日程 Today: one list of what is left to do and to claim across the daily and weekly modes. Pure rules
--- over the snapshots the other services already send (Bounties, Boss Rush, Duels, Demon Raid, Feats); it
+-- over the snapshots the other services already send (Bounties, the shop, the Tower, Boss Rush, Duels,
+-- Demon Raid, Feats); it
 -- adds no save data, no remote and no reward. The Today board (AgendaUI) renders `build` and each row
 -- opens that mode's own panel, where the server still decides everything.
 
@@ -10,8 +11,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BossRushConfig = require(script.Parent.BossRushConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
+local Economy = require(script.Parent.Economy)
 local FeatConfig = require(script.Parent.FeatConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
+local TowerConfig = require(script.Parent.TowerConfig)
 
 -- The fields of each service's sync snapshot that the list reads.
 export type State = {
@@ -21,6 +24,10 @@ export type State = {
 		claimed: { [string]: boolean },
 		chests: { [string]: boolean },
 	}?,
+	-- The UTC day (Economy.dayId) on this client's copy of the server clock; the Daily Deal row needs it.
+	day: number?,
+	shop: { shopDealDay: number }?,
+	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
 	duel: { unlocked: boolean, attemptsLeft: number }?,
 	raid: { used: number, highestStage: number }?,
@@ -94,6 +101,46 @@ local function bounties(state: State): Item
 	entry.text = if ready > 0
 		then `{plural(ready, "reward", "rewards")} to claim`
 		else `{BountyConfig.countClaimed(save)} of {#BountyConfig.Bounties} claimed today`
+	return entry
+end
+
+-- 每日特惠: today's discounted shop item, until it is bought. Never an alert: it costs Gems.
+local function deal(state: State): Item
+	local entry = item("deal", "Daily Deal", "Shop")
+	local snapshot = state.shop
+	local day = whole(state.day)
+	if not snapshot or day <= 0 then
+		return entry
+	end
+	if Economy.dealOpen(day, whole(snapshot.shopDealDay)) then
+		local offer = Economy.dailyDeal(day)
+		entry.count = 1
+		entry.text = `{offer.name}: {Economy.dealCost(offer)} Gems, was {offer.gemCost}`
+	else
+		entry.text = "Bought today"
+	end
+	return entry
+end
+
+-- The weekly climb. A Swift Ascent (free, one tap) is the only alert: a floor the team cannot beat yet
+-- would leave the dot lit all week.
+local function tower(state: State): Item
+	local entry = item("tower", "Tower", "Tower")
+	local snapshot = state.tower
+	if not snapshot then
+		return entry
+	end
+	local floor = math.min(whole(snapshot.highestFloorThisWeek), TowerConfig.FLOOR_COUNT)
+	local sweep = math.min(whole(snapshot.sweepFloor), TowerConfig.FLOOR_COUNT)
+	if sweep > floor then
+		entry.count = 1
+		entry.alert = true
+		entry.text = `Swift Ascent to Floor {sweep} is ready`
+	elseif floor >= TowerConfig.FLOOR_COUNT then
+		entry.text = "Summit reached this week"
+	else
+		entry.text = if floor > 0 then `Floor {floor} this week` else "Not climbed this week"
+	end
 	return entry
 end
 
@@ -201,7 +248,7 @@ end
 
 -- Every row, in display order. A mode whose snapshot has not arrived yet shows WAITING.
 function AgendaConfig.build(state: State): { Item }
-	local items = { bounties(state), rush(state), duels(state), raid(state) }
+	local items = { bounties(state), deal(state), tower(state), rush(state), duels(state), raid(state) }
 	for _, entry in feats(state) do
 		table.insert(items, entry)
 	end
