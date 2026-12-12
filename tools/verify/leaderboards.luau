@@ -420,7 +420,7 @@ do
 	l.service.report(6, "tower", 10)
 	l.service.flush()
 	l.service.report(6, "tower", 25) -- inside WRITE_SECONDS: stays pending
-	l.now += WEEK
+	l.now = Tower.getResetTime(NOW) + 1
 	l.service.report(6, "tower", 3)
 	l.service.flush()
 	equal(l.data[Config.storeName(tower, week)]["6"], 25, "a pending score is written to the week it was made in")
@@ -431,6 +431,41 @@ do
 	equal(#l.writes, written, "a late score is written once")
 	l.now += Config.PRIZE_GRACE_SECONDS
 	equal(l.service.finalRanks(6, week).tower, 1, "the late score ranks last week")
+
+	-- A score that could not be written before the late window closed is dropped, so a final board is final.
+	check(
+		Config.LATE_WRITE_SECONDS < Config.PRIZE_GRACE_SECONDS,
+		"late writes must end before boards are read as final"
+	)
+	check(Config.LATE_WRITE_SECONDS > Config.WRITE_SECONDS, "the late window must outlast one write period")
+	local weekStart = Tower.getResetTime(NOW)
+	check(not Config.periodClosed(tower, week, weekStart - 1), "the current week is open")
+	check(
+		not Config.periodClosed(tower, week, weekStart + Config.LATE_WRITE_SECONDS - 1),
+		"last week is open in the late window"
+	)
+	check(
+		Config.periodClosed(tower, week, weekStart + Config.LATE_WRITE_SECONDS),
+		"last week closes after the late window"
+	)
+	check(Config.periodClosed(tower, week - 1, weekStart), "older weeks are closed")
+	check(not Config.periodClosed(Config.get("stage"), 0, weekStart + WEEK), "a permanent board never closes")
+	local c = newWorld()
+	c.service.report(6, "tower", 10)
+	c.service.flush()
+	c.service.report(6, "tower", 25)
+	c.failing = true
+	c.now = weekStart + 1
+	c.service.report(6, "tower", 3)
+	c.service.flush()
+	c.failing = false
+	c.now = weekStart + Config.LATE_WRITE_SECONDS
+	c.service.flush()
+	equal(c.data[Config.storeName(tower, week)]["6"], 10, "a score is not written to a closed week")
+	local closedWrites = #c.writes
+	c.now += Config.WRITE_SECONDS
+	c.service.flush()
+	equal(#c.writes, closedWrites, "a dropped late score is not tried again")
 
 	-- A failed read pays nothing and is asked again.
 	local f = newWorld()

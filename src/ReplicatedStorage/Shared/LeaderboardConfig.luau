@@ -90,6 +90,9 @@ LeaderboardConfig.Prizes = {
 } :: { PrizeTier }
 -- Seconds after a week ends before its boards are read as final (servers are still writing last scores).
 LeaderboardConfig.PRIZE_GRACE_SECONDS = 600
+-- Seconds after a week ends during which its last unwritten scores may still be written. Shorter than the
+-- grace period, so a board never changes once any server has read it as final.
+LeaderboardConfig.LATE_WRITE_SECONDS = 300
 
 -- The last week whose prizes this save has been paid (or checked for); 0 = never.
 export type PrizeSave = { week: number }
@@ -128,6 +131,18 @@ function LeaderboardConfig.sanitizePrizeSave(data: unknown, now: number): PrizeS
 		return { week = 0 }
 	end
 	return { week = math.floor(week) }
+end
+
+-- Whether a weekly board's `period` no longer takes scores: every week before the last one, and the last
+-- one once LATE_WRITE_SECONDS of the new week have passed.
+function LeaderboardConfig.periodClosed(board: Board, period: number, now: number): boolean
+	if not board.weekly then
+		return false
+	end
+	local current = TowerConfig.getWeekId(now)
+	local weekStart = TowerConfig.getResetTime(now) - TowerConfig.SECONDS_PER_WEEK
+	return period < current - 1
+		or (period == current - 1 and math.floor(now) >= weekStart + LeaderboardConfig.LATE_WRITE_SECONDS)
 end
 
 -- Seconds until the week that just ended can be read as final; 0 once it can.

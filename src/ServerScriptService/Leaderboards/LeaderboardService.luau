@@ -79,6 +79,11 @@ function LeaderboardService.new(deps: Deps)
 	local function write(userId: number, board: LeaderboardConfig.Board, entry: Entry)
 		local score = entry.score
 		entry.writtenAt = deps.now()
+		if LeaderboardConfig.periodClosed(board, entry.period, entry.writtenAt :: number) then
+			-- Too late: servers may already have paid prizes from that week's final ranks.
+			entry.dirty = false
+			return
+		end
 		local ok, err = pcall(function()
 			local store = deps.getStore(LeaderboardConfig.storeName(board, entry.period))
 			-- Never lowers a stored score: a session that loaded an older profile must not undo a record.
