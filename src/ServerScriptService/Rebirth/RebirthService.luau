@@ -21,6 +21,7 @@ local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 local RebirthRemotes = require(ReplicatedStorage.RebirthRemotes)
 
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
+local HeraldHook = require(script.Parent.Parent.Herald.HeraldHook)
 local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local LeaderboardScores = require(script.Parent.Parent.Leaderboards.LeaderboardScores)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
@@ -158,6 +159,7 @@ local function rebirth(player: Player, save: SaveData)
 	busy[player] = nil
 	RebirthBonus.set(player, RebirthConfig.getMultiplier(save.daoSeals))
 	AnalyticsHook.record(player, "Rebirth", save.count)
+	HeraldHook.announce(player, "Rebirth", save.count)
 	LeaderboardScores.report(player, "rebirth", save.count)
 	FeatProgress.reach(player, "seals", save.daoSeals)
 
