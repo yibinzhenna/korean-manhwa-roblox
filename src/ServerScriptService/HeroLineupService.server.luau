@@ -16,6 +16,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local BondConfig = require(ReplicatedStorage.BondConfig)
+local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
@@ -329,6 +330,7 @@ local function publishTeam(player: Player, state: PlayerState)
 	end
 	local result = BondConfig.computeTeam(entries)
 	GearService.applyToTeam(player, result)
+	CollectionConfig.applyToTeam(result, countOwned(state))
 	RebirthBonus.applyToTeam(player, result)
 
 	local lineup = {}
