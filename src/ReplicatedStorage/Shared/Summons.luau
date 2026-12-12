@@ -35,6 +35,8 @@ local Summons = {
 	STARTER_GRANT = 100,
 	BREAKTHROUGH_REWARD = 25,
 	TUTORIAL_REGULAR_PULLS = 7,
+	-- The most Spirit Stones a save holds (the profile's own ceiling).
+	MAX_SPIRIT_STONES = 1e15,
 }
 
 Summons.RarityTiers = {
@@ -199,6 +201,29 @@ function Summons.getManual(manualId: string): Manual?
 		end
 	end
 	return nil
+end
+
+-- Shop purchases ---------------------------------------------------------------------------------------
+
+local function wholeAmount(value: unknown): number
+	if type(value) ~= "number" or value ~= value or value <= 0 or value == math.huge then
+		return 0
+	end
+	return math.floor(value)
+end
+
+-- A Spirit Stone amount the shop granted: a whole number of at least 1, or nil.
+function Summons.readGrant(amount: unknown): number?
+	local stones = wholeAmount(amount)
+	return if stones >= 1 and stones <= Summons.MAX_SPIRIT_STONES then stones else nil
+end
+
+-- Given the save's bought and credited totals, returns the new credited total and the stones still owed.
+-- A credited total above the bought one (a damaged save) owes nothing and is pulled back down.
+function Summons.settlePurchased(purchased: unknown, credited: unknown): (number, number)
+	local bought = wholeAmount(purchased)
+	local paid = math.min(wholeAmount(credited), bought)
+	return bought, bought - paid
 end
 
 return Summons
