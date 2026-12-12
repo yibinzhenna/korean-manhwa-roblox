@@ -7,6 +7,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DuelConfig = require(script.Parent.DuelConfig)
+
 export type Rival = {
 	name: string,
 	power: number,
@@ -26,6 +28,8 @@ export type Snapshot = {
 	rerollEndsAt: number,
 	resetsAt: number,
 	fighting: boolean,
+	-- 戰書 The newest challenges to this player's saved team (at most DuelConfig.LOG_SHOWN), newest first.
+	log: { DuelConfig.LogEntry },
 }
 
 export type Notice = {

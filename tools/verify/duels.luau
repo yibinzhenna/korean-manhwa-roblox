@@ -278,7 +278,7 @@ local RIVALS = Duel.RIVAL_COUNT
 
 -- Fake data stores -------------------------------------------------------------------------------------------
 local stores: { [string]: { [string]: any } } = {}
-local storeCalls = { set = 0, get = 0, sorted = 0 }
+local storeCalls = { set = 0, get = 0, sorted = 0, update = 0 }
 local storesFail = false
 local lastSorted: any = nil
 local function storeData(name: string): { [string]: any }
@@ -294,6 +294,14 @@ local function fakeStore(name: string, ordered: boolean): any
 		end
 		storeCalls.set += 1
 		data[key] = value
+	end
+	function store.UpdateAsync(_, key: string, transform: (any) -> any): any
+		if storesFail then
+			error("store down")
+		end
+		storeCalls.update += 1
+		data[key] = transform(data[key])
+		return data[key]
 	end
 	function store.GetAsync(_, key: string): any
 		if storesFail then
@@ -571,6 +579,19 @@ do
 	end
 	check(string.find(source, "while true", 1, true) == nil, "Duels.server.luau has a loop")
 	check(string.find(source, "UpdateAsync", 1, true) == nil, "Duels.server.luau updates a store in place")
+	do
+		-- The one write made for a defender is the challenge log's, and only to its own store.
+		local logSource = fs.readFile("src/ServerScriptService/DuelLog.luau")
+		local _, storesNamed = string.gsub(logSource, "GetDataStore%(", "")
+		local _, logStores = string.gsub(logSource, "GetDataStore%(DuelConfig%.LOG_STORE%)", "")
+		equal(storesNamed, logStores, "DuelLog opens a store other than the log's")
+		check(storesNamed == 2, "DuelLog store calls")
+		check(string.find(logSource, "SetAsync", 1, true) == nil, "DuelLog overwrites a list")
+		for _, banned in { "GrantGems", "StoryEconomyBridge", "PlayerData" } do
+			check(string.find(logSource, banned, 1, true) == nil, `DuelLog mentions {banned}`)
+		end
+		check(Duel.LOG_STORE ~= Duel.DEFENSE_STORE and Duel.LOG_STORE ~= Duel.POWER_STORE, "the log shares a store")
+	end
 	check(string.find(source, "RemoveAsync", 1, true) == nil, "Duels.server.luau removes from a store")
 
 	clock, ticks = NOW, 100
@@ -840,6 +861,62 @@ do
 		for key, value in before.defense do
 			equal(defenseStore[key], value, `a duel changed {key}'s stored defense`)
 		end
+
+		-- 戰書 The defender gets one line in their challenge log; the challenger's own log is untouched.
+		local logStore = storeData(Duel.LOG_STORE)
+		local defenderKey = if rival.name == "Strong Shu" then "9003" else "9001"
+		local written = logStore[defenderKey]
+		equal(written and #written, 1, "the defender's log after one duel")
+		equal(written and written[1].name, "hero", "the log names the challenger")
+		equal(written and written[1].won, true, "the log's result")
+		equal(written and written[1].at, clock, "the log's time")
+		equal(logStore[tostring(hero.UserId)], nil, "the challenger's own log was written")
+		local entries = 0
+		for _ in logStore do
+			entries += 1
+		end
+		equal(entries, 1, "a duel wrote more than one log")
+
+		-- The defender reads it on their own server, at most once every LOG_READ_SECONDS.
+		local reader = join("reader", 30, 20, nil)
+		logStore[tostring(reader.UserId)] = {
+			{ name = "Second", won = false, at = clock - 50 },
+			{ name = "First", won = true, at = clock - 10 },
+			{ name = "Third", won = true, at = clock - 90 },
+			{ name = "Fourth", won = true, at = clock - 900 },
+		}
+		equal(#last(reader).log, 0, "a log before the board asked for it")
+		send(reader, Actions.Refresh)
+		local shown = last(reader).log
+		equal(#shown, Duel.LOG_SHOWN, "log lines shown")
+		equal(shown[1].name, "First", "the newest challenge is shown first")
+		equal(shown[2].name, "Second", "the second newest challenge")
+		equal(shown[1].won, true, "a shown result")
+		local gets = storeCalls.get
+		logStore[tostring(reader.UserId)] = { { name = "Later", won = true, at = clock } }
+		send(reader, Actions.Refresh)
+		equal(storeCalls.get, gets, "the log was read again inside its interval")
+		equal(last(reader).log[1].name, "First", "the log changed inside its interval")
+		clock += Duel.LOG_READ_SECONDS
+		send(reader, Actions.Refresh)
+		equal(last(reader).log[1].name, "Later", "the log was not read again after its interval")
+		-- A store failure keeps what was read; a locked player's log is not read.
+		clock += Duel.LOG_READ_SECONDS
+		storesFail = true
+		local warnedBefore = #warnings
+		send(reader, Actions.Refresh)
+		storesFail = false
+
+		equal(last(reader).log[1].name, "Later", "a failed read emptied the log")
+		while #warnings > warnedBefore do
+			table.remove(warnings)
+		end
+		local locked = join("locked reader", Duel.UNLOCK_STAGE - 1, 20, nil)
+		logStore[tostring(locked.UserId)] = { { name = "Any", won = true, at = clock } }
+		gets = storeCalls.get
+		send(locked, Actions.Refresh)
+		equal(storeCalls.get, gets, "a locked player's log was read")
+		equal(#last(locked).log, 0, "a locked player's log")
 	end
 
 	-- A stored team that is junk is skipped, and a shadow takes its place.
@@ -980,6 +1057,62 @@ do
 	end
 end
 
+-- 戰書 Challenge log: rules ---------------------------------------------------------------------------------
+do
+	local MAX = Duel.LOG_MAX
+	check(Duel.LOG_SHOWN >= 1 and Duel.LOG_SHOWN <= MAX, "more log lines are shown than kept")
+	check(Duel.LOG_READ_SECONDS >= 60, "the log is read too often for the data store budget")
+	for _, bad in { false, 5, "log", {}, { 1, 2 }, { { name = "x" } } } :: { any } do
+		equal(#Duel.sanitizeLog(bad, NOW), 0, "a malformed log")
+	end
+	local long = string.rep("n", Duel.MAX_NAME_LENGTH + 9)
+	local log = Duel.sanitizeLog({
+		{ name = "Old", won = true, at = NOW - 500 },
+		{ name = "", won = true, at = NOW - 1 },
+		{ name = "NoResult", at = NOW - 1 },
+		{ name = "Future", won = false, at = NOW + Duel.LOG_CLOCK_SLACK_SECONDS + 1 },
+		{ name = "Zero", won = false, at = 0 },
+		{ name = "NaN", won = false, at = 0 / 0 },
+		{ name = 7, won = false, at = NOW - 1 },
+		{ name = long, won = false, at = NOW - 20.5 },
+		"junk",
+	}, NOW)
+	equal(#log, 2, "well-formed entries kept")
+	equal(log[1].name, string.sub(long, 1, Duel.MAX_NAME_LENGTH), "newest first, name cut to length")
+	equal(log[1].at, NOW - 21, "times are whole seconds")
+	equal(log[1].won, false, "result kept")
+	equal(log[2].name, "Old", "older entry second")
+
+	local stored: any = nil
+	for index = 1, MAX + 5 do
+		stored = Duel.appendLog(stored, { name = `c{index}`, won = index % 2 == 0, at = NOW + index }, NOW + index)
+	end
+	equal(#stored, MAX, "the log is capped")
+	equal(stored[1].name, `c{MAX + 5}`, "the newest challenge is first")
+	equal(stored[MAX].name, "c6", "the oldest kept challenge")
+	equal(#Duel.appendLog(stored, { name = "x" }, NOW + 99), MAX, "a malformed entry changed the log's length")
+	equal(Duel.appendLog(stored, "junk", NOW + 99)[1].name, `c{MAX + 5}`, "a malformed entry was added")
+	equal(#Duel.appendLog("broken", { name = "a", won = true, at = NOW }, NOW), 1, "a broken stored log is replaced")
+
+	equal(Duel.formatAge(0), "just now", "age: now")
+	equal(Duel.formatAge(-50), "just now", "age: a fast clock")
+	equal(Duel.formatAge(59), "just now", "age: under a minute")
+	equal(Duel.formatAge(60), "1m ago", "age: a minute")
+	equal(Duel.formatAge(3599), "59m ago", "age: under an hour")
+	equal(Duel.formatAge(7200), "2h ago", "age: hours")
+	equal(Duel.formatAge(3 * 86400 + 5), "3d ago", "age: days")
+	equal(
+		Duel.logLine({ name = "Wei", won = true, at = NOW - 7200 }, NOW),
+		"Wei beat your team · 2h ago",
+		"a loss line"
+	)
+	equal(
+		Duel.logLine({ name = "Wei", won = false, at = NOW - 120 }, NOW),
+		"Your team held against Wei · 2m ago",
+		"a held line"
+	)
+end
+
 -- The panel -------------------------------------------------------------------------------------------------
 do
 	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/DuelUI.client.luau")
@@ -1000,6 +1133,18 @@ do
 		string.find(boards, "service.report(userId, DuelConfig.BOARD_ID, duels.points)", 1, true) ~= nil,
 		"the week's points are not reported on join"
 	)
+end
+
+-- DuelLog warns once, the first time a store call fails; the store-failure cases above make it do so.
+do
+	local logWarnings = 0
+	for index = #failures, 1, -1 do
+		if string.find(failures[index], "challenge log failed", 1, true) then
+			table.remove(failures, index)
+			logWarnings += 1
+		end
+	end
+	equal(logWarnings, 1, "DuelLog warnings for failed store calls")
 end
 
 if #failures > 0 then
