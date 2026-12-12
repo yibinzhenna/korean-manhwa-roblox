@@ -306,7 +306,60 @@ do
 	check(warnings() >= 3, "failures are warned")
 end
 
-print(`analytics: {#Funnel.Onboarding} onboarding steps, {#Funnel.Story} story steps, {checks} checks`)
+-- Every hook call in the server names an event in AnalyticsFunnel.Events, and every event is sent somewhere.
+local eventCount = 0
+do
+	local sent: { [string]: number } = {}
+	local function scan(dir: string)
+		for _, entry in fs.readDir(dir) do
+			local path = `{dir}/{entry}`
+			if fs.isDir(path) then
+				scan(path)
+			elseif string.match(entry, "%.luau$") and entry ~= "AnalyticsHook.luau" then
+				local source = fs.readFile(path)
+				for call in string.gmatch(source, "AnalyticsHook%.record(%b())") do
+					local found = false
+					for name in string.gmatch(call, '"(%w+)"') do
+						found = true
+						check(Funnel.Events[name] == name, `{path} records {name}, which is not in Events`)
+						sent[name] = (sent[name] or 0) + 1
+					end
+					check(found, `{path} records an event without a literal name: {call}`)
+					check(string.find(call, "^%(player,") ~= nil, `{path} must record for the server's player`)
+				end
+			end
+		end
+	end
+	scan("src/ServerScriptService")
+	local serverSource = fs.readFile(SERVER .. "Analytics/Analytics.server.luau")
+	for key, name in Funnel.Events do
+		eventCount += 1
+		equal(key, name, `event key {key}`)
+		check(#name <= 50 and string.match(name, "^%a+$") ~= nil, `event {name} must be 1..50 letters`)
+		if name == "TutorialSkipped" then
+			check(string.find(serverSource, "Events.TutorialSkipped", 1, true) ~= nil, "TutorialSkipped is not sent")
+		else
+			check((sent[name] or 0) >= 1, `event {name} is never recorded`)
+		end
+	end
+	-- Hooks sit in server code only: no client can name an event.
+	local function scanClient(dir: string)
+		for _, entry in fs.readDir(dir) do
+			local path = `{dir}/{entry}`
+			if fs.isDir(path) then
+				scanClient(path)
+			elseif string.match(entry, "%.luau$") then
+				check(string.find(fs.readFile(path), "AnalyticsHook", 1, true) == nil, `{path} uses AnalyticsHook`)
+			end
+		end
+	end
+	scanClient("src/StarterPlayer")
+	scanClient("src/ReplicatedStorage")
+end
+
+print(
+	`analytics: {#Funnel.Onboarding} onboarding steps, {#Funnel.Story} story steps, {eventCount} custom events, {checks} checks`
+)
 if #failures > 0 then
 	print(`analytics: {#failures} failure(s)`)
 	for _, message in failures do

@@ -12,6 +12,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local RedeemConfig = require(ReplicatedStorage.Shared.RedeemConfig)
 local RedeemRemotes = require(ReplicatedStorage.Shared.RedeemRemotes)
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "redeem"
@@ -67,6 +68,7 @@ local function onRequest(player: Player, text: unknown)
 	local outcome, entry = RedeemConfig.redeem(save, text, os.time())
 	if outcome == "ok" and entry then
 		grantReward(player, entry.reward)
+		AnalyticsHook.record(player, "GiftCode", 1)
 	end
 	local result: RedeemRemotes.Result = { ok = outcome == "ok", message = RedeemConfig.message(outcome, entry) }
 	resultRemote:FireClient(player, result)
