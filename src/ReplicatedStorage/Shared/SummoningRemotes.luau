@@ -12,6 +12,7 @@ export type Snapshot = {
 	pityThreshold: number,
 	totalPulls: number,
 	nextEdictIn: number?, -- seconds; nil while accrual is paused at the cap
+	featuredHeroId: string?, -- this week's favoured hero (SummoningConfig.featuredFor)
 }
 
 export type Pull = {

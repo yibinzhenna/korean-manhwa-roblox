@@ -16,6 +16,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
+local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
@@ -78,6 +79,11 @@ local function getGrantSummons(): BindableFunction?
 	return nil
 end
 
+-- The week's favoured hero, on the server clock.
+local function featuredHero(): string?
+	return SummoningConfig.featuredFor(TowerConfig.getWeekId(os.time()))
+end
+
 local function buildSnapshot(state: Summoning): SummoningRemotes.Snapshot
 	return {
 		edicts = state.edicts,
@@ -85,6 +91,7 @@ local function buildSnapshot(state: Summoning): SummoningRemotes.Snapshot
 		pityThreshold = SummoningConfig.PITY_THRESHOLD,
 		totalPulls = state.totalPulls,
 		nextEdictIn = SummoningConfig.secondsUntilNext(state, os.time()),
+		featuredHeroId = featuredHero(),
 	}
 end
 
@@ -121,7 +128,7 @@ local function summon(player: Player, state: Summoning, count: unknown)
 	busy[player] = true
 	local rolls, nextPity = SummoningConfig.rollBatch(function(): number
 		return rng:NextNumber()
-	end, state.pity, pullCount, state.totalPulls)
+	end, state.pity, pullCount, state.totalPulls, featuredHero())
 	local requests = {}
 	for _, roll in rolls do
 		table.insert(requests, { heroId = roll.heroId, shards = SummoningConfig.getDuplicateShards(roll.rarity) })

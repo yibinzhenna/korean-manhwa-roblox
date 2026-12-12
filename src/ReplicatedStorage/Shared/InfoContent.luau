@@ -462,7 +462,9 @@ define("SummoningHall", function(): Entry
 		title = "Summoning Hall",
 		what = "Spend Recruitment Edicts here to call new heroes to your side.",
 		how = {
-			`Each summon: {table.concat(rates, ", ")}.`,
+			`Each summon: {table.concat(rates, ", ")}. Each week one favoured hero answers {percent(
+				SummoningConfig.FEATURED_SHARE
+			)} of the summons of their rarity.`,
 			`A {num(SummoningConfig.MULTI_COUNT)}x summon always brings at least one {SummoningConfig.MULTI_FLOOR_RARITY} or better.`,
 			`After {num(pity - 1)} summons with no {SummoningConfig.PITY_MIN_RARITY}, summon {num(pity)} is sure to be {SummoningConfig.PITY_MIN_RARITY} or better.`,
 			`A hero you already own becomes shards for Star Up: {num(SummoningConfig.getDuplicateShards(lowest))} to {num(
