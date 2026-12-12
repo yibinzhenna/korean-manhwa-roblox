@@ -1076,6 +1076,10 @@ do
 	check(string.find(world, "UpdateAsync", 1, true) ~= nil, "the shared count is not added atomically")
 	check(string.find(world, "SetAsync", 1, true) == nil, "the shared count is overwritten")
 	check(string.find(world, "BindToClose", 1, true) ~= nil, "unsent raids are not sent at shutdown")
+	check(
+		string.find(world, "while inFlight > 0 and os.clock() < deadline do", 1, true) ~= nil,
+		"shutdown does not wait for a round that is still out"
+	)
 	check(Raid.WORLD_SYNC_SECONDS >= 30, "the shared count is synced too often for the data store budget")
 end
 

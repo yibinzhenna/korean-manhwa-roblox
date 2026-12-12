@@ -17,6 +17,9 @@ local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 
 local RaidWorld = {}
 
+-- Longest the shutdown waits for a round that is still out; well inside Roblox's 30 seconds.
+local CLOSE_WAIT_SECONDS = 10
+
 local week = 0
 -- The week's number as last seen in the store.
 local known = 0
@@ -108,6 +111,11 @@ function RaidWorld.start()
 		end
 	end)
 	game:BindToClose(function()
+		-- A round still out holds the server open until it answers; if it failed, its raids are sent again.
+		local deadline = os.clock() + CLOSE_WAIT_SECONDS
+		while inFlight > 0 and os.clock() < deadline do
+			task.wait(0.2)
+		end
 		if unsent > 0 then
 			RaidWorld.sync(os.time())
 		end
