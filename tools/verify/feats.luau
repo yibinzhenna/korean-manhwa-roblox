@@ -887,9 +887,15 @@ do
 		Progress.add(raider, "raid", 1000)
 		equal(last(raider).season.points, DAILY, "the day's cap")
 		equal(last(raider).season.today, DAILY, "today at the cap")
+		-- A Tower floor past its weekly task's target: no track counts it, so nothing is left to rise.
+		Progress.add(raider, "floor", 1000)
 		local sent = #sync.sent
-		Progress.add(raider, "raid", 1)
+		Progress.add(raider, "floor", 1)
 		equal(#sync.sent, sent, "points past the cap were synced")
+		Progress.add(raider, "raid", 1)
+		equal(#sync.sent, sent + 1, "a raid past the cap still counts for its track")
+		equal(last(raider).best.raid, 1002, "the raid track's count")
+		equal(last(raider).season.points, DAILY, "a raid past the cap earned points")
 
 		local tiers = Feat.seasonTier(DAILY)
 		local gems = 0
