@@ -93,6 +93,7 @@ local function buildSnapshot(state: Summoning): SummoningRemotes.Snapshot
 		totalPulls = state.totalPulls,
 		nextEdictIn = SummoningConfig.secondsUntilNext(state, os.time()),
 		featuredHeroId = featuredHero(),
+		wishHeroId = state.wish,
 	}
 end
 
@@ -129,7 +130,7 @@ local function summon(player: Player, state: Summoning, count: unknown)
 	busy[player] = true
 	local rolls, nextPity = SummoningConfig.rollBatch(function(): number
 		return rng:NextNumber()
-	end, state.pity, pullCount, state.totalPulls, featuredHero())
+	end, state.pity, pullCount, state.totalPulls, featuredHero(), state.wish)
 	local requests = {}
 	for _, roll in rolls do
 		table.insert(requests, { heroId = roll.heroId, shards = SummoningConfig.getDuplicateShards(roll.rarity) })
@@ -178,8 +179,24 @@ local function summon(player: Player, state: Summoning, count: unknown)
 	reply(player, true, `{pullCount}x summon complete. Finest: {if bestHero then bestHero.name else best.heroId}.`)
 end
 
+-- 命定: names (or clears) the destined hero. Only an id from SummoningConfig.wishPool is ever stored.
+local function wish(player: Player, state: Summoning, heroId: unknown)
+	if busy[player] then
+		return
+	end
+	if heroId == "" then
+		state.wish = ""
+		reply(player, true, "No destined hero.")
+	elseif SummoningConfig.isValidWish(heroId) then
+		state.wish = heroId :: string
+		local hero = HeroRoster.getHero(state.wish)
+		reply(player, true, `Destined hero: {if hero then hero.name else state.wish}.`)
+	end
+end
+
 local handlers: { [string]: (Player, Summoning, ...any) -> () } = {
 	[Actions.Summon] = summon,
+	[Actions.Wish] = wish,
 	[Actions.Sync] = function(player: Player)
 		sync(player)
 	end,
