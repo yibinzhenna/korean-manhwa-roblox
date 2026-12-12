@@ -5,7 +5,7 @@
 -- One number per week in the data store RaidConfig.WORLD_STORE, under the week's id. Each server counts
 -- its own raids as they are fought and, every RaidConfig.WORLD_SYNC_SECONDS, adds the ones not yet sent
 -- (UpdateAsync) or, with none to send, reads the number (GetAsync). The total this server answers with is
--- the last number it saw in the store plus its own unsent raids, so it never runs ahead of the truth by
+-- the last number it saw in the store plus its own unsent raids (and those being sent), so it never runs ahead of the truth by
 -- more than what this server fought itself. A failed call keeps the unsent raids for the next round.
 -- Raids still unsent when the week ends are dropped.
 
@@ -22,6 +22,8 @@ local week = 0
 local known = 0
 -- Raids fought on this server and not yet added to the store.
 local unsent = 0
+-- Raids taken out of `unsent` by a round whose store call has not returned yet.
+local inFlight = 0
 local store: DataStore? = nil
 local started = false
 
@@ -31,6 +33,7 @@ local function enter(now: number)
 		week = current
 		known = 0
 		unsent = 0
+		inFlight = 0
 	end
 end
 
@@ -56,7 +59,7 @@ end
 -- The week's raids as far as this server knows.
 function RaidWorld.total(now: number): number
 	enter(now)
-	return math.min(known + unsent, RaidConfig.WORLD_MAX)
+	return math.min(known + unsent + inFlight, RaidConfig.WORLD_MAX)
 end
 
 -- One round with the store: sends the unsent raids, or reads the number. Yields.
@@ -66,7 +69,11 @@ function RaidWorld.sync(now: number)
 	if not target then
 		return
 	end
+	-- The raids being sent leave `unsent` first, so a second round that starts while this one is out (the
+	-- shutdown round) cannot send them again.
 	local syncWeek, sending = week, unsent
+	unsent = 0
+	inFlight += sending
 	local key = tostring(syncWeek)
 	local ok, value = pcall(function(): unknown
 		if sending > 0 then
@@ -77,10 +84,14 @@ function RaidWorld.sync(now: number)
 		return target:GetAsync(key)
 	end)
 	-- The week may have turned while the call was out; its answer belongs to the old week.
-	if not ok or week ~= syncWeek then
+	if week ~= syncWeek then
 		return
 	end
-	unsent = math.max(unsent - sending, 0)
+	inFlight = math.max(inFlight - sending, 0)
+	if not ok then
+		unsent = math.min(unsent + sending, RaidConfig.WORLD_MAX)
+		return
+	end
 	known = math.max(known, RaidConfig.readWorldTotal(value))
 end
 

@@ -181,6 +181,8 @@ end
 local worldStore: { [string]: any } = {}
 local storeDown = false
 local storeCalls = { get = 0, update = 0 }
+-- Runs in the middle of the next UpdateAsync, before it writes: a second round overlapping the first.
+local duringUpdate: (() -> ())? = nil
 local fakeStore = {
 	GetAsync = function(_, key: string): any
 		storeCalls.get += 1
@@ -190,6 +192,11 @@ local fakeStore = {
 	UpdateAsync = function(_, key: string, transform: (any) -> any): any
 		storeCalls.update += 1
 		assert(not storeDown, "store down")
+		local overlap = duringUpdate
+		duringUpdate = nil
+		if overlap then
+			overlap()
+		end
 		worldStore[key] = transform(worldStore[key])
 		return worldStore[key]
 	end,
@@ -941,10 +948,32 @@ do
 	World.sync(NOW)
 	equal(worldStore[key], unsent + 5, "the retried raid")
 	equal(World.total(NOW), unsent + 5, "the retried raid was counted twice")
+	-- A round that starts while another is out (shutdown during a periodic write) sends nothing twice.
+	World.add(NOW)
+	World.add(NOW)
+	duringUpdate = function()
+		equal(World.total(NOW), unsent + 7, "raids being sent left the total")
+		World.sync(NOW)
+	end
+	World.sync(NOW)
+	equal(worldStore[key], unsent + 7, "overlapping rounds sent the same raids twice")
+	equal(World.total(NOW), unsent + 7, "the total after overlapping rounds")
+	-- A raid fought while a round is out is sent by the next one.
+	World.add(NOW)
+	duringUpdate = function()
+		World.add(NOW)
+	end
+	World.sync(NOW)
+	equal(worldStore[key], unsent + 8, "the round sent a raid fought after it began")
+	equal(World.total(NOW), unsent + 9, "a raid fought during a round was lost")
+	World.sync(NOW)
+	equal(worldStore[key], unsent + 9, "the raid fought during a round was not sent")
+	worldStore[key] = unsent + 5
+	World.sync(NOW)
 	-- A malformed or lower stored value never lowers what this server shows.
 	worldStore[key] = "broken"
 	World.sync(NOW)
-	equal(World.total(NOW), unsent + 5, "a malformed stored count")
+	equal(World.total(NOW), unsent + 9, "a malformed stored count")
 	-- The store's ceiling.
 	worldStore[key] = Raid.WORLD_MAX - 1
 	World.add(NOW)
