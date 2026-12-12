@@ -2,6 +2,11 @@
 
 -- Versioned, DataStore-serializable player profile. Every read from storage goes through
 -- `ProfileSchema.migrate`, which fills missing keys with defaults and drops invalid values.
+--
+-- New systems add an optional top-level key without a version bump. So that a server still running an
+-- older build does not erase such a key when it saves, `migrate` carries top-level keys it does not know
+-- through untouched (up to MAX_CARRIED_KEYS); the build that knows the key sanitizes it on its next load.
+-- This covers whole keys only: a new field inside a key this build sanitizes is still dropped by it.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -72,10 +77,26 @@ export type Profile = {
 
 local ProfileSchema = {
 	VERSION = 1,
+	-- Unknown top-level keys kept per profile; more than any real build gap adds.
+	MAX_CARRIED_KEYS = 32,
 }
+
+-- Profile keys this build owns that `createDefault` leaves nil.
+local NIL_BY_DEFAULT: { [string]: boolean } = { heroes = true }
 
 local MAX_AMOUNT = 1e15
 local MAX_COUNT = 1e6
+
+local function deepCopy(value: any): any
+	if typeof(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, child in value do
+		copy[key] = deepCopy(child)
+	end
+	return copy
+end
 
 function ProfileSchema.createDefault(): Profile
 	return {
@@ -267,18 +288,20 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	-- already cleared Stage 1, who skips it.
 	profile.onboardingStep = OnboardingConfig.sanitize(data.onboardingStep, profile.stages.highestCleared)
 
-	return profile, storedVersion <= ProfileSchema.VERSION
-end
+	-- Keys written by a newer build are carried through as stored (see the header). Sorted so the same
+	-- keys are kept on every load when there are too many.
+	local unknown: { string } = {}
+	for key in data do
+		if typeof(key) == "string" and (defaults :: any)[key] == nil and not NIL_BY_DEFAULT[key] then
+			table.insert(unknown, key)
+		end
+	end
+	table.sort(unknown)
+	for index = 1, math.min(#unknown, ProfileSchema.MAX_CARRIED_KEYS) do
+		(profile :: any)[unknown[index]] = deepCopy(data[unknown[index]])
+	end
 
-local function deepCopy(value: any): any
-	if typeof(value) ~= "table" then
-		return value
-	end
-	local copy = {}
-	for key, child in value do
-		copy[key] = deepCopy(child)
-	end
-	return copy
+	return profile, storedVersion <= ProfileSchema.VERSION
 end
 
 function ProfileSchema.clone(profile: Profile): Profile
