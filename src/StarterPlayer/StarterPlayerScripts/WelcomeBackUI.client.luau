@@ -18,6 +18,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local Colors = UITheme.Colors
 local PANEL_SIZE = UDim2.fromOffset(420, 236)
+local GIFT_EXTRA_HEIGHT = 46
 local SHOWN_POSITION = UDim2.new(0.5, 0, 0, 96)
 local HIDDEN_POSITION = UDim2.new(0.5, 0, 0, 84)
 local FADE = TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
@@ -78,6 +79,8 @@ local function readSummary(payload: unknown): Summary?
 		qiGained = number(data.qiGained),
 		capped = data.capped == true,
 		efficiency = number(data.efficiency),
+		giftGems = math.floor(number(data.giftGems)),
+		giftDays = math.floor(number(data.giftDays)),
 	}
 end
 
@@ -149,6 +152,10 @@ local function show(summary: Summary)
 	local phone = Viewport.isPhone()
 	local lift = if phone then UDim2.fromOffset(0, -36) else UDim2.new()
 	panel.Size = if phone then PANEL_SIZE + UDim2.fromOffset(0, 12) else PANEL_SIZE
+	if summary.giftGems > 0 then
+		-- One more row, and a third line of text.
+		panel.Size += UDim2.fromOffset(0, GIFT_EXTRA_HEIGHT)
+	end
 	panel.Position = HIDDEN_POSITION + lift
 	panel.BackgroundColor3 = Colors.Parchment
 	panel.GroupTransparency = 1
@@ -199,7 +206,7 @@ local function show(summary: Summary)
 	label(body, {
 		Name = "Text",
 		Text = summary.text,
-		Size = UDim2.new(1, -48, 0, 40),
+		Size = UDim2.new(1, -48, 0, if summary.giftGems > 0 then 58 else 40),
 		TextColor3 = Colors.Lacquer:Lerp(Colors.ParchmentDim, 0.25),
 		TextSize = UITheme.Sizes.SmallText + 1,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -217,9 +224,19 @@ local function show(summary: Summary)
 		Colors.GoldMuted:Lerp(Colors.Lacquer, 0.3)
 	)
 
+	if summary.giftGems > 0 then
+		statRow(
+			body,
+			6,
+			`Return gift ({summary.giftDays} days)`,
+			`+{OfflineGainsConfig.formatNumber(summary.giftGems)} Gems`,
+			Colors.Cinnabar
+		)
+	end
+
 	local button = Instance.new("TextButton")
 	button.Name = "Continue"
-	button.LayoutOrder = 6
+	button.LayoutOrder = 7
 	button.Size = UDim2.new(1, 0, 0, if phone then Viewport.TOUCH_MIN else 32)
 	button.AutoButtonColor = false
 	button.BackgroundColor3 = Colors.JadeDark

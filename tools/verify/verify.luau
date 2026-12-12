@@ -579,6 +579,7 @@ tool("feats", "lune", { "run", "tools/verify/feats.luau" }, lastLines(2))
 tool("festivals", "lune", { "run", "tools/verify/festivals.luau" }, lastLines(2))
 tool("raid", "lune", { "run", "tools/verify/raid.luau" }, lastLines(2))
 tool("profile", "lune", { "run", "tools/verify/profile.luau" }, lastLines(2))
+tool("return gift", "lune", { "run", "tools/verify/returngift.luau" }, lastLines(2))
 tool("agenda", "lune", { "run", "tools/verify/agenda.luau" }, lastLines(2))
 tool("companions", "lune", { "run", "tools/verify/companions.luau" }, lastLines(2))
 
