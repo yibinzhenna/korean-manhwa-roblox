@@ -21,6 +21,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
@@ -293,7 +294,7 @@ local function attempt(player: Player, state: State, slot: unknown)
 	local notice: DuelRemotes.Notice
 	if outcome == "victory" then
 		local points = DuelConfig.TIER_POINTS[rival.tier]
-		local gems = DuelConfig.TIER_GEMS[rival.tier]
+		local gems = FestivalConfig.scale(os.time(), "duel", { gems = DuelConfig.TIER_GEMS[rival.tier] }).gems
 		rival.beaten = true
 		save.points = math.min(save.points + points, DuelConfig.MAX_POINTS)
 		grantGems(player, gems)

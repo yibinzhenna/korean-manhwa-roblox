@@ -19,6 +19,7 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
@@ -373,7 +374,11 @@ local function render()
 		rivalRow.name.Text = rival.name
 		rivalRow.name.TextColor3 = if rival.beaten then DIM elseif rival.tier >= 3 then GOLD else CREAM
 		rivalRow.detail.Text =
-			`{DuelConfig.TIER_NAMES[rival.tier]} · Power {formatNumber(rival.power)}\nWin: {DuelConfig.TIER_POINTS[rival.tier]} points · {DuelConfig.TIER_GEMS[rival.tier]} Gems`
+			`{DuelConfig.TIER_NAMES[rival.tier]} · Power {formatNumber(rival.power)}\nWin: {DuelConfig.TIER_POINTS[rival.tier]} points · {FestivalConfig.scale(
+				Workspace:GetServerTimeNow(),
+				"duel",
+				{ gems = DuelConfig.TIER_GEMS[rival.tier] }
+			).gems} Gems`
 	end
 	renderClock()
 end

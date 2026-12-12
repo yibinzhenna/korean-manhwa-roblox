@@ -19,6 +19,7 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
+local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
@@ -45,11 +46,12 @@ local RESYNC_SECONDS = 5
 -- board's header art. No images, no asset ids.
 local PLACEHOLDER_TOWER_ICON = "塔"
 local PLACEHOLDER_TOWER_BANNER = "萬劍塔"
-local BOARD_SIZE = Vector2.new(460, 580)
+local BOARD_SIZE = Vector2.new(460, 634)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
 local ROWS_TOP = 112
 local TRIAL_HEIGHT = 68
+local FESTIVAL_HEIGHT = 46
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
@@ -272,7 +274,29 @@ local trialText = label(trialStrip, "", {
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
 
-local ATTEMPT_TOP = TRIAL_TOP + TRIAL_HEIGHT + 8
+-- The weekend festival (FestivalConfig): which mode pays more, and when it starts or ends.
+local FESTIVAL_TOP = TRIAL_TOP + TRIAL_HEIGHT + 8
+local festivalStrip =
+	frame(board, UDim2.new(1, -32, 0, FESTIVAL_HEIGHT), UDim2.fromOffset(16, FESTIVAL_TOP), Colors.LacquerLight)
+festivalStrip.Name = "Festival"
+corner(festivalStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(festivalStrip, Colors.GoldMuted, 0.6)
+local festivalName = label(festivalStrip, "", {
+	Name = "FestivalName",
+	Position = UDim2.fromOffset(12, 3),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = GOLD,
+	TextSize = TextSize.Small,
+})
+local festivalText = label(festivalStrip, "", {
+	Name = "FestivalText",
+	Position = UDim2.fromOffset(12, 23),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = CREAM,
+	TextSize = TextSize.Caption,
+})
+
+local ATTEMPT_TOP = FESTIVAL_TOP + FESTIVAL_HEIGHT + 8
 local attemptButton = Instance.new("TextButton")
 attemptButton.Name = "Attempt"
 attemptButton.AutoButtonColor = false
@@ -363,7 +387,21 @@ local function setAttempt(text: string, ready: boolean)
 	attemptButton.TextColor3 = if ready then CREAM else DIM
 end
 
+local function renderFestival()
+	local now = Workspace:GetServerTimeNow()
+	local festival = FestivalConfig.ofWeek(now)
+	if FestivalConfig.active(now) then
+		festivalName.Text = `{festival.name} · ends in {formatDuration(FestivalConfig.endTime(now) - now)}`
+		festivalName.TextColor3 = GOLD
+	else
+		festivalName.Text = `{festival.name} · starts in {formatDuration(FestivalConfig.startTime(now) - now)}`
+		festivalName.TextColor3 = DIM
+	end
+	festivalText.Text = festival.text
+end
+
 local function renderClock()
+	renderFestival()
 	local s = snapshot
 	if not s then
 		cooldownValue.Text = "..."
@@ -406,7 +444,9 @@ local function render()
 	local nextFloor = s.nextFloor
 	if nextFloor then
 		powerValue.Text = `Floor {nextFloor}: {formatNumber(TowerConfig.weekEnemy(nextFloor, s.weekId).power)}`
-		rewardValue.Text = TowerConfig.formatReward(TowerConfig.floorReward(nextFloor))
+		rewardValue.Text = TowerConfig.formatReward(
+			FestivalConfig.scale(Workspace:GetServerTimeNow(), "tower", TowerConfig.floorReward(nextFloor))
+		)
 	else
 		powerValue.Text = "None left this week"
 		rewardValue.Text = "None left this week"

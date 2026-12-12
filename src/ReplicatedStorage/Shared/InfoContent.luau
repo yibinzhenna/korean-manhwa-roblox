@@ -496,7 +496,7 @@ define("Tower", function(): Entry
 			"Each week has one trial that changes every enemy, such as more Defense or more Speed.",
 			"Every Monday at midnight UTC the climb starts again from Floor 1 under a new trial.",
 		},
-		tip = "Stuck on a floor? Level up your heroes and gear, then come back.",
+		tip = "Every Saturday and Sunday (UTC) a festival doubles some rewards of the Tower, Duels or the Boss Rush.",
 	}
 end)
 
