@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AlchemyConfig = require(ReplicatedStorage.Shared.AlchemyConfig)
 local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local FeatConfig = require(ReplicatedStorage.Shared.FeatConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
@@ -63,6 +64,7 @@ export type Profile = {
 	archive: ArchiveConfig.SaveData,
 	redeem: RedeemConfig.SaveData,
 	bossRush: BossRushConfig.SaveData,
+	raid: RaidConfig.SaveData,
 	duels: DuelConfig.SaveData,
 	feats: FeatConfig.SaveData,
 	onboardingStep: number,
@@ -107,6 +109,7 @@ function ProfileSchema.createDefault(): Profile
 		archive = ArchiveConfig.createDefault(),
 		redeem = RedeemConfig.createDefault(),
 		bossRush = BossRushConfig.defaultSave(),
+		raid = RaidConfig.defaultSave(),
 		duels = DuelConfig.defaultSave(),
 		feats = FeatConfig.defaultSave(),
 		onboardingStep = 0,
@@ -251,6 +254,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		-- Optional Gift codes key added without a version bump; missing data starts with no code used.
 		redeem = RedeemConfig.sanitize(data.redeem),
 		bossRush = BossRushConfig.sanitize(data.bossRush, os.time()),
+		raid = RaidConfig.sanitize(data.raid, os.time()),
 		duels = DuelConfig.sanitize(data.duels, os.time()),
 		feats = FeatConfig.sanitize(data.feats),
 		onboardingStep = 0,

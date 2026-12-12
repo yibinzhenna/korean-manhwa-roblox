@@ -1,0 +1,51 @@
+--!strict
+
+-- Remote names and payload shapes for 伏魔 Demon Raid. The Raid service (server) creates the folder and
+-- remotes at startup; clients must go through `getRemote`.
+--
+-- Client -> server: RaidAction(action). Nothing else the client sends is read: the server picks the boss
+-- and measures the damage itself.
+-- Server -> client: RaidSync(snapshot, notice?).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RaidRemotes = {
+	FOLDER_NAME = "RaidRemotes",
+	ACTION = "RaidAction",
+	SYNC = "RaidSync",
+	PANEL_NAME = "Raid",
+
+	Actions = {
+		Refresh = "refresh",
+		Attempt = "attempt",
+	},
+}
+
+export type Snapshot = {
+	-- Total and best single-fight damage this week.
+	damage: number,
+	best: number,
+	-- Fights used today.
+	used: number,
+	-- The player's highest cleared story stage, as the server reads it; picks the boss.
+	highestStage: number,
+	-- Server clock (os.time) values; compare with Workspace:GetServerTimeNow().
+	cooldownEndsAt: number,
+	-- When today's attempts return, and when the weekly damage starts over.
+	resetsAt: number,
+	weekResetsAt: number,
+	-- True while a raid fight is running for this player.
+	fighting: boolean,
+}
+
+export type Notice = {
+	ok: boolean,
+	message: string,
+}
+
+function RaidRemotes.getRemote(name: string): RemoteEvent
+	local folder = ReplicatedStorage:WaitForChild(RaidRemotes.FOLDER_NAME)
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return RaidRemotes

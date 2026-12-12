@@ -1,0 +1,853 @@
+--!strict
+
+-- Demon Raid verifier (`lune run tools/verify/raid.luau`).
+--
+-- Loads Shared/RaidConfig and the real Raid server script against fake Roblox services, a fake clock and a
+-- fake arena bridge. Checks:
+--   * the boss: the player's own highest cleared stage boss, alone, HP_SCALE times its life, no Defense,
+--     far more life than a story fight can remove, and a reward that is a share of that stage's;
+--   * the save: defaults, sanitising, daily and weekly rollover, attempts and recorded damage;
+--   * the server: reads nothing from the client but the action name, fights at most ATTEMPTS_PER_DAY times
+--     a day with a cooldown and never twice at once, takes the damage from the arena (clamped to the
+--     boss's life), pays every fought raid, reports the weekly total to the "raid" board, and does not
+--     spend an attempt on a fight that never ran;
+--   * the arena returns the damage, the Rankings board exists, and the profile and panel are wired.
+
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+
+local failures: { string } = {}
+local checks = 0
+local function check(condition: any, message: string)
+	checks += 1
+	if not condition then
+		table.insert(failures, message)
+	end
+end
+local function equal(actual: any, expected: any, what: string)
+	check(actual == expected, `{what}: got {tostring(actual)}, expected {tostring(expected)}`)
+end
+
+-- Source tree as script-like nodes ------------------------------------------------------------------------
+local function node(name: string, parent: any, path: string?): any
+	local self = { Name = name, Parent = parent, __path = path }
+	if parent then
+		parent[name] = self
+	end
+	return self
+end
+local function mount(dir: string, parent: any)
+	for _, entry in fs.readDir(dir) do
+		local path = `{dir}/{entry}`
+		if fs.isDir(path) then
+			mount(path, node(entry, parent))
+		else
+			local stem = string.match(entry, "^(.+)%.luau$")
+			if stem and not string.find(stem, "%.") then
+				node(stem, parent, path)
+			end
+		end
+	end
+end
+local ReplicatedStorage = node("ReplicatedStorage", nil)
+local ServerScriptService = node("ServerScriptService", nil)
+mount("src/ReplicatedStorage", ReplicatedStorage)
+mount("src/ServerScriptService", ServerScriptService)
+
+-- Fake world ------------------------------------------------------------------------------------------------
+local clock = 0 -- os.time()
+local ticks = 0 -- os.clock()
+local fakeOs = setmetatable({
+	time = function(): number
+		return clock
+	end,
+	clock = function(): number
+		return ticks
+	end,
+}, { __index = os })
+
+local function signal(): any
+	local listeners = {}
+	return {
+		Connect = function(_, listener: (...any) -> ())
+			table.insert(listeners, listener)
+		end,
+		fire = function(...: any)
+			for _, listener in listeners do
+				listener(...)
+			end
+		end,
+	}
+end
+
+local Instance = {}
+local instanceMeta = {}
+instanceMeta.__index = function(self: any, key: string): any
+	return rawget(self, "__methods")[key] or rawget(self, "__children")[key]
+end
+instanceMeta.__newindex = function(self: any, key: string, value: any)
+	if key == "Parent" and value then
+		local children = rawget(value, "__children")
+		if children then
+			children[rawget(self, "Name")] = self
+		else
+			value[rawget(self, "Name")] = self
+		end
+	end
+	rawset(self, key, value)
+end
+function Instance.new(className: string): any
+	local self: any = { ClassName = className, Name = className, __children = {} }
+	self.__methods = {
+		IsA = function(_, name: string): boolean
+			return name == className
+		end,
+		FindFirstChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+		WaitForChild = function(_, name: string): any
+			return self.__children[name]
+		end,
+	}
+	if className == "RemoteEvent" then
+		self.OnServerEvent = signal()
+		self.sent = {}
+		self.__methods.FireClient = function(_, player: any, ...: any)
+			table.insert(self.sent, { player = player, args = { ... } })
+		end
+	elseif className == "BindableFunction" then
+		self.__methods.Invoke = function(_, ...: any): ...any
+			return self.OnInvoke(...)
+		end
+	elseif className == "BindableEvent" then
+		self.Event = signal()
+		self.__methods.Fire = function(_, ...: any)
+			self.Event.fire(...)
+		end
+	end
+	return setmetatable(self, instanceMeta)
+end
+local function child(className: string, name: string, parent: any): any
+	local instance = Instance.new(className)
+	instance.Name = name
+	instance.Parent = parent
+	return instance
+end
+
+ReplicatedStorage.FindFirstChild = function(self: any, name: string): any
+	return rawget(self, name)
+end
+ReplicatedStorage.WaitForChild = ReplicatedStorage.FindFirstChild
+
+local ServerStorage = Instance.new("ServerStorage")
+local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
+function Players.GetPlayers(): { any }
+	return {}
+end
+
+-- The currency services and the arena, as the bridges the real ones publish.
+local granted = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+local fights: { { player: any, stage: any, name: any, enemies: any } } = {}
+local nextOutcome: any = "defeat"
+local nextDamage: any = 0
+local duringFight: (() -> ())? = nil
+do
+	local arena = child("Folder", "ArenaBattleBridge", ServerStorage)
+	local run = child("BindableFunction", "RunStoryline", arena)
+	run.OnInvoke = function(player: any, stage: any, name: any, enemies: any): (any, number, any)
+		table.insert(fights, { player = player, stage = stage, name = name, enemies = enemies })
+		if duringFight then
+			duringFight()
+		end
+		return nextOutcome, 7, nextDamage
+	end
+	local economy = child("Folder", "StoryEconomyBridge", ServerStorage)
+	child("BindableFunction", "GrantCoins", economy).OnInvoke = function(_, amount: number): boolean
+		granted.coins += amount
+		return true
+	end
+	child("BindableFunction", "GrantGems", economy).OnInvoke = function(_, amount: number): boolean
+		granted.gems += amount
+		return true
+	end
+	local summoning = child("Folder", "SummoningBridge", ServerStorage)
+	child("BindableEvent", "GrantEdicts", summoning).Event:Connect(function(_, amount: number)
+		granted.edicts += amount
+	end)
+end
+
+local services = { ReplicatedStorage = ReplicatedStorage, ServerStorage = ServerStorage, Players = Players }
+local game = {
+	GetService = function(_, name: string): any
+		return services[name] or {}
+	end,
+}
+local Color3 = {
+	fromRGB = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+	fromHex = function(hex: string): any
+		return { hex = hex }
+	end,
+	new = function(r: number, g: number, b: number): any
+		return { R = r, G = g, B = b }
+	end,
+}
+
+-- Stand-ins for the server modules the Raid script calls into; everything else is the real source.
+local reports: { { player: any, board: string, score: number } } = {}
+local profiles: { [any]: any } = {}
+local sectionWriters: { [string]: (any, any) -> () } = {}
+local released: { string } = {}
+local overrides: { [string]: any } = {
+	["src/ServerScriptService/Gear/GearService.luau"] = {
+		grantSpiritIron = function(_, amount: number): boolean
+			granted.spiritIron += amount
+			return true
+		end,
+	},
+	["src/ServerScriptService/Leaderboards/LeaderboardScores.luau"] = {
+		report = function(player: any, boardId: string, score: number)
+			table.insert(reports, { player = player, board = boardId, score = score })
+		end,
+	},
+	["src/ServerScriptService/Persistence/PlayerData.luau"] = {
+		registerSection = function(name: string, writer: (any, any) -> ())
+			sectionWriters[name] = writer
+		end,
+		waitForProfile = function(player: any): any
+			return profiles[player]
+		end,
+		releaseSection = function(_, name: string)
+			table.insert(released, name)
+		end,
+	},
+}
+
+local loaded: { [string]: any } = {}
+local function load(target: any): any
+	local path = target.__path
+	assert(path, "require of something that is not a module")
+	if overrides[path] ~= nil then
+		return overrides[path]
+	end
+	if loaded[path] == nil then
+		loaded[path] = luau.load(fs.readFile(path), {
+			debugName = path,
+			environment = {
+				script = target,
+				require = load,
+				game = game,
+				os = fakeOs,
+				Color3 = Color3,
+				Instance = Instance,
+				task = {
+					spawn = function(callback: (...any) -> (), ...: any)
+						callback(...)
+					end,
+				},
+				warn = function(...: any)
+					table.insert(failures, "warn: " .. table.concat({ ... }, " "))
+				end,
+			},
+		})()
+	end
+	return loaded[path]
+end
+
+local Raid = load(ReplicatedStorage.Shared.RaidConfig)
+local Remotes = load(ReplicatedStorage.Shared.RaidRemotes)
+local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
+local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+local Leaderboards = load(ReplicatedStorage.Shared.LeaderboardConfig)
+local Schema = load(ServerScriptService.Persistence.ProfileSchema)
+
+local DAY = 86400
+-- Wednesday 2026-12-09 12:00:00 UTC.
+local NOW = 1796817600
+local TODAY = Raid.getDayId(NOW)
+local THIS_WEEK = Tower.getWeekId(NOW)
+local PER_DAY = Raid.ATTEMPTS_PER_DAY
+local STAGES = Storyline.STAGE_COUNT
+
+-- Clock -----------------------------------------------------------------------------------------------------
+equal(Raid.getDayId(DAY - 1), 0, "day id one second before the first reset")
+equal(Raid.getDayId(DAY), 1, "day id at the first reset")
+equal(Raid.getDayId(-5), 0, "day id before the epoch")
+equal(Raid.getResetTime(NOW), (TODAY + 1) * DAY, "reset time")
+equal(os.date("!%H:%M:%S", Raid.getResetTime(NOW)), "00:00:00", "the reset is at midnight UTC")
+
+-- Constants and the board -----------------------------------------------------------------------------------
+check(Raid.UNLOCK_STAGE >= 1 and Raid.UNLOCK_STAGE <= STAGES, "the unlock stage is outside the story")
+check(PER_DAY >= 1 and PER_DAY <= 5, "attempts per day")
+check(Raid.REWARD_SHARE > 0 and Raid.REWARD_SHARE * PER_DAY <= 1, "a day's raids pay more than one first clear")
+check(Raid.ATTEMPT_GEMS > 0 and Raid.ATTEMPT_GEMS * PER_DAY <= 30, "a day's raids pay over 30 Gems")
+check(Raid.MAX_DAMAGE <= 2 ^ 53, "MAX_DAMAGE is not exact in a double")
+check(Leaderboards.logScore(Raid.MAX_DAMAGE) < Leaderboards.MAX_SCORE, "the largest damage does not fit the board")
+do
+	local board = Leaderboards.get(Raid.BOARD_ID)
+	check(board ~= nil, "no Rankings board for the raid")
+	equal(board and board.weekly, true, "the raid board is not weekly")
+	equal(board and board.store, "RankRaidV1", "the raid board's store")
+	equal(board and board.log, true, "the raid board is not on a log scale")
+	for _, other in Leaderboards.Boards do
+		check(other.id == Raid.BOARD_ID or not other.log, `board {other.id} moved to a log scale`)
+	end
+	-- The log score keeps the order of any two totals that differ by 1 part in a million, and reads back.
+	local previous = -1
+	local value = 1e5
+	while value <= Raid.MAX_DAMAGE do
+		local score = Raid.boardScore(math.floor(value))
+		check(score > previous, `log score does not rise at {value}`)
+		check(
+			score == math.floor(score) and score <= Leaderboards.MAX_SCORE,
+			`log score at {value} is not a board score`
+		)
+		local back = Leaderboards.fromLogScore(score)
+		check(
+			math.abs(back - math.floor(value)) <= math.floor(value) * 1e-6,
+			`log score at {value} reads back as {back}`
+		)
+		previous = score
+		value *= 1.000001 ^ 40000
+	end
+	for whole = 0, 2000 do
+		equal(Leaderboards.fromLogScore(Raid.boardScore(whole)), whole, `log score of {whole} reads back`)
+	end
+	equal(Raid.boardScore(0), 0, "log score of 0")
+	for _, odd in { 0 / 0, -5, "9", nil } :: { any } do
+		equal(Leaderboards.logScore(odd), 0, `logScore({tostring(odd)})`)
+	end
+	check(Leaderboards.logScore(math.huge) <= Leaderboards.MAX_SCORE, "logScore(huge)")
+	equal(Leaderboards.formatScore(board, Raid.boardScore(123456)), "123,456", "board text of a small total")
+	equal(Leaderboards.formatScore(board, Raid.boardScore(4560000000)), "4.56B", "board text of a large total")
+	equal(Leaderboards.formatScore(board, 0), "0", "board text of no damage")
+	equal(Leaderboards.Boards[#Leaderboards.Boards].id, Raid.BOARD_ID, "the raid board is not added at the end")
+	local stores = { "RankStageV1", "RankTowerV1", "RankRebirthV1", "RankDuelV1" }
+	for index, store in stores do
+		equal(Leaderboards.Boards[index].store, store, `board {index}: an existing store changed`)
+	end
+end
+
+-- Boss ------------------------------------------------------------------------------------------------------
+for _, odd in { 0 / 0, math.huge, -1, "12", {}, true } :: { any } do
+	equal(Raid.readHighest(odd), 0, `readHighest({tostring(odd)})`)
+	equal(Raid.isUnlocked(odd), false, `isUnlocked({tostring(odd)})`)
+end
+equal(Raid.readHighest(nil), 0, "readHighest(nil)")
+equal(Raid.readHighest(STAGES + 50), STAGES, "readHighest past the story")
+equal(Raid.readHighest(33.9), 33, "readHighest of a fraction")
+equal(Raid.isUnlocked(Raid.UNLOCK_STAGE - 1), false, "unlocked one stage early")
+equal(Raid.isUnlocked(Raid.UNLOCK_STAGE), true, "locked at the unlock stage")
+
+for highest = 0, STAGES do
+	local boss = Raid.getBoss(highest)
+	local stage = math.max(highest, Raid.UNLOCK_STAGE)
+	local what = `highest {highest}`
+	equal(boss.stage, stage, `{what}: boss stage`)
+	local story = Storyline.getStage(stage)
+	local templates = Storyline.buildEnemyTemplates(stage)
+	equal(boss.bossName, story.boss.name, `{what}: boss name`)
+	equal(#boss.templates, 1, `{what}: the boss fights alone`)
+	local unit = boss.templates[1]
+	equal(unit.id, templates[1].id, `{what}: boss id (its technique goes by id)`)
+	equal(unit.role, "boss", `{what}: role`)
+	equal(unit.def, 0, `{what}: Defense`)
+	equal(unit.atk, templates[1].atk, `{what}: Attack`)
+	equal(unit.spd, templates[1].spd, `{what}: Speed`)
+	equal(unit.hp, math.min(templates[1].hp * Raid.HP_SCALE, Raid.MAX_DAMAGE), `{what}: life`)
+	equal(boss.hp, unit.hp, `{what}: boss.hp`)
+	-- A story fight removes at most the whole squad's life in the round cap; the raid boss must outlast it.
+	local squad = 0
+	for _, template in templates do
+		squad += template.hp
+	end
+	check(
+		boss.hp >= 10 * squad or boss.hp == Raid.MAX_DAMAGE,
+		`{what}: life {boss.hp} is under 10 story squads ({squad})`
+	)
+	equal(boss.reward.coins, math.floor(story.rewards.coins * Raid.REWARD_SHARE), `{what}: Coins`)
+	equal(
+		boss.reward.spiritIron,
+		math.floor((story.rewards.spiritIron or 0) * Raid.REWARD_SHARE),
+		`{what}: Spirit Iron`
+	)
+	equal(boss.reward.gems, Raid.ATTEMPT_GEMS, `{what}: Gems`)
+	equal(boss.reward.edicts, 0, `{what}: Edicts`)
+	check(#Raid.formatReward(boss.reward) > 0, `{what}: reward text`)
+	-- getBoss returns fresh tables: scaling one must not leak into the story's own templates.
+	unit.hp = 1
+	equal(
+		Raid.getBoss(highest).hp,
+		math.min(templates[1].hp * Raid.HP_SCALE, Raid.MAX_DAMAGE),
+		`{what}: shared template`
+	)
+	equal(Storyline.buildEnemyTemplates(stage)[1].def, templates[1].def, `{what}: the story boss lost its Defense`)
+end
+do
+	local boss = Raid.getBoss(40)
+	equal(Raid.readDamage(123.9, boss), 123, "readDamage of a fraction")
+	equal(Raid.readDamage(boss.hp * 5, boss), boss.hp, "readDamage over the boss's life")
+	for _, odd in { 0 / 0, math.huge, -math.huge, -50, "900", {}, true } :: { any } do
+		equal(Raid.readDamage(odd, boss), if odd == math.huge then 0 else 0, `readDamage({tostring(odd)})`)
+	end
+	equal(Raid.readDamage(nil, boss), 0, "readDamage(nil)")
+	equal(Raid.formatDamage(0), "0", "formatDamage 0")
+	equal(Raid.formatDamage(999), "999", "formatDamage 999")
+	equal(Raid.formatDamage(1234567), "1.23M", "formatDamage 1234567")
+	equal(Raid.formatDamage(100000), "100,000", "formatDamage 100000")
+	equal(Raid.formatDamage(999999), "999,999", "formatDamage 999999")
+	equal(Raid.formatDamage(1000000), "1.00M", "formatDamage 1e6")
+	equal(Raid.formatDamage(12345678), "12.3M", "formatDamage 12345678")
+	equal(Raid.formatDamage(999999999), "1.00B", "formatDamage 999999999")
+	equal(Raid.formatDamage(999400000), "999M", "formatDamage 999400000")
+	equal(Raid.formatDamage(99960000), "100M", "formatDamage 99960000")
+	equal(Raid.formatDamage(1e9), "1.00B", "formatDamage 1e9")
+	equal(Raid.formatDamage(7.89e14), "789T", "formatDamage 7.89e14")
+	equal(Raid.formatDamage(1e15), "1.00Qa", "formatDamage 1e15")
+end
+
+-- Save ------------------------------------------------------------------------------------------------------
+local function same(save: any, weekId: number, damage: number, best: number, dayId: number, used: number, what: string)
+	equal(save.weekId, weekId, `{what}: weekId`)
+	equal(save.damage, damage, `{what}: damage`)
+	equal(save.best, best, `{what}: best`)
+	equal(save.dayId, dayId, `{what}: dayId`)
+	equal(save.used, used, `{what}: used`)
+end
+same(Raid.defaultSave(), 0, 0, 0, 0, 0, "default save")
+for _, bad in
+	{
+		false,
+		"raid",
+		7,
+		{},
+		{ weekId = THIS_WEEK },
+		{ dayId = TODAY },
+		{ weekId = "1", dayId = TODAY, damage = 5 },
+		{ weekId = THIS_WEEK + 1, dayId = TODAY, damage = 5 },
+		{ weekId = THIS_WEEK, dayId = TODAY + 1, damage = 5 },
+		{ weekId = THIS_WEEK + 0.5, dayId = TODAY, damage = 5 },
+		{ weekId = 0, dayId = TODAY, damage = 5 },
+		{ weekId = THIS_WEEK, dayId = 0 / 0, damage = 5 },
+		{ weekId = math.huge, dayId = TODAY, damage = 5 },
+	} :: { any }
+do
+	same(Raid.sanitize(bad, NOW), 0, 0, 0, 0, 0, "malformed save")
+end
+same(Raid.sanitize(nil, NOW), 0, 0, 0, 0, 0, "missing save")
+same(
+	Raid.sanitize({ weekId = THIS_WEEK, dayId = TODAY, damage = 900.7, best = 500, used = 1 }, NOW),
+	THIS_WEEK,
+	900,
+	500,
+	TODAY,
+	1,
+	"good save"
+)
+same(
+	Raid.sanitize({ weekId = THIS_WEEK, dayId = TODAY, damage = -4, best = 1e17, used = 99 }, NOW),
+	THIS_WEEK,
+	0,
+	0,
+	TODAY,
+	PER_DAY,
+	"out-of-range save"
+)
+same(
+	Raid.sanitize({ weekId = THIS_WEEK, dayId = TODAY, damage = 1e19, best = "x", used = 0 / 0 }, NOW),
+	THIS_WEEK,
+	Raid.MAX_DAMAGE,
+	0,
+	TODAY,
+	0,
+	"oversized save"
+)
+do
+	local save = { weekId = THIS_WEEK, damage = 700, best = 400, dayId = TODAY, used = 2 }
+	equal(Raid.rollover(save, NOW), false, "rollover on the same day")
+	same(save, THIS_WEEK, 700, 400, TODAY, 2, "same day")
+	equal(Raid.rollover(save, NOW + DAY), true, "rollover on the next day")
+	same(save, THIS_WEEK, 700, 400, TODAY + 1, 0, "next day, same week")
+	save.used = 1
+	local nextWeek = Tower.getResetTime(NOW)
+	equal(Raid.rollover(save, nextWeek), true, "rollover on the next week")
+	same(save, THIS_WEEK + 1, 0, 0, Raid.getDayId(nextWeek), 0, "next week")
+	equal(Raid.rollover(save, nextWeek + 5), false, "rollover twice")
+
+	local fresh = Raid.defaultSave()
+	equal(Raid.rollover(fresh, NOW), true, "rollover of a default save")
+	same(fresh, THIS_WEEK, 0, 0, TODAY, 0, "default save rolled over")
+	equal(Raid.attemptsLeft(fresh), PER_DAY, "attempts on a fresh day")
+	equal(Raid.planAttempt(fresh, Raid.UNLOCK_STAGE - 1, nil, NOW), "locked", "plan while locked")
+	equal(Raid.planAttempt(fresh, Raid.UNLOCK_STAGE, nil, NOW), nil, "plan when ready")
+	equal(Raid.planAttempt(fresh, 50, NOW - 1, NOW), "cooldown", "plan on cooldown")
+	equal(Raid.planAttempt(fresh, 50, NOW - Raid.ATTEMPT_COOLDOWN_SECONDS, NOW), nil, "plan after the cooldown")
+	equal(Raid.cooldownRemaining(NOW + 500, NOW), Raid.ATTEMPT_COOLDOWN_SECONDS, "cooldown from a future stamp")
+	Raid.record(fresh, 300)
+	Raid.record(fresh, 200)
+	same(fresh, THIS_WEEK, 500, 300, TODAY, math.min(2, PER_DAY), "two recorded raids")
+	fresh.used = PER_DAY
+	equal(Raid.attemptsLeft(fresh), 0, "attempts when spent")
+	equal(Raid.planAttempt(fresh, 50, nil, NOW), "done", "plan when spent")
+	Raid.record(fresh, Raid.MAX_DAMAGE)
+	equal(fresh.damage, Raid.MAX_DAMAGE, "damage is capped")
+	equal(fresh.used, PER_DAY, "used is capped")
+end
+
+-- Profile ---------------------------------------------------------------------------------------------------
+do
+	local profile = Schema.createDefault()
+	same(profile.raid, 0, 0, 0, 0, 0, "default profile")
+	local old = Schema.createDefault()
+	old.raid = nil
+	same((Schema.migrate(old)).raid, 0, 0, 0, 0, 0, "old profile without the key")
+	local version = Schema.createDefault().version
+	equal((Schema.migrate(old)).version, version, "the schema version changed")
+end
+
+-- Server ----------------------------------------------------------------------------------------------------
+clock = NOW
+ticks = 100
+luau.load(fs.readFile("src/ServerScriptService/Raid.server.luau"), {
+	debugName = "Raid.server",
+	environment = {
+		script = { Parent = ServerScriptService },
+		require = load,
+		game = game,
+		os = fakeOs,
+		Instance = Instance,
+		task = {
+			spawn = function(callback: (...any) -> (), ...: any)
+				callback(...)
+			end,
+		},
+		warn = function(...: any)
+			table.insert(failures, "warn: " .. table.concat({ ... }, " "))
+		end,
+	},
+})()
+local folder = ReplicatedStorage[Remotes.FOLDER_NAME]
+check(folder ~= nil, "no remotes folder")
+local action = folder[Remotes.ACTION]
+local sync = folder[Remotes.SYNC]
+check(sectionWriters.raid ~= nil, "the raid section is not registered")
+
+local function join(name: string, highest: any, raid: any): any
+	local player: any = { Name = name, Parent = Players, attributes = { StorylineHighestStage = highest } }
+	player.GetAttribute = function(self: any, key: string): any
+		return self.attributes[key]
+	end
+	local profile = Schema.createDefault()
+	profile.raid = raid
+	profiles[player] = (Schema.migrate(profile))
+	Players.PlayerAdded.fire(player)
+	return player
+end
+local function last(player: any): (any, any)
+	for index = #sync.sent, 1, -1 do
+		if sync.sent[index].player == player then
+			return sync.sent[index].args[1], sync.sent[index].args[2]
+		end
+	end
+	return nil, nil
+end
+local function send(player: any, ...: any)
+	ticks += 1 -- past the remote rate limit
+	action.OnServerEvent.fire(player, ...)
+end
+local function saved(player: any): any
+	local profile = Schema.createDefault()
+	sectionWriters.raid(player, profile)
+	return profile.raid
+end
+local function totalGranted(): number
+	return granted.coins + granted.gems + granted.edicts + granted.spiritIron
+end
+local COOLDOWN = Raid.ATTEMPT_COOLDOWN_SECONDS
+equal(Storyline.STAGE_ATTRIBUTE, "StorylineHighestStage", "the stage attribute's name")
+
+-- Load.
+do
+	local player = join("new", 40, nil)
+	local snapshot = last(player)
+	check(snapshot ~= nil, "no sync on load")
+	equal(snapshot.damage, 0, "new player: damage")
+	equal(snapshot.used, 0, "new player: used")
+	equal(snapshot.highestStage, 40, "new player: highest stage")
+	equal(snapshot.fighting, false, "new player: fighting")
+	equal(snapshot.resetsAt, Raid.getResetTime(NOW), "new player: daily reset")
+	equal(snapshot.weekResetsAt, Tower.getResetTime(NOW), "new player: weekly reset")
+	same(saved(player), THIS_WEEK, 0, 0, TODAY, 0, "new player saved")
+
+	local yesterday =
+		join("yesterday", 40, { weekId = THIS_WEEK, dayId = TODAY - 1, damage = 800, best = 500, used = PER_DAY })
+	equal(last(yesterday).used, 0, "a save from yesterday: used")
+	equal(last(yesterday).damage, 800, "a save from yesterday: damage")
+	local lastWeek =
+		join("last week", 40, { weekId = THIS_WEEK - 1, dayId = TODAY - 7, damage = 800, best = 500, used = 1 })
+	equal(last(lastWeek).damage, 0, "a save from last week: damage")
+	equal(last(lastWeek).best, 0, "a save from last week: best")
+end
+
+-- Locked.
+do
+	local player = join("locked", Raid.UNLOCK_STAGE - 1, nil)
+	local fought, before = #fights, totalGranted()
+	send(player, Remotes.Actions.Attempt)
+	local _, notice = last(player)
+	equal(#fights, fought, "a locked player fought")
+	equal(notice and notice.ok, false, "locked notice")
+	equal(totalGranted(), before, "a locked player was paid")
+	equal(saved(player).used, 0, "a locked attempt was spent")
+end
+
+-- A day of raids: the boss, the damage, the reward, the report, the cap.
+do
+	clock = NOW
+	local player = join("raider", 57, nil)
+	local boss = Raid.getBoss(57)
+	local total = 0
+	for attempt = 1, PER_DAY do
+		local fought, reported = #fights, #reports
+		local before = table.clone(granted)
+		nextOutcome = if attempt == 1 then "defeat" else "timeout"
+		nextDamage = 1000 * attempt + 0.5
+		-- Whatever else the client sends is ignored.
+		send(player, Remotes.Actions.Attempt, 125, { damage = 1e9 })
+		equal(#fights, fought + 1, `raid {attempt}: fights`)
+		local fightRecord = fights[#fights]
+		equal(fightRecord.player, player, `raid {attempt}: player`)
+		equal(fightRecord.stage, boss.stage, `raid {attempt}: stage`)
+		equal(#fightRecord.enemies, 1, `raid {attempt}: enemies`)
+		local unit = fightRecord.enemies[1]
+		equal(unit.side, "enemy", `raid {attempt}: side`)
+		equal(unit.isBoss, true, `raid {attempt}: isBoss`)
+		equal(unit.id, boss.templates[1].id, `raid {attempt}: boss id`)
+		equal(unit.hp, boss.hp, `raid {attempt}: life`)
+		equal(unit.maxHp, boss.hp, `raid {attempt}: max life`)
+		equal(unit.def, 0, `raid {attempt}: Defense`)
+		total += 1000 * attempt
+		local snapshot, notice = last(player)
+		equal(snapshot.damage, total, `raid {attempt}: weekly damage`)
+		equal(snapshot.best, 1000 * attempt, `raid {attempt}: best`)
+		equal(snapshot.used, attempt, `raid {attempt}: used`)
+		equal(snapshot.fighting, false, `raid {attempt}: fighting after`)
+		equal(snapshot.cooldownEndsAt, clock + COOLDOWN, `raid {attempt}: cooldown`)
+		equal(notice and notice.ok, true, `raid {attempt}: notice`)
+		check(
+			notice and string.find(notice.message, Raid.formatDamage(1000 * attempt), 1, true) ~= nil,
+			`raid {attempt}: the notice does not name the damage`
+		)
+		for currency, amount in boss.reward do
+			equal(granted[currency] - before[currency], amount, `raid {attempt}: {currency}`)
+		end
+		equal(#reports, reported + 1, `raid {attempt}: reports`)
+		equal(reports[#reports].board, Raid.BOARD_ID, `raid {attempt}: board`)
+		equal(reports[#reports].score, Raid.boardScore(total), `raid {attempt}: reported score`)
+		equal(reports[#reports].player, player, `raid {attempt}: reported player`)
+
+		-- Cooldown: an immediate retry is refused without a fight.
+		if attempt < PER_DAY then
+			local again = #fights
+			send(player, Remotes.Actions.Attempt)
+			equal(#fights, again, `raid {attempt}: fought during the cooldown`)
+			local _, refusal = last(player)
+			equal(refusal and refusal.ok, false, `raid {attempt}: cooldown notice`)
+		end
+		clock += COOLDOWN
+	end
+	check(boss.reward.coins > 0, "stage 57 pays no Coins; the Coins path is untested")
+	same(saved(player), THIS_WEEK, total, 1000 * PER_DAY, TODAY, PER_DAY, "after a day of raids")
+
+	-- Spent.
+	local fought, before, reported = #fights, totalGranted(), #reports
+	send(player, Remotes.Actions.Attempt)
+	equal(#fights, fought, "fought past the daily cap")
+	equal(totalGranted(), before, "paid past the daily cap")
+	equal(#reports, reported, "reported past the daily cap")
+	local _, notice = last(player)
+	equal(notice and notice.ok, false, "spent notice")
+
+	-- The next day the attempts return and the damage keeps adding up.
+	clock = Raid.getResetTime(NOW) + 5
+	if Tower.getWeekId(clock) == THIS_WEEK then
+		nextDamage = 50
+		send(player, Remotes.Actions.Attempt)
+		equal(#fights, fought + 1, "no fight on the next day")
+		equal(last(player).used, 1, "used on the next day")
+		equal(last(player).damage, total + 50, "damage on the next day")
+		equal(last(player).best, 1000 * PER_DAY, "best on the next day")
+	else
+		table.insert(failures, "the fixture's next day is in another week")
+	end
+
+	-- The next week the damage starts over.
+	clock = Tower.getResetTime(NOW) + 5
+	send(player, Remotes.Actions.Refresh)
+	equal(last(player).damage, 0, "damage in a new week")
+	equal(last(player).best, 0, "best in a new week")
+	equal(last(player).used, 0, "used in a new week")
+	equal(last(player).weekResetsAt, Tower.getResetTime(clock), "weekly reset in a new week")
+	clock = NOW
+end
+
+-- The damage is the arena's, clamped to the boss's life; a victory counts like any other fight.
+do
+	clock = NOW
+	for _, case in
+		{
+			{ damage = math.huge, expect = 0 },
+			{ damage = 0 / 0, expect = 0 },
+			{ damage = -500, expect = 0 },
+			{ damage = "900", expect = 0 },
+			{ damage = nil, expect = 0 },
+			{ damage = 1e18, expect = Raid.getBoss(30).hp },
+		} :: { any }
+	do
+		local player = join("odd damage", 30, nil)
+		nextOutcome = "victory"
+		nextDamage = case.damage
+		local before = granted.gems
+		send(player, Remotes.Actions.Attempt)
+		equal(last(player).damage, case.expect, `arena damage {tostring(case.damage)}: counted`)
+		equal(last(player).used, 1, `arena damage {tostring(case.damage)}: used`)
+		equal(granted.gems - before, Raid.ATTEMPT_GEMS, `arena damage {tostring(case.damage)}: Gems`)
+	end
+end
+
+-- A fight that never ran spends nothing.
+do
+	clock = NOW
+	local player = join("busy arena", 30, nil)
+	local before, reported = totalGranted(), #reports
+	for _, outcome in { false, "interrupted", 7 } :: { any } do
+		nextOutcome = if outcome == false then nil else outcome
+		nextDamage = 5000
+		send(player, Remotes.Actions.Attempt)
+		local snapshot, notice = last(player)
+		equal(snapshot.used, 0, `outcome {tostring(outcome)}: used`)
+		equal(snapshot.damage, 0, `outcome {tostring(outcome)}: damage`)
+		equal(snapshot.cooldownEndsAt, 0, `outcome {tostring(outcome)}: cooldown`)
+		equal(snapshot.fighting, false, `outcome {tostring(outcome)}: fighting`)
+		equal(notice and notice.ok, false, `outcome {tostring(outcome)}: notice`)
+	end
+	equal(totalGranted(), before, "an unfought raid was paid")
+	equal(#reports, reported, "an unfought raid was reported")
+	nextOutcome = "defeat"
+end
+
+-- One fight at a time; the snapshot says so while it runs.
+do
+	clock = NOW
+	local player = join("re-entrant", 30, nil)
+	local fought = #fights
+	local sawFighting = false
+	nextDamage = 100
+	duringFight = function()
+		duringFight = nil
+		sawFighting = last(player).fighting == true
+		send(player, Remotes.Actions.Attempt)
+		send(player, Remotes.Actions.Refresh)
+	end
+	send(player, Remotes.Actions.Attempt)
+	duringFight = nil
+	check(sawFighting, "the snapshot during a fight does not say fighting")
+	equal(#fights, fought + 1, "a second fight started during the first")
+	equal(last(player).used, 1, "used after a re-entrant attempt")
+	equal(last(player).damage, 100, "damage after a re-entrant attempt")
+end
+
+-- A player who leaves mid-fight is neither paid nor recorded.
+do
+	clock = NOW
+	local player = join("leaver", 30, nil)
+	local before, reported = totalGranted(), #reports
+	duringFight = function()
+		duringFight = nil
+		Players.PlayerRemoving.fire(player)
+	end
+	nextDamage = 100
+	send(player, Remotes.Actions.Attempt)
+	duringFight = nil
+	equal(totalGranted(), before, "a player who left was paid")
+	equal(#reports, reported, "a player who left was reported")
+	check(table.find(released, "raid") ~= nil, "the raid section is not released on leave")
+end
+
+-- A fight that runs past midnight counts for the day it ended in.
+do
+	clock = NOW
+	local player =
+		join("midnight", 30, { weekId = THIS_WEEK, dayId = TODAY, damage = 400, best = 400, used = PER_DAY - 1 })
+	duringFight = function()
+		duringFight = nil
+		clock = Raid.getResetTime(NOW) + 1
+	end
+	nextDamage = 100
+	send(player, Remotes.Actions.Attempt)
+	duringFight = nil
+	equal(last(player).used, 1, "used after a fight across midnight")
+	equal(last(player).damage, 500, "damage after a fight across midnight")
+	clock = NOW
+end
+
+-- Bad input is dropped.
+do
+	local player = join("bad input", 30, nil)
+	local fought, sent = #fights, #sync.sent
+	for _, bad in { 5, true, {}, "Attempt", "attempt ", "claim", "" } :: { any } do
+		send(player, bad)
+	end
+	send(player)
+	send({ Name = "stranger", Parent = Players }, Remotes.Actions.Attempt)
+	equal(#fights, fought, "bad input started a fight")
+	equal(#sync.sent, sent, "bad input was answered")
+end
+
+-- Wiring ----------------------------------------------------------------------------------------------------
+do
+	local arena = fs.readFile("src/ServerScriptService/AutoBattleService.server.luau")
+	check(
+		string.find(arena, "encounter.done(result, rounds, damage)", 1, true) ~= nil,
+		"the arena does not report damage"
+	)
+	check(string.find(arena, "return outcome, endedOn, dealt", 1, true) ~= nil, "RunStoryline does not return damage")
+	check(
+		string.find(arena, "damage += math.max(enemy.maxHp - math.max(enemy.hp, 0), 0)", 1, true) ~= nil,
+		"the arena's damage is not the life the enemies lost"
+	)
+	local boards = fs.readFile("src/ServerScriptService/Leaderboards/Leaderboards.server.luau")
+	check(
+		string.find(boards, "service.report(userId, RaidConfig.BOARD_ID, RaidConfig.boardScore(raid.damage))", 1, true)
+			~= nil,
+		"the raid board is not refilled from the profile on join"
+	)
+	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/RaidUI.client.luau")
+	local _, fires = string.gsub(panel, "actionRemote:FireServer%(", "")
+	local _, refreshes = string.gsub(panel, "actionRemote:FireServer%(Actions%.Refresh%)", "")
+	local _, attempts = string.gsub(panel, "actionRemote:FireServer%(Actions%.Attempt%)", "")
+	equal(fires, refreshes + attempts, "the panel sends something other than an action name")
+	equal(attempts, 1, "panel attempt calls")
+	check(string.find(panel, 'InfoTip.attachBeside(closeButton, "Raid")', 1, true) ~= nil, "the panel has no info seal")
+	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+	check(
+		string.find(tower, 'PanelRouter.opener(raidButton, "Raid")', 1, true) ~= nil,
+		"the Tower board does not open the raid"
+	)
+	equal(Remotes.PANEL_NAME, "Raid", "panel name")
+end
+
+if #failures > 0 then
+	for index, failure in failures do
+		if index > 40 then
+			break
+		end
+		print("FAIL " .. failure)
+	end
+	print(`raid: {#failures} of {checks} checks failed`)
+	process.exit(1)
+end
+print(`raid: {PER_DAY} raids a day against a boss with {Raid.HP_SCALE}x life, {checks} checks`)
+print("raid: OK")

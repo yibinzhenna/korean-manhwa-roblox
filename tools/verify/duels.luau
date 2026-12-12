@@ -370,7 +370,7 @@ do
 	check(board ~= nil, "no Rankings board for Duels")
 	equal(board and board.weekly, true, "the Duels board is not weekly")
 	equal(board and board.store, "RankDuelV1", "the Duels board's store")
-	equal(Leaderboards.Boards[#Leaderboards.Boards].id, Duel.BOARD_ID, "the Duels board is not added at the end")
+	equal(Leaderboards.Boards[4].id, Duel.BOARD_ID, "the Duels board moved")
 	equal(Leaderboards.Boards[1].store, "RankStageV1", "an existing board's store changed")
 	equal(Leaderboards.Boards[2].store, "RankTowerV1", "an existing board's store changed")
 	equal(Leaderboards.Boards[3].store, "RankRebirthV1", "an existing board's store changed")
