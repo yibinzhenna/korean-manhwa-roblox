@@ -895,6 +895,34 @@ do
 		equal(#sync.sent, sent, "bad input was answered")
 	end
 
+	-- Weekend festival: the Tower festival doubles a floor's Coins and Spirit Iron, and only on its weekend.
+	do
+		local Festival = load(ReplicatedStorage.Shared.FestivalConfig)
+		local weekend = Tower.getResetTime(NOW) - 3600
+		while Festival.ofWeek(weekend).mode ~= "tower" do
+			weekend += Tower.SECONDS_PER_WEEK
+		end
+		local base = Tower.floorReward(5)
+		for _, case in
+			{
+				{ at = weekend, factor = 2, what = "on the Tower festival weekend" },
+				{ at = weekend - Festival.LENGTH, factor = 1, what = "on a weekday of the Tower festival week" },
+				{ at = weekend + Tower.SECONDS_PER_WEEK, factor = 1, what = "on another festival's weekend" },
+			}
+		do
+			clock = case.at
+			local player = join("festival", { highestFloorThisWeek = 4, weekId = Tower.getWeekId(clock) })
+			local before = table.clone(granted)
+			send(player, Remotes.Actions.Attempt, 5)
+			equal(last(player).highestFloorThisWeek, 5, `floor 5 {case.what}`)
+			equal(granted.coins - before.coins, base.coins * case.factor, `Coins {case.what}`)
+			equal(granted.spiritIron - before.spiritIron, base.spiritIron * case.factor, `Spirit Iron {case.what}`)
+			equal(granted.gems - before.gems, base.gems, `Gems {case.what}`)
+			equal(granted.edicts - before.edicts, base.edicts, `Edicts {case.what}`)
+		end
+		check(base.coins > 0, "floor 5 pays no Coins; the festival is untested")
+	end
+
 	-- Lazy reset on an attempt: the week turns while the player is online.
 	do
 		clock = NOW

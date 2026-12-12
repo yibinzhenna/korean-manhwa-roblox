@@ -19,6 +19,7 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
+local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
@@ -362,7 +363,9 @@ local function render()
 		rungRow.name.TextColor3 = if won then DIM else CREAM
 		rungRow.state.Text = if won then "Won" elseif index == s.cleared + 1 then "Next" else "Waiting"
 		rungRow.state.TextColor3 = if won then Colors.JadePale elseif index == s.cleared + 1 then GOLD else DIM
-		rungRow.detail.Text = `Power {formatNumber(rung.power)}\nWin: {BossRushConfig.formatReward(rung.reward)}`
+		rungRow.detail.Text = `Power {formatNumber(rung.power)}\nWin: {BossRushConfig.formatReward(
+			FestivalConfig.scale(Workspace:GetServerTimeNow(), "rush", rung.reward)
+		)}`
 	end
 	renderClock()
 end
