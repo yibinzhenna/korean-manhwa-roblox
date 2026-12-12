@@ -458,8 +458,9 @@ end
 
 local function renderFestival()
 	local now = Workspace:GetServerTimeNow()
-	local festival = FestivalConfig.ofWeek(now)
-	if FestivalConfig.active(now) then
+	local running = FestivalConfig.active(now)
+	local festival = running or FestivalConfig.ofWeek(now)
+	if running then
 		festivalName.Text = `{festival.name} · ends in {formatDuration(FestivalConfig.endTime(now) - now)}`
 		festivalName.TextColor3 = GOLD
 	else

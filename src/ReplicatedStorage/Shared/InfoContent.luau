@@ -504,7 +504,7 @@ define("Tower", function(): Entry
 			"Each week has one trial that changes every enemy. Every Monday at midnight UTC the climb starts again from Floor 1.",
 			`Swift Ascent then skips to {num(TowerConfig.SWEEP_MARGIN)} floors below last week's highest and pays every floor it passes.`,
 		},
-		tip = "Every Saturday and Sunday (UTC) a festival doubles some rewards of the Tower, Duels or the Boss Rush.",
+		tip = "On weekends (UTC) and some special days, a festival doubles some rewards of the Tower, Duels or Boss Rush.",
 	}
 end)
 
