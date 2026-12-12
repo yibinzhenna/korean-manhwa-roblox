@@ -312,6 +312,23 @@ attemptButton.Parent = board
 corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
 MurimFrame.button(attemptButton, { textStroke = true })
 
+-- 輕功 Swift Ascent: shares the Climb row while one is on offer (TowerConfig.sweepTarget); hidden otherwise.
+local SWEEP_SHARE = 0.42
+local sweepButton = Instance.new("TextButton")
+sweepButton.Name = "Sweep"
+sweepButton.AutoButtonColor = false
+sweepButton.Size = UDim2.new(SWEEP_SHARE, -20, 0, Viewport.TOUCH_MIN)
+sweepButton.Position = UDim2.new(1 - SWEEP_SHARE, 4, 0, ATTEMPT_TOP)
+sweepButton.BackgroundColor3 = Colors.LacquerLight
+sweepButton.FontFace = Faces.Button
+sweepButton.TextSize = TextSize.Small
+sweepButton.TextColor3 = GOLD
+sweepButton.Text = "Swift Ascent"
+sweepButton.Visible = false
+sweepButton.Parent = board
+corner(sweepButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(sweepButton, Colors.Gold, 0.2)
+
 -- Opens the 英雄榜 Rankings panel (RankingsUI), which has this week's Tower board.
 local rankingsButton = Instance.new("TextButton")
 rankingsButton.Name = "Rankings"
@@ -486,10 +503,19 @@ local function render()
 		rewardValue.Text = "..."
 		trialName.Text = "This week's trial"
 		trialText.Text = "..."
+		sweepButton.Visible = false
 		renderClock()
 		return
 	end
 	floorValue.Text = `{s.highestFloorThisWeek} / {TowerConfig.FLOOR_COUNT}`
+	local sweepFloor = s.sweepFloor
+	sweepButton.Visible = sweepFloor ~= nil
+	attemptButton.Size = if sweepFloor
+		then UDim2.new(1 - SWEEP_SHARE, -20, 0, Viewport.TOUCH_MIN)
+		else UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+	if sweepFloor then
+		sweepButton.Text = `Swift Ascent to {sweepFloor}`
+	end
 	local trial = TowerConfig.weekTrial(s.weekId)
 	trialName.Text = `This week's trial: {trial.name}`
 	trialText.Text = trial.text
@@ -552,6 +578,13 @@ attemptButton.Activated:Connect(function()
 	local s = snapshot
 	if s and s.nextFloor and not s.fighting and cooldownLeft(s) <= 0 then
 		actionRemote:FireServer(Actions.Attempt)
+	end
+end)
+
+sweepButton.Activated:Connect(function()
+	local s = snapshot
+	if s and s.sweepFloor and not s.fighting then
+		actionRemote:FireServer(Actions.Sweep)
 	end
 end)
 

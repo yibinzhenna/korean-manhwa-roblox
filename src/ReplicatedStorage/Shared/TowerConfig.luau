@@ -41,6 +41,8 @@ export type FloorEnemy = {
 export type SaveData = {
 	highestFloorThisWeek: number,
 	weekId: number, -- 0 = never climbed
+	-- The highest floor of the last week that was climbed at all; 0 = none. Feeds the Swift Ascent.
+	lastWeekFloor: number,
 }
 
 local TowerConfig = {
@@ -55,6 +57,8 @@ local TowerConfig = {
 	-- Every floor is at least this much stronger than the one below it.
 	MIN_POWER_STEP = 1.03,
 	MAX_WEEK_ID = 1e6,
+	-- 輕功 Swift Ascent: one free step up to this many floors below last week's highest, paid as if fought.
+	SWEEP_MARGIN = 5,
 }
 
 -- PLACEHOLDER (art is paused): the tower has no enemies of its own yet. Every floor reuses the arena's
@@ -292,7 +296,7 @@ end
 -- Save --------------------------------------------------------------------------------------------------
 
 function TowerConfig.defaultSave(): SaveData
-	return { highestFloorThisWeek = 0, weekId = 0 }
+	return { highestFloorThisWeek = 0, weekId = 0, lastWeekFloor = 0 }
 end
 
 -- Reads a stored `tower` value. A missing or malformed value, or one stamped with a week that has not begun
@@ -315,19 +319,66 @@ function TowerConfig.sanitize(data: unknown, now: number): SaveData
 	end
 	save.weekId = weekId
 	save.highestFloorThisWeek = math.clamp(math.floor(highest), 0, TowerConfig.FLOOR_COUNT)
+	-- Added after the first tower saves: a save without it has no Swift Ascent until its next week.
+	local last = raw.lastWeekFloor
+	if isFiniteNumber(last) then
+		save.lastWeekFloor = math.clamp(math.floor(last), 0, TowerConfig.FLOOR_COUNT)
+	end
 	return save
 end
 
 -- Lazy weekly reset: when the save belongs to another week, stamps it with the current one and zeroes the
--- climb, in place. Returns true when it reset.
+-- climb, in place. Returns true when it reset. A week with a climb becomes `lastWeekFloor`; a week without
+-- one leaves the older mark standing, so a week away does not cost the Swift Ascent.
 function TowerConfig.rollover(save: SaveData, now: number): boolean
 	local current = TowerConfig.getWeekId(now)
 	if save.weekId == current then
 		return false
 	end
+	if save.highestFloorThisWeek > 0 then
+		save.lastWeekFloor = save.highestFloorThisWeek
+	end
 	save.weekId = current
 	save.highestFloorThisWeek = 0
 	return true
+end
+
+-- Swift Ascent -------------------------------------------------------------------------------------------
+
+-- The floor a Swift Ascent would reach on a save that has already been rolled over: SWEEP_MARGIN below
+-- last week's highest. Nil when that is not above this week's climb. Holding a place therefore still takes
+-- SWEEP_MARGIN real fights a week: a week of only the Swift Ascent ends SWEEP_MARGIN floors lower.
+function TowerConfig.sweepTarget(save: SaveData): number?
+	local target = math.min(save.lastWeekFloor, TowerConfig.FLOOR_COUNT) - TowerConfig.SWEEP_MARGIN
+	if target < 1 or target <= save.highestFloorThisWeek then
+		return nil
+	end
+	return target
+end
+
+-- The summed floor rewards of floors `above + 1` to `target`.
+function TowerConfig.sweepReward(above: number, target: number): Reward
+	local total: Reward = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+	for floor = math.max(math.floor(above), 0) + 1, math.min(math.floor(target), TowerConfig.FLOOR_COUNT) do
+		local reward = TowerConfig.floorReward(floor)
+		total.coins += reward.coins
+		total.gems += reward.gems
+		total.edicts += reward.edicts
+		total.spiritIron += reward.spiritIron
+	end
+	return total
+end
+
+-- Takes the Swift Ascent on a rolled-over save, in place. Returns the floor climbed from and the floor
+-- reached, or nil when there is none to take.
+function TowerConfig.sweep(save: SaveData): (number?, number?)
+	local target = TowerConfig.sweepTarget(save)
+	if not target then
+		return nil, nil
+	end
+	local above = save.highestFloorThisWeek
+	save.highestFloorThisWeek = target
+	return above, target
 end
 
 -- Attempts ----------------------------------------------------------------------------------------------

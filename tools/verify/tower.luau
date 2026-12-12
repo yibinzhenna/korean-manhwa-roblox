@@ -307,9 +307,9 @@ local function isDefault(save: any): boolean
 	for _ in save do
 		keys += 1
 	end
-	return keys == 2 and save.highestFloorThisWeek == 0 and save.weekId == 0
+	return keys == 3 and save.highestFloorThisWeek == 0 and save.weekId == 0 and save.lastWeekFloor == 0
 end
-check(isDefault(Tower.defaultSave()), "defaultSave is not { highestFloorThisWeek = 0, weekId = 0 }")
+check(isDefault(Tower.defaultSave()), "defaultSave is not { highestFloorThisWeek = 0, weekId = 0, lastWeekFloor = 0 }")
 check(Tower.defaultSave() ~= Tower.defaultSave(), "defaultSave returns a shared table")
 
 local MALFORMED: { any } = {
@@ -693,6 +693,88 @@ do
 	equal(refusal, "summit", "planAttempt refusal at the summit")
 end
 
+-- Swift Ascent (pure) -------------------------------------------------------------------------------------
+do
+	local MARGIN = Tower.SWEEP_MARGIN
+	check(MARGIN >= 1 and MARGIN == math.floor(MARGIN), "SWEEP_MARGIN is not a whole number of floors")
+	local function save(highest: number, last: any): any
+		return Tower.sanitize({ highestFloorThisWeek = highest, weekId = THIS_WEEK, lastWeekFloor = last }, NOW)
+	end
+	equal(save(3, nil).lastWeekFloor, 0, "a save without lastWeekFloor")
+	for _, bad in { "40", {}, true, 0 / 0, math.huge, -math.huge } do
+		equal(save(3, bad).lastWeekFloor, 0, `sanitize of lastWeekFloor {tostring(bad)}`)
+	end
+	equal(save(3, -9).lastWeekFloor, 0, "a negative lastWeekFloor")
+	equal(save(3, 1e9).lastWeekFloor, Tower.FLOOR_COUNT, "a huge lastWeekFloor")
+	equal(save(3, 41.8).lastWeekFloor, 41, "a fractional lastWeekFloor")
+
+	-- Rollover: a climbed week becomes the mark, an idle week keeps the older one.
+	local s = save(30, 12)
+	Tower.rollover(s, NOW + WEEK)
+	equal(s.lastWeekFloor, 30, "rollover after a climb: lastWeekFloor")
+	equal(s.highestFloorThisWeek, 0, "rollover after a climb: floor")
+	Tower.rollover(s, NOW + 3 * WEEK)
+	equal(s.lastWeekFloor, 30, "rollover after idle weeks keeps the mark")
+	Tower.rollover(s, NOW + 3 * WEEK)
+	equal(s.lastWeekFloor, 30, "a second rollover in one week")
+
+	for last = 0, Tower.FLOOR_COUNT do
+		for _, highest in { 0, 1, last - MARGIN - 1, last - MARGIN, last - MARGIN + 1, last, Tower.FLOOR_COUNT } do
+			if highest >= 0 and highest <= Tower.FLOOR_COUNT then
+				local state = save(highest, last)
+				local target = Tower.sweepTarget(state)
+				local expected = if last - MARGIN >= 1 and last - MARGIN > highest then last - MARGIN else nil
+				equal(target, expected, `sweepTarget at floor {highest}, last week {last}`)
+				local above, reached = Tower.sweep(state)
+				if expected then
+					equal(above, highest, "sweep: floor climbed from")
+					equal(reached, expected, "sweep: floor reached")
+					equal(state.highestFloorThisWeek, expected, "sweep moves the save")
+					check(expected < last, "a Swift Ascent reached last week's floor")
+				else
+					check(above == nil and reached == nil, "a sweep with no target returned floors")
+					equal(state.highestFloorThisWeek, highest, "a refused sweep moved the save")
+				end
+				equal(state.lastWeekFloor, last, "a sweep changed lastWeekFloor")
+				equal(Tower.sweepTarget(state), nil, "a second sweep has a target")
+				local a2, r2 = Tower.sweep(state)
+				check(a2 == nil and r2 == nil, "a second sweep climbed")
+			end
+		end
+	end
+
+	-- The reward is exactly the floors passed, each once.
+	for _, range in { { 0, 1 }, { 0, 25 }, { 7, 8 }, { 12, 60 }, { 0, Tower.FLOOR_COUNT } } do
+		local sum = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
+		for floor = range[1] + 1, range[2] do
+			for key, amount in Tower.floorReward(floor) :: any do
+				sum[key] += amount
+			end
+		end
+		local reward = Tower.sweepReward(range[1], range[2]) :: any
+		for key, amount in sum do
+			equal(reward[key], amount, `sweepReward {range[1]}-{range[2]}: {key}`)
+		end
+	end
+	for _, empty in { { 5, 5 }, { 9, 3 }, { Tower.FLOOR_COUNT, Tower.FLOOR_COUNT + 20 } } do
+		for key, amount in Tower.sweepReward(empty[1], empty[2]) :: any do
+			equal(amount, 0, `sweepReward {empty[1]}-{empty[2]}: {key}`)
+		end
+	end
+	local capped = Tower.sweepReward(-50, Tower.FLOOR_COUNT + 50) :: any
+	for key, amount in Tower.sweepReward(0, Tower.FLOOR_COUNT) :: any do
+		equal(capped[key], amount, `sweepReward outside the tower: {key}`)
+	end
+
+	-- Sweeping only, week after week, sinks by the margin each week.
+	local drift = save(40, 0)
+	for week = 1, 3 do
+		Tower.rollover(drift, NOW + week * WEEK)
+		Tower.sweep(drift)
+		equal(drift.highestFloorThisWeek, 40 - week * MARGIN, `sweep-only week {week}`)
+	end
+end
+
 -- The real server script ------------------------------------------------------------------------------
 do
 	local source = fs.readFile("src/ServerScriptService/Tower.server.luau")
@@ -704,6 +786,23 @@ do
 		"Tower.server.luau has a timed loop; the reset must be lazy"
 	)
 	check(string.find(source, "while true", 1, true) == nil, "Tower.server.luau has a loop; the reset must be lazy")
+
+	-- The Swift Ascent is not a fight: no Weekly Task or Season progress, no Herald news.
+	do
+		local from = string.find(source, "local function sweep(", 1, true)
+		local to = string.find(source, "local handlers", 1, true)
+		check(from ~= nil and to ~= nil and from < to, "Tower.server.luau has no sweep handler")
+		local body = string.sub(source, from or 1, to or 1)
+		check(string.find(body, "FeatProgress.add", 1, true) == nil, "a Swift Ascent adds Weekly Task progress")
+		check(string.find(body, "HeraldHook", 1, true) == nil, "a Swift Ascent sends Herald news")
+		check(string.find(body, "fight(", 1, true) == nil, "a Swift Ascent fights")
+		local moved = string.find(body, "TowerConfig.sweep(save)", 1, true)
+		local paid = string.find(body, "grantReward(", 1, true)
+		check(moved ~= nil and paid ~= nil and moved < paid, "a Swift Ascent pays before the save moves")
+		local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+		check(string.find(ui, "FireServer(Actions.Sweep)", 1, true) ~= nil, "the board never asks for a Swift Ascent")
+		check(string.find(ui, "s.sweepFloor", 1, true) ~= nil, "the board does not read sweepFloor")
+	end
 
 	clock, ticks = NOW, 100
 	luau.load(source, {
@@ -969,6 +1068,65 @@ do
 		send(player, Remotes.Actions.Attempt, 1)
 		equal(#fights, fought, "an attempt at the summit fought")
 		equal(totalGranted(), paid, "an attempt at the summit paid")
+	end
+
+	-- Swift Ascent: no fight, every floor passed paid once, and nothing the client sends moves the target.
+	do
+		local Festival = load(ReplicatedStorage.Shared.FestivalConfig)
+		local week = Tower.getWeekId(clock)
+		local MARGIN = Tower.SWEEP_MARGIN
+		local player = join("sweep", { highestFloorThisWeek = 30, weekId = week - 1 })
+		equal(last(player).highestFloorThisWeek, 0, "sweep player on load: floor")
+		equal(last(player).sweepFloor, 30 - MARGIN, "sweep player on load: sweepFloor")
+		equal(saved(player).lastWeekFloor, 30, "sweep player written back: lastWeekFloor")
+		local fought = #fights
+		local before = table.clone(granted)
+		send(player, Remotes.Actions.Sweep, 99)
+		equal(#fights, fought, "a Swift Ascent fought")
+		local snapshot, notice = last(player)
+		equal(snapshot.highestFloorThisWeek, 30 - MARGIN, "floor after the Swift Ascent")
+		equal(snapshot.nextFloor, 30 - MARGIN + 1, "next floor after the Swift Ascent")
+		equal(snapshot.sweepFloor, nil, "sweepFloor after the Swift Ascent")
+		check(notice and notice.ok == true, "the Swift Ascent notice is not ok")
+		local expected = Festival.scale(clock, "tower", Tower.sweepReward(0, 30 - MARGIN)) :: any
+		for key, amount in expected do
+			equal((granted :: any)[key] - (before :: any)[key], amount, `Swift Ascent paid: {key}`)
+		end
+		equal(saved(player).highestFloorThisWeek, 30 - MARGIN, "saved floor after the Swift Ascent")
+
+		-- Again: nothing more.
+		local paid = totalGranted()
+		send(player, Remotes.Actions.Sweep)
+		equal(totalGranted(), paid, "a second Swift Ascent paid")
+		equal(last(player).highestFloorThisWeek, 30 - MARGIN, "a second Swift Ascent moved")
+		local _, refused = last(player)
+		check(refused and refused.ok == false, "a second Swift Ascent was not refused")
+
+		-- Part-way up: only the floors above the climb are paid.
+		local partial = join("part sweep", { highestFloorThisWeek = 10, weekId = week, lastWeekFloor = 40 })
+		equal(last(partial).sweepFloor, 40 - MARGIN, "part-way: sweepFloor")
+		before = table.clone(granted)
+		send(partial, Remotes.Actions.Sweep)
+		expected = Festival.scale(clock, "tower", Tower.sweepReward(10, 40 - MARGIN)) :: any
+		for key, amount in expected do
+			equal((granted :: any)[key] - (before :: any)[key], amount, `part-way Swift Ascent paid: {key}`)
+		end
+
+		-- Nothing on offer: within the margin, or no last week.
+		for index, tower in
+			{
+				{ highestFloorThisWeek = 0, weekId = week, lastWeekFloor = MARGIN },
+				{ highestFloorThisWeek = 20, weekId = week, lastWeekFloor = 20 + MARGIN },
+				{ highestFloorThisWeek = 0, weekId = week },
+			} :: { any }
+		do
+			local none = join(`no sweep {index}`, tower)
+			equal(last(none).sweepFloor, nil, `no sweep {index}: sweepFloor`)
+			paid = totalGranted()
+			send(none, Remotes.Actions.Sweep)
+			equal(totalGranted(), paid, `no sweep {index}: paid`)
+			equal(last(none).highestFloorThisWeek, tower.highestFloorThisWeek, `no sweep {index}: floor`)
+		end
 	end
 
 	-- Leaving releases the save section and clears the state.

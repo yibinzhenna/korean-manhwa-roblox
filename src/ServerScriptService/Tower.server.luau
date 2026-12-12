@@ -2,7 +2,7 @@
 
 -- 萬劍塔 Tower of Ten Thousand Swords: the server side of the weekly climb (profile key `tower`).
 --
--- The client can only ask to "attempt the next floor". Whatever else it sends is ignored: the floor fought
+-- The client can only ask to "attempt the next floor" or to "take the Swift Ascent" (TowerConfig.sweep). Whatever else it sends is ignored: the floor fought
 -- is always `highestFloorThisWeek + 1` (TowerConfig.planAttempt), at most once every
 -- TowerConfig.ATTEMPT_COOLDOWN_SECONDS on this server's clock, and never while another tower fight runs.
 -- The fight itself is the arena's: ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService), the
@@ -52,6 +52,7 @@ local function sync(player: Player, notice: TowerRemotes.Notice?)
 		weekId = save.weekId,
 		highestFloorThisWeek = save.highestFloorThisWeek,
 		nextFloor = TowerConfig.nextFloor(save),
+		sweepFloor = TowerConfig.sweepTarget(save),
 		cooldownEndsAt = if attemptedAt then attemptedAt + TowerConfig.ATTEMPT_COOLDOWN_SECONDS else 0,
 		resetsAt = TowerConfig.getResetTime(now),
 		fighting = fighting[player] == true,
@@ -122,6 +123,11 @@ local function grantReward(player: Player, reward: TowerConfig.Reward)
 	end
 end
 
+-- A floor reward as it pays right now: doubled in part during a Tower festival weekend.
+local function festivalReward(reward: TowerConfig.Reward): TowerConfig.Reward
+	return FestivalConfig.scale(os.time(), "tower", reward)
+end
+
 local function attempt(player: Player, save: TowerConfig.SaveData, requestedFloor: unknown)
 	local now = os.time()
 	TowerConfig.rollover(save, now)
@@ -167,9 +173,27 @@ local function attempt(player: Player, save: TowerConfig.SaveData, requestedFloo
 	FeatProgress.add(player, "floor", 1)
 	AnalyticsHook.record(player, "TowerFloor", floor)
 	HeraldHook.announce(player, "Tower", floor)
-	local reward = FestivalConfig.scale(os.time(), "tower", TowerConfig.floorReward(floor))
+	local reward = festivalReward(TowerConfig.floorReward(floor))
 	grantReward(player, reward)
 	sync(player, { ok = true, message = `Floor {floor} cleared: {TowerConfig.formatReward(reward)}.` })
+end
+
+-- 輕功 Swift Ascent: steps to TowerConfig.sweepTarget without a fight and pays every floor passed. The save
+-- moves first, so a second request finds nothing left to take. Skipped floors are not fights: they add no
+-- Weekly Task or Season progress and send no Herald news.
+local function sweep(player: Player, save: TowerConfig.SaveData)
+	TowerConfig.rollover(save, os.time())
+	local above, target = TowerConfig.sweep(save)
+	if not above or not target then
+		sync(player, { ok = false, message = "No Swift Ascent to take. Climb from here." })
+		return
+	end
+	LeaderboardScores.report(player, "tower", target)
+	FeatProgress.reach(player, "tower", target)
+	AnalyticsHook.record(player, "TowerSweep", target - above)
+	local reward = festivalReward(TowerConfig.sweepReward(above, target))
+	grantReward(player, reward)
+	sync(player, { ok = true, message = `Swift Ascent to Floor {target}: {TowerConfig.formatReward(reward)}.` })
 end
 
 local handlers: { [string]: (Player, TowerConfig.SaveData, unknown) -> () } = {
@@ -178,6 +202,7 @@ local handlers: { [string]: (Player, TowerConfig.SaveData, unknown) -> () } = {
 		sync(player)
 	end,
 	[Actions.Attempt] = attempt,
+	[Actions.Sweep] = sweep,
 }
 
 local function onAction(player: Player, action: unknown, requestedFloor: unknown)
