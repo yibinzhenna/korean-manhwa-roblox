@@ -86,6 +86,8 @@ export type LogEntry = {
 	won: boolean,
 	-- os.time() of the duel.
 	at: number,
+	-- The challenger's store key (user id), when known: lets the defender duel them back (雪恥 Avenge).
+	key: string?,
 }
 
 export type AttemptRefusal = "locked" | "spent" | "cooldown"
@@ -291,7 +293,13 @@ local function readLogEntry(raw: unknown, now: number): LogEntry?
 	if not isFiniteNumber(at) or at <= 0 or at > now + DuelConfig.LOG_CLOCK_SLACK_SECONDS then
 		return nil
 	end
-	return { name = string.sub(name, 1, DuelConfig.MAX_NAME_LENGTH), won = entry.won, at = math.floor(at) }
+	local key = entry.key
+	return {
+		name = string.sub(name, 1, DuelConfig.MAX_NAME_LENGTH),
+		won = entry.won,
+		at = math.floor(at),
+		key = if type(key) == "string" and #key <= 20 and string.match(key, "^%d+$") ~= nil then key else nil,
+	}
 end
 
 -- A stored list as at most LOG_MAX well-formed entries, newest first. Anything malformed is left out.
@@ -325,6 +333,17 @@ function DuelConfig.appendLog(raw: unknown, entry: unknown, now: number): { LogE
 	return DuelConfig.sanitizeLog(log, now)
 end
 
+-- 雪恥 Avenge: a challenge the defender lost, by a challenger whose team can be looked up, can be duelled
+-- back. It is an ordinary duel: it spends one of the day's duels and pays by the rival's tier.
+function DuelConfig.canAvenge(entry: LogEntry): boolean
+	return entry.won and entry.key ~= nil
+end
+
+-- Names one challenge, to remember it was avenged.
+function DuelConfig.logId(entry: LogEntry): string
+	return `{entry.key or ""}:{entry.at}`
+end
+
 -- "just now", "5m ago", "3h ago", "2d ago"
 function DuelConfig.formatAge(seconds: number): string
 	if seconds ~= seconds or seconds < 60 then
@@ -338,7 +357,7 @@ function DuelConfig.formatAge(seconds: number): string
 end
 
 -- "Wei beat your team · 3h ago" / "Your team held against Wei · 3h ago"
-function DuelConfig.logLine(entry: LogEntry, now: number): string
+function DuelConfig.logLine(entry: { name: string, won: boolean, at: number }, now: number): string
 	local age = DuelConfig.formatAge(now - entry.at)
 	return if entry.won then `{entry.name} beat your team · {age}` else `Your team held against {entry.name} · {age}`
 end

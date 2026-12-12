@@ -332,12 +332,29 @@ for index = 1, DuelConfig.LOG_SHOWN do
 	logLines[index] = label(logStrip, "", {
 		Name = `Line{index}`,
 		Position = UDim2.fromOffset(12, 24 + (index - 1) * LOG_LINE_HEIGHT),
-		Size = UDim2.new(1, -24, 0, LOG_LINE_HEIGHT),
+		Size = UDim2.new(1, -(DUEL_WIDTH + 32), 0, LOG_LINE_HEIGHT),
 		TextColor3 = CREAM,
 		TextSize = TextSize.Caption,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 end
+
+-- 雪恥 Duels back the newest challenger who beat the player's team. Hidden when there is none.
+local avengeButton = Instance.new("TextButton")
+avengeButton.Name = "Avenge"
+avengeButton.AutoButtonColor = false
+avengeButton.AnchorPoint = Vector2.new(1, 0.5)
+avengeButton.Size = UDim2.fromOffset(DUEL_WIDTH, Viewport.TOUCH_MIN)
+avengeButton.Position = UDim2.new(1, -10, 0.5, 0)
+avengeButton.BackgroundColor3 = Colors.Cinnabar
+avengeButton.FontFace = Faces.Button
+avengeButton.TextSize = TextSize.Small
+avengeButton.TextColor3 = CREAM
+avengeButton.Text = "Avenge"
+avengeButton.Visible = false
+avengeButton.Parent = logStrip
+corner(avengeButton, UITheme.Sizes.CornerRadiusSmall)
+MurimFrame.button(avengeButton, { textStroke = true })
 
 -- Rendering --------------------------------------------------------------------------------------------
 
@@ -389,13 +406,34 @@ local function renderClock()
 	rerollButton.TextColor3 = if canReroll then CREAM else DIM
 end
 
+-- The log line the Avenge button duels back: the newest one that can be, or nil.
+local function avengeLine(s: Snapshot): number?
+	for index, entry in s.log do
+		if entry.canAvenge then
+			return index
+		end
+	end
+	return nil
+end
+
+local function canAvenge(s: Snapshot): boolean
+	return s.unlocked and not s.fighting and s.attemptsLeft > 0 and secondsUntil(s.cooldownEndsAt) <= 0
+end
+
 local function renderLog()
 	local s = snapshot
 	local now = Workspace:GetServerTimeNow()
+	local target = if s and s.unlocked then avengeLine(s) else nil
+	avengeButton.Visible = target ~= nil
+	if s and target then
+		local ready = canAvenge(s)
+		avengeButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
+		avengeButton.TextColor3 = if ready then CREAM else DIM
+	end
 	for index, line in logLines do
 		local entry = if s then s.log[index] else nil
 		if entry then
-			line.Text = DuelConfig.logLine(entry, now)
+			line.Text = (if index == target then "> " else "") .. DuelConfig.logLine(entry, now)
 			line.TextColor3 = if entry.won then GOLD else Colors.JadePale
 		else
 			line.Text = if index > 1
@@ -485,6 +523,14 @@ onDuel = function(slot: number)
 		actionRemote:FireServer(Actions.Attempt, slot)
 	end
 end
+
+avengeButton.Activated:Connect(function()
+	local s = snapshot
+	local line = if s then avengeLine(s) else nil
+	if s and line and canAvenge(s) then
+		actionRemote:FireServer(Actions.Avenge, line)
+	end
+end)
 
 rerollButton.Activated:Connect(function()
 	local s = snapshot

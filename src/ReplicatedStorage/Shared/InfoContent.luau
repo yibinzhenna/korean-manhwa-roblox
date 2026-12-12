@@ -548,7 +548,7 @@ define("Duels", function(): Entry
 			`You have {num(DuelConfig.DAILY_ATTEMPTS)} duels a day. They return at midnight UTC.`,
 			"Points rank you on the weekly Duels board in Rankings. Shadows of your own team fill in for missing rivals.",
 		},
-		tip = "Your own team is saved for others to fight, and the board lists who challenged it. Losing there costs you nothing.",
+		tip = "Others fight your saved team; losing there costs nothing. The board lists challengers; Avenge duels a winner back.",
 	}
 end)
 
