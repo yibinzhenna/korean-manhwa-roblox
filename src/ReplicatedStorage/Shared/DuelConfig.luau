@@ -7,7 +7,8 @@
 -- DataStore, with its power in an OrderedDataStore. Rivals are other players whose power is within
 -- BAND_LOW..BAND_HIGH of the challenger's. When too few exist (a new game, Studio, a store failure) the
 -- remaining places are filled with shadows: the challenger's own team, scaled. A duel only changes the
--- challenger: the defender is never written to.
+-- challenger: nothing the defender owns or earns is touched. The one thing written for the defender is a
+-- line in their challenge log (戰書), which they can only read.
 --
 -- Saved as the optional profile key `duels`: attempts used today and points won this week.
 -- Store names are permanent once shipped; never rename one.
@@ -34,6 +35,14 @@ local DuelConfig = {
 	PUBLISH_SECONDS = 300,
 	POWER_STORE = "DuelPowerV1",
 	DEFENSE_STORE = "DuelDefenseV1",
+	-- 戰書 Challenge log: the newest LOG_MAX challenges per defender; the board shows LOG_SHOWN of them and
+	-- a server reads a player's list at most once every LOG_READ_SECONDS.
+	LOG_STORE = "DuelLogV1",
+	LOG_MAX = 10,
+	LOG_SHOWN = 3,
+	LOG_READ_SECONDS = 120,
+	-- A stored time this far past the server's clock is another server's clock running fast, not a lie.
+	LOG_CLOCK_SLACK_SECONDS = 300,
 	-- OrderedDataStore values are integers.
 	MAX_POWER = 9e15,
 	MAX_LEVEL = 10000,
@@ -67,6 +76,16 @@ export type Defense = {
 	name: string,
 	level: number,
 	lineup: { BattleConfig.UnitTemplate },
+}
+
+-- 戰書 One challenge to a player's saved team, kept for that player to read (DuelLog, server).
+export type LogEntry = {
+	-- The challenger's name.
+	name: string,
+	-- True when the challenger won, so the defender's team lost.
+	won: boolean,
+	-- os.time() of the duel.
+	at: number,
 }
 
 export type AttemptRefusal = "locked" | "spent" | "cooldown"
@@ -256,6 +275,72 @@ function DuelConfig.tier(ownPower: number, rivalPower: number): number
 		return 2
 	end
 	return 3
+end
+
+-- 戰書 Challenge log ------------------------------------------------------------------------------------------
+
+local function readLogEntry(raw: unknown, now: number): LogEntry?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local entry = raw :: any
+	local name, at = entry.name, entry.at
+	if type(name) ~= "string" or name == "" or type(entry.won) ~= "boolean" then
+		return nil
+	end
+	if not isFiniteNumber(at) or at <= 0 or at > now + DuelConfig.LOG_CLOCK_SLACK_SECONDS then
+		return nil
+	end
+	return { name = string.sub(name, 1, DuelConfig.MAX_NAME_LENGTH), won = entry.won, at = math.floor(at) }
+end
+
+-- A stored list as at most LOG_MAX well-formed entries, newest first. Anything malformed is left out.
+function DuelConfig.sanitizeLog(raw: unknown, now: number): { LogEntry }
+	local log: { LogEntry } = {}
+	if type(raw) ~= "table" then
+		return log
+	end
+	for index = 1, DuelConfig.LOG_MAX * 2 do
+		local entry = readLogEntry((raw :: any)[index], now)
+		if entry then
+			table.insert(log, entry)
+		end
+	end
+	table.sort(log, function(a: LogEntry, b: LogEntry): boolean
+		return a.at > b.at
+	end)
+	for index = #log, DuelConfig.LOG_MAX + 1, -1 do
+		log[index] = nil
+	end
+	return log
+end
+
+-- The stored list with `entry` added, as it is written back. A malformed entry adds nothing.
+function DuelConfig.appendLog(raw: unknown, entry: unknown, now: number): { LogEntry }
+	local log = DuelConfig.sanitizeLog(raw, now)
+	local added = readLogEntry(entry, now)
+	if added then
+		table.insert(log, 1, added)
+	end
+	return DuelConfig.sanitizeLog(log, now)
+end
+
+-- "just now", "5m ago", "3h ago", "2d ago"
+function DuelConfig.formatAge(seconds: number): string
+	if seconds ~= seconds or seconds < 60 then
+		return "just now"
+	elseif seconds < 3600 then
+		return `{math.floor(seconds / 60)}m ago`
+	elseif seconds < DuelConfig.SECONDS_PER_DAY then
+		return `{math.floor(seconds / 3600)}h ago`
+	end
+	return `{math.floor(seconds / DuelConfig.SECONDS_PER_DAY)}d ago`
+end
+
+-- "Wei beat your team · 3h ago" / "Your team held against Wei · 3h ago"
+function DuelConfig.logLine(entry: LogEntry, now: number): string
+	local age = DuelConfig.formatAge(now - entry.at)
+	return if entry.won then `{entry.name} beat your team · {age}` else `Your team held against {entry.name} · {age}`
 end
 
 -- Save ----------------------------------------------------------------------------------------------------
