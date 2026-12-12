@@ -26,7 +26,8 @@
 		"Gear",
 		"Shop",
 		"Tower",
-		"Rankings"
+		"Rankings",
+		"Redeem"
 	],
 	"panelButtons": [
 		"MurimArena/Root/BottomNav/Heroes",

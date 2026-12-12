@@ -496,6 +496,18 @@ define("Tower", function(): Entry
 	}
 end)
 
+define("Redeem", function(): Entry
+	return {
+		title = "Gift Code",
+		what = "Codes shared with game updates. Each one pays a small gift of Coins, Gems or Edicts.",
+		how = {
+			"Type the code and press Redeem. Capital letters and spaces do not matter.",
+			"Each code works once per cultivator, and some stop working after a date.",
+		},
+		tip = "Open Gift Code from the Shop.",
+	}
+end)
+
 define("Rankings", function(): Entry
 	return {
 		title = "Rankings",
