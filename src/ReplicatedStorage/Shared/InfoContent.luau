@@ -22,6 +22,7 @@ local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
 local PillConfig = require(script.Parent.PillConfig)
+local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
 local Realms = require(script.Parent.Realms)
 local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
@@ -492,6 +493,20 @@ define("Tower", function(): Entry
 			"Every Monday at midnight UTC the climb starts again from Floor 1.",
 		},
 		tip = "Stuck on a floor? Level up your heroes and gear, then come back.",
+	}
+end)
+
+define("Rankings", function(): Entry
+	return {
+		title = "Rankings",
+		what = "Boards that rank every cultivator in the game, not only the ones on this server.",
+		how = {
+			"Story ranks the highest stage you have ever cleared. A Rebirth does not lower it.",
+			"Tower ranks this week's highest floor and starts empty every Monday at midnight UTC.",
+			`Each board shows the top {num(LeaderboardConfig.TOP_COUNT)}. Your own score is always at the bottom.`,
+			"New scores can take a few minutes to appear.",
+		},
+		tip = "Open Rankings from the Tower board.",
 	}
 end)
 

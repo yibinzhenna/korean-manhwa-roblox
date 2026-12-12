@@ -45,7 +45,7 @@ local RESYNC_SECONDS = 5
 -- board's header art. No images, no asset ids.
 local PLACEHOLDER_TOWER_ICON = "塔"
 local PLACEHOLDER_TOWER_BANNER = "萬劍塔"
-local BOARD_SIZE = Vector2.new(460, 452)
+local BOARD_SIZE = Vector2.new(460, 504)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
 local ROWS_TOP = 112
@@ -261,6 +261,22 @@ attemptButton.Text = "Climb"
 attemptButton.Parent = board
 corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
 MurimFrame.button(attemptButton, { textStroke = true })
+
+-- Opens the 英雄榜 Rankings panel (RankingsUI), which has this week's Tower board.
+local rankingsButton = Instance.new("TextButton")
+rankingsButton.Name = "Rankings"
+rankingsButton.AutoButtonColor = false
+rankingsButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+rankingsButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + Viewport.TOUCH_MIN + 8)
+rankingsButton.BackgroundColor3 = Colors.LacquerLight
+rankingsButton.FontFace = Faces.Button
+rankingsButton.TextSize = TextSize.Button
+rankingsButton.TextColor3 = CREAM
+rankingsButton.Text = "Rankings"
+rankingsButton.Parent = board
+corner(rankingsButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(rankingsButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(rankingsButton, "Rankings")
 
 -- Rendering --------------------------------------------------------------------------------------------
 
