@@ -24,6 +24,7 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 
@@ -57,6 +58,8 @@ local state: AgendaConfig.State = {}
 local isOpen = false
 local lastResync = 0
 local lastDay = 0
+-- True when the snapshots may be out of date (a story clear can unlock a mode).
+local stale = false
 
 local function reducedMotion(): boolean
 	if player:GetAttribute(CombatVFXConfig.REDUCE_MOTION_ATTRIBUTE) == true then
@@ -257,6 +260,7 @@ end
 -- Asks every service for a fresh snapshot (each one rolls its own day and week over first).
 local function refreshAll()
 	lastResync = os.clock()
+	stale = false
 	lastDay = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
 	BountyRemotes.getRemote(BountyRemotes.ACTION):FireServer(BountyRemotes.Actions.Sync)
 	BossRushRemotes.getRemote(BossRushRemotes.ACTION):FireServer(BossRushRemotes.Actions.Refresh)
@@ -308,7 +312,11 @@ listen(DuelRemotes.getRemote, DuelRemotes.SYNC, "duel")
 listen(RaidRemotes.getRemote, RaidRemotes.SYNC, "raid")
 listen(FeatRemotes.getRemote, FeatRemotes.SYNC, "feat")
 
--- A new UTC day brings the fights back: ask again so the list and the dot follow, open or not.
+-- A new UTC day brings the fights back and a story clear can unlock a mode: ask again so the list and the
+-- dot follow, open or not.
+player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(function()
+	stale = true
+end)
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	elapsed += dt
@@ -317,7 +325,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 	elapsed = 0
 	local day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
-	if day ~= lastDay and os.clock() - lastResync >= RESYNC_SECONDS then
+	if (stale or day ~= lastDay) and os.clock() - lastResync >= RESYNC_SECONDS then
 		refreshAll()
 	end
 end)

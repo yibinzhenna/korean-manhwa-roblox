@@ -519,6 +519,11 @@ do
 	for _, key in { "bounty", "rush", "duel", "raid", "feat" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
 	end
+	check(
+		string.find(ui, "player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE)", 1, true) ~= nil
+			and string.find(ui, "if (stale or day ~= lastDay)", 1, true) ~= nil,
+		"the board does not refresh after a story clear (a mode may have unlocked)"
+	)
 	check(string.find(ui, "rbxassetid", 1, true) == nil, "the board uses an asset id")
 
 	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
