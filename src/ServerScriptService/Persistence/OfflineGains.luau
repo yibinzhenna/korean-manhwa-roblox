@@ -59,22 +59,44 @@ function OfflineGains.compute(profile: ProfileSchema.Profile, now: number): (num
 	return qiGained, elapsed, cap
 end
 
-function OfflineGains.buildSummary(qiGained: number, elapsed: number, capSeconds: number?): Summary?
+-- 歸來 Return gift for this profile at `now`: (gems, days counted). Uses the whole time away, not the
+-- seclusion cap. A profile that has never been saved gets nothing.
+function OfflineGains.returnGift(profile: ProfileSchema.Profile, now: number): (number, number)
+	if profile.lastSeen <= 0 then
+		return 0, 0
+	end
+	return OfflineGainsConfig.returnGift(now - profile.lastSeen)
+end
+
+function OfflineGains.buildSummary(
+	qiGained: number,
+	elapsed: number,
+	capSeconds: number?,
+	giftGems: number?,
+	giftDays: number?
+): Summary?
 	local cap = capSeconds or OfflineGains.MAX_SECONDS
-	if qiGained <= 0 or elapsed < OfflineGains.MIN_SUMMARY_SECONDS then
+	local gems = giftGems or 0
+	if gems <= 0 and (qiGained <= 0 or elapsed < OfflineGains.MIN_SUMMARY_SECONDS) then
 		return nil
 	end
 	local capped = elapsed >= cap
 	local capNote = if capped then ` (seclusion is limited to {OfflineGainsConfig.formatDuration(cap)})` else ""
 	local away = OfflineGainsConfig.formatDuration(elapsed)
 	local gathered = OfflineGainsConfig.formatNumber(qiGained)
+	local days = giftDays or 0
+	local giftNote = if gems > 0
+		then ` The sect welcomes you back after {days} days with {OfflineGainsConfig.formatNumber(gems)} Gems.`
+		else ""
 	return {
-		title = "You cultivated in seclusion",
-		text = `Away {away}{capNote}. Your meridians gathered {gathered} Qi.`,
+		title = if gems > 0 then "The sect welcomes you back" else "You cultivated in seclusion",
+		text = `Away {away}{capNote}. Your meridians gathered {gathered} Qi.{giftNote}`,
 		elapsedSeconds = elapsed,
 		qiGained = qiGained,
 		capped = capped,
 		efficiency = OfflineGains.EFFICIENCY,
+		giftGems = gems,
+		giftDays = if gems > 0 then days else 0,
 	}
 end
 

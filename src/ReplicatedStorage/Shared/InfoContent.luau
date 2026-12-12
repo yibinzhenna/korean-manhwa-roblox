@@ -281,7 +281,11 @@ define("Sect", function(): Entry
 			`Training costs Coins and stops at level {num(SectConfig.MAX_LEVEL)}, where a disciple gathers {num(
 				topLevel
 			)} times their starting Qi.`,
-			`Disciples keep gathering while you are away, at {OFFLINE_SPEED} speed for up to {OFFLINE_CAP}.`,
+			`Disciples keep gathering while you are away, at {OFFLINE_SPEED} speed for up to {OFFLINE_CAP}. Return after {num(
+				OfflineGainsConfig.RETURN_MIN_DAYS
+			)} days or more for a gift of {num(OfflineGainsConfig.RETURN_GEMS_PER_DAY)} Gems per day away, up to {num(
+				OfflineGainsConfig.RETURN_MAX_DAYS
+			)} days.`,
 		},
 		tip = "Seat your rarest companions first, and choose well: a dismissed disciple starts again from level 1.",
 	}

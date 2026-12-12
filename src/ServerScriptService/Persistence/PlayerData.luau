@@ -146,7 +146,10 @@ local function loadSession(player: Player, session: Session)
 		applyStudioOfflineOverride(session.userId, profile, now)
 		local qiGained, elapsed, capSeconds = OfflineGains.compute(profile, now)
 		profile.qi += qiGained
-		summary = OfflineGains.buildSummary(qiGained, elapsed, capSeconds)
+		-- Paid once per absence: the next save moves lastSeen to now.
+		local giftGems, giftDays = OfflineGains.returnGift(profile, now)
+		profile.gems += giftGems
+		summary = OfflineGains.buildSummary(qiGained, elapsed, capSeconds, giftGems, giftDays)
 		session.profile = profile
 		session.canSave = writable
 		if not writable then
