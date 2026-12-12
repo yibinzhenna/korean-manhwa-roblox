@@ -6,6 +6,11 @@
 
 	  lune run tools/verify/storybalance.luau [firstStage] [lastStage]
 	  lune run tools/verify/storybalance.luau --rebirth [maxHours]
+	  lune run tools/verify/storybalance.luau --modes [step]
+
+	`--modes` compares the modes built on story bosses with the story itself, every `step` stages (default 10):
+	the squad level Hard mode and each Boss Rush rung need next to the level the stage needed on Normal, and
+	how much of a Demon Raid boss's life that squad takes off in one raid.
 
 	`--rebirth` plays whole Sect Rebirth careers instead: the arena loop (idle waves, boss challenges, squad XP,
 	idle-spoils XP) with the Dao Seal multiplier on the squad, under several "when do I rebirth" habits, with the
@@ -90,12 +95,25 @@ local function buildEnemies(stage: number): { any }
 	return enemies
 end
 
-local function wins(stage: number, level: number): number
+-- The same, for any squad of story templates (Hard, Boss Rush, Demon Raid).
+local function buildFrom(templates: { any }): { any }
+	local enemies = BattleConfig.buildSquad(templates, 1)
+	for slot, unit in enemies do
+		unit.side = "enemy"
+		unit.uid = `e{slot}`
+		unit.isBoss = slot == 1
+	end
+	return enemies
+end
+
+local function wins(stage: number, level: number, templates: (() -> { any })?): number
 	local won = 0
 	for seed = 1, SEEDS do
 		local random = seeded(seed)
-		local battle =
-			BattleConfig.newBattle(BattleConfig.buildSquad(BattleConfig.StarterSquad, level), buildEnemies(stage))
+		local battle = BattleConfig.newBattle(
+			BattleConfig.buildSquad(BattleConfig.StarterSquad, level),
+			if templates then buildFrom(templates()) else buildEnemies(stage)
+		)
 		local outcome: string? = nil
 		for _ = 1, BattleConfig.STORY_ROUND_CAP do
 			for _, actor in BattleConfig.turnOrder(battle) do
@@ -377,8 +395,113 @@ local function rebirthReport(maxHours: number)
 	end
 end
 
+-- Hard, Boss Rush and Demon Raid (--modes) ---------------------------------------------------------
+
+local MAX_LEVEL = 260
+
+local function modesReport(step: number)
+	local BossRushConfig = load(shared.BossRushConfig)
+	local RaidConfig = load(shared.RaidConfig)
+
+	-- The lowest squad level that wins half its fights, walking up from `from`.
+	local function levelFor(stage: number, from: number, templates: (() -> { any })?): number
+		local level = from
+		while level < MAX_LEVEL and wins(stage, level, templates) < 0.5 do
+			level += 1
+		end
+		return level
+	end
+
+	-- One raid: the share of the boss's life taken off (mean and best over the seeds), and how often the
+	-- squad is still standing when the rounds run out.
+	local function raid(stage: number, level: number): (number, number, number)
+		local boss = RaidConfig.getBoss(stage)
+		local total, best, standing = 0, 0, 0
+		local seeds = 50
+		for seed = 1, seeds do
+			local random = seeded(seed)
+			local enemies = buildFrom(boss.templates)
+			local battle = BattleConfig.newBattle(BattleConfig.buildSquad(BattleConfig.StarterSquad, level), enemies)
+			local outcome: string? = nil
+			for _ = 1, BattleConfig.STORY_ROUND_CAP do
+				for _, actor in BattleConfig.turnOrder(battle) do
+					BattleConfig.act(battle, actor, random)
+					outcome = BattleConfig.outcome(battle)
+					if outcome then
+						break
+					end
+				end
+				if outcome then
+					break
+				end
+			end
+			local share = (boss.hp - math.max(enemies[1].hp, 0)) / boss.hp
+			total += share
+			best = math.max(best, share)
+			if outcome ~= "defeat" then
+				standing += 1
+			end
+		end
+		return total / seeds, best, standing / seeds
+	end
+
+	print(`starter squad, {SEEDS} seeded fights per cell, round cap {BattleConfig.STORY_ROUND_CAP}`)
+	print(
+		`Hard x{StorylineConfig.HARD_SCALE}; Boss Rush x{table.concat(BossRushConfig.RUNG_SCALE, " / x")} on the`
+			.. ` latest stage each rung can pick; Demon Raid x{RaidConfig.HP_SCALE} life, 0 DEF`
+	)
+	print("levels are the squad level for a 50% win rate; (+n) is levels above what the stage needed on Normal")
+	print("")
+	print(
+		"stage  normal  hard          rush 1        rush 2        rush 3        raid at normal Lv: life taken (best), squad standing | at +20 Lv"
+	)
+	local function cell(level: number, normal: number): string
+		return string.format("%-14s", string.format("Lv %d (%+d)", level, level - normal))
+	end
+	local first = math.max(step, BossRushConfig.UNLOCK_STAGE)
+	local stages: { number } = {}
+	for stage = first, StorylineConfig.STAGE_COUNT, step do
+		table.insert(stages, stage)
+	end
+	if stages[#stages] ~= StorylineConfig.STAGE_COUNT then
+		table.insert(stages, StorylineConfig.STAGE_COUNT)
+	end
+	for _, stage in stages do
+		local normal = levelFor(stage, 1)
+		local hard = levelFor(stage, normal, function()
+			return StorylineConfig.buildHardEnemyTemplates(stage)
+		end)
+		local line = string.format("%5d  Lv %-4d %s", stage, normal, cell(hard, normal))
+		for rung = 1, BossRushConfig.RUNG_COUNT do
+			-- The day that picks the latest stage of the rung's band: the hardest that rung gets.
+			local day = (BossRushConfig.BAND - 1) * BossRushConfig.BAND ^ (rung - 1)
+			local level = levelFor(stage, 1, function()
+				return BossRushConfig.getRung(day, rung, stage).templates
+			end)
+			line ..= cell(level, normal)
+		end
+		if RaidConfig.isUnlocked(stage) then
+			local mean, best, standing = raid(stage, normal)
+			local later, laterBest = raid(stage, normal + 20)
+			line ..= string.format(
+				"%.1f%% (%.1f%%), %.0f%% | %.1f%% (%.1f%%)",
+				mean * 100,
+				best * 100,
+				standing * 100,
+				later * 100,
+				laterBest * 100
+			)
+		else
+			line ..= "locked"
+		end
+		print(line)
+	end
+end
+
 if table.find(process.args, "--rebirth") then
 	rebirthReport(tonumber(process.args[2]) or 40)
+elseif table.find(process.args, "--modes") then
+	modesReport(math.max(1, math.floor(tonumber(process.args[2]) or 10)))
 else
 	local first = tonumber(process.args[1]) or 1
 	local last = tonumber(process.args[2]) or StorylineConfig.STAGE_COUNT
