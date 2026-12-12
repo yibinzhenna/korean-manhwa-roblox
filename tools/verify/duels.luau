@@ -934,22 +934,26 @@ do
 		equal((lines[3] :: any).key, nil, "the challenger's key was sent to the client")
 		local fought, attempts = #fights, last(reader).attemptsLeft
 		for _, line in { 1, 2, 0, 4, 1.5, "3", 0 / 0 } do
-			send(reader, Actions.Avenge, line)
+			send(reader, Actions.Avenge, line, if type(line) == "number" and lines[line] then lines[line].at else clock)
 		end
+		-- The line must still be the challenge the board showed.
+		send(reader, Actions.Avenge, 3)
+		send(reader, Actions.Avenge, 3, lines[3].at + 1)
+		send(reader, Actions.Avenge, 3, tostring(lines[3].at))
 		equal(#fights, fought, "a line that cannot be avenged was fought")
 		-- It fights the challenger's stored team, spends a duel and pays by tier, like any duel.
 		local points, gems = last(reader).points, granted.gems
 		nextOutcome = "defeat"
-		send(reader, Actions.Avenge, 3)
+		send(reader, Actions.Avenge, 3, lines[3].at)
 		nextOutcome = "victory"
 		equal(#fights, fought + 1, "an avenge was not fought")
 		equal(last(reader).attemptsLeft, attempts - 1, "duels left after a lost avenge")
 		equal(last(reader).points, points, "a lost avenge paid points")
 		equal(last(reader).log[3].canAvenge, true, "a lost avenge cannot be tried again")
-		send(reader, Actions.Avenge, 3)
+		send(reader, Actions.Avenge, 3, lines[3].at)
 		equal(#fights, fought + 1, "an avenge ignored the cooldown")
 		clock += COOLDOWN
-		send(reader, Actions.Avenge, 3)
+		send(reader, Actions.Avenge, 3, lines[3].at)
 		equal(#fights, fought + 2, "a second avenge was not fought")
 		local power = 0
 		for _, unit in fights[#fights].enemies do
@@ -970,13 +974,13 @@ do
 		equal(theirs and theirs[1].name, "reader", "the avenged challenger's log")
 		equal(theirs and theirs[1].key, tostring(reader.UserId), "the avenged challenger's log key")
 		clock += COOLDOWN
-		send(reader, Actions.Avenge, 3)
+		send(reader, Actions.Avenge, 3, lines[3].at)
 		equal(#fights, fought + 2, "an avenged challenge was fought again")
 		-- A challenger whose team is gone is refused without spending a duel.
 		clock += Duel.LOG_READ_SECONDS
 		logStore[tostring(reader.UserId)] = { { name = "Gone", won = true, at = clock - 1, key = "424242" } }
 		send(reader, Actions.Refresh)
-		send(reader, Actions.Avenge, 1)
+		send(reader, Actions.Avenge, 1, clock - 1)
 		equal(#fights, fought + 2, "a missing team was fought")
 		equal(last(reader).attemptsLeft, attempts - 2, "a missing team spent a duel")
 		equal(last(reader).log[1].canAvenge, true, "a missing team was marked avenged")

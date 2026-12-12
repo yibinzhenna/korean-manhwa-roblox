@@ -55,8 +55,9 @@ local DuelRemotes = {
 		Refresh = "refresh",
 		Reroll = "reroll",
 		Attempt = "attempt", -- (slot: number)
-		-- 雪恥 Duel back the challenger on line 1..LOG_SHOWN of the challenge log.
-		Avenge = "avenge", -- (line: number)
+		-- 雪恥 Duel back the challenger on line 1..LOG_SHOWN of the challenge log; `at` is that line's time as
+		-- the board showed it, so a log that moved since is not fought by mistake.
+		Avenge = "avenge", -- (line: number, at: number)
 	},
 }
 

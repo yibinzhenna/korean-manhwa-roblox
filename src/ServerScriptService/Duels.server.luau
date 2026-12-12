@@ -386,7 +386,8 @@ end
 
 -- 雪恥 Avenge: duels back the challenger on a line of the challenge log, with the team they have saved now.
 -- An ordinary duel in every other way: it spends one of the day's duels and pays by the rival's tier.
-local function avenge(player: Player, state: State, line: unknown)
+-- `at` is the time of the challenge the player saw on that line: the log may have been read again since.
+local function avenge(player: Player, state: State, line: unknown, at: unknown)
 	if not mayDuel(player, state) then
 		return
 	end
@@ -397,7 +398,13 @@ local function avenge(player: Player, state: State, line: unknown)
 		then state.log[line]
 		else nil
 	local key = if entry then entry.key else nil
-	if not entry or not key or not DuelConfig.canAvenge(entry) or state.avenged[DuelConfig.logId(entry)] then
+	if
+		not entry
+		or not key
+		or entry.at ~= at
+		or not DuelConfig.canAvenge(entry)
+		or state.avenged[DuelConfig.logId(entry)]
+	then
 		sync(player)
 		return
 	end
@@ -467,14 +474,14 @@ local function refresh(player: Player, state: State)
 	sync(player)
 end
 
-local handlers: { [string]: (Player, State, unknown) -> () } = {
+local handlers: { [string]: (Player, State, unknown, unknown) -> () } = {
 	[Actions.Refresh] = refresh,
 	[Actions.Reroll] = reroll,
 	[Actions.Attempt] = attempt,
 	[Actions.Avenge] = avenge,
 }
 
-local function onAction(player: Player, action: unknown, slot: unknown)
+local function onAction(player: Player, action: unknown, slot: unknown, detail: unknown)
 	local state = states[player]
 	if not state or typeof(action) ~= "string" or state.busy then
 		return
@@ -488,7 +495,7 @@ local function onAction(player: Player, action: unknown, slot: unknown)
 		return
 	end
 	lastAction[player] = now
-	handler(player, state, slot)
+	handler(player, state, slot, detail)
 end
 
 local function writeProfile(player: Player, profile: PlayerData.Profile)

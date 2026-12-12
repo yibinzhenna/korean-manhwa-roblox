@@ -528,7 +528,7 @@ avengeButton.Activated:Connect(function()
 	local s = snapshot
 	local line = if s then avengeLine(s) else nil
 	if s and line and canAvenge(s) then
-		actionRemote:FireServer(Actions.Avenge, line)
+		actionRemote:FireServer(Actions.Avenge, line, s.log[line].at)
 	end
 end)
 
