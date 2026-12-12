@@ -3,7 +3,7 @@
 -- 功績 Feats: the server side of the long-term goals (profile key `feats`).
 --
 -- Progress comes only from the server: the StorylineHighestStage attribute, the loaded profile, and
--- FeatProgress calls made by the Storyline, Tower, Rebirth, Duels, Boss Rush and Summoning services. The client can
+-- FeatProgress calls made by the Storyline, Tower, Rebirth, Duels, Boss Rush, Raid and Summoning services. The client can
 -- only ask for a refresh or to claim the next tier of a track it names; the tier and its reward are decided
 -- here (FeatConfig.claim) and granted through the existing currency services.
 
@@ -19,6 +19,7 @@ local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 local FeatProgress = require(script.Parent.FeatProgress)
 
 local SECTION_NAME = "feats"
+local SECONDS_PER_DAY = 86400
 local STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE
 -- Minimum seconds between any two remote calls from one player.
 local ACTION_COOLDOWN = 0.3
@@ -29,18 +30,33 @@ local states: { [Player]: FeatConfig.SaveData } = {}
 local lastAction: { [Player]: number } = {}
 local syncRemote: RemoteEvent
 
+-- Starts the week, the season and the season's day over when the clock has moved past them.
+local function roll(save: FeatConfig.SaveData, now: number)
+	local weekId = TowerConfig.getWeekId(now)
+	FeatConfig.rollWeek(save, weekId)
+	FeatConfig.rollSeason(save, FeatConfig.seasonId(weekId), math.floor(now / SECONDS_PER_DAY))
+end
+
+-- os.time() at which the season of `now` ends.
+local function seasonEnd(now: number): number
+	local endWeek = FeatConfig.seasonEndWeek(FeatConfig.seasonId(TowerConfig.getWeekId(now)))
+	return TowerConfig.WEEK_EPOCH + endWeek * TowerConfig.SECONDS_PER_WEEK
+end
+
 local function sync(player: Player, notice: FeatRemotes.Notice?)
 	local save = states[player]
 	if not save then
 		return
 	end
 	local now = os.time()
-	FeatConfig.rollWeek(save, TowerConfig.getWeekId(now))
+	roll(save, now)
 	local snapshot: FeatRemotes.Snapshot = {
 		best = table.clone(save.best),
 		claimed = table.clone(save.claimed),
 		week = { progress = table.clone(save.week.progress), claimed = table.clone(save.week.claimed) },
 		weekLeft = math.max(TowerConfig.getResetTime(now) - now, 0),
+		season = { points = save.season.points, claimed = save.season.claimed, today = save.season.today },
+		seasonLeft = math.max(seasonEnd(now) - now, 0),
 	}
 	syncRemote:FireClient(player, snapshot, notice)
 end
@@ -52,8 +68,9 @@ local function onProgress(player: Player, metric: string, value: number, counted
 	end
 	local rose = if counted then FeatConfig.add(save, metric, value) else FeatConfig.reach(save, metric, value)
 	if counted then
-		FeatConfig.rollWeek(save, TowerConfig.getWeekId(os.time()))
+		roll(save, os.time())
 		rose = FeatConfig.addWeekly(save, metric, value) or rose
+		rose = FeatConfig.addSeason(save, metric, value) or rose
 	end
 	if rose then
 		sync(player)
@@ -124,6 +141,18 @@ local function onAction(player: Player, action: unknown, id: unknown)
 		end
 		grant(player, reward)
 		sync(player, { ok = true, message = `{weekly.title}: {FeatConfig.formatReward(reward)}.` })
+	elseif action == Actions.ClaimSeason then
+		-- A claim that arrives after the season ended belongs to a season that is over.
+		roll(save, os.time())
+		-- The tiers are marked paid before anything is granted.
+		local count, reward = FeatConfig.claimSeason(save)
+		if not (count and reward) then
+			sync(player)
+			return
+		end
+		grant(player, reward)
+		local tiers = if count == 1 then "1 season tier" else `{count} season tiers`
+		sync(player, { ok = true, message = `{tiers}: {FeatConfig.formatReward(reward)}.` })
 	end
 end
 

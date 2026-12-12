@@ -10,8 +10,14 @@
 -- Weekly tasks sit beside the tracks: a handful of counted goals that start over every Monday 00:00 UTC (the
 -- Tower's week) and pay once per week.
 --
--- Saved as the optional profile key `feats`: the best value of each metric, the tiers claimed per track and
--- this week's task counters (`week`, added later; a save without it starts a fresh week).
+-- The season is a third, longer loop: every SEASON_WEEKS Tower weeks a new season starts from nothing. The
+-- same counted things the weekly tasks follow (and Demon Raids) earn season points, up to
+-- SEASON_DAILY_POINTS a day; every SEASON_TIER_POINTS points is a tier with a reward. Rewards not claimed
+-- when the season ends are lost.
+--
+-- Saved as the optional profile key `feats`: the best value of each metric, the tiers claimed per track,
+-- this week's task counters (`week`, added later; a save without it starts a fresh week) and the season
+-- (`season`, added later still; a save without it starts a fresh season).
 -- Track ids are save keys: never rename or reuse one. New tiers may be appended to a track; existing
 -- thresholds must not be lowered below a claimed tier's meaning.
 
@@ -47,10 +53,29 @@ export type WeekSave = {
 	claimed: { [string]: boolean },
 }
 
+export type SeasonSave = {
+	-- The season these numbers belong to (FeatConfig.seasonId); 0 = never started.
+	id: number,
+	points: number,
+	-- Tiers already paid.
+	claimed: number,
+	-- The UTC day `today` belongs to, and the points earned on it.
+	dayId: number,
+	today: number,
+}
+
+-- One way to earn season points: `points` for each one of the counted thing `id`.
+export type SeasonSource = {
+	id: string,
+	label: string,
+	points: number,
+}
+
 export type SaveData = {
 	best: { [string]: number },
 	claimed: { [string]: number },
 	week: WeekSave,
+	season: SeasonSave,
 }
 
 local FeatConfig = {
@@ -60,6 +85,19 @@ local FeatConfig = {
 	-- A track's last tier also pays this.
 	FINAL_EDICTS = 2,
 	MAX_WEEK_ID = 1e6,
+	MAX_DAY_ID = 1e7,
+
+	-- A season lasts this many Tower weeks.
+	SEASON_WEEKS = 4,
+	SEASON_TIERS = 30,
+	SEASON_TIER_POINTS = 60,
+	-- 18 full days of the 28 finish the season.
+	SEASON_DAILY_POINTS = 100,
+	SEASON_TIER_GEMS = 15,
+	-- Every SEASON_MILESTONE-th tier pays this instead.
+	SEASON_MILESTONE = 5,
+	SEASON_MILESTONE_REWARD = { gems = 40, edicts = 1 },
+	SEASON_FINAL_REWARD = { gems = 100, edicts = 3 },
 }
 
 local tracks: { Track } = {
@@ -152,8 +190,114 @@ local function defaultWeek(): WeekSave
 	return { id = 0, progress = {}, claimed = {} }
 end
 
+local function defaultSeason(): SeasonSave
+	return { id = 0, points = 0, claimed = 0, dayId = 0, today = 0 }
+end
+
 function FeatConfig.defaultSave(): SaveData
-	return { best = {}, claimed = {}, week = defaultWeek() }
+	return { best = {}, claimed = {}, week = defaultWeek(), season = defaultSeason() }
+end
+
+-- Season --------------------------------------------------------------------------------------------------
+
+-- The ids are the names the services pass to FeatProgress.add.
+local seasonSources: { SeasonSource } = {
+	{ id = "storyWin", label = "Storyline win", points = 2 },
+	{ id = "floor", label = "Tower floor", points = 3 },
+	{ id = "duel", label = "Duel win", points = 4 },
+	{ id = "rush", label = "Boss Rush win", points = 5 },
+	{ id = "raid", label = "Demon Raid", points = 10 },
+	{ id = "summon", label = "Summon", points = 1 },
+}
+local seasonSourceById: { [string]: SeasonSource } = {}
+for _, source in seasonSources do
+	seasonSourceById[source.id] = source
+end
+
+FeatConfig.SeasonSources = seasonSources
+FeatConfig.SEASON_MAX_POINTS = FeatConfig.SEASON_TIERS * FeatConfig.SEASON_TIER_POINTS
+
+-- The season a Tower week belongs to. Always >= 1, so 0 can mean "never started".
+function FeatConfig.seasonId(weekId: number): number
+	return math.floor(math.max(weekId, 0) / FeatConfig.SEASON_WEEKS) + 1
+end
+
+-- The first Tower week after the season.
+function FeatConfig.seasonEndWeek(seasonId: number): number
+	return seasonId * FeatConfig.SEASON_WEEKS
+end
+
+-- Starts the season over when the save belongs to another one, and the day's points when the day changed.
+-- True when anything was reset.
+function FeatConfig.rollSeason(save: SaveData, seasonId: number, dayId: number): boolean
+	local season = save.season
+	if season.id ~= seasonId then
+		save.season = defaultSeason()
+		save.season.id = seasonId
+		save.season.dayId = dayId
+		return true
+	end
+	if season.dayId ~= dayId then
+		season.dayId = dayId
+		season.today = 0
+		return true
+	end
+	return false
+end
+
+-- Tiers the season's points have reached.
+function FeatConfig.seasonTier(points: number): number
+	return math.min(math.floor(points / FeatConfig.SEASON_TIER_POINTS), FeatConfig.SEASON_TIERS)
+end
+
+function FeatConfig.seasonReward(tier: number): Reward
+	if tier >= FeatConfig.SEASON_TIERS then
+		return FeatConfig.SEASON_FINAL_REWARD
+	elseif tier % FeatConfig.SEASON_MILESTONE == 0 then
+		return FeatConfig.SEASON_MILESTONE_REWARD
+	end
+	return { gems = FeatConfig.SEASON_TIER_GEMS, edicts = 0 }
+end
+
+-- Counts `amount` of a season source. True when the points rose; they stop at the day's and the season's
+-- ceiling.
+function FeatConfig.addSeason(save: SaveData, id: string, amount: unknown): boolean
+	local source = seasonSourceById[id]
+	if not source then
+		return false
+	end
+	local season = save.season
+	local room = math.min(FeatConfig.SEASON_DAILY_POINTS - season.today, FeatConfig.SEASON_MAX_POINTS - season.points)
+	local earned = math.min(wholeNumber(amount, FeatConfig.SEASON_MAX_POINTS) * source.points, room)
+	if earned <= 0 then
+		return false
+	end
+	season.points += earned
+	season.today += earned
+	return true
+end
+
+-- Season tiers reached and not yet paid.
+function FeatConfig.seasonClaimable(season: SeasonSave): number
+	return math.max(FeatConfig.seasonTier(season.points) - season.claimed, 0)
+end
+
+-- Marks every reached tier paid and returns how many there were with their rewards added up; nil when
+-- nothing is claimable.
+function FeatConfig.claimSeason(save: SaveData): (number?, Reward?)
+	local season = save.season
+	local count = FeatConfig.seasonClaimable(season)
+	if count <= 0 then
+		return nil, nil
+	end
+	local total: Reward = { gems = 0, edicts = 0 }
+	for tier = season.claimed + 1, season.claimed + count do
+		local reward = FeatConfig.seasonReward(tier)
+		total.gems += reward.gems
+		total.edicts += reward.edicts
+	end
+	season.claimed += count
+	return count, total
 end
 
 -- The task's progress this week, never above its target.
@@ -247,6 +391,14 @@ function FeatConfig.sanitize(data: unknown): SaveData
 			save.week.claimed[weekly.id] = true
 		end
 	end
+	local season: { [string]: unknown } = if type(raw.season) == "table"
+		then raw.season :: { [string]: unknown }
+		else {}
+	save.season.id = wholeNumber(season.id, FeatConfig.MAX_WEEK_ID)
+	save.season.points = wholeNumber(season.points, FeatConfig.SEASON_MAX_POINTS)
+	save.season.claimed = wholeNumber(season.claimed, FeatConfig.seasonTier(save.season.points))
+	save.season.dayId = wholeNumber(season.dayId, FeatConfig.MAX_DAY_ID)
+	save.season.today = wholeNumber(season.today, FeatConfig.SEASON_DAILY_POINTS)
 	return save
 end
 
@@ -330,6 +482,7 @@ function FeatConfig.pending(save: SaveData): number
 			count += 1
 		end
 	end
+	count += FeatConfig.seasonClaimable(save.season)
 	return count
 end
 
