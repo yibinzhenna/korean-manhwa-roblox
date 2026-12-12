@@ -33,7 +33,7 @@ export type State = {
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
 	duel: { unlocked: boolean, attemptsLeft: number }?,
-	raid: { used: number, highestStage: number }?,
+	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
 	feat: {
 		best: { [string]: number },
 		claimed: { [string]: number },
@@ -197,6 +197,15 @@ local function raid(state: State): Item
 	entry.count = math.max(RaidConfig.ATTEMPTS_PER_DAY - whole(snapshot.used), 0)
 	entry.alert = entry.count > 0
 	entry.text = if entry.count > 0 then `{plural(entry.count, "raid", "raids")} left today` else "Done for today"
+	-- 群英 Joint Subjugation: a shared goal reached and not yet claimed.
+	local save = RaidConfig.defaultSave()
+	save.fights = whole(snapshot.fights)
+	save.claimed = whole(snapshot.claimed)
+	local gems = RaidConfig.worldClaim(save, snapshot.worldTotal)
+	if gems > 0 then
+		entry.alert = true
+		entry.text ..= ` · joint reward {gems} Gems`
+	end
 	return entry
 end
 
