@@ -7,6 +7,15 @@
 -- `expiresAt`, and used at most once per player. To add a code, append an entry; to retire one, give it an
 -- `expiresAt` in the past rather than deleting it, so tools/verify/redeem.luau keeps checking it.
 
+-- Live codes: codes can also be added without a code release. The server reads the key LIVE_KEY of the data
+-- store LIVE_STORE at start and every LIVE_REFRESH_SECONDS, as `{ [CODE] = { coins, gems, edicts, expiresAt } }`.
+-- To post one, run in the Studio command bar of the published place (replaces the whole live list):
+--   game:GetService("DataStoreService"):GetDataStore("LiveConfigV1"):SetAsync("giftCodes", {
+--       SPRING = { gems = 100, edicts = 1, expiresAt = os.time() + 14 * 86400 },
+--   })
+-- Whatever is stored goes through `sanitizeLive`: rewards are capped at MAX_REWARD, a bad entry is dropped,
+-- and a code in `Codes` below always wins over a live one of the same name.
+
 export type Reward = {
 	coins: number,
 	gems: number,
@@ -39,6 +48,12 @@ RedeemConfig.MAX_USED = 200
 -- Largest single payout per currency; tools/verify/redeem.luau holds every code to it.
 RedeemConfig.MAX_REWARD = { coins = 20000, gems = 300, edicts = 10 } :: Reward
 
+RedeemConfig.LIVE_STORE = "LiveConfigV1"
+RedeemConfig.LIVE_KEY = "giftCodes"
+RedeemConfig.LIVE_REFRESH_SECONDS = 300
+-- Most live codes read from the store; the rest are ignored.
+RedeemConfig.MAX_LIVE_CODES = 50
+
 RedeemConfig.Codes = {
 	{ code = "WELCOME", reward = { coins = 1000, gems = 100, edicts = 2 } },
 	{ code = "MURIM", reward = { coins = 3000, gems = 50, edicts = 0 } },
@@ -65,6 +80,55 @@ function RedeemConfig.get(code: string): Code?
 	return byCode[code]
 end
 
+local function liveAmount(value: unknown, cap: number): number
+	if type(value) ~= "number" or value ~= value or value <= 0 then
+		return 0
+	end
+	return math.min(math.floor(value), cap)
+end
+
+-- The live code list as read from the data store, made safe: { [CODE]: Code }. Entries that are not a
+-- well-formed code, pay nothing, have a bad `expiresAt`, or share a name with a code in `Codes` are dropped;
+-- each currency is capped at MAX_REWARD. Codes are taken in alphabetical order up to MAX_LIVE_CODES.
+function RedeemConfig.sanitizeLive(data: unknown): { [string]: Code }
+	local live: { [string]: Code } = {}
+	if type(data) ~= "table" then
+		return live
+	end
+	local names: { string } = {}
+	for key in data :: { [unknown]: unknown } do
+		if type(key) == "string" and RedeemConfig.normalize(key) == key and not byCode[key] then
+			table.insert(names, key)
+		end
+	end
+	table.sort(names)
+	local kept = 0
+	for _, name in names do
+		if kept >= RedeemConfig.MAX_LIVE_CODES then
+			break
+		end
+		local raw = (data :: any)[name]
+		if type(raw) ~= "table" then
+			continue
+		end
+		local expiresAt = raw.expiresAt
+		if expiresAt ~= nil and (type(expiresAt) ~= "number" or expiresAt ~= expiresAt) then
+			continue
+		end
+		local reward: Reward = {
+			coins = liveAmount(raw.coins, RedeemConfig.MAX_REWARD.coins),
+			gems = liveAmount(raw.gems, RedeemConfig.MAX_REWARD.gems),
+			edicts = liveAmount(raw.edicts, RedeemConfig.MAX_REWARD.edicts),
+		}
+		if reward.coins + reward.gems + reward.edicts <= 0 then
+			continue
+		end
+		live[name] = { code = name, reward = reward, expiresAt = expiresAt }
+		kept += 1
+	end
+	return live
+end
+
 function RedeemConfig.createDefault(): SaveData
 	return { used = {} }
 end
@@ -87,10 +151,10 @@ function RedeemConfig.sanitize(data: unknown): SaveData
 	return save
 end
 
--- Checks the typed text against the list and the save. Changes nothing.
-function RedeemConfig.check(save: SaveData, input: unknown, now: number): (Outcome, Code?)
+-- Checks the typed text against the list (and the live list, when given) and the save. Changes nothing.
+function RedeemConfig.check(save: SaveData, input: unknown, now: number, live: { [string]: Code }?): (Outcome, Code?)
 	local code = RedeemConfig.normalize(input)
-	local entry = if code then byCode[code] else nil
+	local entry = if code then byCode[code] or (if live then live[code] else nil) else nil
 	if not entry then
 		return "unknown", nil
 	end
@@ -104,8 +168,8 @@ function RedeemConfig.check(save: SaveData, input: unknown, now: number): (Outco
 end
 
 -- Marks the code used when `check` allows it and returns the entry to pay out.
-function RedeemConfig.redeem(save: SaveData, input: unknown, now: number): (Outcome, Code?)
-	local outcome, entry = RedeemConfig.check(save, input, now)
+function RedeemConfig.redeem(save: SaveData, input: unknown, now: number, live: { [string]: Code }?): (Outcome, Code?)
+	local outcome, entry = RedeemConfig.check(save, input, now, live)
 	if outcome == "ok" and entry then
 		save.used[entry.code] = true
 	end
