@@ -339,7 +339,8 @@ for index = 1, DuelConfig.LOG_SHOWN do
 	})
 end
 
--- 雪恥 Duels back the newest challenger who beat the player's team. Hidden when there is none.
+-- 守擂 Claims the Gems for held challenges when there are any; otherwise 雪恥 duels back the newest
+-- challenger who beat the player's team. Hidden when there is neither.
 local avengeButton = Instance.new("TextButton")
 avengeButton.Name = "Avenge"
 avengeButton.AutoButtonColor = false
@@ -423,10 +424,16 @@ end
 local function renderLog()
 	local s = snapshot
 	local now = Workspace:GetServerTimeNow()
-	local target = if s and s.unlocked then avengeLine(s) else nil
-	avengeButton.Visible = target ~= nil
-	if s and target then
+	local holds = if s and s.unlocked then s.holds else 0
+	local target = if s and s.unlocked and holds <= 0 then avengeLine(s) else nil
+	avengeButton.Visible = holds > 0 or target ~= nil
+	if holds > 0 then
+		avengeButton.Text = `Claim {holds * DuelConfig.HOLD_GEMS}`
+		avengeButton.BackgroundColor3 = Colors.Cinnabar
+		avengeButton.TextColor3 = GOLD
+	elseif s and target then
 		local ready = canAvenge(s)
+		avengeButton.Text = "Avenge"
 		avengeButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
 		avengeButton.TextColor3 = if ready then CREAM else DIM
 	end
@@ -526,6 +533,10 @@ end
 
 avengeButton.Activated:Connect(function()
 	local s = snapshot
+	if s and s.unlocked and s.holds > 0 then
+		actionRemote:FireServer(Actions.ClaimHolds)
+		return
+	end
 	local line = if s then avengeLine(s) else nil
 	if s and line and canAvenge(s) then
 		actionRemote:FireServer(Actions.Avenge, line, s.log[line].at)
