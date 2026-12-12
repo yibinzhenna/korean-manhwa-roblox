@@ -5,7 +5,7 @@
 	  lune run tools/verify/heroes.luau          checks
 	  lune run tools/verify/heroes.luau --odds   also print the summon chance of every hero
 
-	Roster: 19 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
+	Roster: 21 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
 	Each hero has a technique (names match), a sprite (uploaded, or drawn by Shared/HeroPixelSprites) and
 	bond traits that a bond actually counts. Summoning: the tier rates are unchanged and sum to 100, every
 	hero is in its own tier's pool with an equal share, and a long run of summons lands on those shares.
@@ -73,8 +73,8 @@ local function equal(actual: any, expected: any, what: string)
 end
 
 -- Roster ------------------------------------------------------------------------------------------
-local ROSTER_SIZE = 19
-local POOLS = { Rare = 4, Epic = 6, Legendary = 5, Mythic = 4 }
+local ROSTER_SIZE = 21
+local POOLS = { Rare = 5, Epic = 7, Legendary = 5, Mythic = 4 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
 

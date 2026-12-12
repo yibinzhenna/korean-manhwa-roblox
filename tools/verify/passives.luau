@@ -1123,6 +1123,36 @@ do
 	check(allies[1].hp == 0, `second fatal hit should not stack ally survive_fatal (hp={allies[1].hp})`)
 end
 
+-- 13. A weaker DEF shred does not replace a stronger one that is still running.
+do
+	local allies = BattleConfig.buildSquad({ heroTemplate("tang_xiu", 1000, 200, 50, 110, "striker") }, 1)
+	local enemy = dummyEnemy(50000, 10, 50, 50)
+	local pstate = HeroPassives.applyToSquad(allies, { tang_xiu = 100 }, 1)
+	local battle = BattleConfig.newBattle(allies, { enemy })
+	HeroPassives.attach(battle, pstate)
+	battle.round = 1
+	pstate.defShred[enemy.uid] = { turns = 1, pct = 0.10 }
+	local preHp = { a1 = allies[1].hp, e1 = enemy.hp }
+	local act = BattleConfig.act(battle, allies[1], function()
+		return 0.5
+	end)
+	check(act ~= nil, "tang_xiu shred test: acted")
+	HeroPassives.afterAct(battle, pstate, allies[1], act, preHp)
+	local shred = pstate.defShred[enemy.uid]
+	check(shred ~= nil and shred.pct == 0.10, `a 6% shred should not replace a 10% one (pct={shred and shred.pct})`)
+	check(
+		shred ~= nil and shred.turns == 2,
+		`the weaker shred should still top up the turns (turns={shred and shred.turns})`
+	)
+	pstate.defShred[enemy.uid] = { turns = 1, pct = 0.03 }
+	local act2 = BattleConfig.act(battle, allies[1], function()
+		return 0.5
+	end)
+	HeroPassives.afterAct(battle, pstate, allies[1], act2, { a1 = allies[1].hp, e1 = enemy.hp })
+	shred = pstate.defShred[enemy.uid]
+	check(shred ~= nil and shred.pct == 0.06, `a 6% shred should replace a 3% one (pct={shred and shred.pct})`)
+end
+
 if #failures > 0 then
 	print(`passives: {#failures} failure(s) out of {checks} checks`)
 	for _, msg in failures do
