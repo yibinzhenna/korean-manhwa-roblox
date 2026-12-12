@@ -296,6 +296,35 @@ do
 	end
 	equal(table.concat(order, ","), "bounty,deal,tower,rush,duel,raid,week,season,feat", "the rows")
 	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
+
+	-- What a first clear opens: only the stages that open something, each mode named once.
+	local Story = load(ReplicatedStorage.Shared.StorylineConfig)
+	local named: { [string]: number } = {}
+	for stage = 0, 130 do
+		local line = Agenda.unlockNotice(stage)
+		local opens = stage == Rush.UNLOCK_STAGE
+			or stage == Duel.UNLOCK_STAGE
+			or stage == Raid.UNLOCK_STAGE
+			or stage == Story.HARD_UNLOCK_STAGE
+		equal(line ~= nil, opens, `unlockNotice at stage {stage}`)
+		if line then
+			check(#line <= 80, `unlockNotice at stage {stage} is {#line} characters`)
+			for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Hard mode" } do
+				if string.find(line, mode, 1, true) then
+					named[mode] = (named[mode] or 0) + 1
+				end
+			end
+		end
+	end
+	for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Hard mode" } do
+		equal(named[mode], 1, `{mode} named by unlockNotice`)
+	end
+	equal(
+		Agenda.unlockNotice(10),
+		"Now open: Boss Rush and Duels on the Tower board; Hard mode here.",
+		"unlockNotice at stage 10"
+	)
+	equal(Agenda.unlockNotice(20), "Now open: Demon Raid on the Tower board.", "unlockNotice at stage 20")
 	equal(Agenda.alerts(items), 0, "alerts before any snapshot")
 	local scripts = ""
 	for _, name in fs.readDir("src/StarterPlayer/StarterPlayerScripts") do
