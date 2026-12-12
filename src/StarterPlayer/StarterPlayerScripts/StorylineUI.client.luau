@@ -604,9 +604,9 @@ onChallenge = function(index: number)
 			showNotice(`Act {nextAct.numeral} · {nextAct.title} is open.`)
 		end
 		-- A mode opening matters more than the next act, whose tab is already selected.
-		local unlocked = if not hard and result.firstClear then AgendaConfig.unlockNotice(index) else nil
-		if unlocked then
-			showNotice(unlocked, UNLOCK_NOTICE_SECONDS)
+		local opened = if not hard and result.firstClear then AgendaConfig.unlockNotice(index) else nil
+		if opened then
+			showNotice(opened, UNLOCK_NOTICE_SECONDS)
 		end
 	else
 		playScene({
