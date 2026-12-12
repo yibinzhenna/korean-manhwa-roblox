@@ -26,6 +26,7 @@ local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
 local PillConfig = require(script.Parent.PillConfig)
+local PlaytimeConfig = require(script.Parent.PlaytimeConfig)
 local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
 local Realms = require(script.Parent.Realms)
 local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
@@ -595,17 +596,25 @@ define("Raid", function(): Entry
 	}
 end)
 
+local function playtimeMarks(): string
+	local marks = {}
+	for _, tier in PlaytimeConfig.Tiers do
+		table.insert(marks, tostring(tier.minutes))
+	end
+	return table.concat(marks, ", ")
+end
+
 define("Agenda", function(): Entry
 	return {
 		title = "Today",
 		what = "One list of what is left to do and to claim across the daily and weekly modes.",
 		how = {
 			"Each row is a mode: Daily Bounties, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
-			"A gold row has a reward to claim or fights left today. Go opens that mode.",
-			"The Tower plaque shows a gold dot while any row is gold.",
+			"A gold row has a reward to claim or fights left today, and lights the Tower plaque's dot. Go opens that mode.",
 			"Fights come back at midnight UTC. Weekly Tasks start over every Monday.",
+			`Play-time Gift: staying in the game pays Gems at {playtimeMarks()} minutes each day. Claim them here.`,
 		},
-		tip = "Each Roblox friend in your server adds 10% Coins to arena waves, up to 3 friends. Invite them from the last row.",
+		tip = "Each Roblox friend in your server adds 10% Coins to arena waves, up to 3 friends. Invite them from this board.",
 	}
 end)
 

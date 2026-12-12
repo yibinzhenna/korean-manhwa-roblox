@@ -511,11 +511,14 @@ do
 	for call in string.gmatch(ui, ":FireServer%(([^%)]*)%)") do
 		fires += 1
 		check(
-			call == "BountyRemotes.Actions.Sync" or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil,
+			-- The one request that is not a refresh: claiming the Play-time gift (tools/verify/playtime.luau).
+			call == "BountyRemotes.Actions.Sync"
+				or call == "PlaytimeRemotes.Actions.Claim"
+				or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil,
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 5, "refresh requests")
+	equal(fires, 7, "refresh requests and the Play-time claim")
 	for _, key in { "bounty", "rush", "duel", "raid", "feat" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
 	end
