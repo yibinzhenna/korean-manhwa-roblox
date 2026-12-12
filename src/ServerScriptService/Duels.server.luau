@@ -435,6 +435,7 @@ local function avenge(player: Player, state: State, line: unknown, at: unknown)
 	}
 	if duel(player, state, rival) and states[player] == state then
 		state.avenged[DuelConfig.logId(entry)] = true
+		AnalyticsHook.record(player, "DuelAvenge", 1)
 		sync(player)
 	end
 end
