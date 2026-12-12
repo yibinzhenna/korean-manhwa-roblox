@@ -379,7 +379,9 @@ end)
 
 local function render()
 	renderPlaytime()
-	state.day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
+	local now = Workspace:GetServerTimeNow()
+	state.now = now
+	state.day = math.floor(now / SECONDS_PER_DAY)
 	local items = AgendaConfig.build(state)
 	local alerts = AgendaConfig.alerts(items) + (if playtimeWaiting > 0 then 1 else 0)
 	player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)

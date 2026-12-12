@@ -452,6 +452,70 @@ do
 	)
 end
 
+-- Festival: the running festival marks its own mode's row and nothing else.
+do
+	local Festival = load(ReplicatedStorage.Shared.FestivalConfig)
+	local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+	local T0 = 1_800_000_000
+	local weekday = Tower.getResetTime(T0) + 3600
+	local weekend = Festival.startTime(weekday) + 3600
+	local full = {
+		tower = { highestFloorThisWeek = 3 },
+		rush = { cleared = 0, highestStage = 99 },
+		duel = { unlocked = true, attemptsLeft = 2 },
+		raid = { used = 0, highestStage = 99 },
+	}
+	local function marked(state: any): string
+		local ids = {}
+		for _, entry in Agenda.build(state) do
+			if string.sub(entry.text, -#Agenda.FESTIVAL_MARK) == Agenda.FESTIVAL_MARK then
+				table.insert(ids, entry.id)
+			end
+		end
+		return table.concat(ids, ",")
+	end
+	local function with(now: any): any
+		local state = table.clone(full)
+		state.now = now
+		return state
+	end
+	equal(marked(full), "", "no clock, no mark")
+	equal(marked(with(weekday)), "", "a weekday marks nothing")
+	equal(marked(with(weekend)), Festival.active(weekend).mode, "the weekend festival marks its mode")
+	for _, junk in { "x", true, 0 / 0, math.huge, {} } :: { any } do
+		equal(marked(with(junk)), "", `clock {tostring(junk)} marks nothing`)
+	end
+	for _, festival in Festival.Festivals do
+		Festival.setLive({ id = festival.id, startsAt = weekday - 10, endsAt = weekday + 10 })
+		equal(marked(with(weekday)), festival.mode, `live {festival.id} marks its row`)
+		equal(marked(with(weekday + 10)), "", `live {festival.id} ends`)
+		-- A row still waiting for its snapshot, or locked, is left as it is.
+		equal(marked({ now = weekday }), "", `live {festival.id} leaves waiting rows`)
+		equal(
+			marked({
+				now = weekday,
+				tower = full.tower,
+				rush = { cleared = 0, highestStage = 0 },
+				duel = { unlocked = false, attemptsLeft = 0 },
+			}),
+			if festival.mode == "tower" then "tower" else "",
+			`live {festival.id} leaves locked rows`
+		)
+	end
+	Festival.setLive(nil)
+	local plain = byId(Agenda.build(with(weekday)))
+	local live = byId(Agenda.build(with(weekend)))
+	for id, entry in plain do
+		equal(live[id].count, entry.count, `{id} count under a festival`)
+		equal(live[id].alert, entry.alert, `{id} alert under a festival`)
+	end
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
+	check(
+		string.find(ui, "local now = Workspace:GetServerTimeNow()", 1, true) ~= nil,
+		"the board passes the server clock"
+	)
+end
+
 -- Feats: the three rows agree with FeatConfig.pending.
 do
 	local snapshot = featSnapshot()
@@ -577,7 +641,7 @@ do
 		"the board does not listen for the shop"
 	)
 	check(
-		string.find(ui, "state.day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)", 1, true) ~= nil,
+		string.find(ui, "state.day = math.floor(now / SECONDS_PER_DAY)", 1, true) ~= nil,
 		"the board does not take the day from the server clock"
 	)
 	for _, key in { "bounty", "rush", "duel", "raid", "feat", "tower" } do
