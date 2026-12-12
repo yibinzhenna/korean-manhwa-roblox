@@ -326,7 +326,8 @@ label(scroll, "Edict of Recruitment", {
 	TextSize = 17,
 	TextColor3 = C.Ink,
 })
-label(scroll, "Masters of the jianghu answer when the Hall's seal is pressed. Each Edict calls one hero.", {
+local EDICT_TEXT = "Masters of the jianghu answer when the Hall's seal is pressed. Each Edict calls one hero."
+local edictText = label(scroll, EDICT_TEXT, {
 	Position = UDim2.fromOffset(112, 64),
 	Size = UDim2.fromOffset(164, 96),
 	FontFace = SERIF,
@@ -993,6 +994,13 @@ render = function()
 	edictCount.Text = if state then tostring(edicts) else "—"
 
 	if state then
+		-- 貴客 Favoured hero: the server names this week's; the shares are SummoningConfig's.
+		local featured = if type(state.featuredHeroId) == "string"
+			then HeroRoster.getHero(state.featuredHeroId)
+			else nil
+		edictText.Text = if featured
+			then `This week {featured.name} answers {math.floor(SummoningConfig.FEATURED_SHARE * 100 + 0.5)}% of all {featured.rarity} summons. Each Edict calls one hero.`
+			else EDICT_TEXT
 		local threshold = state.pityThreshold
 		local remaining = math.max(1, threshold - state.pity)
 		pityHeadline.Text = if remaining == 1

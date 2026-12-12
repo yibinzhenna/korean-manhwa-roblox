@@ -13,6 +13,9 @@
 -- guaranteed PITY_MIN_RARITY or higher, and any such hero resets it. A 10x summon also guarantees
 -- at least one MULTI_FLOOR_RARITY or higher hero. The first 10x on a profile that has never summoned
 -- (totalPulls == 0) also returns ten different heroes and at least one PITY_MIN_RARITY or higher.
+-- 貴客 Favoured hero: each week one hero of a FEATURED_RARITIES tier is favoured. A summon that lands on
+-- that hero's tier is that hero FEATURED_SHARE of the time and one of the tier's other heroes otherwise.
+-- The tier rates, pity and the first-10x spread are unchanged. Nothing is saved.
 
 local HeroRoster = require(script.Parent.Parent.HeroRoster)
 
@@ -45,6 +48,10 @@ local SummoningConfig = {
 	MULTI_FLOOR_RARITY = "Epic",
 	-- Distinct heroes plus a Legendary-or-better on the first 10x. Uses totalPulls; no new save key.
 	FIRST_MULTI_SPREAD = true,
+	-- Share of the favoured hero's own tier that the favoured hero takes.
+	FEATURED_SHARE = 0.5,
+	-- Tiers a favoured hero is drawn from, in the order the weeks walk through them.
+	FEATURED_RARITIES = { "Legendary", "Mythic" },
 }
 
 -- Percent chance per summon, keyed by HeroRoster rarity id. Must sum to 100.
@@ -71,6 +78,24 @@ for _, hero in HeroRoster.Heroes do
 		heroesByRarity[hero.rarity] = list
 	end
 	table.insert(list, hero.id)
+end
+
+local featuredHeroes: { string } = {}
+for _, rarityId in SummoningConfig.FEATURED_RARITIES do
+	local pool = heroesByRarity[rarityId]
+	if pool then
+		for _, heroId in ipairs(pool) do
+			table.insert(featuredHeroes, heroId)
+		end
+	end
+end
+
+-- The favoured hero of week `weekId` (TowerConfig.getWeekId), or nil for anything that is not a week.
+function SummoningConfig.featuredFor(weekId: unknown): string?
+	if type(weekId) ~= "number" or weekId ~= weekId or math.abs(weekId) == math.huge or #featuredHeroes == 0 then
+		return nil
+	end
+	return featuredHeroes[math.floor(math.abs(weekId)) % #featuredHeroes + 1]
 end
 
 local function rarityOrder(rarityId: string): number
@@ -178,8 +203,19 @@ local function rollRarity(random: () -> number, minOrder: number): string
 	return chosen
 end
 
-local function pickHero(random: () -> number, rarityId: string): string
+local function pickHero(random: () -> number, rarityId: string, featured: string?): string
 	local pool = heroesByRarity[rarityId]
+	if featured and #pool > 1 and table.find(pool, featured) then
+		if random() < SummoningConfig.FEATURED_SHARE then
+			return featured
+		end
+		-- One of the others, each as likely as the next.
+		local index = math.clamp(math.floor(random() * (#pool - 1)) + 1, 1, #pool - 1)
+		if index >= (table.find(pool, featured) :: number) then
+			index += 1
+		end
+		return pool[index]
+	end
 	local index = math.clamp(math.floor(random() * #pool) + 1, 1, #pool)
 	return pool[index]
 end
@@ -265,11 +301,14 @@ end
 -- Pass `totalPulls` from the saved counter. When it is 0 and `count` is a 10x, the batch is the
 -- first-multi spread (ten different heroes, and a Legendary or better if none rolled). Omit it, or pass
 -- any count other than 0, for an ordinary batch — the rate and pity checks depend on that.
+-- `featured` is the week's favoured hero id (featuredFor); omit it for plain equal shares. The first-multi
+-- spread ignores it.
 function SummoningConfig.rollBatch(
 	random: () -> number,
 	pity: number,
 	count: number,
-	totalPulls: number?
+	totalPulls: number?,
+	featured: string?
 ): ({ Roll }, number)
 	local rolls: { Roll } = {}
 	local pityOrder = rarityOrder(SummoningConfig.PITY_MIN_RARITY)
@@ -295,7 +334,7 @@ function SummoningConfig.rollBatch(
 			heroId, rarityId = pickDistinct(random, rarityId, minOrder, used)
 			used[heroId] = true
 		else
-			heroId = pickHero(random, rarityId)
+			heroId = pickHero(random, rarityId, featured)
 		end
 		local order = rarityOrder(rarityId)
 		if order >= floorOrder then

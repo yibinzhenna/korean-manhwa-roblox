@@ -379,6 +379,113 @@ do
 	equal(#BondConfig.getProgress({}), #BondConfig.Bonds, "bond progress rows")
 end
 
+-- Favoured hero -----------------------------------------------------------------------------------
+do
+	local SHARE = SummoningConfig.FEATURED_SHARE
+	check(SHARE > 0 and SHARE < 1, "FEATURED_SHARE must be between 0 and 1")
+	local eligible = 0
+	for _, rarityId in SummoningConfig.FEATURED_RARITIES do
+		check(pools[rarityId] ~= nil and #pools[rarityId] > 1, `favoured tier {rarityId} needs two heroes or more`)
+		eligible += #(pools[rarityId] or {})
+	end
+	for _, junk in { 0 / 0, math.huge, -math.huge, "3", true, {} } :: { any } do
+		check(SummoningConfig.featuredFor(junk) == nil, `featuredFor({tostring(junk)}) must be nil`)
+	end
+	check(SummoningConfig.featuredFor(nil) == nil, "featuredFor(nil) must be nil")
+	-- Every eligible hero gets a week, once per cycle, and the same week always names the same hero.
+	local seenInCycle: { [string]: number } = {}
+	for weekId = 3000, 3000 + eligible - 1 do
+		local id = SummoningConfig.featuredFor(weekId) :: string
+		local hero = HeroRoster.getHero(id)
+		check(
+			hero ~= nil and table.find(SummoningConfig.FEATURED_RARITIES, hero.rarity) ~= nil,
+			`week {weekId} favours {tostring(id)}, not a favoured tier`
+		)
+		equal(SummoningConfig.featuredFor(weekId), id, `week {weekId} is stable`)
+		equal(SummoningConfig.featuredFor(weekId + eligible), id, `week {weekId} repeats a cycle later`)
+		equal(SummoningConfig.featuredFor(weekId + 0.5), id, `week {weekId} ignores fractions`)
+		seenInCycle[id] = (seenInCycle[id] or 0) + 1
+	end
+	local distinct = 0
+	for _, times in seenInCycle do
+		distinct += 1
+		equal(times, 1, "a hero is favoured once per cycle")
+	end
+	equal(distinct, eligible, "every Legendary and Mythic hero gets a week")
+
+	math.randomseed(20261212)
+	local function random(): number
+		return math.random()
+	end
+	local ROLLS = 300000
+	for _, featured in
+		{ SummoningConfig.featuredFor(3000) :: string, SummoningConfig.featuredFor(3000 + eligible - 1) :: string }
+	do
+		local tier = (HeroRoster.getHero(featured) :: any).rarity
+		local byHero: { [string]: number } = {}
+		local byRarity: { [string]: number } = {}
+		for _ = 1, ROLLS do
+			local roll = SummoningConfig.rollBatch(random, 0, 1, nil, featured)[1]
+			local hero = HeroRoster.getHero(roll.heroId)
+			check(hero ~= nil and hero.rarity == roll.rarity, `favoured week summoned {roll.heroId} as {roll.rarity}`)
+			byHero[roll.heroId] = (byHero[roll.heroId] or 0) + 1
+			byRarity[roll.rarity] = (byRarity[roll.rarity] or 0) + 1
+		end
+		for _, rarityId in HeroRoster.RarityOrder do
+			local rate = SummoningConfig.Rates[rarityId] / 100
+			local measured = (byRarity[rarityId] or 0) / ROLLS
+			check(
+				math.abs(measured - rate) <= 0.004,
+				`favoured week: {rarityId} is {measured * 100}% of summons, rate {rate * 100}%`
+			)
+			local inTier = byRarity[rarityId] or 0
+			for _, id in pools[rarityId] do
+				local got = (byHero[id] or 0) / math.max(inTier, 1)
+				local want = if rarityId ~= tier
+					then 1 / #pools[rarityId]
+					elseif id == featured then SHARE
+					else (1 - SHARE) / (#pools[rarityId] - 1)
+				check(
+					math.abs(got - want) <= math.max(0.02, want * 0.15),
+					`favoured {featured}: {id} is {got * 100}% of {rarityId}, expected {want * 100}%`
+				)
+			end
+		end
+	end
+	-- The first 10x keeps its ten different heroes whoever is favoured.
+	local featured = SummoningConfig.featuredFor(3000) :: string
+	for _ = 1, 200 do
+		local spread = SummoningConfig.rollBatch(random, 0, SummoningConfig.MULTI_COUNT, 0, featured)
+		local used: { [string]: boolean } = {}
+		for _, roll in spread do
+			check(not used[roll.heroId], "the first 10x repeated a hero in a favoured week")
+			used[roll.heroId] = true
+		end
+	end
+	-- A hero id that is not in the roll's tier, or not a hero, changes nothing.
+	for _, bogus in { "nobody", pools.Rare[1] } do
+		local roll = SummoningConfig.rollBatch(random, 0, 1, nil, bogus)[1]
+		check(HeroRoster.getHero(roll.heroId) ~= nil, `favoured id {bogus} broke a summon`)
+	end
+
+	local service = (
+		string.gsub(fs.readFile("src/ServerScriptService/Summoning/SummoningService.server.luau"), "%s+", " ")
+	)
+	check(
+		string.find(service, "SummoningConfig.featuredFor(TowerConfig.getWeekId(os.time()))", 1, true) ~= nil,
+		"the server must pick the favoured hero from its own clock"
+	)
+	check(
+		string.find(service, "state.pity, pullCount, state.totalPulls, featuredHero())", 1, true) ~= nil,
+		"summons must roll with the favoured hero"
+	)
+	check(string.find(service, "featuredHeroId = featuredHero()", 1, true) ~= nil, "the snapshot must name the hero")
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/SummoningHallUI.client.luau")
+	check(string.find(ui, "state.featuredHeroId", 1, true) ~= nil, "the Hall must show the server's favoured hero")
+	check(string.find(ui, "SummoningConfig.FEATURED_SHARE", 1, true) ~= nil, "the Hall must state the share")
+	check(string.find(ui, "featuredFor", 1, true) == nil, "the Hall must not pick the favoured hero itself")
+end
+
 -- Summoning ---------------------------------------------------------------------------------------
 local firstMultiBatches = 0
 local firstMultiMythicShare = 0
