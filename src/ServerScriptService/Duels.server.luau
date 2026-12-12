@@ -262,19 +262,22 @@ local function fight(player: Player, rival: Rival): string?
 	return nil
 end
 
-local function grantGems(player: Player, amount: number)
+-- True when the Gems reached the wallet.
+local function grantGems(player: Player, amount: number): boolean
 	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
 	local grant = if bridge then bridge:FindFirstChild("GrantGems") else nil
 	if not (grant and grant:IsA("BindableFunction")) then
 		warn("[Duels] StoryEconomyBridge.GrantGems missing; reward skipped")
-		return
+		return false
 	end
 	local ok, granted = pcall(function(): unknown
 		return grant:Invoke(player, amount)
 	end)
 	if not ok or granted ~= true then
 		warn("[Duels] StoryEconomyBridge.GrantGems failed; reward skipped")
+		return false
 	end
+	return true
 end
 
 local function allBeaten(state: State): boolean
@@ -488,11 +491,19 @@ local function claimHolds(player: Player, state: State)
 		sync(player)
 		return
 	end
-	-- Marked paid before the grant, so nothing can pay the same hold twice.
+	-- Marked paid before the grant, so nothing can pay the same hold twice; unmarked if the wallet refuses,
+	-- so the holds can be claimed again.
+	local holdsBefore, holdAtBefore = save.holds, save.holdAt
 	save.holds += count
 	save.holdAt = newestAt
 	local gems = count * DuelConfig.HOLD_GEMS
-	grantGems(player, gems)
+	if not grantGems(player, gems) then
+		if states[player] == state and save.holdAt == newestAt then
+			save.holds, save.holdAt = holdsBefore, holdAtBefore
+		end
+		sync(player, { ok = false, message = "Your Gems could not be paid. Try again in a moment." })
+		return
+	end
 	AnalyticsHook.record(player, "DuelHoldClaim", count)
 	sync(player, {
 		ok = true,

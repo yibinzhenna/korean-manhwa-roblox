@@ -155,6 +155,7 @@ end
 local granted = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
 local fights: { { player: any, stage: any, name: any, enemies: any } } = {}
 local nextOutcome: any = "victory"
+local gemsRefused = false
 local duringFight: (() -> ())? = nil
 do
 	local arena = child("Folder", "ArenaBattleBridge", ServerStorage)
@@ -172,6 +173,9 @@ do
 		return true
 	end
 	child("BindableFunction", "GrantGems", economy).OnInvoke = function(_, amount: number): boolean
+		if gemsRefused then
+			return false
+		end
 		granted.gems += amount
 		return true
 	end
@@ -932,6 +936,13 @@ do
 			send(reader, Actions.Refresh)
 			equal(last(reader).holds, Duel.HOLD_DAILY, "holds to claim")
 			local gems = granted.gems
+			-- A wallet that refuses the Gems leaves the holds to claim.
+			gemsRefused = true
+			send(reader, Actions.ClaimHolds)
+			gemsRefused = false
+			equal(last(reader).holds, Duel.HOLD_DAILY, "holds after a refused payment")
+			equal(saved(reader).holds, 0, "holds saved after a refused payment")
+			equal(saved(reader).holdAt, 0, "holdAt saved after a refused payment")
 			send(reader, Actions.ClaimHolds, 99)
 			equal(granted.gems, gems + Duel.HOLD_DAILY * Duel.HOLD_GEMS, "Gems for holds")
 			equal(last(reader).holds, 0, "holds left after the day's limit")
