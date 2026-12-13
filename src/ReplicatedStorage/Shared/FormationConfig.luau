@@ -64,7 +64,8 @@ function FormationConfig.isUnlocked(index: unknown, cleared: unknown): boolean
 	return formation ~= nil and type(cleared) == "number" and cleared >= formation.stage
 end
 
--- True when the formation strengthens the hero in `slot` of a team.
+-- True when the formation strengthens the hero who fights in place `slot`. Empty team slots close up in
+-- battle (LineupBattleSquad.build), so a place is counted over the deployed heroes only.
 function FormationConfig.covers(formation: Formation, slot: number): boolean
 	if formation.line == "front" then
 		return slot <= FormationConfig.FRONT_SLOTS
@@ -98,9 +99,13 @@ function FormationConfig.applyToTeam(result: BondConfig.TeamResult, index: unkno
 		return
 	end
 	local teamStats = result.stats :: any
-	for slot, heroId in team do
+	local place = 0
+	for _, heroId in team do
 		local heroStats = result.heroStats[heroId] :: any
-		if heroStats and FormationConfig.covers(formation, slot) then
+		if heroStats then
+			place += 1
+		end
+		if heroStats and FormationConfig.covers(formation, place) then
 			for _, stat in FormationConfig.STATS do
 				local share = formation.bonus[stat]
 				if share then

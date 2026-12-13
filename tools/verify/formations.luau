@@ -155,10 +155,13 @@ for squadIndex, squad in squads do
 			local sums = { ATK = 0, HP = 0, DEF = 0, SPD = 0 }
 			local cp = 0
 			local raised = 0
-			for slot, heroId in squad do
+			-- Empty slots close up in battle: a hero's line is its place among the deployed heroes.
+			local place = 0
+			for _, heroId in squad do
 				local stats = result.heroStats[heroId]
 				if stats then
-					local covered = formation ~= nil and Config.covers(formation, slot)
+					place += 1
+					local covered = formation ~= nil and Config.covers(formation, place)
 					for _, stat in HeroRoster.STAT_ORDER do
 						local before = base.heroStats[heroId][stat]
 						local share = if covered then formation.bonus[stat] else nil
@@ -185,6 +188,25 @@ for squadIndex, squad in squads do
 		end
 	end
 end
+-- With slot 1 empty the hero in slot 3 fights second, on the front line.
+do
+	local squad = table.clone(full)
+	squad[1] = ""
+	local base = team(squad, 40)
+	local tortoise = team(squad, 40)
+	Config.applyToTeam(tortoise, 2, squad)
+	check(tortoise.heroStats[squad[3]].HP > base.heroStats[squad[3]].HP, "slot 3 behind a gap is front line")
+	check(tortoise.heroStats[squad[4]].HP == base.heroStats[squad[4]].HP, "slot 4 behind a gap is back line")
+	local crane = team(squad, 40)
+	Config.applyToTeam(crane, 3, squad)
+	check(crane.heroStats[squad[3]].ATK == base.heroStats[squad[3]].ATK, "Crane Wing must skip the closed-up front")
+	check(crane.heroStats[squad[4]].ATK > base.heroStats[squad[4]].ATK, "Crane Wing covers the closed-up back")
+end
+check(
+	has(fs.readFile("src/ServerScriptService/Lineup/LineupBattleSquad.luau"), "for _, heroId in heroIds do"),
+	"LineupBattleSquad no longer closes up empty slots; FormationConfig.applyToTeam counts places the same way"
+)
+
 -- Each formation strengthens a full team at a level where every share is at least 1 point.
 for index = 1, COUNT do
 	local base = team(full, 40)
