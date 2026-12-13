@@ -33,6 +33,9 @@ export type Snapshot = {
 	meridians: number,
 	-- 陣法 the formation in use (Shared/FormationConfig); 0 = none.
 	formation: number,
+	-- 靈獸 the spirit beast that is out (Shared/BeastConfig; 0 = none) and the bond level.
+	beast: number,
+	beastLevel: number,
 }
 
 export type Notice = {
@@ -62,6 +65,8 @@ HeroLineupRemotes.Actions = {
 	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
 	SetFormation = "SetFormation", -- (index) a 陣法 FormationConfig index, or 0 for none
 	OpenMeridian = "OpenMeridian", -- () the next 經脈 acupoint, for Coins
+	SetBeast = "SetBeast", -- (index) a 靈獸 BeastConfig index, or 0 for none
+	FeedBeast = "FeedBeast", -- () one more bond level with the spirit beast, for Coins
 	Study = "Study", -- (heroId) 參悟 one more rank of the hero's technique, for Coins
 	Ascend = "Ascend", -- (heroId) needs the hero at its level cap
 	Unlock = "Unlock", -- (heroId)

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
+local BeastConfig = require(ReplicatedStorage.Shared.BeastConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
@@ -32,6 +33,9 @@ export type SaveData = {
 	meridians: number,
 	-- 陣法 the formation in use (Shared/FormationConfig); 0 = none.
 	formation: number,
+	-- 靈獸 the spirit beast that is out (Shared/BeastConfig; 0 = none) and the bond level.
+	beast: number,
+	beastLevel: number,
 }
 
 local EMPTY = ""
@@ -138,6 +142,8 @@ function LineupSaveData.sanitize(raw: unknown): SaveData?
 		archiveClaimed = archiveClaimed,
 		meridians = MeridianConfig.sanitize(data.meridians),
 		formation = FormationConfig.sanitize(data.formation),
+		beast = BeastConfig.sanitize(data.beast),
+		beastLevel = BeastConfig.sanitizeLevel(data.beastLevel),
 	}
 end
 
