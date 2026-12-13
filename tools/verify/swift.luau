@@ -234,6 +234,11 @@ do
 		Config.MAX_POT_COINS,
 		"the chest's Coin limit holds"
 	)
+	check(
+		Config.swiftPot({ seconds = 0, coins = 0, xp = Config.MAX_AMOUNT * 4, ironCaches = 0 }, 9, 1).xp
+			>= Config.MAX_AMOUNT * 4,
+		"the hunt takes XP out of the chest"
+	)
 	near(Config.swiftPot(Config.emptyPot(), 4, 0 / 0).coins, cycles * Config.coinsPerCycle(4), "a junk rate reads as 1")
 end
 
