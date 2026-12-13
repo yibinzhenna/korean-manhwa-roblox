@@ -156,11 +156,6 @@ local function onPlayerAdded(player: Player)
 	end
 	player:GetAttributeChangedSignal(STAGE_ATTRIBUTE):Connect(function()
 		service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))
-		local function reportPower()
-			service.report(userId, "power", LeaderboardConfig.logScore(player:GetAttribute(POWER_ATTRIBUTE)))
-		end
-		player:GetAttributeChangedSignal(POWER_ATTRIBUTE):Connect(reportPower)
-		reportPower()
 	end)
 	service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))
 	local function reportPower()
