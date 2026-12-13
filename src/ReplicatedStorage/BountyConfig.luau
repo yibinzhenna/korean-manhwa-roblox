@@ -216,6 +216,51 @@ function BountyConfig.hasClaimable(save: SaveData): boolean
 	return false
 end
 
+export type ClaimAll = {
+	bounties: { string },
+	chests: { string },
+	reward: Reward,
+}
+
+-- Marks every finished bounty claimed, then every chest those claims open, and returns what was marked with
+-- the summed reward; nil (and no change) when nothing is ready. `undoClaimAll` takes the marks back.
+function BountyConfig.claimAll(save: SaveData): ClaimAll?
+	local bounties, chests = {}, {}
+	local coins, gems, iron = 0, 0, 0
+	local function add(reward: Reward)
+		coins += reward.coins or 0
+		gems += reward.gems or 0
+		iron += reward.spiritIron or 0
+	end
+	for _, bounty in BountyConfig.Bounties do
+		if BountyConfig.isBountyClaimable(save, bounty) then
+			save.claimed[bounty.id] = true
+			table.insert(bounties, bounty.id)
+			add(bounty.reward)
+		end
+	end
+	for _, chest in BountyConfig.Chests do
+		if BountyConfig.isChestClaimable(save, chest) then
+			save.chests[chest.id] = true
+			table.insert(chests, chest.id)
+			add(chest.reward)
+		end
+	end
+	if #bounties == 0 and #chests == 0 then
+		return nil
+	end
+	return { bounties = bounties, chests = chests, reward = { coins = coins, gems = gems, spiritIron = iron } }
+end
+
+function BountyConfig.undoClaimAll(save: SaveData, claim: ClaimAll)
+	for _, id in claim.bounties do
+		save.claimed[id] = nil
+	end
+	for _, id in claim.chests do
+		save.chests[id] = nil
+	end
+end
+
 -- "300 Coins · 15 Gems · 40 Spirit Iron"
 function BountyConfig.formatReward(reward: Reward): string
 	local parts = {}

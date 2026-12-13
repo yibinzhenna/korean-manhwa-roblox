@@ -360,7 +360,7 @@ define("Bounties", function(): Entry
 			`{num(#BountyConfig.Bounties)} bounties are posted each day, such as "{first.title}" for {BountyConfig.formatReward(
 				first.reward
 			)}.`,
-			"Finish a bounty, then press Claim to take its reward.",
+			"Finish a bounty, then press Claim to take its reward. Claim all takes every reward that is ready.",
 			`Claiming bounties opens bonus chests: {listing(chests)}.`,
 			"The board and the chests are wiped clean at midnight UTC.",
 		},

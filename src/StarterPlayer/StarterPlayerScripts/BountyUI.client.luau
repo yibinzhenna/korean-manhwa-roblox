@@ -241,6 +241,21 @@ closeButton.Parent = body
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Bounties")
 
+local claimAllButton, claimAllStroke = claimButton(body, UDim2.fromOffset(84, 28), UDim2.fromOffset(16, 18))
+claimAllButton.Name = "ClaimAll"
+claimAllButton.TextSize = 15
+Viewport.adapt(
+	claimAllButton,
+	{ Size = UDim2.fromOffset(84, 28), Position = UDim2.fromOffset(16, 18) },
+	{ Size = UDim2.fromOffset(84, Viewport.TOUCH_MIN), Position = UDim2.fromOffset(16, 2) }
+)
+claimAllButton.Activated:Connect(function()
+	local s = snapshot
+	if s and BountyConfig.hasClaimable(BountyRemotes.toSaveData(s)) then
+		actionRemote:FireServer(Actions.ClaimAll)
+	end
+end)
+
 local rule = frame(body, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 72), Colors.GoldMuted)
 rule.BackgroundTransparency = 0.3
 
@@ -426,7 +441,12 @@ local function render()
 		return
 	end
 	local save = BountyRemotes.toSaveData(s)
-	unreadDot.Visible = BountyConfig.hasClaimable(save)
+	local anyReady = BountyConfig.hasClaimable(save)
+	unreadDot.Visible = anyReady
+	styleClaim(claimAllButton, claimAllStroke, if anyReady then "ready" else "waiting", "Claim all")
+	if anyReady then
+		claimAllButton.Text = "Claim all"
+	end
 
 	for _, view in rowViews do
 		local bounty = view.bounty
