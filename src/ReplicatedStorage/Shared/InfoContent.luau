@@ -453,7 +453,7 @@ define("Heroes", function(): Entry
 		title = "Heroes",
 		what = "Your roster. Choose who fights for you in the arena and the story.",
 		how = how,
-		tip = "Press Bonds to see how close each bond is to waking.",
+		tip = "Press Bonds to choose a battle formation and to see how close each bond is to waking.",
 	}
 end)
 

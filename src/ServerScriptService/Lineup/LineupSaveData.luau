@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
+local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 
 export type SavedHero = {
@@ -26,6 +27,8 @@ export type SaveData = {
 	archiveClaimed: { boolean },
 	-- 經脈 acupoints opened (Shared/MeridianConfig).
 	meridians: number,
+	-- 陣法 the formation in use (Shared/FormationConfig); 0 = none.
+	formation: number,
 }
 
 local EMPTY = ""
@@ -130,6 +133,7 @@ function LineupSaveData.sanitize(raw: unknown): SaveData?
 		reserveGems = readInteger(data.reserveGems, 0, 0, MAX_AMOUNT),
 		archiveClaimed = archiveClaimed,
 		meridians = MeridianConfig.sanitize(data.meridians),
+		formation = FormationConfig.sanitize(data.formation),
 	}
 end
 
