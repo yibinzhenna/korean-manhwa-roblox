@@ -20,6 +20,10 @@
 -- Saved per player as the optional profile key `alliance` (SaveData). The record is the truth for who is
 -- a member; the profile's `id` only says where to look.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BondConfig = require(ReplicatedStorage.BondConfig)
+local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local TowerConfig = require(script.Parent.TowerConfig)
 
 export type Member = {
@@ -41,6 +45,9 @@ export type Record = {
 	leader: string,
 	week: number,
 	points: number,
+	-- 威望 Every point the alliance has ever earned; never reset. A record written before this was kept
+	-- starts from the points of its current week.
+	renown: number,
 	members: { [string]: Member },
 }
 
@@ -105,6 +112,15 @@ local AllianceConfig = {
 		"Drifting Cloud",
 	},
 	NAME_LAST = { "Alliance", "Pavilion", "Brotherhood", "Hall", "Sect", "Clan", "Escort", "Valley" },
+
+	-- 威望 Renown needed for each alliance level; level 1 is where every alliance starts.
+	LEVELS = { 0, 150, 500, 1200, 2500, 5000, 9000, 15000, 24000, 36000 },
+	-- Share of ATK, HP and DEF every member's team gains per alliance level above the first.
+	LEVEL_BONUS = 0.01,
+	LEVEL_STATS = { "ATK", "HP", "DEF" },
+	RENOWN_MAX = 1e9,
+	-- Player attribute set by the Alliance service: the level of the player's alliance, 0 with none.
+	LEVEL_ATTRIBUTE = "AllianceLevel",
 
 	-- Weekly points per counted action.
 	POINTS = {
@@ -229,6 +245,7 @@ function AllianceConfig.sanitizeRecord(stored: unknown, now: number): Record?
 		leader = "",
 		week = whole(raw.week, 2 ^ 31),
 		points = 0,
+		renown = 0,
 		members = {},
 	}
 	local count = 0
@@ -261,6 +278,7 @@ function AllianceConfig.sanitizeRecord(stored: unknown, now: number): Record?
 	end
 	-- The total is stored on its own: it keeps the points of members who have left.
 	record.points = whole(raw.points, AllianceConfig.POINTS_MAX)
+	record.renown = if type(raw.renown) == "number" then whole(raw.renown, AllianceConfig.RENOWN_MAX) else record.points
 	record.leader = if type(raw.leader) == "string" and record.members[raw.leader] then raw.leader else eldest
 	AllianceConfig.rollRecord(record, now)
 	return record
@@ -281,6 +299,7 @@ function AllianceConfig.newRecord(
 		leader = key,
 		week = AllianceConfig.getWeekId(now),
 		points = 0,
+		renown = 0,
 		members = { [key] = { name = AllianceConfig.cleanName(name), points = 0, joined = now, seen = now } },
 	}
 end
@@ -353,8 +372,66 @@ function AllianceConfig.addPoints(record: Record, earned: { [string]: number }, 
 			end
 			member.points = math.min(member.points + points, AllianceConfig.POINTS_MAX)
 			record.points = math.min(record.points + points, AllianceConfig.POINTS_MAX)
+			record.renown = math.min(record.renown + points, AllianceConfig.RENOWN_MAX)
 		end
 	end
+end
+
+-- 威望 The alliance level for `renown`: 1 up to #LEVELS. Junk counts as no renown.
+function AllianceConfig.level(renown: unknown): number
+	local have = whole(renown, AllianceConfig.RENOWN_MAX)
+	local level = 1
+	for step, needed in AllianceConfig.LEVELS do
+		if have >= needed then
+			level = step
+		end
+	end
+	return level
+end
+
+-- Renown the next level needs; nil at the last level.
+function AllianceConfig.nextLevelRenown(renown: unknown): number?
+	return AllianceConfig.LEVELS[AllianceConfig.level(renown) + 1]
+end
+
+-- An alliance level as the LEVEL_ATTRIBUTE carries it: 0 (no alliance) up to #LEVELS.
+function AllianceConfig.sanitizeLevel(value: unknown): number
+	return whole(value, #AllianceConfig.LEVELS)
+end
+
+-- Share of each LEVEL_STATS stat a member's team gains at alliance level `level`.
+function AllianceConfig.levelBonus(level: unknown): number
+	return math.max(0, AllianceConfig.sanitizeLevel(level) - 1) * AllianceConfig.LEVEL_BONUS
+end
+
+-- "+2% ATK/HP/DEF"
+function AllianceConfig.describeBonus(level: unknown): string
+	local percent = math.max(0, AllianceConfig.sanitizeLevel(level) - 1)
+		* math.floor(AllianceConfig.LEVEL_BONUS * 100 + 0.5)
+	return `+{percent}% {table.concat(AllianceConfig.LEVEL_STATS, "/")}`
+end
+
+-- Scales every deployed hero's LEVEL_STATS in place and keeps the team totals and CP consistent. Whole
+-- numbers, rounded down.
+function AllianceConfig.applyToTeam(result: BondConfig.TeamResult, level: unknown)
+	local steps = math.max(0, AllianceConfig.sanitizeLevel(level) - 1)
+	if steps <= 0 then
+		return
+	end
+	local hundredths = steps * math.floor(AllianceConfig.LEVEL_BONUS * 100 + 0.5)
+	local teamStats = result.stats :: any
+	local cp = 0
+	for _, stats in result.heroStats do
+		local heroStats = stats :: any
+		for _, stat in AllianceConfig.LEVEL_STATS do
+			local before: number = heroStats[stat]
+			local after = before + before * hundredths // 100
+			heroStats[stat] = after
+			teamStats[stat] += after - before
+		end
+		cp += HeroRoster.computeCP(stats)
+	end
+	result.cp = cp
 end
 
 -- Members, most points first (then longest-standing, then by key).

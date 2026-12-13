@@ -38,6 +38,9 @@ export type Snapshot = {
 	-- This week's points of the alliance and of the player.
 	points: number,
 	mine: number,
+	-- 威望 The alliance's lifetime points and the level they give (AllianceConfig.level); 0 with no alliance.
+	renown: number,
+	level: number,
 	-- Milestones the player has claimed this week, and how many more can be claimed now.
 	claimed: number,
 	claimable: number,

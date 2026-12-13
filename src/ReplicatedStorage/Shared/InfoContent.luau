@@ -561,9 +561,11 @@ define("Alliance", function(): Entry
 			)}). The last needs {num(last.points)} points.`,
 			`Points and milestones start over every Monday at midnight UTC. Ranking shows the week's top {num(
 				AllianceConfig.RANK_MAX
-			)} alliances; it pays no prize.`,
+			)} alliances; it pays no prize. After leaving, wait {minutes(AllianceConfig.REJOIN_SECONDS)} to join another.`,
 		},
-		tip = `After leaving an alliance you wait {minutes(AllianceConfig.REJOIN_SECONDS)} before joining another. Milestones you claimed stay claimed for the week.`,
+		tip = `Points also add renown, which never resets. Each alliance level adds +{num(
+			AllianceConfig.LEVEL_BONUS * 100
+		)}% team ATK, HP and DEF.`,
 	}
 end)
 
