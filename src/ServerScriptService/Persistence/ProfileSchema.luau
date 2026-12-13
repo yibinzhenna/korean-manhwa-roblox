@@ -15,6 +15,7 @@ local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
 local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
+local ExpeditionConfig = require(ReplicatedStorage.Shared.ExpeditionConfig)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local FeatConfig = require(ReplicatedStorage.Shared.FeatConfig)
@@ -85,6 +86,7 @@ export type Profile = {
 	raid: RaidConfig.SaveData,
 	playtime: PlaytimeConfig.SaveData,
 	signIn: SignInConfig.SaveData,
+	expedition: ExpeditionConfig.SaveData,
 	duels: DuelConfig.SaveData,
 	feats: FeatConfig.SaveData,
 	onboardingStep: number,
@@ -152,6 +154,7 @@ function ProfileSchema.createDefault(): Profile
 		raid = RaidConfig.defaultSave(),
 		playtime = PlaytimeConfig.defaultSave(),
 		signIn = SignInConfig.defaultSave(),
+		expedition = ExpeditionConfig.defaultSave(),
 		duels = DuelConfig.defaultSave(),
 		feats = FeatConfig.defaultSave(),
 		onboardingStep = 0,
@@ -305,6 +308,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		playtime = PlaytimeConfig.sanitize(data.playtime, os.time()),
 		-- Optional Daily sign-in key added without a version bump; missing data starts at day 1.
 		signIn = SignInConfig.sanitize(data.signIn, os.time()),
+		-- Optional Expedition key added without a version bump; missing data means none is away.
+		expedition = ExpeditionConfig.sanitize(data.expedition, os.time()),
 		duels = DuelConfig.sanitize(data.duels, os.time()),
 		feats = FeatConfig.sanitize(data.feats),
 		onboardingStep = 0,

@@ -714,13 +714,15 @@ do
 			call == "BountyRemotes.Actions.Sync"
 				or call == "PlaytimeRemotes.Actions.Claim"
 				or call == "SignInRemotes.Actions.Claim"
+				-- The Expedition button sends "send" or "claim", whichever the last snapshot allows.
+				or call == "action"
 				or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil
 				-- The shop's sync request carries nothing.
 				or call == "",
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 11, "refresh requests and the two claims")
+	equal(fires, 13, "refresh requests, the two claims and the Expedition button")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"
