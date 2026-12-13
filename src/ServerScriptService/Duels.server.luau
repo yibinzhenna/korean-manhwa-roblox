@@ -121,6 +121,7 @@ local function sync(player: Player, notice: DuelRemotes.Notice?)
 		unlocked = isUnlocked(player),
 		attemptsLeft = DuelConfig.attemptsLeft(state.save),
 		points = state.save.points,
+		rank = DuelConfig.rank(state.save.points),
 		power = state.power,
 		rivals = rivals,
 		cooldownEndsAt = if state.lastAttempt then state.lastAttempt + DuelConfig.ATTEMPT_COOLDOWN_SECONDS else 0,
@@ -283,6 +284,27 @@ local function grantGems(player: Player, amount: number): boolean
 	return true
 end
 
+-- 段位 Pays the Gems of every rank the week's points have reached and not yet paid. Marked paid before the
+-- grant, so no rank pays twice; unmarked if the wallet refuses, so the next win or refresh pays it.
+-- Returns the words for the notice, or nil when nothing was paid.
+local function payRanks(player: Player, state: State): string?
+	local save = state.save
+	local paid, reached = save.rank, DuelConfig.rank(save.points)
+	if reached <= paid then
+		return nil
+	end
+	local gems = DuelConfig.rankGems(paid, reached)
+	save.rank = reached
+	if gems > 0 and not grantGems(player, gems) then
+		if states[player] == state and save.rank == reached then
+			save.rank = paid
+		end
+		return nil
+	end
+	AnalyticsHook.record(player, "DuelRank", reached)
+	return `Rank reached: {DuelConfig.RANKS[reached].name}, {gems} Gems.`
+end
+
 local function allBeaten(state: State): boolean
 	for _, rival in state.rivals do
 		if not rival.beaten then
@@ -364,7 +386,14 @@ local function duel(player: Player, state: State, rival: Rival): boolean
 		LeaderboardScores.report(player, DuelConfig.BOARD_ID, save.points)
 		FeatProgress.add(player, "duel", 1)
 		AnalyticsHook.record(player, "DuelWin", rival.tier)
-		notice = { ok = true, message = `{rival.name} yields: +{points} points, {gems} Gems.` }
+		local ranked = payRanks(player, state)
+		if states[player] ~= state then
+			return true
+		end
+		notice = {
+			ok = true,
+			message = `{rival.name} yields: +{points} points, {gems} Gems.{if ranked then ` {ranked}` else ""}`,
+		}
 		if allBeaten(state) then
 			rollRivals(player, state)
 			if states[player] ~= state then
@@ -477,7 +506,16 @@ local function refresh(player: Player, state: State)
 		if states[player] ~= state then
 			return
 		end
+		-- A rank left unpaid (an older save, a wallet that refused) is paid when the board opens.
+		local ranked = payRanks(player, state)
+		if states[player] ~= state then
+			return
+		end
 		state.busy = false
+		if ranked then
+			sync(player, { ok = true, message = ranked })
+			return
+		end
 	end
 	sync(player)
 end

@@ -61,6 +61,15 @@ local DuelConfig = {
 	TIER_POINTS = { 10, 15, 20 },
 	TIER_GEMS = { 5, 8, 12 },
 	TIER_NAMES = { "Weaker", "Even", "Stronger" },
+	-- 段位 Weekly ranks: the week's points place the player in a rank; reaching one pays its Gems once that
+	-- week. Rank 1 is where every week starts. A full week of duels is DAILY_ATTEMPTS * 7 wins.
+	RANKS = {
+		{ name = "Third-rate", points = 0, gems = 0 },
+		{ name = "Second-rate", points = 60, gems = 10 },
+		{ name = "First-rate", points = 150, gems = 15 },
+		{ name = "Peak", points = 300, gems = 25 },
+		{ name = "Transcendent", points = 450, gems = 40 },
+	},
 	-- HP and ATK of each shadow against the challenger's own team.
 	SHADOW_SCALE = { 0.9, 1, 1.1 },
 	SHADOW_NAMES = { "Shadow Disciple", "Mirror Swordsman", "Heart Demon" },
@@ -77,7 +86,11 @@ export type SaveData = {
 	-- 守擂 Held challenges paid for on dayId, and the time (LogEntry.at) of the newest one ever paid for.
 	holds: number,
 	holdAt: number,
+	-- 段位 The highest rank (RANKS index) paid for in weekId; 1 when none is.
+	rank: number,
 }
+
+export type Rank = { name: string, points: number, gems: number }
 
 export type Defense = {
 	name: string,
@@ -287,6 +300,41 @@ function DuelConfig.tier(ownPower: number, rivalPower: number): number
 	return 3
 end
 
+-- 段位 Ranks ---------------------------------------------------------------------------------------------------
+
+-- The rank (RANKS index) the week's points have reached.
+function DuelConfig.rank(points: unknown): number
+	local value = if isFiniteNumber(points) then points :: number else 0
+	local reached = 1
+	for index, entry in DuelConfig.RANKS do
+		if value >= entry.points then
+			reached = index
+		end
+	end
+	return reached
+end
+
+-- The rank after the one `points` have reached; nil at the highest.
+function DuelConfig.nextRank(points: unknown): Rank?
+	return DuelConfig.RANKS[DuelConfig.rank(points) + 1]
+end
+
+-- Gems for every rank above `paid` up to `reached`.
+function DuelConfig.rankGems(paid: number, reached: number): number
+	local gems = 0
+	for index = paid + 1, math.min(reached, #DuelConfig.RANKS) do
+		gems += DuelConfig.RANKS[index].gems
+	end
+	return gems
+end
+
+-- "First-rate · Peak at 300" for the board; only the name at the highest rank.
+function DuelConfig.describeRank(points: unknown): string
+	local name = DuelConfig.RANKS[DuelConfig.rank(points)].name
+	local following = DuelConfig.nextRank(points)
+	return if following then `{name} · {following.name} at {following.points}` else name
+end
+
 -- 戰書 Challenge log ------------------------------------------------------------------------------------------
 
 local function readLogEntry(raw: unknown, now: number): LogEntry?
@@ -393,7 +441,7 @@ end
 -- Save ----------------------------------------------------------------------------------------------------
 
 function DuelConfig.defaultSave(): SaveData
-	return { dayId = 0, attempts = 0, weekId = 0, points = 0, holds = 0, holdAt = 0 }
+	return { dayId = 0, attempts = 0, weekId = 0, points = 0, holds = 0, holdAt = 0, rank = 1 }
 end
 
 -- Any stored value -> a valid SaveData. Each half (day + attempts, week + points) is kept only when its
@@ -425,6 +473,11 @@ function DuelConfig.sanitize(data: unknown, now: number): SaveData
 	then
 		save.weekId = weekId :: number
 		save.points = math.clamp(math.floor(points :: number), 0, DuelConfig.MAX_POINTS)
+		-- A save from before ranks has none paid. A rank above the points' own was never earned.
+		local rank = raw.rank
+		if isFiniteNumber(rank) then
+			save.rank = math.clamp(math.floor(rank :: number), 1, DuelConfig.rank(save.points))
+		end
 	end
 	local holds, holdAt = raw.holds, raw.holdAt
 	if isFiniteNumber(holds) and save.dayId > 0 then
@@ -451,6 +504,7 @@ function DuelConfig.rollover(save: SaveData, now: number): boolean
 	if save.weekId ~= weekId then
 		save.weekId = weekId
 		save.points = 0
+		save.rank = 1
 		changed = true
 	end
 	return changed
