@@ -537,6 +537,15 @@ do
 	equal(junk.points, 0, "junk points")
 	equal(Config.name(junk.first, junk.last), Config.name(1, #Config.NAME_LAST), "junk name words")
 	equal(#Config.cleanName(string.rep("n", 99)), Config.NAME_MAX, "a long name is cut")
+	-- A cut never splits a character.
+	for lead = 0, 3 do
+		local cut = Config.cleanName(string.rep("a", lead) .. string.rep("劍", 20))
+		check(
+			utf8.len(cut) ~= nil and #cut <= Config.NAME_MAX and #cut > Config.NAME_MAX - 3,
+			`a name is cut mid-character (lead {lead})`
+		)
+	end
+	equal(Config.cleanName("\255\254"), "Wanderer", "a name that is not UTF-8")
 
 	-- The open list.
 	local list = Config.listOpen(nil, 7, clean)
@@ -553,17 +562,13 @@ do
 	end
 	equal(#list, Config.OPEN_MAX, "the open list is capped")
 	equal(list[1].id, 100 + Config.OPEN_MAX + 5, "the newest alliance is listed first")
-	equal(
-		#Config.sanitizeOpen({
-			{ id = 1, count = MAX },
-			{ id = 2, count = 0 },
-			5,
-			{ id = 3, count = 1 },
-			{ id = 3, count = 2 },
-		}),
-		1,
-		"sanitizeOpen"
-	)
+	equal(#Config.sanitizeOpen({
+		{ id = 1, count = MAX },
+		{ id = 2, count = 0 },
+		5,
+		{ id = 3, count = 1 },
+		{ id = 3, count = 2 },
+	}), 1, "sanitizeOpen")
 end
 
 -- Save ------------------------------------------------------------------------------------------------------

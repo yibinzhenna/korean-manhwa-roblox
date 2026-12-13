@@ -156,7 +156,15 @@ function AllianceConfig.cleanName(value: unknown): string
 	if type(value) ~= "string" or value == "" then
 		return "Wanderer"
 	end
-	return string.sub(value, 1, AllianceConfig.NAME_MAX)
+	if not utf8.len(value) then
+		return "Wanderer"
+	end
+	-- Cut between characters: half a character is not valid UTF-8 and the data store refuses it.
+	local cut = string.sub(value, 1, AllianceConfig.NAME_MAX)
+	while cut ~= "" and not utf8.len(cut) do
+		cut = string.sub(cut, 1, -2)
+	end
+	return if cut == "" then "Wanderer" else cut
 end
 
 -- The member's own points a milestone asks for: the milestone split between a full alliance.
