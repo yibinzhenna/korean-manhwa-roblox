@@ -529,6 +529,62 @@ local function levelUp(player: Player, state: PlayerState, heroId: unknown, amou
 	end
 end
 
+-- 齊修 Train team: spends Coins on the deployed team's levels, always raising the lowest heroes first, so
+-- the team ends as even as the Coins allow. Each hero stops at its own level cap.
+local function trainTeam(player: Player, state: PlayerState)
+	local trainees: { { hero: any, cap: number } } = {}
+	local level, top = math.huge, 0
+	for _, heroId in state.teams[state.activeTeam] do
+		local hero = if heroId ~= EMPTY then state.heroes[heroId] else nil
+		local cap = if hero then HeroRoster.getLevelCap(hero.stars, hero.ascension) else 0
+		if hero and hero.level < cap then
+			table.insert(trainees, { hero = hero, cap = cap })
+			level = math.min(level, hero.level)
+			top = math.max(top, cap)
+		end
+	end
+	if #trainees == 0 then
+		reply(player, false, "No deployed hero can gain a level. Ascend or Star Up to raise a level cap.")
+		return
+	end
+	local function costTo(target: number): number
+		local levels, caps = {}, {}
+		for index, trainee in trainees do
+			levels[index], caps[index] = trainee.hero.level, trainee.cap
+		end
+		return HeroRoster.getTeamTrainCost(levels, caps, target)
+	end
+
+	-- Greedy halving, as in levelUp: raise the team's floor by the largest affordable step, then smaller.
+	local gained = 0
+	local nextCost = costTo(level + 1)
+	local step = top - level
+	while step >= 1 and level < top do
+		step = math.min(step, top - level)
+		local target = level + step
+		local cost = costTo(target)
+		if cost > 0 and not spendGold(player, state, cost) then
+			step = math.floor(step / 2)
+		else
+			for _, trainee in trainees do
+				local goal = math.min(target, trainee.cap)
+				if trainee.hero.level < goal then
+					gained += goal - trainee.hero.level
+					trainee.hero.level = goal
+				end
+			end
+			level = target
+		end
+	end
+
+	if gained == 0 then
+		reply(player, false, `Not enough Coins. The next level costs {nextCost} Coins.`)
+	else
+		AnalyticsHook.record(player, "TeamTrain", gained)
+		reply(player, true, `The team trained: +{gained} levels.`)
+	end
+end
+
 local function upgradeGear(player: Player, state: PlayerState, heroId: unknown, gearSlotId: unknown)
 	if typeof(heroId) ~= "string" or typeof(gearSlotId) ~= "string" then
 		return
@@ -748,6 +804,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.RemoveAll] = removeAll,
 	[Actions.Auto] = autoDeploy,
 	[Actions.Level] = levelUp,
+	[Actions.TrainTeam] = trainTeam,
 	[Actions.Gear] = upgradeGear,
 	[Actions.StarUp] = starUp,
 	[Actions.Exchange] = exchange,
