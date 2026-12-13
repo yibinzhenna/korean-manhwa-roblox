@@ -273,7 +273,7 @@ do
 		"idle-wave Coins are not scaled"
 	)
 	local scaleAt = string.find(body, "CompanionConfig.scaleCoins", 1, true) or 0
-	local grantAt = string.find(body, "rewards.gold = payCoins(player, hundredths // 100)", 1, true) or 0
+	local grantAt = string.find(body, "rewards.gold = payCoins(player, state, hundredths // 100)", 1, true) or 0
 	check(
 		string.find(body, "state.coinCarry = hundredths % 100", 1, true) ~= nil,
 		"the part of a Coin the bonus earned is not carried to the next wave"

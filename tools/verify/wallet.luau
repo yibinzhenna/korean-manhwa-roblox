@@ -60,10 +60,17 @@ lacks(rewardsType, "scrolls", "battle Rewards still promise scrolls nothing can 
 local pay = string.match(arena, "local function payCoins%(.-\nend\n") or ""
 has(pay, 'bridge:FindFirstChild("GrantCoins")', "payCoins does not use StoryEconomyBridge.GrantCoins")
 has(pay, "return 0", "payCoins reports Coins as paid when the purse refused them")
+has(pay, "local amount = earned + state.coinsOwed", "Coins the purse refused are not paid later")
+check(
+	(string.find(pay, "state.coinsOwed = amount", 1, true) or math.huge)
+		< (string.find(pay, "bridge:FindFirstChild", 1, true) or 0),
+	"Coins are not marked owed before the purse is asked"
+)
+has(pay, "state.coinsOwed = 0\n\treturn amount", "owed Coins are not cleared once paid")
 local idle = string.match(arena, "local function applyIdleRewards%(.-\nend\n") or ""
 has(idle, "rewards.gold = payCoins(player,", "idle waves do not pay into the purse")
 local story = string.match(arena, "local function applyStoryRewards%(.-\nend\n") or ""
-has(story, "rewards.gold = payCoins(player, rewards.gold)", "stage clears do not pay into the purse")
+has(story, "rewards.gold = payCoins(player, state, rewards.gold)", "stage clears do not pay into the purse")
 
 -- The purse and Spirit Iron publish their balances ------------------------------------------------------
 

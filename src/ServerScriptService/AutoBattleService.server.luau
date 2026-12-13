@@ -62,6 +62,7 @@ local STORYLINE_START_SECONDS = 8
 type PlayerState = {
 	-- Hundredths of a Coin the companion bonus has earned but not yet paid (wave Coins are small).
 	coinCarry: number,
+	coinsOwed: number,
 	level: number,
 	xp: number,
 	highestCleared: number,
@@ -365,23 +366,27 @@ end
 
 -- Pays battle Coins into the purse every upgrade spends from (StoryEconomyService), the one the arena
 -- wallet shows. Returns what was really paid, so the client never announces Coins that did not arrive.
-local function payCoins(player: Player, amount: number): number
+-- Coins the purse could not take yet (it loads on its own schedule) are owed and paid with the next ones.
+local function payCoins(player: Player, state: PlayerState, earned: number): number
+	local amount = earned + state.coinsOwed
 	if amount <= 0 then
 		return 0
 	end
+	state.coinsOwed = amount
 	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
 	local grant = if bridge then bridge:FindFirstChild("GrantCoins") else nil
 	if not (grant and grant:IsA("BindableFunction")) then
-		warn("[AutoBattleService] StoryEconomyBridge.GrantCoins missing; battle Coins skipped")
+		warn("[AutoBattleService] StoryEconomyBridge.GrantCoins missing; battle Coins owed")
 		return 0
 	end
 	local ok, granted = pcall(function(): unknown
 		return grant:Invoke(player, amount)
 	end)
 	if not ok or granted ~= true then
-		warn("[AutoBattleService] StoryEconomyBridge.GrantCoins failed; battle Coins skipped")
+		warn("[AutoBattleService] StoryEconomyBridge.GrantCoins failed; battle Coins owed")
 		return 0
 	end
+	state.coinsOwed = 0
 	return amount
 end
 
@@ -397,7 +402,7 @@ local function applyIdleRewards(
 	-- In hundredths, so +10% of a 1-Coin wave is kept and paid as a whole Coin every tenth wave.
 	local hundredths = CompanionConfig.scaleCoins(rewards.gold * 100, companions) + state.coinCarry
 	state.coinCarry = hundredths % 100
-	rewards.gold = payCoins(player, hundredths // 100)
+	rewards.gold = payCoins(player, state, hundredths // 100)
 	state.wavesCleared = math.min(state.wavesCleared + 1, BattleConfig.WAVES_PER_STAGE)
 	state.wave = (state.wave % BattleConfig.WAVES_PER_STAGE) + 1
 	return rewards
@@ -410,7 +415,7 @@ local function applyStoryRewards(player: Player, state: PlayerState, stage: numb
 	local rewards: BattleConfig.Rewards = if firstClear
 		then { gold = story.firstClearGold, xp = xp }
 		else { gold = story.repeatGold, xp = xp }
-	rewards.gold = payCoins(player, rewards.gold)
+	rewards.gold = payCoins(player, state, rewards.gold)
 	if firstClear then
 		state.highestCleared = stage
 		state.wave = 1
@@ -674,6 +679,7 @@ end
 local function onPlayerAdded(player: Player)
 	local state: PlayerState = {
 		coinCarry = 0,
+		coinsOwed = 0,
 		level = 1,
 		xp = 0,
 		highestCleared = 0,
