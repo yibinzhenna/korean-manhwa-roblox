@@ -28,8 +28,8 @@ export type Member = {
 	points: number,
 	-- os.time() when the member joined; the longest-standing member inherits the leadership.
 	joined: number,
-	-- os.time() when the member last joined or earned points. A record written before this was kept
-	-- reads as seen now.
+	-- os.time() when the member joined, last earned points or was last seen in the game (to within
+	-- SEEN_SECONDS). A record written before this was kept reads as seen now.
 	seen: number,
 }
 
@@ -71,8 +71,10 @@ local AllianceConfig = {
 	-- Coins to found an alliance.
 	CREATE_COINS = 2000,
 	REJOIN_SECONDS = 3600,
-	-- 逐出 A member who has earned no points for this long is idle: any other member may dismiss them.
+	-- 逐出 A member not seen for this long is idle: any other member may dismiss them.
 	IDLE_SECONDS = 7 * 86400,
+	-- A member who enters the game is marked as seen when their mark is at least this old.
+	SEEN_SECONDS = 86400,
 	-- Alliances with a free seat kept in the list offered to players.
 	OPEN_MAX = 12,
 	-- The weekly ranking of alliances: one ordered data store a week (RANK_STORE .. "_" .. week id), keyed
@@ -318,7 +320,13 @@ function AllianceConfig.removeMember(record: Record, key: string)
 end
 
 -- Adds each member's new points; points of someone who is no longer a member are dropped.
--- True when `key` is a member who has earned no points for IDLE_SECONDS.
+-- True when the member `key` enters the game with a mark old enough to be written again.
+function AllianceConfig.isStale(record: Record, key: string, now: number): boolean
+	local member = record.members[key]
+	return member ~= nil and now - member.seen >= AllianceConfig.SEEN_SECONDS
+end
+
+-- True when `key` is a member not seen for IDLE_SECONDS.
 function AllianceConfig.isIdle(record: Record, key: string, now: number): boolean
 	local member = record.members[key]
 	return member ~= nil and now - member.seen >= AllianceConfig.IDLE_SECONDS

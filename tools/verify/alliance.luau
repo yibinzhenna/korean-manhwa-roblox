@@ -542,6 +542,10 @@ do
 		equal(Config.isIdle(hall, "2", soon), false, "not idle before IDLE_SECONDS")
 		equal(Config.isIdle(hall, "2", soon + 1), true, "idle at IDLE_SECONDS")
 		equal(Config.isIdle(hall, "9", soon + 1), false, "a stranger is not idle")
+		equal(Config.isStale(hall, "2", NOW + Config.SEEN_SECONDS - 1), false, "a fresh mark is not written again")
+		equal(Config.isStale(hall, "2", NOW + Config.SEEN_SECONDS), true, "a day-old mark is written again")
+		equal(Config.isStale(hall, "9", soon), false, "a stranger has no mark")
+		check(Config.SEEN_SECONDS < Config.IDLE_SECONDS, "SEEN_SECONDS is not under IDLE_SECONDS")
 		Config.addPoints(hall, { ["2"] = 4 }, soon)
 		equal(hall.members["2"].seen, soon, "earning points marks the member as seen")
 		equal(hall.members["3"].seen, NOW, "another member's points do not")
@@ -1055,10 +1059,25 @@ do
 		equal(openIds(), `1:{count - 1}`, "the freed seat is listed")
 		equal(B.events[#B.events], "AllianceDismiss:1", "the dismissal is recorded")
 		equal(#B.last(late).members, count - 1, "the dismisser sees the member gone")
-		-- The dismissed player's save forgets the alliance, with no wait to join another.
-		B.act(poor, Actions.Refresh)
+		-- The dismissed player taps Leave on a board not yet refreshed: no alliance, and no wait to join another.
+		local writes = Config.sanitizeRecord(stored(1), clock)
+		lateNotice = B.act(poor, Actions.Leave)
+		equal(lateNotice and lateNotice.ok, false, "a dismissed player leaving")
 		equal(B.last(poor).id, 0, "the dismissed player keeps the alliance")
 		equal(B.last(poor).rejoinAt, 0, "the dismissed player waits to join again")
+		equal(
+			Config.memberCount(Config.sanitizeRecord(stored(1), clock)),
+			Config.memberCount(writes),
+			"that Leave changed the record"
+		)
+		-- A member who enters the game is seen again on every server, before earning a point.
+		check(Config.isIdle(Config.sanitizeRecord(stored(1), clock), "106", clock), "member 106 is not idle")
+		local back = A.join(106, "M6", OPEN, { alliance = { id = 1, week = WEEK, claimed = 0, leftAt = 0 } })
+		equal(A.last(back).id, 1, "the returning member keeps the alliance")
+		equal(Config.sanitizeRecord(stored(1), clock).members["106"].seen, clock, "entering the game marks the member")
+		lateNotice = B.act(late, Actions.Dismiss, "106")
+		equal(lateNotice and lateNotice.ok, false, "dismissing a member who just entered on another server")
+		check(Config.sanitizeRecord(stored(1), clock).members["106"] ~= nil, "a returning member was dismissed")
 		-- The store being down dismisses nobody.
 		storesFail = true
 		lateNotice = B.act(late, Actions.Dismiss, "105")
