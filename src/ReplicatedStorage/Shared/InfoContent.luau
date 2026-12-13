@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
 local RealmConfig = require(script.Parent.RealmConfig)
+local AllianceConfig = require(script.Parent.AllianceConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
 local FeatConfig = require(script.Parent.FeatConfig)
@@ -549,6 +550,25 @@ define("BossRush", function(): Entry
 			"Every day at midnight UTC the rush starts over with new bosses.",
 		},
 		tip = "Lost to the last boss? The first two wins are still yours for the day.",
+	}
+end)
+
+define("Alliance", function(): Entry
+	local last = AllianceConfig.Milestones[#AllianceConfig.Milestones]
+	return {
+		title = "Alliance",
+		what = `A band of up to {num(AllianceConfig.MAX_MEMBERS)} players who share one weekly goal.`,
+		how = {
+			`It opens once you clear story stage {num(AllianceConfig.UNLOCK_STAGE)}. Join an alliance with a free seat, or found your own for {num(
+				AllianceConfig.CREATE_COINS
+			)} Coins.`,
+			"Story wins, Tower floors, Boss Rush, Duels, Demon Raids and Expeditions earn points for you and your alliance.",
+			`Each milestone pays Gems once the alliance reaches it and you have earned your share of it (1/{num(
+				AllianceConfig.MAX_MEMBERS
+			)}). The last needs {num(last.points)} points.`,
+			"Points and milestones start over every Monday at midnight UTC.",
+		},
+		tip = `After leaving an alliance you wait {minutes(AllianceConfig.REJOIN_SECONDS)} before joining another. Milestones you claimed stay claimed for the week.`,
 	}
 end)
 

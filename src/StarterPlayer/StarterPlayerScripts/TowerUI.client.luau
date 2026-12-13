@@ -47,7 +47,8 @@ local RESYNC_SECONDS = 5
 -- board's header art. No images, no asset ids.
 local PLACEHOLDER_TOWER_ICON = "塔"
 local PLACEHOLDER_TOWER_BANNER = "萬劍塔"
-local BOARD_SIZE = Vector2.new(460, 686)
+-- 686 for the rows down to Today, plus the Alliance button under them.
+local BOARD_SIZE = Vector2.new(460, 686 + Viewport.TOUCH_MIN + 8)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
 local ROWS_TOP = 112
@@ -424,6 +425,22 @@ realmButton.Parent = board
 corner(realmButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(realmButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(realmButton, "Realm")
+
+-- Opens the 同盟 Alliance panel (AllianceUI), the guild with a shared weekly goal.
+local allianceButton = Instance.new("TextButton")
+allianceButton.Name = "Alliance"
+allianceButton.AutoButtonColor = false
+allianceButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+allianceButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + 3 * (Viewport.TOUCH_MIN + 8))
+allianceButton.BackgroundColor3 = Colors.LacquerLight
+allianceButton.FontFace = Faces.Button
+allianceButton.TextSize = TextSize.Small
+allianceButton.TextColor3 = CREAM
+allianceButton.Text = "Alliance"
+allianceButton.Parent = board
+corner(allianceButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(allianceButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(allianceButton, "Alliance")
 
 -- Opens the 日程 Today panel (AgendaUI): what is left to do and to claim across the modes. AgendaUI
 -- publishes how many of its rows are alerting; the count shows here and lights a dot on the Tower plaque.

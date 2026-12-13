@@ -63,6 +63,10 @@ AnalyticsFunnel.Events = {
 	MeridianOpened = "MeridianOpened",
 	-- A 秘境 Secret Realm floor was won. Value: the floor.
 	RealmFloor = "RealmFloor",
+	-- A player joined or founded a 同盟 Alliance. Value: 1.
+	AllianceJoin = "AllianceJoin",
+	-- A weekly 同盟 Alliance milestone was claimed. Value: the milestone.
+	AllianceClaim = "AllianceClaim",
 	-- The Train button levelled the deployed team. Value: the levels gained.
 	TeamTrain = "TeamTrain",
 	-- Refine all refined a hero's gear. Value: the refine levels bought.
