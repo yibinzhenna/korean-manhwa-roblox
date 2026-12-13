@@ -583,6 +583,19 @@ function BattleConfig.buildSquad(templates: { UnitTemplate }, level: number): { 
 	return squad
 end
 
+-- Multipliers on a squad's stats for one fight. 1 leaves a stat as it is.
+export type Boost = { atk: number, hp: number, def: number }
+
+-- Scales a freshly built squad in place, before the battle starts. Results are whole numbers.
+function BattleConfig.boostSquad(squad: { Unit }, boost: Boost)
+	for _, unit in squad do
+		unit.atk = math.floor(unit.atk * boost.atk)
+		unit.def = math.floor(unit.def * boost.def)
+		unit.maxHp = math.floor(unit.maxHp * boost.hp)
+		unit.hp = unit.maxHp
+	end
+end
+
 function BattleConfig.idleWaveSize(wave: number): number
 	return math.clamp(2 + math.ceil(wave / 2), 3, BattleConfig.MAX_SQUAD)
 end
