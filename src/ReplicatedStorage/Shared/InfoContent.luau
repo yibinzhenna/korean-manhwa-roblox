@@ -431,7 +431,7 @@ define("Heroes", function(): Entry
 		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first. Your {num(
 			HeroRoster.PASSING_MASTERS
 		)} highest heroes pass on power: every other hero fights at the level of the lowest of them.`,
-		`Sects counter each other for +{num(BattleConfig.COUNTER_BONUS * 100)}% damage: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
+		`Sects counter for +{num(BattleConfig.COUNTER_BONUS * 100)}% damage, marked "!": Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
 		`Heroes of one sect or one fighting style wake a bond: sect bonds at {listing(steps.Faction)} heroes, style bonds at {listing(
 			steps.Trait
 		)}. {example.name} gives {bonusText(low.bonus)} at {num(low.count)}, {bonusText(high.bonus)} at {num(

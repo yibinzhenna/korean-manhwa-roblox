@@ -2149,7 +2149,10 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		for _, hit in action.hits do
 			local view = views[hit.target]
 			if view and view.alive and action.kind ~= "heal" then
-				CombatFeelFX.number(hit.target, view.home, feelKind, hit.amount, hit.crit)
+				-- 相剋 the server has already added the bonus; this only marks the numeral.
+				local countered = hit.amount > 0
+					and BattleConfig.counterMultiplier(actor.snapshot.faction, view.snapshot.faction) > 1
+				CombatFeelFX.number(hit.target, view.home, feelKind, hit.amount, hit.crit, countered)
 				local stop = CombatFeelFX.impact(view, {
 					kind = feelKind,
 					amount = hit.amount,

@@ -51,12 +51,14 @@ export type NumberKind = "normal" | "crit" | "heal"
 
 export type NumberStyle = {
 	kind: NumberKind,
-	color: "cream" | "gold" | "jade",
+	color: "cream" | "gold" | "jade" | "ember",
 	-- Design pixels; CombatFeelFX multiplies by textScale so the size on screen never drops below it.
 	size: number,
 	-- Scale the numeral starts at before it settles to 1 (1 = no punch).
 	punch: number,
 	prefix: string,
+	-- "!" on a hit that landed on the sect the attacker counters (相剋), else "".
+	suffix: string,
 }
 
 export type BannerKind = "hero" | "boss"
@@ -85,6 +87,8 @@ CombatFeel.MAX_WASHES = 12
 CombatFeel.WASHES_PER_KILL = 3
 
 CombatFeel.MIN_TEXT_PIXELS = 15
+-- Follows the numeral of a hit on the sect the attacker counters. Plain ASCII: the numeral font has no hanzi.
+CombatFeel.COUNTER_MARK = "!"
 CombatFeel.NUMBER_SIZE = { normal = 24, crit = 34, heal = 24 }
 CombatFeel.PHONE_NUMBER_BOOST = 1.15
 CombatFeel.CRIT_PUNCH = 1.6
@@ -202,9 +206,22 @@ function CombatFeel.impact(blow: Blow, context: Context): Impact
 	}
 end
 
-function CombatFeel.numberStyle(kind: "hit" | "heal" | "skill", crit: boolean, reduceMotion: boolean): NumberStyle
+function CombatFeel.numberStyle(
+	kind: "hit" | "heal" | "skill",
+	crit: boolean,
+	reduceMotion: boolean,
+	counter: boolean?
+): NumberStyle
+	local suffix = if counter == true then CombatFeel.COUNTER_MARK else ""
 	if kind == "heal" then
-		return { kind = "heal", color = "jade", size = CombatFeel.NUMBER_SIZE.heal, punch = 1, prefix = "+" }
+		return {
+			kind = "heal",
+			color = "jade",
+			size = CombatFeel.NUMBER_SIZE.heal,
+			punch = 1,
+			prefix = "+",
+			suffix = "",
+		}
 	elseif crit then
 		return {
 			kind = "crit",
@@ -212,9 +229,17 @@ function CombatFeel.numberStyle(kind: "hit" | "heal" | "skill", crit: boolean, r
 			size = CombatFeel.NUMBER_SIZE.crit,
 			punch = if reduceMotion then 1 else CombatFeel.CRIT_PUNCH,
 			prefix = "",
+			suffix = suffix,
 		}
 	end
-	return { kind = "normal", color = "cream", size = CombatFeel.NUMBER_SIZE.normal, punch = 1, prefix = "" }
+	return {
+		kind = "normal",
+		color = if counter == true then "ember" else "cream",
+		size = CombatFeel.NUMBER_SIZE.normal,
+		punch = 1,
+		prefix = "",
+		suffix = suffix,
+	}
 end
 
 -- UIScale for text drawn inside the arena, which is itself scaled by `arenaScale` (under 1 on a phone).
