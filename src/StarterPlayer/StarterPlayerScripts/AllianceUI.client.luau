@@ -297,9 +297,19 @@ list.ScrollingDirection = Enum.ScrollingDirection.Y
 list.CanvasSize = UDim2.fromOffset(0, 0)
 list.Parent = board
 
-type ListRow = { root: Frame, name: TextLabel, value: TextLabel, join: TextButton, id: number }
+-- `id` is the alliance the row's button joins; `key` the idle member it dismisses. One of them at most.
+type ListRow = {
+	root: Frame,
+	name: TextLabel,
+	value: TextLabel,
+	join: TextButton,
+	id: number,
+	key: string,
+	armedAt: number,
+}
 local listRows: { ListRow } = {}
 local sendJoin: (number) -> ()
+local sendDismiss: (ListRow) -> ()
 for index = 1, AllianceConfig.MAX_MEMBERS do
 	local root = frame(
 		list,
@@ -337,10 +347,13 @@ for index = 1, AllianceConfig.MAX_MEMBERS do
 	join.Visible = false
 	join.Parent = root
 	corner(join, UITheme.Sizes.CornerRadiusSmall)
-	local row: ListRow = { root = root, name = name, value = value, join = join, id = 0 }
+	local row: ListRow =
+		{ root = root, name = name, value = value, join = join, id = 0, key = "", armedAt = -math.huge }
 	join.Activated:Connect(function()
 		if row.id > 0 then
 			sendJoin(row.id)
+		elseif row.key ~= "" then
+			sendDismiss(row)
 		end
 	end)
 	listRows[index] = row
@@ -408,6 +421,7 @@ local function renderList(s: Snapshot?)
 			end
 			shown = index
 			row.id = 0
+			row.key = ""
 			row.root.Visible = true
 			row.join.Visible = false
 			row.name.Text = `{index}. {AllianceConfig.name(entry.first, entry.last)} #{entry.id}`
@@ -424,11 +438,19 @@ local function renderList(s: Snapshot?)
 			end
 			shown = index
 			row.id = 0
+			-- An idle member's row has a Dismiss button in place of their points; a second tap confirms.
+			if row.key ~= member.key then
+				row.armedAt = -math.huge
+			end
+			row.key = if member.idle then member.key else ""
 			row.root.Visible = true
-			row.join.Visible = false
-			row.name.Text = `{index}. {member.name}{if member.leader then " · Leader" else ""}`
+			row.join.Visible = member.idle
+			row.join.Text = if os.clock() - row.armedAt < CONFIRM_SECONDS then "Sure?" else "Dismiss"
+			row.name.Text = `{index}. {member.name}{if member.leader then " · Leader" else ""}{if member.idle
+				then " · idle"
+				else ""}`
 			row.name.TextColor3 = if member.me then GOLD else CREAM
-			row.value.Visible = true
+			row.value.Visible = not member.idle
 			row.value.Text = formatNumber(member.points)
 		end
 	else
@@ -444,8 +466,10 @@ local function renderList(s: Snapshot?)
 			end
 			shown = index
 			row.id = entry.id
+			row.key = ""
 			row.root.Visible = true
 			row.join.Visible = true
+			row.join.Text = "Join"
 			row.name.Text =
 				`{AllianceConfig.name(entry.first, entry.last)} #{entry.id} · {entry.count}/{AllianceConfig.MAX_MEMBERS}`
 			row.name.TextColor3 = CREAM
@@ -455,6 +479,7 @@ local function renderList(s: Snapshot?)
 	for index = shown + 1, #listRows do
 		listRows[index].root.Visible = false
 		listRows[index].id = 0
+		listRows[index].key = ""
 	end
 	list.CanvasSize = UDim2.fromOffset(0, math.max(0, shown * (ROW_HEIGHT + ROW_GAP) - ROW_GAP))
 end
@@ -574,6 +599,21 @@ local function setOpen(open: boolean)
 	else
 		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
 	end
+end
+
+sendDismiss = function(row: ListRow)
+	local s = snapshot
+	local key = row.key
+	if not s or s.id <= 0 or key == "" then
+		return
+	end
+	if os.clock() - row.armedAt < CONFIRM_SECONDS then
+		row.armedAt = -math.huge
+		actionRemote:FireServer(Actions.Dismiss, key)
+	else
+		row.armedAt = os.clock()
+	end
+	renderList(snapshot)
 end
 
 sendJoin = function(id: number)
