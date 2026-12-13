@@ -424,7 +424,7 @@ define("Heroes", function(): Entry
 	local example = BondConfig.Bonds[1]
 	local low, high = example.tiers[1], example.tiers[#example.tiers]
 	local how = {
-		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes.`,
+		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first.`,
 		`Heroes of one sect or one fighting style wake a bond: sect bonds at {listing(steps.Faction)} heroes, style bonds at {listing(
 			steps.Trait
 		)}.`,

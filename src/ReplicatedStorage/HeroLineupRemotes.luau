@@ -50,6 +50,7 @@ HeroLineupRemotes.Actions = {
 	RemoveAll = "RemoveAll",
 	Auto = "Auto",
 	Level = "Level", -- (heroId, amount: 1 | 10 | "max")
+	TrainTeam = "TrainTeam", -- levels the deployed team, lowest hero first, as far as the Coins go
 	Gear = "Gear", -- (heroId, gearSlotId)
 	StarUp = "StarUp", -- (heroId)
 	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
