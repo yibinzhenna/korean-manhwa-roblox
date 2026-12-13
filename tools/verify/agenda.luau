@@ -257,6 +257,7 @@ local Feat = load(ReplicatedStorage.Shared.FeatConfig)
 local Bounty = load(ReplicatedStorage.BountyConfig)
 local Rush = load(ReplicatedStorage.Shared.BossRushConfig)
 local Realm = load(ReplicatedStorage.Shared.RealmConfig)
+local Alliance = load(ReplicatedStorage.Shared.AllianceConfig)
 local Duel = load(ReplicatedStorage.Shared.DuelConfig)
 local Raid = load(ReplicatedStorage.Shared.RaidConfig)
 
@@ -295,7 +296,11 @@ do
 		equal(entry.locked, false, `{entry.id} lock before any snapshot`)
 		check(type(entry.name) == "string" and #entry.name > 0 and #entry.name <= 16, `{entry.id} name`)
 	end
-	equal(table.concat(order, ","), "story,bounty,deal,tower,rush,realm,duel,raid,week,season,feat", "the rows")
+	equal(
+		table.concat(order, ","),
+		"story,bounty,deal,tower,rush,realm,duel,raid,alliance,week,season,feat",
+		"the rows"
+	)
 	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
 
 	-- What a first clear opens: only the stages that open something, each mode named once.
@@ -307,18 +312,19 @@ do
 			or stage == Duel.UNLOCK_STAGE
 			or stage == Raid.UNLOCK_STAGE
 			or stage == Realm.UNLOCK_STAGE
+			or stage == Alliance.UNLOCK_STAGE
 			or stage == Story.HARD_UNLOCK_STAGE
 		equal(line ~= nil, opens, `unlockNotice at stage {stage}`)
 		if line then
 			check(#line <= 80, `unlockNotice at stage {stage} is {#line} characters`)
-			for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Secret Realm", "Hard mode" } do
+			for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Secret Realm", "Alliance", "Hard mode" } do
 				if string.find(line, mode, 1, true) then
 					named[mode] = (named[mode] or 0) + 1
 				end
 			end
 		end
 	end
-	for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Secret Realm", "Hard mode" } do
+	for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Secret Realm", "Alliance", "Hard mode" } do
 		equal(named[mode], 1, `{mode} named by unlockNotice`)
 	end
 	equal(
@@ -326,7 +332,7 @@ do
 		"Now open: Boss Rush and Duels on the Tower board; Hard mode here.",
 		"unlockNotice at stage 10"
 	)
-	equal(Agenda.unlockNotice(20), "Now open: Demon Raid on the Tower board.", "unlockNotice at stage 20")
+	equal(Agenda.unlockNotice(20), "Now open: Demon Raid and Alliance on the Tower board.", "unlockNotice at stage 20")
 	equal(
 		Agenda.unlockNotice(Realm.UNLOCK_STAGE),
 		"Now open: Secret Realm on the Tower board.",
@@ -338,7 +344,17 @@ do
 		scripts ..= fs.readFile("src/StarterPlayer/StarterPlayerScripts/" .. name)
 	end
 	local remotes = ""
-	for _, name in { "BossRushRemotes", "DuelRemotes", "FeatRemotes", "RaidRemotes", "RealmRemotes", "StorylineRemotes" } do
+	for _, name in
+		{
+			"BossRushRemotes",
+			"DuelRemotes",
+			"FeatRemotes",
+			"RaidRemotes",
+			"RealmRemotes",
+			"AllianceRemotes",
+			"StorylineRemotes",
+		}
+	do
 		remotes ..= fs.readFile(`src/ReplicatedStorage/Shared/{name}.luau`)
 	end
 	for _, entry in items do
@@ -471,6 +487,42 @@ do
 	equal(row.count, 0, "bounty count with all claimed")
 	equal(row.alert, false, "bounty alert with all claimed")
 	equal(row.text, `{#Bounty.Bounties} of {#Bounty.Bounties} claimed today`, "bounty text with all claimed")
+end
+
+-- Alliance: locks, asks a player without one to join, counts points, alerts only for a milestone to claim.
+do
+	local function row(id: number, points: number, claimed: number, claimable: number, highest: number?): any
+		return byId(Agenda.build({
+			alliance = {
+				highestStage = highest or 60,
+				id = id,
+				points = points,
+				claimed = claimed,
+				claimable = claimable,
+			},
+		})).alliance
+	end
+	local locked = row(0, 0, 0, 0, Alliance.UNLOCK_STAGE - 1)
+	equal(locked.locked, true, "alliance lock below the unlock stage")
+	equal(locked.text, `Clear story stage {Alliance.UNLOCK_STAGE}`, "alliance lock text")
+	equal(locked.panel, "Alliance", "alliance panel")
+	local alone = row(0, 0, 0, 0)
+	equal(alone.locked, false, "alliance lock at the unlock stage")
+	equal(alone.alert, false, "alliance alert without an alliance")
+	equal(alone.text, "Join or found an alliance", "alliance text without an alliance")
+	local first = Alliance.Milestones[1]
+	local working = row(3, 12, 0, 0)
+	equal(working.alert, false, "alliance alert with nothing to claim")
+	equal(working.text, `12 of {first.points} points this week`, "alliance text with nothing to claim")
+	local ready = row(3, first.points, 0, 1)
+	equal(ready.alert, true, "alliance alert with a milestone to claim")
+	equal(ready.count, 1, "alliance count with a milestone to claim")
+	equal(ready.text, "1 milestone to claim", "alliance text with a milestone to claim")
+	equal(row(3, 9999, 1, 2).text, "2 milestones to claim", "alliance text with two milestones to claim")
+	local done = row(3, 9999, #Alliance.Milestones, 0)
+	equal(done.alert, false, "alliance alert with every milestone claimed")
+	equal(done.text, "Every milestone claimed this week", "alliance text with every milestone claimed")
+	equal(row(3, 0 / 0, -4, 0 / 0).alert, false, "alliance alert with junk")
 end
 
 -- Secret Realm: locks, counts floors, alerts only for a relic to pick.
@@ -765,7 +817,7 @@ do
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 14, "refresh requests, the two claims and the Expedition button")
+	equal(fires, 15, "refresh requests, the two claims and the Expedition button")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"
@@ -774,7 +826,7 @@ do
 		string.find(ui, "state.day = math.floor(now / SECONDS_PER_DAY)", 1, true) ~= nil,
 		"the board does not take the day from the server clock"
 	)
-	for _, key in { "bounty", "rush", "realm", "duel", "raid", "feat", "tower" } do
+	for _, key in { "bounty", "rush", "realm", "alliance", "duel", "raid", "feat", "tower" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
 	end
 	check(
