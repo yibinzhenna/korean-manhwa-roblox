@@ -59,6 +59,8 @@ AnalyticsFunnel.Events = {
 	ExpeditionClaim = "ExpeditionClaim",
 	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
 	ShardExchange = "ShardExchange",
+	-- 參悟 A hero's technique was studied to a new rank. Value: the rank reached.
+	TechniqueStudied = "TechniqueStudied",
 	-- 陣法 The team changed to another battle formation. Value: the FormationConfig index.
 	FormationSet = "FormationSet",
 	-- 散功 A hero was reset to Lv 1 for a refund. Value: the level it was reset from.

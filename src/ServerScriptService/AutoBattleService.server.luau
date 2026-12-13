@@ -31,6 +31,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local HeroPassives = require(ReplicatedStorage.Shared.HeroPassives)
@@ -163,6 +164,7 @@ local function sanitizeEntry(entry: unknown): UnitTemplate?
 		atk = atk,
 		def = def,
 		spd = spd,
+		mastery = Techniques.sanitizeMastery(raw.mastery),
 	}
 end
 

@@ -43,6 +43,7 @@ local StageConfig = require(ReplicatedStorage.StageConfig)
 local SummoningConfig = require(script.Parent.SummoningConfig)
 local Summons = require(script.Parent.Summons)
 local TowerConfig = require(script.Parent.TowerConfig)
+local Techniques = require(script.Parent.Techniques)
 
 export type Entry = {
 	title: string,
@@ -453,7 +454,9 @@ define("Heroes", function(): Entry
 		title = "Heroes",
 		what = "Your roster. Choose who fights for you in the arena and the story.",
 		how = how,
-		tip = "Press Bonds to choose a battle formation and to see how close each bond is to waking.",
+		tip = `Press Bonds for formations and bonds. A hero's Arts tab studies their technique: +{num(
+			Techniques.MASTERY_POWER * 100
+		)}% power a rank, up to {num(Techniques.MAX_MASTERY)} ranks.`,
 	}
 end)
 

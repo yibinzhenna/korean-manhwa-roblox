@@ -8,10 +8,13 @@
 -- for reading only: nothing is paid or lost from it, so a challenger gains nothing by filling one.
 -- Every call is protected; a store failure only means an entry is missing or the list is empty.
 
-local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local StudioStores = require(script.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 local DuelLog = {}
 

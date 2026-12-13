@@ -14,7 +14,6 @@
 -- Attempts come back at 00:00 UTC and points start over each TowerConfig week, both lazily
 -- (DuelConfig.rollover). The week's points are reported to the "duel" Rankings board.
 
-local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +29,10 @@ local DuelLog = require(script.Parent.DuelLog)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
+local StudioStores = require(script.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 local SECTION_NAME = "duels"
 local STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE
@@ -182,7 +185,7 @@ local function readRivals(
 		end
 		local store = DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE)
 		for _, key in DuelConfig.pickRivals(keys, selfKey, roll // 2, DuelConfig.RIVAL_COUNT) do
-			local defense = DuelConfig.sanitizeDefense(store:GetAsync(key))
+			local defense = DuelConfig.sanitizeDefense((store:GetAsync(key)))
 			if defense then
 				table.insert(found, defense)
 				keysOf[defense] = key

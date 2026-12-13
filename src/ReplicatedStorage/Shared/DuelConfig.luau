@@ -16,6 +16,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local TowerConfig = require(script.Parent.TowerConfig)
 
 local DuelConfig = {
@@ -164,6 +165,7 @@ function DuelConfig.sanitizeTemplate(entry: unknown): BattleConfig.UnitTemplate?
 		atk = atk,
 		def = positiveNumber(raw.def) or 0,
 		spd = positiveNumber(raw.spd) or 100,
+		mastery = Techniques.sanitizeMastery(raw.mastery),
 	}
 end
 
