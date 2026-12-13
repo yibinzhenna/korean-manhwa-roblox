@@ -509,10 +509,11 @@ local function onCoinsChanged()
 	if not step or step.kind ~= "goldGained" then
 		return
 	end
-	if goldBaseline == nil then
-		goldBaseline = coins
-	elseif coins > goldBaseline then
+	-- Coins spent during the step lower the mark, so the next Coins earned still count.
+	if goldBaseline ~= nil and coins > goldBaseline then
 		report(step)
+	else
+		goldBaseline = coins
 	end
 	updateStatus(step)
 end
