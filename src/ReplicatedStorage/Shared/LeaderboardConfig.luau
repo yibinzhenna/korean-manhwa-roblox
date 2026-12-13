@@ -70,7 +70,7 @@ LeaderboardConfig.Boards = {
 	{
 		id = "power",
 		title = "Power",
-		caption = "Strongest team (team power).",
+		caption = "Highest team power ever reached.",
 		unit = "",
 		store = "RankPowerV1",
 		weekly = false,

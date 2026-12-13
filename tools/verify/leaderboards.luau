@@ -552,6 +552,8 @@ end
 
 do
 	local server = fs.readFile("src/ServerScriptService/Leaderboards/Leaderboards.server.luau")
+	local _, listeners = string.gsub(server, "GetAttributeChangedSignal%(POWER_ATTRIBUTE%)", "")
+	equal(listeners, 1, "the power attribute is listened to once per player")
 	for _, needle in
 		{
 			"local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.CP",
