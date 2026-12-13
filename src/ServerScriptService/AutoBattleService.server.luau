@@ -307,6 +307,7 @@ end
 local function sync(player: Player, state: PlayerState)
 	local squad = buildAllies(player, state)
 	local power = teamPower(squad)
+	-- Also named in HeroLineupRemotes.Attributes.BattlePower, for the panels and the Power ranking.
 	player:SetAttribute("BattleTeamPower", power)
 	player:SetAttribute("BattleHighestStage", state.highestCleared)
 	player:SetAttribute("BattleSquadLevel", state.level)
