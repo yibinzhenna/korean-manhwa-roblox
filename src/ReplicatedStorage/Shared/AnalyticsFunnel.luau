@@ -94,6 +94,8 @@ AnalyticsFunnel.Events = {
 	RaidJointClaim = "RaidJointClaim",
 	-- Value: held challenges paid for.
 	DuelHoldClaim = "DuelHoldClaim",
+	-- Value: the weekly rank (DuelConfig.RANKS index) reached and paid.
+	DuelRank = "DuelRank",
 	-- An Avenge duel was fought, won or lost.
 	DuelAvenge = "DuelAvenge",
 	-- Feats board claims. Value: the track tier claimed / 1 per weekly task / season tiers claimed.

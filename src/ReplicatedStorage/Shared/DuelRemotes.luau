@@ -29,6 +29,8 @@ export type Snapshot = {
 	unlocked: boolean,
 	attemptsLeft: number,
 	points: number,
+	-- 段位 The rank the week's points have reached (DuelConfig.RANKS index).
+	rank: number,
 	power: number,
 	rivals: { Rival },
 	-- os.time() values; 0 when there is nothing to wait for.

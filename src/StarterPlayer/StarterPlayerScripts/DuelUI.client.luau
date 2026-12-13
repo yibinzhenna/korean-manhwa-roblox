@@ -397,7 +397,7 @@ local function renderClock()
 		then "Locked"
 		elseif s.attemptsLeft > 0 then `{s.attemptsLeft} / {DuelConfig.DAILY_ATTEMPTS}`
 		else `0 · back in {formatDuration(s.resetsAt - Workspace:GetServerTimeNow())}`
-	pointsValue.Text = formatNumber(s.points)
+	pointsValue.Text = `{formatNumber(s.points)} · {DuelConfig.describeRank(s.points)}`
 	local wait = secondsUntil(s.rerollEndsAt)
 	local canReroll = s.unlocked and not s.fighting and wait <= 0
 	rerollButton.Text = if not s.unlocked

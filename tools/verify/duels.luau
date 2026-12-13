@@ -553,6 +553,49 @@ do
 	equal(Duel.rollover(save, Tower.getResetTime(NOW)), true, "rollover at the weekly reset")
 	check(save.points == 0 and save.weekId == WEEK + 1, "a new week did not zero the points")
 
+	-- 段位 Ranks.
+	local ranks = Duel.RANKS
+	check(#ranks >= 3, "at least three ranks")
+	check(ranks[1].points == 0 and ranks[1].gems == 0, "rank 1 is where the week starts and pays nothing")
+	local weekGems = 0
+	for index = 2, #ranks do
+		check(ranks[index].points > ranks[index - 1].points, `rank {index}: points do not rise`)
+		check(ranks[index].gems > ranks[index - 1].gems, `rank {index}: Gems do not rise`)
+		check(ranks[index].name ~= "" and #ranks[index].name <= 14, `rank {index}: name`)
+		equal(Duel.rank(ranks[index].points - 1), index - 1, `one point under rank {index}`)
+		equal(Duel.rank(ranks[index].points), index, `the points of rank {index}`)
+		weekGems += ranks[index].gems
+	end
+	check(
+		ranks[#ranks].points <= Duel.DAILY_ATTEMPTS * 7 * Duel.TIER_POINTS[2],
+		"the highest rank must be within a week of even wins"
+	)
+	equal(Duel.rankGems(1, #ranks), weekGems, "Gems for every rank")
+	equal(Duel.rankGems(1, 1), 0, "Gems for no new rank")
+	equal(Duel.rankGems(2, 3), ranks[3].gems, "Gems for one rank")
+	equal(Duel.rankGems(1, 99), weekGems, "Gems past the last rank")
+	for _, junk in { -5, 0 / 0, "x", false } :: { any } do
+		equal(Duel.rank(junk), 1, `rank of {tostring(junk)}`)
+	end
+	equal(Duel.rank(math.huge), 1, "rank of infinite points")
+	equal(Duel.rank(1e9), #ranks, "rank of the most points")
+	equal(Duel.nextRank(0), ranks[2], "the rank after the first")
+	equal(Duel.nextRank(ranks[#ranks].points), nil, "the rank after the last")
+	equal(Duel.describeRank(0), `{ranks[1].name} · {ranks[2].name} at {ranks[2].points}`, "describeRank at 0")
+	equal(Duel.describeRank(1e9), ranks[#ranks].name, "describeRank at the top")
+	equal(Duel.defaultSave().rank, 1, "the default rank")
+	equal(Duel.sanitize({ weekId = WEEK, points = ranks[3].points }, NOW).rank, 1, "a save from before ranks")
+	equal(Duel.sanitize({ weekId = WEEK, points = ranks[3].points, rank = 3 }, NOW).rank, 3, "a paid rank")
+	equal(Duel.sanitize({ weekId = WEEK, points = ranks[2].points, rank = 5 }, NOW).rank, 2, "a rank never earned")
+	equal(Duel.sanitize({ weekId = WEEK, points = 500, rank = -3 }, NOW).rank, 1, "a rank under the first")
+	equal(Duel.sanitize({ weekId = WEEK, points = 500, rank = 0 / 0 }, NOW).rank, 1, "a rank that is no number")
+	equal(Duel.sanitize({ weekId = WEEK + 1, points = 500, rank = 4 }, NOW).rank, 1, "a rank from a future week")
+	local ranked = { dayId = TODAY, attempts = 0, weekId = WEEK, points = 200, holds = 0, holdAt = 0, rank = 3 }
+	Duel.rollover(ranked, Duel.getResetTime(NOW))
+	equal(ranked.rank, if Tower.getWeekId(Duel.getResetTime(NOW)) == WEEK then 3 else 1, "the rank over midnight")
+	Duel.rollover(ranked, Tower.getResetTime(NOW))
+	equal(ranked.rank, 1, "the rank after the weekly reset")
+
 	local plan = { dayId = TODAY, attempts = 0, weekId = WEEK, points = 0 }
 	equal(Duel.planAttempt(plan, Duel.UNLOCK_STAGE - 1, nil, NOW), "locked", "an attempt under the unlock stage")
 	equal(Duel.planAttempt(plan, 50, nil, NOW), nil, "the first attempt")
@@ -1082,7 +1125,17 @@ do
 			{ dayId = Duel.getDayId(clock), attempts = 0, weekId = Tower.getWeekId(clock), points = 100 }
 		)
 		equal(last(champion).points, 100, "saved points on load")
+		-- 段位 A save from before ranks is paid for the rank its points hold, once, when the board opens.
+		local before = granted.gems
 		send(champion, Actions.Refresh)
+		local opened, openNotice = last(champion)
+		equal(opened.rank, Duel.rank(100), "the rank on the board")
+		equal(granted.gems, before + Duel.rankGems(1, Duel.rank(100)), "Gems for the rank already held")
+		check(openNotice and openNotice.ok == true, "no notice for the rank already held")
+		equal(saved(champion).rank, Duel.rank(100), "the saved rank")
+		clock += 1
+		send(champion, Actions.Refresh)
+		equal(granted.gems, before + Duel.rankGems(1, Duel.rank(100)), "a rank was paid twice")
 		local total = 100
 		for slot = 1, RIVALS do
 			total += Duel.TIER_POINTS[last(champion).rivals[slot].tier]
@@ -1091,11 +1144,38 @@ do
 		end
 		local snapshot = last(champion)
 		equal(snapshot.points, total, "points after beating all three")
+		equal(snapshot.rank, Duel.rank(total), "the rank after beating all three")
+		equal(saved(champion).rank, Duel.rank(total), "the saved rank after beating all three")
 		equal(#snapshot.rivals, RIVALS, "rivals after beating all three")
 		for slot, rival in snapshot.rivals do
 			equal(rival.beaten, false, `new rival {slot} starts beaten`)
 		end
 		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS - RIVALS, "attempts after beating all three")
+	end
+
+	-- 段位 A win that crosses a rank pays that rank's Gems with the duel's, and says so.
+	do
+		nextOutcome = "victory"
+		local riser = join("riser", 60, 30, {
+			dayId = Duel.getDayId(clock),
+			attempts = 0,
+			weekId = Tower.getWeekId(clock),
+			points = Duel.RANKS[2].points - 1,
+			rank = 1,
+		})
+		send(riser, Actions.Refresh)
+		local tier = last(riser).rivals[1].tier
+		local gems = granted.gems
+		clock += COOLDOWN
+		send(riser, Actions.Attempt, 1)
+		local snapshot, notice = last(riser)
+		equal(snapshot.rank, 2, "the rank after crossing")
+		equal(granted.gems, gems + Duel.TIER_GEMS[tier] + Duel.RANKS[2].gems, "Gems after crossing a rank")
+		check(
+			notice and string.find(notice.message, `Rank reached: {Duel.RANKS[2].name}`, 1, true) ~= nil,
+			"the notice must name the rank reached"
+		)
+		equal(saved(riser).rank, 2, "the saved rank after crossing")
 	end
 
 	-- The arena cannot run the fight: the attempt is not spent.
