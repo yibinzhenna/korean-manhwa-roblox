@@ -624,9 +624,11 @@ define("Feats", function(): Entry
 		how = {
 			`There are {num(#FeatConfig.Tracks)} tracks, each with rising goals. Claim them in order. Progress never falls.`,
 			`This Week holds {num(#FeatConfig.Tasks)} weekly tasks. They start over every Monday at midnight UTC.`,
-			`Season: fights and summons earn points, up to {num(FeatConfig.SEASON_DAILY_POINTS)} a day. Every {num(
-				FeatConfig.SEASON_TIER_POINTS
-			)} points is a tier with a reward, {num(FeatConfig.SEASON_TIERS)} tiers in all.`,
+			`Season: fights, Secret Realm floors, your Inner Demon and summons earn points, up to {num(
+				FeatConfig.SEASON_DAILY_POINTS
+			)} a day. Every {num(FeatConfig.SEASON_TIER_POINTS)} points is a tier with a reward, {num(
+				FeatConfig.SEASON_TIERS
+			)} tiers in all.`,
 			`A season lasts {num(FeatConfig.SEASON_WEEKS)} weeks. Claim its rewards before it ends.`,
 		},
 		tip = "What you did before Feats arrived already counts for Story, Hard and Dao Seals.",
