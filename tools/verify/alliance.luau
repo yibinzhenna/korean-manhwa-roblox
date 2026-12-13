@@ -152,6 +152,8 @@ local storesFail = false
 local storeCalls = { get = 0, update = 0 }
 -- Runs once inside the next UpdateAsync, before its transform: another server getting in first.
 local beforeUpdate: (() -> ())? = nil
+-- Runs once after the next UpdateAsync has written: the write coming back late.
+local afterUpdate: (() -> ())? = nil
 local function copy(value: any): any
 	if type(value) ~= "table" then
 		return value
@@ -189,6 +191,11 @@ local DataStoreService = {
 				return nil
 			end
 			data[key] = copy(result)
+			local late = afterUpdate
+			if late then
+				afterUpdate = nil
+				late()
+			end
 			return copy(result)
 		end
 		return store
@@ -799,6 +806,22 @@ do
 	notice = B.act(poor, Actions.Claim)
 	equal(notice and notice.ok, true, "claiming in the new week")
 	equal(B.gems[poor], 2 * first.gems, "the new week's Gems")
+
+	-- The week turns while a claim's points are on their way to the store: last week's points pay nothing.
+	do
+		local late = seated[4]
+		B.progress(late, "storyWin", first.points)
+		B.round()
+		local paid = B.gems[late]
+		B.progress(late, "storyWin", 1)
+		afterUpdate = function()
+			clock += 7 * DAY
+		end
+		local lateNotice = B.act(late, Actions.Claim)
+		equal(afterUpdate, nil, "the claim did not write its points")
+		equal(lateNotice and lateNotice.ok, false, "last week's points claim the new week's milestone")
+		equal(B.gems[late], paid, "last week's points are paid in the new week")
+	end
 end
 
 -- Wiring ----------------------------------------------------------------------------------------------------

@@ -454,7 +454,12 @@ local function claim(player: Player, save: AllianceConfig.SaveData)
 		sync(player, { ok = false, message = "The alliance hall is closed. Try again later." })
 		return
 	end
-	AllianceConfig.rollover(save, os.time())
+	local now = os.time()
+	AllianceConfig.rollover(save, now)
+	-- The points were read before the week turned: they do not count for the new week's milestones.
+	if record then
+		AllianceConfig.rollRecord(record, now)
+	end
 	local milestone, refusal = AllianceConfig.planClaim(save, record, key)
 	if not milestone then
 		local nextMilestone = AllianceConfig.Milestones[save.claimed + 1]
