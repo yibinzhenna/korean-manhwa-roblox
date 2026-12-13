@@ -161,6 +161,13 @@ local tracks: { Track } = {
 		goal = "Sign in on {n} days",
 		thresholds = { 7, 30, 60, 100, 200, 365 },
 	},
+	-- Counts expeditions claimed after the track was added.
+	{
+		id = "expedition",
+		title = "Far Roads",
+		goal = "Bring home {n} expeditions",
+		thresholds = { 3, 10, 30, 60, 120, 240 },
+	},
 }
 
 local byId: { [string]: Track } = {}
