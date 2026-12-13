@@ -170,7 +170,9 @@ do
 
 	-- A missed week does not set the cycle back, and pays one gift, not seven.
 	local away = { dayId = TODAY - 9, count = 3 }
-	equal(Config.claim(away, NOW), Rewards[4], "back after 9 days: the next day of the cycle")
+	local returned: any = Config.claim(away, NOW)
+	equal(returned and returned.gems, Rewards[4].gems + Config.RETURN.gems, "back after 9 days: Gems")
+	equal(returned and returned.edicts, Rewards[4].edicts + Config.RETURN.edicts, "back after 9 days: Edicts")
 	equal(Config.claim(away, NOW), nil, "back after 9 days: one gift only")
 	equal(away.count, 4, "back after 9 days: count")
 
@@ -182,6 +184,50 @@ do
 	local full = { dayId = TODAY - 1, count = Config.MAX_COUNT }
 	check(Config.claim(full, NOW) ~= nil, "claim at the count cap")
 	equal(full.count, Config.MAX_COUNT, "the count stops at its cap")
+end
+
+-- 重出江湖 Return gift -------------------------------------------------------------------------------------
+
+do
+	check(Config.RETURN_DAYS >= 2 and Config.RETURN_DAYS % 1 == 0, "RETURN_DAYS")
+	check(Config.RETURN.gems > 0 and Config.RETURN.gems <= 100 and Config.RETURN.gems % 1 == 0, "RETURN Gems")
+	check(Config.RETURN.edicts >= 0 and Config.RETURN.edicts <= 2 and Config.RETURN.edicts % 1 == 0, "RETURN Edicts")
+	-- Coming back every RETURN_DAYS days skips at least a whole cycle less one sign-in, which must pay more
+	-- Gems and no fewer Edicts than the return gift.
+	check(Config.RETURN_DAYS - 1 >= #Rewards - 1, "the return gift needs less than a cycle away")
+	check(Config.RETURN.gems < totalGems - Rewards[#Rewards].gems, "the return gift pays more Gems than a cycle")
+	check(Config.RETURN.edicts <= totalEdicts, "the return gift pays more Edicts than a cycle")
+	check(not Config.returning(Config.defaultSave(), NOW), "a first sign-in is a return")
+	for gap = 0, 12 do
+		local save = { dayId = TODAY - gap, count = 2 }
+		equal(Config.returning(save, NOW), gap >= Config.RETURN_DAYS, `returning after {gap} days`)
+		local reward: any = Config.claim(save, NOW)
+		if gap == 0 then
+			equal(reward, nil, "no second gift today")
+		elseif gap < Config.RETURN_DAYS then
+			equal(reward, Rewards[3], `gift after {gap} days`)
+		else
+			equal(reward.gems, Rewards[3].gems + Config.RETURN.gems, `Gems after {gap} days`)
+			equal(reward.edicts, Rewards[3].edicts + Config.RETURN.edicts, `Edicts after {gap} days`)
+		end
+		check(not Config.returning(save, NOW), `still returning after the claim ({gap} days)`)
+	end
+	-- The table rows are never changed by a return.
+	local before = Rewards[7].gems
+	local gift = Config.gift(7, true)
+	equal(Rewards[7].gems, before, "gift must not change the table")
+	equal(Config.gift(7, false), Rewards[7], "gift without a return")
+	for count = 0, 15 do
+		local text = Config.describe(count, true, true)
+		check(#text <= 52, `returning describe({count}) is {#text} characters: "{text}"`)
+		check(string.find(text, "Welcome back", 1, true) ~= nil, `returning describe({count}): "{text}"`)
+		check(
+			string.find(text, Config.formatReward(Config.gift(count % 7 + 1, true)), 1, true) ~= nil,
+			`returning describe({count}) names the gift: "{text}"`
+		)
+		equal(Config.describe(count, false, true), Config.describe(count, false), "a taken gift is not a return")
+	end
+	equal(Config.formatReward(gift), `{gift.gems} Gems, {gift.edicts} Edicts`, "formatReward with two Edicts")
 end
 
 -- describe ---------------------------------------------------------------------------------------------
@@ -236,7 +282,21 @@ check(has(schema, "signIn = SignInConfig.sanitize(data.signIn, os.time())"), "Pr
 
 local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
 check(has(ui, "SignInRemotes.Actions.Claim"), "the Today board must offer the claim")
-check(has(ui, "SignInConfig.describe(snapshot.count, snapshot.claimable)"), "the Today board must show the day")
+check(
+	has(ui, "SignInConfig.describe(snapshot.count, snapshot.claimable, snapshot.returning)"),
+	"the Today board must show the day"
+)
+check(
+	has(server, "returning = SignInConfig.canClaim(save, now) and SignInConfig.returning(save, now)"),
+	"the server must report a waiting return gift"
+)
+local returnAt = string.find(server, "local returning = SignInConfig.returning(save, os.time())", 1, true)
+check(returnAt ~= nil and claimAt ~= nil and returnAt < claimAt, "the return must be read before the claim")
+check(has(server, 'AnalyticsHook.record(player, "SignInReturn", 1)'), "a return gift is not recorded")
+check(
+	has(fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau"), 'SignInReturn = "SignInReturn"'),
+	"SignInReturn is not an analytics event"
+)
 check(has(ui, "SignInRemotes.Actions.Refresh"), "the Today board must ask for the day")
 check(has(ui, "(if signInWaiting then 1 else 0)"), "a waiting gift must light the dot")
 local _, fires =

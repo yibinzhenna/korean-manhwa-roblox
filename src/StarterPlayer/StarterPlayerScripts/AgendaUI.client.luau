@@ -426,7 +426,7 @@ local function renderSignIn()
 	end
 	-- A snapshot from before midnight says nothing about today; the daily resync replaces it.
 	signInWaiting = snapshot.claimable and Workspace:GetServerTimeNow() < snapshot.resetsAt
-	signInText.Text = SignInConfig.describe(snapshot.count, snapshot.claimable)
+	signInText.Text = SignInConfig.describe(snapshot.count, snapshot.claimable, snapshot.returning)
 	signInText.TextColor3 = if signInWaiting then GOLD else DIM
 	signInButton.BackgroundColor3 = if signInWaiting then Colors.Cinnabar else Colors.LacquerHover
 	signInButton.TextColor3 = if signInWaiting then CREAM else DIM
