@@ -584,6 +584,19 @@ do
 	equal(Duel.describeRank(0), `{ranks[1].name} · {ranks[2].name} at {ranks[2].points}`, "describeRank at 0")
 	equal(Duel.describeRank(1e9), ranks[#ranks].name, "describeRank at the top")
 	equal(Duel.defaultSave().rank, 1, "the default rank")
+	-- 心魔
+	equal(Duel.defaultSave().demonDay, 0, "the default demon day")
+	equal(Duel.sanitize({ dayId = TODAY, attempts = 0 }, NOW).demonDay, 0, "a save from before the demon")
+	equal(Duel.sanitize({ demonDay = TODAY }, NOW).demonDay, TODAY, "a demon beaten today")
+	equal(Duel.sanitize({ demonDay = TODAY - 3 }, NOW).demonDay, TODAY - 3, "a demon beaten days ago")
+	for _, junk in { TODAY + 1, 0, -1, 1.5, 0 / 0, math.huge, "x", {} } :: { any } do
+		equal(Duel.sanitize({ demonDay = junk }, NOW).demonDay, 0, `demon day {tostring(junk)}`)
+	end
+	check(Duel.demonReady(Duel.defaultSave(), NOW), "the demon on a new save")
+	check(not Duel.demonReady(Duel.sanitize({ demonDay = TODAY }, NOW), NOW), "the demon beaten today")
+	check(Duel.demonReady(Duel.sanitize({ demonDay = TODAY }, NOW), Duel.getResetTime(NOW)), "the demon tomorrow")
+	check(Duel.DEMON_GEMS > 0 and Duel.DEMON_GEMS % 1 == 0, "the demon's Gems")
+	check(#Duel.DEMON_NAME > 0 and #Duel.DEMON_NAME <= Duel.MAX_NAME_LENGTH, "the demon's name")
 	equal(Duel.sanitize({ weekId = WEEK, points = ranks[3].points }, NOW).rank, 1, "a save from before ranks")
 	equal(Duel.sanitize({ weekId = WEEK, points = ranks[3].points, rank = 3 }, NOW).rank, 3, "a paid rank")
 	equal(Duel.sanitize({ weekId = WEEK, points = ranks[2].points, rank = 5 }, NOW).rank, 2, "a rank never earned")
@@ -1115,6 +1128,49 @@ do
 		equal(saved(hero).points, 0, "saved points after the weekly reset")
 	end
 
+	-- 心魔 Inner Demon: the player's own team, once a day, for Gems and no duel.
+	do
+		local today = Duel.getDayId(clock)
+		local seeker =
+			join("seeker", 60, 30, { dayId = today, attempts = 0, weekId = Tower.getWeekId(clock), points = 0 })
+		send(seeker, Actions.Refresh)
+		equal(last(seeker).demonReady, true, "the demon on a save from before it")
+		local fought, gems = #fights, granted.gems
+		nextOutcome = "defeat"
+		clock += COOLDOWN
+		send(seeker, Actions.Demon)
+		equal(#fights, fought + 1, "the demon was not fought")
+		equal(last(seeker).demonReady, true, "a lost demon fight ended the day's demon")
+		equal(granted.gems, gems, "a lost demon fight paid")
+		equal(last(seeker).attemptsLeft, Duel.DAILY_ATTEMPTS, "the demon spent a duel")
+		clock += 1
+		send(seeker, Actions.Demon)
+		equal(#fights, fought + 1, "the demon ignored the duel cooldown")
+		nextOutcome = "victory"
+		clock += COOLDOWN
+		send(seeker, Actions.Demon)
+		equal(#fights, fought + 2, "the demon was not fought again")
+		local won, wonNotice = last(seeker)
+		equal(won.demonReady, false, "the demon after it was beaten")
+		equal(granted.gems, gems + Duel.DEMON_GEMS, "Gems for the demon")
+		check(wonNotice and wonNotice.ok == true, "no notice for the beaten demon")
+		equal(won.points, 0, "the demon paid points")
+		equal(won.attemptsLeft, Duel.DAILY_ATTEMPTS, "the beaten demon spent a duel")
+		equal(saved(seeker).demonDay, today, "the saved demon day")
+		clock += COOLDOWN
+		send(seeker, Actions.Demon)
+		equal(#fights, fought + 2, "the demon was fought twice in a day")
+		equal(granted.gems, gems + Duel.DEMON_GEMS, "the demon paid twice")
+		clock = Duel.getResetTime(clock) + 5
+		send(seeker, Actions.Refresh)
+		equal(last(seeker).demonReady, true, "the demon after midnight")
+		local locked = join("demonLocked", Duel.UNLOCK_STAGE - 1, 5, nil)
+		clock += COOLDOWN
+		send(locked, Actions.Demon)
+		equal(#fights, fought + 2, "a locked player fought the demon")
+		equal(last(locked).demonReady, false, "the demon while Duels are locked")
+	end
+
 	-- Beating all three rolls new rivals without a request.
 	do
 		nextOutcome = "victory"
@@ -1379,6 +1435,7 @@ do
 	equal(kept.holdAt, now - 5, "a new day keeps holdAt")
 	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/DuelUI.client.luau")
 	check(string.find(ui, "Actions.ClaimHolds", 1, true) ~= nil, "DuelUI does not send ClaimHolds")
+	check(string.find(ui, "Actions.Demon", 1, true) ~= nil, "DuelUI does not send Demon")
 	check(string.find(ui, "holds * DuelConfig.HOLD_GEMS", 1, true) ~= nil, "DuelUI does not show the hold reward")
 end
 

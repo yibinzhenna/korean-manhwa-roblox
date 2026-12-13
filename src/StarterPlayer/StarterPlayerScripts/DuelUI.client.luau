@@ -299,16 +299,31 @@ local pointsValue = row(2, "Points this week")
 local rerollButton = Instance.new("TextButton")
 rerollButton.Name = "Reroll"
 rerollButton.AutoButtonColor = false
-rerollButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+rerollButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
 rerollButton.Position = UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
 rerollButton.BackgroundColor3 = Colors.LacquerHover
 rerollButton.FontFace = Faces.Button
-rerollButton.TextSize = TextSize.Button
+rerollButton.TextSize = TextSize.Small
 rerollButton.TextColor3 = CREAM
 rerollButton.Text = "Seek new rivals"
 rerollButton.Parent = board
 corner(rerollButton, UITheme.Sizes.CornerRadiusSmall)
 MurimFrame.button(rerollButton, { textStroke = true })
+
+-- 心魔 Fights the player's own team once a day for DuelConfig.DEMON_GEMS.
+local demonButton = Instance.new("TextButton")
+demonButton.Name = "Demon"
+demonButton.AutoButtonColor = false
+demonButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
+demonButton.Position = UDim2.new(0.5, 4, 0, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
+demonButton.BackgroundColor3 = Colors.LacquerHover
+demonButton.FontFace = Faces.Button
+demonButton.TextSize = TextSize.Small
+demonButton.TextColor3 = DIM
+demonButton.Text = DuelConfig.DEMON_NAME
+demonButton.Parent = board
+corner(demonButton, UITheme.Sizes.CornerRadiusSmall)
+MurimFrame.button(demonButton, { textStroke = true })
 
 -- 戰書 Challenges to the player's saved team while they were away, newest first.
 local logStrip = frame(
@@ -373,9 +388,15 @@ local function canDuel(s: Snapshot, slot: number): boolean
 		and secondsUntil(s.cooldownEndsAt) <= 0
 end
 
+local function canFaceDemon(s: Snapshot): boolean
+	return s.unlocked and s.demonReady and not s.fighting and secondsUntil(s.cooldownEndsAt) <= 0
+end
+
 local function renderClock()
 	local s = snapshot
 	if not s then
+		demonButton.Text = DuelConfig.DEMON_NAME
+		demonButton.TextColor3 = DIM
 		attemptsValue.Text = "..."
 		pointsValue.Text = "..."
 		rerollButton.Text = "Seek new rivals"
@@ -405,6 +426,12 @@ local function renderClock()
 		elseif wait > 0 then `New rivals in {wait}s`
 		else "Seek new rivals"
 	rerollButton.TextColor3 = if canReroll then CREAM else DIM
+	demonButton.Text = if not s.unlocked
+		then DuelConfig.DEMON_NAME
+		elseif not s.demonReady then "Demon quiet today"
+		elseif not s.fighting and rest > 0 then `{DuelConfig.DEMON_NAME} {rest}s`
+		else `{DuelConfig.DEMON_NAME} · {DuelConfig.DEMON_GEMS} Gems`
+	demonButton.TextColor3 = if canFaceDemon(s) then CREAM else DIM
 end
 
 -- The log line the Avenge button duels back: the newest one that can be, or nil.
@@ -540,6 +567,13 @@ avengeButton.Activated:Connect(function()
 	local line = if s then avengeLine(s) else nil
 	if s and line and canAvenge(s) then
 		actionRemote:FireServer(Actions.Avenge, line, s.log[line].at)
+	end
+end)
+
+demonButton.Activated:Connect(function()
+	local s = snapshot
+	if s and canFaceDemon(s) then
+		actionRemote:FireServer(Actions.Demon)
 	end
 end)
 

@@ -130,6 +130,7 @@ local function sync(player: Player, notice: DuelRemotes.Notice?)
 		fighting = state.fighting,
 		log = {},
 		holds = if isUnlocked(player) then DuelConfig.planHolds(state.save, state.log) else 0,
+		demonReady = isUnlocked(player) and DuelConfig.demonReady(state.save, now),
 	}
 	for line = 1, math.min(#state.log, DuelConfig.LOG_SHOWN) do
 		local entry = state.log[line]
@@ -553,12 +554,74 @@ local function claimHolds(player: Player, state: State)
 	})
 end
 
+-- 心魔 Inner Demon: the player's own team, as the arena fields it now. Once beaten it is gone for the UTC
+-- day; a loss can be fought again after the duel cooldown. It spends no duel and earns no points.
+local function demon(player: Player, state: State)
+	if not isUnlocked(player) then
+		sync(player)
+		return
+	end
+	local save = state.save
+	local now = os.time()
+	DuelConfig.rollover(save, now)
+	if not DuelConfig.demonReady(save, now) then
+		sync(player, { ok = false, message = "Your Inner Demon is quiet today. It stirs again at midnight UTC." })
+		return
+	end
+	local wait = DuelConfig.cooldownRemaining(state.lastAttempt, DuelConfig.ATTEMPT_COOLDOWN_SECONDS, now)
+	if wait > 0 then
+		sync(player, { ok = false, message = `Catch your breath: {wait}s until the next duel.` })
+		return
+	end
+	local defense = DuelConfig.demon(ownDefense(player))
+	local rival: Rival =
+		{ name = defense.name, power = DuelConfig.power(defense), tier = 2, beaten = false, defense = defense }
+	local previousAttempt = state.lastAttempt
+	state.lastAttempt = now
+	state.busy = true
+	state.fighting = true
+	sync(player)
+	local outcome = fight(player, rival)
+	state.fighting = false
+	if states[player] ~= state then
+		return
+	end
+	state.busy = false
+	if not outcome then
+		state.lastAttempt = previousAttempt
+		sync(player, { ok = false, message = "The arena is busy. Try again in a moment." })
+		return
+	end
+	if outcome ~= "victory" then
+		sync(player, { ok = false, message = "Your Inner Demon stands. Steady your heart and try again." })
+		return
+	end
+	-- Marked beaten before the grant, so one day cannot pay twice; unmarked if the wallet refuses.
+	local today = DuelConfig.getDayId(os.time())
+	local before = save.demonDay
+	if before == today then
+		sync(player)
+		return
+	end
+	save.demonDay = today
+	if not grantGems(player, DuelConfig.DEMON_GEMS) then
+		if states[player] == state and save.demonDay == today then
+			save.demonDay = before
+		end
+		sync(player, { ok = false, message = "Your Gems could not be paid. Try again in a moment." })
+		return
+	end
+	AnalyticsHook.record(player, "DuelDemon", 1)
+	sync(player, { ok = true, message = `Your Inner Demon is cut down: {DuelConfig.DEMON_GEMS} Gems.` })
+end
+
 local handlers: { [string]: (Player, State, unknown, unknown) -> () } = {
 	[Actions.Refresh] = refresh,
 	[Actions.Reroll] = reroll,
 	[Actions.Attempt] = attempt,
 	[Actions.Avenge] = avenge,
 	[Actions.ClaimHolds] = claimHolds,
+	[Actions.Demon] = demon,
 }
 
 local function onAction(player: Player, action: unknown, slot: unknown, detail: unknown)
