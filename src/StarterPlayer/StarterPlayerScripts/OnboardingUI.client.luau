@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
+local Economy = require(ReplicatedStorage.Shared.Economy)
 local FocusHighlight = require(ReplicatedStorage.Shared.FocusHighlight)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
@@ -313,7 +314,7 @@ local function updateStatus(step: Step)
 			status.Text = "Qi gathers..."
 		end
 	elseif step.kind == "goldGained" and lastGold then
-		status.Text = `Gold {lastGold}`
+		status.Text = `Coins {lastGold}`
 	else
 		status.Text = ""
 	end
@@ -497,21 +498,27 @@ task.spawn(function()
 	end)
 end)
 
-task.spawn(function()
-	BattleRemotes.get(BattleRemotes.BattleSync).OnClientEvent:Connect(function(payload: BattleRemotes.SyncPayload)
-		lastGold = payload.gold
-		local step = currentStep()
-		if not step or step.kind ~= "goldGained" then
-			return
-		end
-		if goldBaseline == nil then
-			goldBaseline = payload.gold
-		elseif payload.gold > goldBaseline then
-			report(step)
-		end
-		updateStatus(step)
-	end)
-end)
+-- Coins are the purse's own attribute (Shared/Economy), the number the arena wallet shows.
+local function onCoinsChanged()
+	local coins = player:GetAttribute(Economy.COINS_ATTRIBUTE)
+	if typeof(coins) ~= "number" then
+		return
+	end
+	lastGold = coins
+	local step = currentStep()
+	if not step or step.kind ~= "goldGained" then
+		return
+	end
+	-- Coins spent during the step lower the mark, so the next Coins earned still count.
+	if goldBaseline ~= nil and coins > goldBaseline then
+		report(step)
+	else
+		goldBaseline = coins
+	end
+	updateStatus(step)
+end
+player:GetAttributeChangedSignal(Economy.COINS_ATTRIBUTE):Connect(onCoinsChanged)
+onCoinsChanged()
 
 -- The focus glow follows its target every frame by itself; which control is the target is re-resolved a few
 -- times a second, because panels and their buttons come and go.

@@ -184,7 +184,38 @@ local function getSpendCoins(): BindableFunction?
 	return nil
 end
 
--- Takes Coins from the Archive reserve first, then story Coins. All-or-nothing.
+local function invokePurse(player: Player, name: string, amount: number): boolean
+	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = if bridge then bridge:FindFirstChild(name) else nil
+	if not grant or not grant:IsA("BindableFunction") then
+		return false
+	end
+	local ok, paid = pcall(function(): boolean
+		return grant:Invoke(player, amount) == true
+	end)
+	return ok and paid
+end
+
+-- Archive chests used to pay into a reserve only this service could see: its Gems could not be spent at all
+-- and its Coins were missing from the arena wallet. The reserve is now moved into the purse (the Coins and
+-- Gems the wallet shows and everything spends). Whatever the purse cannot take yet stays in the reserve.
+local function drainReserve(player: Player, state: PlayerState): boolean
+	if state.reserveGold > 0 then
+		local amount = math.min(state.reserveGold, 1e12)
+		if invokePurse(player, "GrantCoins", amount) then
+			state.reserveGold -= amount
+		end
+	end
+	if state.reserveGems > 0 then
+		local amount = math.min(state.reserveGems, 1e9)
+		if invokePurse(player, "GrantGems", amount) then
+			state.reserveGems -= amount
+		end
+	end
+	return state.reserveGold == 0 and state.reserveGems == 0
+end
+
+-- Takes Coins from what is left of the Archive reserve first, then the purse. All-or-nothing.
 local function spendGold(player: Player, state: PlayerState, amount: number): boolean
 	if amount <= 0 then
 		return true
@@ -661,15 +692,7 @@ end
 
 -- Pays story Coins. False when the wallet is not there to take them.
 local function grantCoins(player: Player, amount: number): boolean
-	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
-	local grant = if bridge then bridge:FindFirstChild("GrantCoins") else nil
-	if not grant or not grant:IsA("BindableFunction") then
-		return false
-	end
-	local ok, paid = pcall(function(): boolean
-		return grant:Invoke(player, amount) == true
-	end)
-	return ok and paid
+	return invokePurse(player, "GrantCoins", amount)
 end
 
 -- 化魂 Shards of a hero at max stars have no other use: all of them are exchanged for Coins at once.
@@ -789,6 +812,7 @@ local function claimArchive(player: Player, state: PlayerState)
 			state.archiveClaimed[index] = true
 			state.reserveGold += milestone.gold
 			state.reserveGems += milestone.gems
+			drainReserve(player, state)
 			local shardHero = pickWeightedHero(function(heroId)
 				return state.heroes[heroId] == nil
 			end) or pickWeightedHero(function()
@@ -859,6 +883,20 @@ local function onPlayerAdded(player: Player)
 	end
 	states[player] = state
 	sync(player)
+	-- The purse loads on its own schedule: keep trying until it has taken the old reserve.
+	for _ = 1, 30 do
+		if states[player] ~= state then
+			return
+		end
+		local had = state.reserveGold + state.reserveGems
+		if drainReserve(player, state) then
+			if had > 0 then
+				sync(player)
+			end
+			return
+		end
+		task.wait(2)
+	end
 end
 
 local function onPlayerRemoving(player: Player)

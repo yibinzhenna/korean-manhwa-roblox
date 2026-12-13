@@ -25,6 +25,10 @@ local SINGLE_SUMMON_STONES = Summons.SINGLE_COST
 local MULTI_SUMMON_STONES = Summons.MULTI_COST
 
 local Economy = {
+	-- Player attributes mirroring the live Coin and Gem balances: the one purse every upgrade and shop
+	-- spends from. The arena wallet shows these, so what is shown is what can be spent.
+	COINS_ATTRIBUTE = "MurimCoins",
+	GEMS_ATTRIBUTE = "MurimGems",
 	STARTING_COINS = 200,
 	STARTING_GEMS = 60,
 	SINGLE_SUMMON_STONES = SINGLE_SUMMON_STONES,

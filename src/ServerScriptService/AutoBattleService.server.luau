@@ -60,9 +60,9 @@ type Encounter = {
 local STORYLINE_START_SECONDS = 8
 
 type PlayerState = {
-	gold: number,
-	gems: number,
-	scrolls: number,
+	-- Hundredths of a Coin the companion bonus has earned but not yet paid (wave Coins are small).
+	coinCarry: number,
+	coinsOwed: number,
 	level: number,
 	xp: number,
 	highestCleared: number,
@@ -311,9 +311,6 @@ local function sync(player: Player, state: PlayerState)
 	player:SetAttribute("BattleHighestStage", state.highestCleared)
 	player:SetAttribute("BattleSquadLevel", state.level)
 	local payload: BattleRemotes.SyncPayload = {
-		gold = state.gold,
-		gems = state.gems,
-		scrolls = state.scrolls,
 		level = state.level,
 		xp = state.xp,
 		xpNext = BattleConfig.xpToNext(state.level),
@@ -367,39 +364,58 @@ local function grantXp(state: PlayerState, amount: number): number?
 	return leveled
 end
 
+-- Pays battle Coins into the purse every upgrade spends from (StoryEconomyService), the one the arena
+-- wallet shows. Returns what was really paid, so the client never announces Coins that did not arrive.
+-- Coins the purse could not take yet (it loads on its own schedule) are owed and paid with the next ones.
+local function payCoins(player: Player, state: PlayerState, earned: number): number
+	local amount = earned + state.coinsOwed
+	if amount <= 0 then
+		return 0
+	end
+	state.coinsOwed = amount
+	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = if bridge then bridge:FindFirstChild("GrantCoins") else nil
+	if not (grant and grant:IsA("BindableFunction")) then
+		warn("[AutoBattleService] StoryEconomyBridge.GrantCoins missing; battle Coins owed")
+		return 0
+	end
+	local ok, granted = pcall(function(): unknown
+		return grant:Invoke(player, amount)
+	end)
+	if not ok or granted ~= true then
+		warn("[AutoBattleService] StoryEconomyBridge.GrantCoins failed; battle Coins owed")
+		return 0
+	end
+	state.coinsOwed = 0
+	return amount
+end
+
 -- `companions` is the player's CompanionConfig.COUNT_ATTRIBUTE: friends in this server add Coins.
 local function applyIdleRewards(
+	player: Player,
 	state: PlayerState,
 	stage: number,
 	wave: number,
 	companions: unknown
 ): BattleConfig.Rewards
 	local rewards = BattleConfig.idleWaveRewards(stage, wave)
-	rewards.gold = CompanionConfig.scaleCoins(rewards.gold, companions)
-	if random() < BattleConfig.IDLE_SCROLL_CHANCE then
-		rewards.scrolls = 1
-	end
-	if random() < BattleConfig.IDLE_GEM_CHANCE then
-		rewards.gems = BattleConfig.IDLE_GEM_AMOUNT
-	end
-	state.gold += rewards.gold
-	state.gems += rewards.gems
-	state.scrolls += rewards.scrolls
+	-- In hundredths, so +10% of a 1-Coin wave is kept and paid as a whole Coin every tenth wave.
+	local hundredths = CompanionConfig.scaleCoins(rewards.gold * 100, companions) + state.coinCarry
+	state.coinCarry = hundredths % 100
+	rewards.gold = payCoins(player, state, hundredths // 100)
 	state.wavesCleared = math.min(state.wavesCleared + 1, BattleConfig.WAVES_PER_STAGE)
 	state.wave = (state.wave % BattleConfig.WAVES_PER_STAGE) + 1
 	return rewards
 end
 
-local function applyStoryRewards(state: PlayerState, stage: number): (BattleConfig.Rewards, boolean)
+local function applyStoryRewards(player: Player, state: PlayerState, stage: number): (BattleConfig.Rewards, boolean)
 	local story = BattleConfig.getStoryStage(stage)
 	local firstClear = stage > state.highestCleared
 	local xp = BattleConfig.idleWaveRewards(stage, 1).xp * 3
 	local rewards: BattleConfig.Rewards = if firstClear
-		then { gold = story.firstClearGold, gems = story.firstClearGems, scrolls = story.firstClearScrolls, xp = xp }
-		else { gold = story.repeatGold, gems = 0, scrolls = 0, xp = xp }
-	state.gold += rewards.gold
-	state.gems += rewards.gems
-	state.scrolls += rewards.scrolls
+		then { gold = story.firstClearGold, xp = xp }
+		else { gold = story.repeatGold, xp = xp }
+	rewards.gold = payCoins(player, state, rewards.gold)
 	if firstClear then
 		state.highestCleared = stage
 		state.wave = 1
@@ -433,11 +449,9 @@ local function runBattle(
 	local reward = if story
 		then {
 			gold = if stage > state.highestCleared then story.firstClearGold else story.repeatGold,
-			gems = if stage > state.highestCleared then story.firstClearGems else 0,
-			scrolls = if stage > state.highestCleared then story.firstClearScrolls else 0,
 			xp = 0,
 		}
-		elseif encounter then { gold = 0, gems = 0, scrolls = 0, xp = 0 }
+		elseif encounter then { gold = 0, xp = 0 }
 		else BattleConfig.idleWaveRewards(stage, wave)
 
 	local function startPayload(includeIntro: boolean): BattleRemotes.StartPayload
@@ -559,9 +573,9 @@ local function runBattle(
 	local levelUp: number? = nil
 	if result == "victory" and not encounter then
 		if story then
-			rewards, firstClear = applyStoryRewards(state, stage)
+			rewards, firstClear = applyStoryRewards(player, state, stage)
 		else
-			rewards = applyIdleRewards(state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
+			rewards = applyIdleRewards(player, state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
 		end
 		levelUp = grantXp(state, (rewards :: BattleConfig.Rewards).xp)
 		GearService.grantArenaRewards(player, mode, stage, firstClear)
@@ -664,9 +678,8 @@ end
 
 local function onPlayerAdded(player: Player)
 	local state: PlayerState = {
-		gold = 0,
-		gems = 0,
-		scrolls = 0,
+		coinCarry = 0,
+		coinsOwed = 0,
 		level = 1,
 		xp = 0,
 		highestCleared = 0,
