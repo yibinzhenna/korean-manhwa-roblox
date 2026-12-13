@@ -55,6 +55,8 @@ AnalyticsFunnel.Events = {
 	RankPrize = "RankPrize",
 	-- A daily sign-in gift was claimed. Value: the day of the 7-day cycle.
 	SignIn = "SignIn",
+	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
+	ShardExchange = "ShardExchange",
 	-- A destined hero was named in the Summoning Hall.
 	DestinedHero = "DestinedHero",
 	-- Value: Gems granted by a Gem pack bought for Robux.

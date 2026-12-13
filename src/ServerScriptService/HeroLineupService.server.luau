@@ -21,6 +21,7 @@ local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 
+local AnalyticsHook = require(ServerScriptService.Analytics.AnalyticsHook)
 local GearService = require(ServerScriptService.Gear.GearService)
 local RebirthBonus = require(ServerScriptService.Rebirth.RebirthBonus)
 local LineupBattleSquad = require(ServerScriptService.Lineup.LineupBattleSquad)
@@ -591,6 +592,49 @@ local function starUp(player: Player, state: PlayerState, heroId: unknown)
 	)
 end
 
+-- Pays story Coins. False when the wallet is not there to take them.
+local function grantCoins(player: Player, amount: number): boolean
+	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = if bridge then bridge:FindFirstChild("GrantCoins") else nil
+	if not grant or not grant:IsA("BindableFunction") then
+		return false
+	end
+	local ok, paid = pcall(function(): boolean
+		return grant:Invoke(player, amount) == true
+	end)
+	return ok and paid
+end
+
+-- 化魂 Shards of a hero at max stars have no other use: all of them are exchanged for Coins at once.
+local function exchange(player: Player, state: PlayerState, heroId: unknown)
+	if typeof(heroId) ~= "string" then
+		return
+	end
+	local hero = state.heroes[heroId]
+	if not hero then
+		return
+	end
+	if hero.stars < HeroRoster.MAX_STARS then
+		reply(player, false, `{heroName(heroId)} still needs these shards to Star Up.`)
+		return
+	end
+	local owned = state.shards[heroId] or 0
+	local coins = HeroRoster.getShardExchange(heroId, owned)
+	if coins <= 0 then
+		reply(player, false, `No {heroName(heroId)} shards to exchange.`)
+		return
+	end
+	-- Taken before the payment, given back if it fails: the same shards are never paid twice.
+	state.shards[heroId] = 0
+	if not grantCoins(player, coins) then
+		state.shards[heroId] = (state.shards[heroId] or 0) + owned
+		reply(player, false, "The exchange could not be paid. Try again.")
+		return
+	end
+	AnalyticsHook.record(player, "ShardExchange", owned)
+	reply(player, true, `Exchanged {owned} {heroName(heroId)} shards for {coins} Coins.`)
+end
+
 local function ascend(player: Player, state: PlayerState, heroId: unknown)
 	if typeof(heroId) ~= "string" then
 		return
@@ -706,6 +750,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.Level] = levelUp,
 	[Actions.Gear] = upgradeGear,
 	[Actions.StarUp] = starUp,
+	[Actions.Exchange] = exchange,
 	[Actions.Ascend] = ascend,
 	[Actions.Unlock] = unlock,
 	[Actions.Recruit] = recruit,

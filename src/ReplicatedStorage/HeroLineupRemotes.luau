@@ -52,6 +52,7 @@ HeroLineupRemotes.Actions = {
 	Level = "Level", -- (heroId, amount: 1 | 10 | "max")
 	Gear = "Gear", -- (heroId, gearSlotId)
 	StarUp = "StarUp", -- (heroId)
+	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
 	Ascend = "Ascend", -- (heroId) needs the hero at its level cap
 	Unlock = "Unlock", -- (heroId)
 	Recruit = "Recruit", -- ("gold" | "gems")
