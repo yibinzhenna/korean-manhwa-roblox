@@ -67,6 +67,15 @@ LeaderboardConfig.Boards = {
 		weekly = true,
 		log = true,
 	},
+	{
+		id = "power",
+		title = "Power",
+		caption = "Highest team power ever reached.",
+		unit = "",
+		store = "RankPowerV1",
+		weekly = false,
+		log = true,
+	},
 } :: { Board }
 
 -- Rows shown per board.
@@ -74,7 +83,7 @@ LeaderboardConfig.TOP_COUNT = 50
 -- Seconds between two reads of a board from the store (per server).
 LeaderboardConfig.REFRESH_SECONDS = 120
 -- Minimum seconds between two writes of one player's score on one board.
-LeaderboardConfig.WRITE_SECONDS = 60
+LeaderboardConfig.WRITE_SECONDS = 90
 LeaderboardConfig.MAX_SCORE = 1e9
 -- Score steps per power of ten on a `log` board.
 LeaderboardConfig.LOG_STEPS = 1e7

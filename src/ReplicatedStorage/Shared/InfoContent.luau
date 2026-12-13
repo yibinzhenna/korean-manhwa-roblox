@@ -28,6 +28,7 @@ local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
 local PillConfig = require(script.Parent.PillConfig)
 local PlaytimeConfig = require(script.Parent.PlaytimeConfig)
 local SignInConfig = require(script.Parent.SignInConfig)
+local ExpeditionConfig = require(script.Parent.ExpeditionConfig)
 local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
 local Realms = require(script.Parent.Realms)
 local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
@@ -586,7 +587,7 @@ define("Rankings", function(): Entry
 		title = "Rankings",
 		what = "Boards that rank every cultivator in the game, not only the ones on this server.",
 		how = {
-			"Story ranks the highest stage you have ever cleared. A Rebirth does not lower it.",
+			"Story ranks the highest stage you have ever cleared; a Rebirth does not lower it. Power ranks the highest team power you have reached.",
 			"Tower and Duels rank this week's highest floor and Duel points. Both start empty every Monday at midnight UTC.",
 			`Each board shows the top {num(LeaderboardConfig.TOP_COUNT)}. New scores can take a few minutes to appear.`,
 			`Weekly boards pay Gems when the week ends: {LeaderboardConfig.describePrizes()}. They arrive when you next join.`,
@@ -633,8 +634,8 @@ define("Agenda", function(): Entry
 		what = "One list of what is left to do and to claim across the daily and weekly modes.",
 		how = {
 			"Each row is a mode: the Storyline, Daily Bounties, the Daily Deal, the Tower, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
-			"A gold row has a reward to claim or fights left today, and lights the Tower plaque's dot. Go opens that mode.",
-			"Fights come back at midnight UTC. Weekly Tasks start over every Monday.",
+			"A gold row has a reward to claim or fights left today (they come back at midnight UTC). Go opens that mode.",
+			`Expedition sends the heroes outside your team away for {hours(ExpeditionConfig.DURATION_SECONDS)}. They return with Coins and Gems; more heroes bring more.`,
 			`Play-time Gift pays Gems at {playtimeMarks()} minutes played each day. Daily Sign-in pays once a day, more each day of its {#SignInConfig.Rewards}-day cycle.`,
 		},
 		tip = "Each Roblox friend in your server adds 10% Coins to arena waves, up to 3 friends. Invite them from this board.",
