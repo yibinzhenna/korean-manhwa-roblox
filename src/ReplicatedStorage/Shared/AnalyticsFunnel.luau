@@ -59,6 +59,8 @@ AnalyticsFunnel.Events = {
 	ExpeditionClaim = "ExpeditionClaim",
 	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
 	ShardExchange = "ShardExchange",
+	-- 散功 A hero was reset to Lv 1 for a refund. Value: the level it was reset from.
+	HeroReset = "HeroReset",
 	-- A 經脈 acupoint was opened. Value: acupoints open afterwards.
 	MeridianOpened = "MeridianOpened",
 	-- A 秘境 Secret Realm floor was won. Value: the floor.

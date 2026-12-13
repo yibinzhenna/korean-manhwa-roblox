@@ -770,6 +770,33 @@ local function exchange(player: Player, state: PlayerState, heroId: unknown)
 	reply(player, true, `Exchanged {owned} {heroName(heroId)} shards for {coins} Coins.`)
 end
 
+-- 散功 Reset: a hero goes back to Lv 1 and the Coins its levels cost are returned in full. Stars, gear and
+-- ascensions stay. For Coins spent on a hero who has since left the team.
+local function resetLevel(player: Player, state: PlayerState, heroId: unknown)
+	if typeof(heroId) ~= "string" then
+		return
+	end
+	local hero = state.heroes[heroId]
+	if not hero then
+		return
+	end
+	local level = hero.level
+	local coins = HeroRoster.getResetRefund(level)
+	if coins <= 0 then
+		reply(player, false, `{heroName(heroId)} is at Lv 1 already.`)
+		return
+	end
+	-- Taken before the payment, given back if it fails: the same levels are never refunded twice.
+	hero.level = 1
+	if not grantCoins(player, coins) then
+		hero.level = math.max(hero.level, level)
+		reply(player, false, "The reset could not be paid. Try again.")
+		return
+	end
+	AnalyticsHook.record(player, "HeroReset", level)
+	reply(player, true, `{heroName(heroId)} returned to Lv 1. {coins} Coins returned.`)
+end
+
 local function ascend(player: Player, state: PlayerState, heroId: unknown)
 	if typeof(heroId) ~= "string" then
 		return
@@ -888,6 +915,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.Gear] = upgradeGear,
 	[Actions.StarUp] = starUp,
 	[Actions.Exchange] = exchange,
+	[Actions.ResetLevel] = resetLevel,
 	[Actions.OpenMeridian] = openMeridian,
 	[Actions.Ascend] = ascend,
 	[Actions.Unlock] = unlock,

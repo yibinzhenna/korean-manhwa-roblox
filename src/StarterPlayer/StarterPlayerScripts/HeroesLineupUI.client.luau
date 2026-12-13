@@ -2143,6 +2143,8 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 	})
 end
 
+local RESET_CONFIRM_SECONDS = 4
+
 local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
 	local cap = HeroRoster.getLevelCap(state.stars, state.ascension)
 	local headroom = cap - state.level
@@ -2202,12 +2204,35 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		end
 	).TextSize =
 		TS.Caption
+	-- 散功 Reset: back to Lv 1 for every Coin the levels cost. A second tap confirms.
+	local refund = HeroRoster.getResetRefund(state.level)
 	label(content, "Level Max buys as many levels as your Coins allow. Passives unlock at Lv 25, 100 and 200.", {
-		Position = UDim2.fromOffset(14, 120),
-		Size = UDim2.new(1, -28, 0, 40),
+		Position = UDim2.fromOffset(14, 116),
+		Size = if refund > 0 then UDim2.fromOffset(250, 52) else UDim2.new(1, -28, 0, 44),
 		TextSize = 15,
 		TextColor3 = UITheme.textOn("parchment", "soft"),
 	})
+	if refund > 0 then
+		local armedAt = -math.huge
+		local reset: TextButton
+		reset = button(
+			content,
+			`Reset to Lv 1\n+{formatNumber(refund)} Coins`,
+			C.Rosewood,
+			UDim2.fromOffset(130, 48),
+			UDim2.fromOffset(272, 118),
+			function()
+				if os.clock() - armedAt < RESET_CONFIRM_SECONDS then
+					armedAt = -math.huge
+					send(Actions.ResetLevel, hero.id)
+				else
+					armedAt = os.clock()
+					reset.Text = "Tap again\nto reset"
+				end
+			end
+		)
+		reset.TextSize = TS.Caption
+	end
 end
 
 local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
