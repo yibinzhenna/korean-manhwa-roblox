@@ -19,6 +19,10 @@ local PhoneSheet = {}
 
 -- Height of the band that holds the title plaque and the close seal.
 PhoneSheet.HEADER = 56
+-- Roblox's menu, chat and "more" buttons at the top left. GuiService.TopbarInset has been seen to report
+-- less than they cover (a Studio playtest at 844x390 hid the first letters of the title), so the title
+-- plaque never starts left of this.
+PhoneSheet.TOPBAR_BUTTONS = 168
 -- Space kept between the sheet's edge and the panel.
 PhoneSheet.MARGIN = Viewport.GAP_MIN
 
@@ -69,6 +73,40 @@ function PhoneSheet.attach(options: Options): Sheet
 	local header: Frame? = nil
 	local scroll: ScrollingFrame? = nil
 	local holder: Frame? = nil
+
+	-- A touch that starts on an Active object is taken by it and never drags the ScrollingFrame, so a panel
+	-- whose whole board is Active (to stop taps reaching the world) could only be scrolled by its margin.
+	-- The sheet itself is Active and covers the screen, so while it hosts the panel, the panel's plain
+	-- containers do not need to be. Buttons, text boxes and inner scrollers keep theirs.
+	local sunk: { [GuiObject]: boolean } = {}
+	local addedConnection: RBXScriptConnection? = nil
+	local function passDrag(object: Instance)
+		if
+			object:IsA("GuiObject")
+			and object.Active
+			and not (object:IsA("GuiButton") or object:IsA("TextBox") or object:IsA("ScrollingFrame"))
+		then
+			sunk[object] = true
+			object.Active = false
+		end
+	end
+	local function passDrags()
+		passDrag(panel)
+		for _, object in panel:GetDescendants() do
+			passDrag(object)
+		end
+		addedConnection = panel.DescendantAdded:Connect(passDrag)
+	end
+	local function restoreDrags()
+		if addedConnection then
+			addedConnection:Disconnect()
+			addedConnection = nil
+		end
+		for object in sunk do
+			object.Active = true
+		end
+		table.clear(sunk)
+	end
 
 	local function build(): Frame
 		local z = panel.ZIndex
@@ -150,7 +188,11 @@ function PhoneSheet.attach(options: Options): Sheet
 		-- Roblox's menu buttons sit over the band's left end; the plaque starts to their right.
 		local topbar = Viewport.topbar()
 		local bandHeight = PhoneSheet.HEADER
-		local left = math.max(Viewport.GAP_MIN * 3, topbar.Min.X - insets.left + Viewport.GAP_MIN)
+		local left = math.max(
+			Viewport.GAP_MIN * 3,
+			topbar.Min.X - insets.left + Viewport.GAP_MIN,
+			PhoneSheet.TOPBAR_BUTTONS - insets.left
+		)
 		local right = Viewport.TOUCH_MIN + Viewport.GAP_MIN * 2
 		plaque.Position = UDim2.fromOffset(left, (bandHeight - Viewport.TOUCH_MIN) / 2)
 		plaque.Size = UDim2.new(1, -(left + right), 0, Viewport.TOUCH_MIN)
@@ -175,11 +217,13 @@ function PhoneSheet.attach(options: Options): Sheet
 			panel.AnchorPoint = Vector2.new(0.5, 0.5)
 			panel.Position = UDim2.fromScale(0.5, 0.5)
 			panel.Parent = holder
+			passDrags()
 			if options.hide then
 				options.hide.Visible = false
 			end
 		elseif not phone and hosted then
 			hosted = false
+			restoreDrags()
 			panel.Parent = home
 			panel.AnchorPoint = homeAnchor
 			panel.Position = homePosition
