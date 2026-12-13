@@ -17,6 +17,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local BeastConfig = require(ReplicatedStorage.Shared.BeastConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
@@ -45,6 +46,8 @@ type PlayerState = {
 	archiveClaimed: { boolean },
 	meridians: number,
 	formation: number,
+	beast: number,
+	beastLevel: number,
 }
 
 local Actions = HeroLineupRemotes.Actions
@@ -263,6 +266,8 @@ local function createState(): PlayerState
 		archiveClaimed = {},
 		meridians = 0,
 		formation = 0,
+		beast = 0,
+		beastLevel = 0,
 	}
 	for index = 1, TEAM_COUNT do
 		state.teams[index] = createTeam()
@@ -300,6 +305,8 @@ local function applySave(state: PlayerState, saved: LineupSaveData.SaveData)
 	state.archiveClaimed = table.clone(saved.archiveClaimed)
 	state.meridians = saved.meridians
 	state.formation = saved.formation
+	state.beast = saved.beast
+	state.beastLevel = saved.beastLevel
 end
 
 local function toSave(state: PlayerState): LineupSaveData.SaveData
@@ -327,6 +334,8 @@ local function toSave(state: PlayerState): LineupSaveData.SaveData
 		archiveClaimed = table.clone(state.archiveClaimed),
 		meridians = state.meridians,
 		formation = state.formation,
+		beast = state.beast,
+		beastLevel = state.beastLevel,
 	}
 end
 
@@ -378,6 +387,8 @@ local function buildSnapshot(state: PlayerState): Snapshot
 		archiveClaimed = table.clone(state.archiveClaimed),
 		meridians = state.meridians,
 		formation = state.formation,
+		beast = state.beast,
+		beastLevel = state.beastLevel,
 	}
 end
 
@@ -402,6 +413,7 @@ local function publishTeam(player: Player, state: PlayerState)
 	CollectionConfig.applyToTeam(result, countOwned(state))
 	MeridianConfig.applyToTeam(result, state.meridians)
 	FormationConfig.applyToTeam(result, state.formation, team)
+	BeastConfig.applyToTeam(result, state.beast, state.beastLevel)
 	RebirthBonus.applyToTeam(player, result)
 
 	local lineup = {}
@@ -766,6 +778,57 @@ local function openMeridian(player: Player, state: PlayerState)
 	reply(player, true, `Acupoint opened. {MeridianConfig.describe(point)}.`)
 end
 
+-- 靈獸 Brings out a spirit beast that Storyline progress has opened, or none (0). Free.
+local function setBeast(player: Player, state: PlayerState, rawIndex: unknown)
+	if rawIndex == 0 then
+		state.beast = 0
+		reply(player, true, "No spirit beast walks with the team.")
+		return
+	end
+	local index = BeastConfig.sanitize(rawIndex)
+	local beast = BeastConfig.get(index)
+	if not beast then
+		return
+	end
+	if not BeastConfig.isUnlocked(index, player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)) then
+		reply(player, false, `The {beast.name} answers after Storyline stage {beast.stage}.`)
+		return
+	end
+	if state.beast ~= index then
+		state.beast = index
+		AnalyticsHook.record(player, "BeastSet", index)
+	end
+	reply(player, true, `{BeastConfig.describe(index, state.beastLevel)}.`)
+end
+
+-- 靈獸 Raises the bond one level for Coins. A beast must be out, and Storyline progress gates the level.
+local function feedBeast(player: Player, state: PlayerState)
+	local beast = BeastConfig.get(state.beast)
+	if not beast then
+		reply(player, false, "Bring out a spirit beast first.")
+		return
+	end
+	local level = state.beastLevel + 1
+	local cost = BeastConfig.cost(level)
+	if not cost then
+		reply(player, false, "The bond with your spirit beast is complete.")
+		return
+	end
+	local needed = BeastConfig.stageNeeded(level)
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
+		reply(player, false, `Bond {level} opens after Storyline stage {needed}.`)
+		return
+	end
+	if not spendGold(player, state, cost) then
+		reply(player, false, `Not enough Coins. Bond {level} costs {cost} Coins.`)
+		return
+	end
+	state.beastLevel = level
+	AnalyticsHook.record(player, "BeastFed", level)
+	reply(player, true, `{BeastConfig.describe(state.beast, level)}.`)
+end
+
 -- 陣法 Puts the team in a formation that Storyline progress has opened, or in none (0). Free.
 local function setFormation(player: Player, state: PlayerState, rawIndex: unknown)
 	if rawIndex == 0 then
@@ -1002,6 +1065,8 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.OpenMeridian] = openMeridian,
 	[Actions.Study] = study,
 	[Actions.SetFormation] = setFormation,
+	[Actions.SetBeast] = setBeast,
+	[Actions.FeedBeast] = feedBeast,
 	[Actions.Ascend] = ascend,
 	[Actions.Unlock] = unlock,
 	[Actions.Recruit] = recruit,

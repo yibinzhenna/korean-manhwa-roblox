@@ -61,6 +61,10 @@ AnalyticsFunnel.Events = {
 	ShardExchange = "ShardExchange",
 	-- 參悟 A hero's technique was studied to a new rank. Value: the rank reached.
 	TechniqueStudied = "TechniqueStudied",
+	-- 靈獸 Another spirit beast was brought out. Value: the BeastConfig index.
+	BeastSet = "BeastSet",
+	-- 靈獸 The bond with the spirit beast rose. Value: the bond level reached.
+	BeastFed = "BeastFed",
 	-- 陣法 The team changed to another battle formation. Value: the FormationConfig index.
 	FormationSet = "FormationSet",
 	-- 散功 A hero was reset to Lv 1 for a refund. Value: the level it was reset from.
