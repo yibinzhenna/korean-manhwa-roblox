@@ -30,6 +30,7 @@ BountyRemotes.Actions = {
 	Sync = "Sync",
 	Claim = "Claim", -- (bountyId)
 	ClaimChest = "ClaimChest", -- (chestId)
+	ClaimAll = "ClaimAll", -- every finished bounty and every chest those claims open
 }
 
 function BountyRemotes.toSaveData(snapshot: Snapshot): BountyConfig.SaveData

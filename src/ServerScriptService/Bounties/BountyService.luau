@@ -17,6 +17,7 @@ local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local BountyRemotes = require(ReplicatedStorage.BountyRemotes)
 local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.BountyProgress)
 local GearService = require(script.Parent.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
@@ -220,6 +221,37 @@ local function claimChest(player: Player, save: SaveData, chestId: unknown)
 	reply(player, true, `{chest.title} opened: {BountyConfig.formatReward(chest.reward)}.`)
 end
 
+local function claimAll(player: Player, save: SaveData)
+	if refreshDay(save) then
+		reply(player, false, "A new day dawns. The bounty board has been renewed.")
+		return
+	end
+	local claim = BountyConfig.claimAll(save)
+	if not claim then
+		reply(player, false, "Nothing is ready to claim yet.")
+		return
+	end
+	if not isEconomyReady(player, claim.reward) then
+		BountyConfig.undoClaimAll(save, claim)
+		reply(player, false, "The treasury is still opening. Try again shortly.")
+		return
+	end
+
+	claiming[player] = true
+	local granted = grantReward(player, claim.reward)
+	claiming[player] = nil
+	if states[player] ~= save then
+		return
+	end
+	if not granted then
+		BountyConfig.undoClaimAll(save, claim)
+		reply(player, false, "The treasury did not answer. Nothing was claimed.")
+		return
+	end
+	AnalyticsHook.record(player, "BountyClaimAll", #claim.bounties + #claim.chests)
+	reply(player, true, `Claimed {BountyConfig.formatReward(claim.reward)}.`)
+end
+
 local handlers: { [string]: (Player, SaveData, unknown) -> () } = {
 	[Actions.Sync] = function(player: Player, save: SaveData)
 		refreshDay(save)
@@ -227,6 +259,7 @@ local handlers: { [string]: (Player, SaveData, unknown) -> () } = {
 	end,
 	[Actions.Claim] = claimBounty,
 	[Actions.ClaimChest] = claimChest,
+	[Actions.ClaimAll] = claimAll,
 }
 
 local function onAction(player: Player, action: unknown, id: unknown)
