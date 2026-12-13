@@ -131,6 +131,17 @@ OnboardingConfig.Steps = {
 		targets = { "self:primary" },
 		button = "Break Through",
 	},
+	-- New profiles start with SummoningConfig.STARTER_EDICTS, enough for ten summons. Added before the
+	-- last step so the earlier steps keep their index (saved progress and the analytics funnel).
+	{
+		id = "first_summon",
+		kind = "panelOpened",
+		panels = { "SummoningHall" },
+		title = "Call Heroes to Your Banner",
+		body = "A sect is its people. You carry Recruitment Edicts: open Summon and call ten heroes at once. Then put the strongest in your team under Heroes.",
+		hint = "Open Summon.",
+		targets = { "path:MurimArena/Root/Summon" },
+	},
 	{
 		id = "path_is_yours",
 		kind = "ack",
