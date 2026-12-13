@@ -39,7 +39,7 @@ export type State = {
 	rush: { cleared: number, highestStage: number }?,
 	realm: { periodId: number, cleared: number, relics: { string }, highestStage: number }?,
 	alliance: { highestStage: number, id: number, points: number, claimed: number, claimable: number, tribute: boolean? }?,
-	duel: { unlocked: boolean, attemptsLeft: number, holds: number? }?,
+	duel: { unlocked: boolean, attemptsLeft: number, holds: number?, demonReady: boolean? }?,
 	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
 	feat: {
 		best: { [string]: number },
@@ -282,6 +282,11 @@ local function duels(state: State): Item
 	if holds > 0 then
 		entry.alert = true
 		entry.text ..= ` · held reward {holds * DuelConfig.HOLD_GEMS} Gems`
+	end
+	-- 心魔 The Inner Demon, not yet beaten today.
+	if snapshot.demonReady == true then
+		entry.alert = true
+		entry.text ..= ` · {DuelConfig.DEMON_NAME} waits`
 	end
 	return entry
 end
