@@ -172,12 +172,12 @@ local DataStoreService = {
 		ordered[name] = ordered[name] or {}
 		local data = ordered[name]
 		local store = {}
-		function store.SetAsync(_, key: string, value: number)
+		function store.UpdateAsync(_, key: string, transform: (any) -> any)
 			if storesFail then
 				error("store down")
 			end
 			orderedWrites += 1
-			data[key] = value
+			data[key] = transform(data[key])
 		end
 		function store.GetSortedAsync(_, ascending: boolean, size: number): any
 			if storesFail then
@@ -800,6 +800,13 @@ do
 		local writes = orderedWrites
 		A.round()
 		equal(orderedWrites, writes, "unchanged points are ranked again")
+		-- Another server ranked a newer total first: this server's older one does not replace it.
+		week[Config.rankKey(record)] = mine + 50
+		A.progress(founder, "storyWin", 1)
+		A.round()
+		equal(week[Config.rankKey(record)], mine + 50, "an older total replaces a newer one in the ranking")
+		mine += 1
+		week[Config.rankKey(record)] = mine
 		week["77_1_1"] = mine + 500
 		week["78_2_2"] = 3
 		week["junk"] = 900
@@ -957,13 +964,7 @@ do
 	local source = fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau")
 	check(has(source, "FeatProgress.observe(onProgress)"), "the service does not observe the counted metrics")
 	check(has(source, "game:BindToClose"), "the service does not send points at shutdown")
-	-- The only SetAsync is the ranking's.
-	check(
-		select(2, string.gsub(source, "SetAsync", "")) == 1
-			and has(source, "target:SetAsync(AllianceConfig.rankKey(record), record.points)")
-			and not has(source, "RemoveAsync"),
-		"a record is written outside UpdateAsync"
-	)
+	check(not has(source, "SetAsync") and not has(source, "RemoveAsync"), "a record is written outside UpdateAsync")
 	check(has(source, "PlayerData.registerSection(SECTION_NAME, writeProfile)"), "the save is not registered")
 	local funnel = fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau")
 	check(has(funnel, 'AllianceJoin = "AllianceJoin"'), "AllianceJoin is not an analytics event")

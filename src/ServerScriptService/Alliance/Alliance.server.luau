@@ -107,7 +107,10 @@ local function writeRank(record: Record?)
 		return
 	end
 	local ok = pcall(function()
-		target:SetAsync(AllianceConfig.rankKey(record), record.points)
+		-- The week's points only rise: a server writing an older total after a newer one changes nothing.
+		target:UpdateAsync(AllianceConfig.rankKey(record), function(stored: unknown): number
+			return if type(stored) == "number" then math.max(stored, record.points) else record.points
+		end)
 	end)
 	if ok then
 		rankWritten[record.id] = record.points
