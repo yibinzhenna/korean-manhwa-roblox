@@ -365,6 +365,16 @@ local function showSummary(summary: StageRemotes.Summary)
 	local away = OfflineGainsConfig.formatDuration(summary.seconds)
 	local text =
 		`Collected {away} of spoils{if summary.capped then " (limit reached)" else ""}: {table.concat(parts, " · ")}`
+	-- 奇遇 The day's chance encounter leads the line, in place of the time collected, with its Coins and Gems
+	-- counted into the amounts so the line is no longer than the usual one.
+	local met = summary.encounter
+	if met then
+		parts[1] = `+{formatNumber(summary.coins + met.coins)} Coins`
+		if met.gems > 0 then
+			table.insert(parts, 2, `+{formatNumber(met.gems)} Gems`)
+		end
+		text = `Encounter: {met.name}. {table.concat(parts, " · ")}`
+	end
 	if summary.levelUp then
 		text ..= `. Squad reached Lv {summary.levelUp}!`
 	end

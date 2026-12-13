@@ -77,6 +77,8 @@ AnalyticsFunnel.Events = {
 	AllianceJoin = "AllianceJoin",
 	-- The day's 速戰 Swift Hunt was used. Value: the stage farmed.
 	SwiftHunt = "SwiftHunt",
+	-- 奇遇 A chance encounter was paid with the Idle Spoils chest. Value: the farm stage.
+	ChanceEncounter = "ChanceEncounter",
 	-- A weekly 同盟 Alliance milestone was claimed. Value: the milestone.
 	AllianceClaim = "AllianceClaim",
 	AllianceTribute = "AllianceTribute",

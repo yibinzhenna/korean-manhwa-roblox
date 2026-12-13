@@ -29,7 +29,11 @@ export type SaveData = {
 	idleMark: number, -- os.time() the live accrual runs from; 0 = not started yet
 	bank: Pot, -- spoils accrued at earlier stages (settled whenever the farm stage advances)
 	swiftDay: number, -- UTC day of the last Swift Hunt; 0 = never
+	fateDay: number, -- 奇遇 UTC day of the last chance encounter; 0 = never
 }
+
+-- 奇遇 One chance encounter: `minutes` of the farm stage's Coins, and some Gems for the rarer ones.
+export type Encounter = { name: string, minutes: number, gems: number }
 
 export type Rewards = {
 	coins: number,
@@ -54,6 +58,19 @@ local StageConfig = {
 	-- 速戰 Swift Hunt: once a UTC day the chest gains this much farming at once, over its limit.
 	SWIFT_SECONDS = 2 * 60 * 60,
 	SECONDS_PER_DAY = 86400,
+	-- 奇遇 Chance encounter: the first chest of a UTC day that holds this much time also pays one of the
+	-- ENCOUNTERS, picked by `encounterFor`.
+	ENCOUNTER_MIN_SECONDS = 30 * 60,
+	ENCOUNTERS = {
+		{ name = "Old Beggar's Palm", minutes = 120, gems = 0 },
+		{ name = "Escort's Gratitude", minutes = 180, gems = 0 },
+		{ name = "Hidden Cave Cache", minutes = 240, gems = 0 },
+		{ name = "Wandering Physician", minutes = 150, gems = 0 },
+		{ name = "Cliffside Manual", minutes = 60, gems = 5 },
+		{ name = "Hermit's Pointer", minutes = 60, gems = 5 },
+		{ name = "Spirit Spring", minutes = 60, gems = 8 },
+		{ name = "Thousand-Year Ginseng", minutes = 60, gems = 10 },
+	} :: { Encounter },
 	-- Share of one live idle wave's XP earned per idle cycle.
 	XP_SHARE = 0.25,
 
@@ -123,6 +140,28 @@ function StageConfig.swiftReady(save: SaveData, now: number): boolean
 	return today > 0 and save.swiftDay < today
 end
 
+-- 奇遇 True when a chest holding `seconds` of spoils, collected at `now`, meets the day's chance encounter.
+function StageConfig.encounterReady(save: SaveData, seconds: number, now: number): boolean
+	local today = StageConfig.dayId(now)
+	return today > 0 and save.fateDay < today and seconds >= StageConfig.ENCOUNTER_MIN_SECONDS
+end
+
+-- 奇遇 The encounter a player meets on a day: the same for one player all day, different between players.
+function StageConfig.encounterFor(userId: unknown, now: number): Encounter
+	local id = if type(userId) == "number"
+			and userId == userId
+			and math.abs(userId) < 1e15
+		then math.floor(math.abs(userId))
+		else 0
+	local index = (StageConfig.dayId(now) * 7 + id) % #StageConfig.ENCOUNTERS
+	return StageConfig.ENCOUNTERS[index + 1]
+end
+
+-- 奇遇 The Coins an encounter pays at `stage`: its minutes of that stage's idle Coins.
+function StageConfig.encounterCoins(encounter: Encounter, stage: number): number
+	return math.floor(encounter.minutes * 60 / StageConfig.CYCLE_SECONDS) * StageConfig.coinsPerCycle(stage)
+end
+
 -- `pot` plus SWIFT_SECONDS of farming at `stage`. The chest's time does not move (past the least a chest
 -- needs to be collected), so its limit does not cut the hunt short and the chest fills on as before.
 function StageConfig.swiftPot(pot: Pot, stage: number, multiplier: number?): Pot
@@ -168,6 +207,7 @@ function StageConfig.createDefault(): SaveData
 		idleMark = 0,
 		bank = StageConfig.emptyPot(),
 		swiftDay = 0,
+		fateDay = 0,
 	}
 end
 
@@ -201,6 +241,7 @@ function StageConfig.sanitize(raw: unknown): SaveData
 		idleMark = readInteger(data.idleMark, 0, 0, StageConfig.MAX_AMOUNT),
 		bank = StageConfig.sanitizePot(data.bank),
 		swiftDay = readInteger(data.swiftDay, 0, 0, StageConfig.MAX_AMOUNT),
+		fateDay = readInteger(data.fateDay, 0, 0, StageConfig.MAX_AMOUNT),
 	}
 end
 
