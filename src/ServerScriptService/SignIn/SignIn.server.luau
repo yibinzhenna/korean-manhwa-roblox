@@ -33,6 +33,7 @@ local function sync(player: Player, save: SignInConfig.SaveData)
 	local snapshot: SignInRemotes.Snapshot = {
 		count = save.count,
 		claimable = SignInConfig.canClaim(save, now),
+		returning = SignInConfig.canClaim(save, now) and SignInConfig.returning(save, now),
 		resetsAt = SignInConfig.getResetTime(now),
 	}
 	syncRemote:FireClient(player, snapshot)
@@ -70,6 +71,7 @@ local function claim(player: Player, save: SignInConfig.SaveData)
 		return
 	end
 	local dayId, count = save.dayId, save.count
+	local returning = SignInConfig.returning(save, os.time())
 	local reward = SignInConfig.claim(save, os.time())
 	if not reward then
 		return
@@ -88,6 +90,9 @@ local function claim(player: Player, save: SignInConfig.SaveData)
 		grantEdicts(player, reward.edicts)
 	end
 	AnalyticsHook.record(player, "SignIn", SignInConfig.cycleDay(save.count))
+	if returning then
+		AnalyticsHook.record(player, "SignInReturn", 1)
+	end
 	FeatProgress.reach(player, "signin", save.count)
 end
 

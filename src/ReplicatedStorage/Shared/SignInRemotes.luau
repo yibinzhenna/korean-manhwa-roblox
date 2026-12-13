@@ -23,6 +23,8 @@ export type Snapshot = {
 	-- Sign-ins ever made, and whether today's gift is still waiting.
 	count: number,
 	claimable: boolean,
+	-- 重出江湖 True while today's waiting gift also carries the return gift (SignInConfig.returning).
+	returning: boolean,
 	-- Server clock (os.time) of the next 00:00 UTC; compare with Workspace:GetServerTimeNow().
 	resetsAt: number,
 }
