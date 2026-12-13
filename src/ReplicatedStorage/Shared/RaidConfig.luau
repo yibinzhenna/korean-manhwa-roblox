@@ -26,6 +26,8 @@ export type Boss = {
 	-- The Storyline stage whose boss is fought.
 	stage: number,
 	bossName: string,
+	-- 相剋 "Weak: Mount Hua": the sect that counters the boss (BattleConfig.counterHint); nil when none does.
+	weakness: string?,
 	hp: number,
 	templates: { BattleConfig.UnitTemplate },
 	-- Paid for every fight, whatever the damage.
@@ -125,6 +127,7 @@ function RaidConfig.getBoss(highest: unknown): Boss
 	return {
 		stage = stage,
 		bossName = if story then story.boss.name else "Boss",
+		weakness = if story then BattleConfig.counterHint(story.boss.faction) else nil,
 		hp = template.hp,
 		templates = { template },
 		reward = {

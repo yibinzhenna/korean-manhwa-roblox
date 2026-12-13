@@ -31,6 +31,8 @@ export type Rung = {
 	-- The Storyline stage whose boss and squad are fought.
 	stage: number,
 	bossName: string,
+	-- 相剋 "Weak: Mount Hua": the sect that counters the boss (BattleConfig.counterHint); nil when none does.
+	weakness: string?,
 	-- Sum of BattleConfig.unitPower over `templates`.
 	power: number,
 	templates: { BattleConfig.UnitTemplate },
@@ -137,6 +139,7 @@ function BossRushConfig.getRung(dayId: number, rung: number, highest: number): R
 		rung = index,
 		stage = stage,
 		bossName = if story then story.boss.name else "Boss",
+		weakness = if story then BattleConfig.counterHint(story.boss.faction) else nil,
 		power = power,
 		templates = templates,
 		reward = scaleReward(stage, index),

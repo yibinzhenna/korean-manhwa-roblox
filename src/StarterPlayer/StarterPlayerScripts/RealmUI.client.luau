@@ -401,7 +401,9 @@ local function render()
 	else
 		local index = nextFloor(s)
 		local floor = RealmConfig.getFloor(index or RealmConfig.FLOOR_COUNT, s.highestStage)
-		floorName.Text = `Floor {floor.floor} of {RealmConfig.FLOOR_COUNT} · {floor.bossName}`
+		floorName.Text = `Floor {floor.floor} of {RealmConfig.FLOOR_COUNT} · {floor.bossName}{if floor.weakness
+			then ` · {floor.weakness}`
+			else ""}`
 		floorName.TextColor3 = if index then CREAM else DIM
 		floorState.Text = if index then "Next" else "Won"
 		floorState.TextColor3 = if index then GOLD else Colors.JadePale
