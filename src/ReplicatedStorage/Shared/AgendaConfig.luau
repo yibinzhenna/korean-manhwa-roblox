@@ -2,7 +2,7 @@
 
 -- 日程 Today: one list of what is left to do and to claim across the daily and weekly modes. Pure rules
 -- over the snapshots the other services already send (Bounties, the shop, the Tower, Boss Rush, the Secret
--- Realm, Duels, Demon Raid, Feats); it
+-- Realm, Duels, Demon Raid, Alliance, Feats); it
 -- adds no save data, no remote and no reward. The Today board (AgendaUI) renders `build` and each row
 -- opens that mode's own panel, where the server still decides everything.
 
@@ -16,6 +16,7 @@ local FeatConfig = require(script.Parent.FeatConfig)
 local FestivalConfig = require(script.Parent.FestivalConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local RealmConfig = require(script.Parent.RealmConfig)
+local AllianceConfig = require(script.Parent.AllianceConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
 local TowerConfig = require(script.Parent.TowerConfig)
 
@@ -37,6 +38,7 @@ export type State = {
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
 	realm: { periodId: number, cleared: number, relics: { string }, highestStage: number }?,
+	alliance: { highestStage: number, id: number, points: number, claimed: number, claimable: number }?,
 	duel: { unlocked: boolean, attemptsLeft: number, holds: number? }?,
 	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
 	feat: {
@@ -228,6 +230,35 @@ local function realm(state: State): Item
 	return entry
 end
 
+-- 同盟: the week's points against the next milestone. Only a milestone to claim is an alert.
+local function alliance(state: State): Item
+	local entry = item("alliance", "Alliance", "Alliance")
+	local snapshot = state.alliance
+	if not snapshot then
+		return entry
+	end
+	if not AllianceConfig.isUnlocked(snapshot.highestStage) then
+		lock(entry, AllianceConfig.UNLOCK_STAGE)
+		return entry
+	end
+	if whole(snapshot.id) <= 0 then
+		entry.text = "Join or found an alliance"
+		return entry
+	end
+	local claimable = whole(snapshot.claimable)
+	local milestone = AllianceConfig.Milestones[whole(snapshot.claimed) + 1]
+	if claimable > 0 then
+		entry.count = claimable
+		entry.alert = true
+		entry.text = `{plural(claimable, "milestone", "milestones")} to claim`
+	elseif milestone then
+		entry.text = `{whole(snapshot.points)} of {milestone.points} points this week`
+	else
+		entry.text = "Every milestone claimed this week"
+	end
+	return entry
+end
+
 local function duels(state: State): Item
 	local entry = item("duel", "Duels", "Duels")
 	local snapshot = state.duel
@@ -340,6 +371,7 @@ function AgendaConfig.build(state: State): { Item }
 		realm(state),
 		duels(state),
 		raid(state),
+		alliance(state),
 	}
 	for _, entry in feats(state) do
 		table.insert(items, entry)
@@ -378,6 +410,9 @@ function AgendaConfig.unlockNotice(stage: number): string?
 	end
 	if stage == RealmConfig.UNLOCK_STAGE then
 		table.insert(modes, "Secret Realm")
+	end
+	if stage == AllianceConfig.UNLOCK_STAGE then
+		table.insert(modes, "Alliance")
 	end
 	local parts: { string } = {}
 	if #modes > 0 then
