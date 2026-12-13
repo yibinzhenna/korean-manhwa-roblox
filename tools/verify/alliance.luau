@@ -388,8 +388,16 @@ local function boot(): Server
 	local server = { load = load, players = online, coins = coins, gems = gems, events = events } :: any
 	function server.join(userId: number, name: string, stage: number, profile: any?): any
 		local player: any = { UserId = userId, DisplayName = name, Parent = Players }
-		function player.GetAttribute(_: any, _attribute: string): any
+		local attributes: { [string]: any } = {}
+		player.attributes = attributes
+		function player.GetAttribute(_: any, attribute: string): any
+			if attributes[attribute] ~= nil then
+				return attributes[attribute]
+			end
 			return stage
+		end
+		function player.SetAttribute(_: any, attribute: string, value: any)
+			attributes[attribute] = value
 		end
 		profiles[player] = profile or {}
 		table.insert(online, player)
@@ -1088,6 +1096,134 @@ do
 			"a member was dismissed with the store down"
 		)
 	end
+end
+
+-- 威望 Renown and the alliance level -----------------------------------------------------------------------
+do
+	local LEVELS = Config.LEVELS
+	equal(LEVELS[1], 0, "every alliance starts at level 1")
+	for index = 2, #LEVELS do
+		check(LEVELS[index] > LEVELS[index - 1] and LEVELS[index] % 1 == 0, `level {index} must need more renown`)
+		equal(Config.level(LEVELS[index] - 1), index - 1, `one renown short of level {index}`)
+		equal(Config.level(LEVELS[index]), index, `the renown of level {index}`)
+		equal(Config.nextLevelRenown(LEVELS[index] - 1), LEVELS[index], `the renown after level {index - 1}`)
+	end
+	equal(Config.level(Config.RENOWN_MAX), #LEVELS, "the last level holds")
+	equal(Config.nextLevelRenown(LEVELS[#LEVELS]), nil, "nothing follows the last level")
+	for _, junk in { -1, 0 / 0, "900", {}, true } :: { any } do
+		equal(Config.level(junk), 1, `level({tostring(junk)})`)
+		equal(Config.sanitizeLevel(junk), 0, `sanitizeLevel({tostring(junk)})`)
+		equal(Config.levelBonus(junk), 0, `levelBonus({tostring(junk)})`)
+	end
+	equal(Config.level(nil), 1, "level(nil)")
+	equal(Config.levelBonus(0), 0, "no alliance gives nothing")
+	equal(Config.levelBonus(1), 0, "a new alliance gives nothing")
+	equal(Config.sanitizeLevel(#LEVELS + 5), #LEVELS, "the level is capped")
+	check((#LEVELS - 1) * Config.LEVEL_BONUS <= 0.1 + 1e-9, "a full alliance adds at most 10%")
+	check(table.find(Config.LEVEL_STATS, "SPD") == nil, "SPD decides turn order and must not scale")
+	equal(Config.describeBonus(3), "+2% ATK/HP/DEF", "describeBonus(3)")
+	equal(Config.describeBonus(0), "+0% ATK/HP/DEF", "describeBonus(0)")
+
+	-- Renown counts every point and outlives the week.
+	local hall = Config.newRecord(7, 1, 1, "1", "A", NOW)
+	equal(hall.renown, 0, "a new alliance has no renown")
+	Config.addPoints(hall, { ["1"] = 30, ["9"] = 50 }, NOW)
+	equal(hall.renown, 30, "only members earn renown")
+	hall = Config.sanitizeRecord(hall, NOW) :: any
+	equal(hall.renown, 30, "renown survives the store")
+	local nextWeek = Config.sanitizeRecord(hall, NOW + 8 * DAY) :: any
+	equal(nextWeek.points, 0, "the week's points reset")
+	equal(nextWeek.renown, 30, "renown does not reset with the week")
+	Config.addPoints(nextWeek, { ["1"] = 5 }, NOW + 8 * DAY)
+	equal(nextWeek.renown, 35, "renown keeps growing")
+	-- A record written before renown was kept starts from its week's points.
+	local old: any = Config.newRecord(8, 1, 1, "1", "A", NOW)
+	old.points = 44
+	old.renown = nil
+	equal((Config.sanitizeRecord(old, NOW) :: any).renown, 44, "an old record starts from its points")
+	old.renown = 0 / 0
+	equal((Config.sanitizeRecord(old, NOW) :: any).renown, 0, "junk renown")
+	old.renown = Config.RENOWN_MAX * 5
+	equal((Config.sanitizeRecord(old, NOW) :: any).renown, Config.RENOWN_MAX, "renown is capped")
+
+	-- The team bonus: whole numbers, totals and CP consistent.
+	local BondConfig = A.load(ReplicatedStorage.BondConfig)
+	local HeroRoster = A.load(ReplicatedStorage.HeroRoster)
+	local function team(): any
+		local entries = {}
+		for _, heroId in HeroRoster.STARTERS do
+			table.insert(entries, { heroId = heroId, level = 40, stars = 1, gear = {}, ascension = 0 })
+		end
+		return BondConfig.computeTeam(entries)
+	end
+	for level = 0, #LEVELS + 1 do
+		local base, result = team(), team()
+		Config.applyToTeam(result, level)
+		local steps = math.max(0, math.min(level, #LEVELS) - 1)
+		local cp = 0
+		local sums = { ATK = 0, HP = 0, DEF = 0, SPD = 0 }
+		for heroId, stats in result.heroStats do
+			for _, stat in HeroRoster.STAT_ORDER do
+				local before = base.heroStats[heroId][stat]
+				local want = if table.find(Config.LEVEL_STATS, stat) then before + before * steps // 100 else before
+				equal(stats[stat], want, `level {level}: {heroId} {stat}`)
+				sums[stat] += stats[stat]
+			end
+			cp += HeroRoster.computeCP(stats)
+		end
+		for _, stat in HeroRoster.STAT_ORDER do
+			equal(result.stats[stat], sums[stat], `level {level}: team {stat}`)
+		end
+		equal(result.cp, if steps > 0 then cp else base.cp, `level {level}: CP`)
+	end
+	for _, junk in { -3, 0 / 0, "9", {} } :: { any } do
+		local base, result = team(), team()
+		Config.applyToTeam(result, junk)
+		equal(result.cp, base.cp, `applyToTeam({tostring(junk)})`)
+	end
+
+	-- The server publishes the level and the snapshot carries the renown.
+	local S = A
+	local chief = S.join(900, "Chief", OPEN)
+	equal(chief.attributes[Config.LEVEL_ATTRIBUTE], 0, "a player with no alliance is at level 0")
+	S.coins[chief] = Config.CREATE_COINS
+	S.act(chief, Actions.Create, 1, 1)
+	local snapshot = S.last(chief)
+	equal(snapshot.level, 1, "a new alliance is level 1")
+	equal(snapshot.renown, 0, "a new alliance has no renown")
+	equal(chief.attributes[Config.LEVEL_ATTRIBUTE], 1, "the level is published")
+	S.act(chief, Actions.Leave)
+	equal(chief.attributes[Config.LEVEL_ATTRIBUTE], 0, "leaving clears the level")
+	check(
+		has(
+			fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau"),
+			"member:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)"
+		),
+		"a level reached by the points round is not published to the members online"
+	)
+
+	local source = fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau")
+	check(has(source, "player:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)"), "the level is not published")
+	local heroes = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
+	local beastAt = string.find(heroes, "BeastConfig.applyToTeam(result, state.beast, state.beastLevel)", 1, true)
+	local allianceAt = string.find(
+		heroes,
+		"AllianceConfig.applyToTeam(result, player:GetAttribute(AllianceConfig.LEVEL_ATTRIBUTE))",
+		1,
+		true
+	)
+	local rebirthAt = string.find(heroes, "RebirthBonus.applyToTeam(player, result)", 1, true)
+	check(
+		beastAt ~= nil and allianceAt ~= nil and rebirthAt ~= nil and beastAt < allianceAt and allianceAt < rebirthAt,
+		"the alliance bonus must sit after the spirit beast and before Rebirth"
+	)
+	check(
+		has(heroes, "player:GetAttributeChangedSignal(AllianceConfig.LEVEL_ATTRIBUTE):Connect(function()"),
+		"the team is not strengthened when the level changes"
+	)
+	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AllianceUI.client.luau")
+	check(has(panel, "AllianceConfig.describeBonus(s.level)"), "panel: does not show the level bonus")
+	check(not has(panel, "AllianceConfig.applyToTeam"), "the client must not apply the bonus")
 end
 
 -- Wiring ----------------------------------------------------------------------------------------------------

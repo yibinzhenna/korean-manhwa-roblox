@@ -540,13 +540,18 @@ local function render()
 		summaryState.Text = ""
 		summaryDetail.Text = "..."
 	elseif s.id > 0 then
-		summaryName.Text = `{s.name} #{s.id}`
+		summaryName.Text = `{s.name} #{s.id} · Lv {s.level}`
 		summaryName.TextColor3 = CREAM
 		summaryState.Text = `{formatNumber(s.points)} pts`
 		summaryState.TextColor3 = GOLD
-		summaryDetail.Text = `Your points this week: {formatNumber(s.mine)}\nNew week in {formatDuration(
-			s.resetsAt - Workspace:GetServerTimeNow()
-		)}`
+		local nextRenown = AllianceConfig.nextLevelRenown(s.renown)
+		local renown = if nextRenown
+			then `{formatNumber(s.renown)} / {formatNumber(nextRenown)} renown`
+			else `{formatNumber(s.renown)} renown`
+		summaryDetail.Text =
+			`Lv {s.level} · {AllianceConfig.describeBonus(s.level)} · {renown}\nYours this week: {formatNumber(s.mine)} · New week in {formatDuration(
+				s.resetsAt - Workspace:GetServerTimeNow()
+			)}`
 	else
 		summaryName.Text = "No alliance"
 		summaryName.TextColor3 = DIM
