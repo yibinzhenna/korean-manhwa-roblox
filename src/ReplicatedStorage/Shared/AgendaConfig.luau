@@ -1,8 +1,8 @@
 --!strict
 
 -- 日程 Today: one list of what is left to do and to claim across the daily and weekly modes. Pure rules
--- over the snapshots the other services already send (Bounties, the shop, the Tower, Boss Rush, Duels,
--- Demon Raid, Feats); it
+-- over the snapshots the other services already send (Bounties, the shop, the Tower, Boss Rush, the Secret
+-- Realm, Duels, Demon Raid, Feats); it
 -- adds no save data, no remote and no reward. The Today board (AgendaUI) renders `build` and each row
 -- opens that mode's own panel, where the server still decides everything.
 
@@ -15,6 +15,7 @@ local Economy = require(script.Parent.Economy)
 local FeatConfig = require(script.Parent.FeatConfig)
 local FestivalConfig = require(script.Parent.FestivalConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
+local RealmConfig = require(script.Parent.RealmConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
 local TowerConfig = require(script.Parent.TowerConfig)
 
@@ -35,6 +36,7 @@ export type State = {
 	shop: { shopDealDay: number }?,
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
+	realm: { periodId: number, cleared: number, relics: { string }, highestStage: number }?,
 	duel: { unlocked: boolean, attemptsLeft: number, holds: number? }?,
 	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
 	feat: {
@@ -201,6 +203,31 @@ local function rush(state: State): Item
 	return entry
 end
 
+local function realm(state: State): Item
+	local entry = item("realm", "Secret Realm", "Realm")
+	local snapshot = state.realm
+	if not snapshot then
+		return entry
+	end
+	if not RealmConfig.isUnlocked(snapshot.highestStage) then
+		lock(entry, RealmConfig.UNLOCK_STAGE)
+		return entry
+	end
+	local cleared = math.min(whole(snapshot.cleared), RealmConfig.FLOOR_COUNT)
+	local relics = if type(snapshot.relics) == "table" then #snapshot.relics else 0
+	entry.count = RealmConfig.FLOOR_COUNT - cleared
+	if relics < RealmConfig.maxRelics(cleared) then
+		-- A relic can always be picked; a floor the team cannot beat yet must not keep the dot lit.
+		entry.alert = true
+		entry.text = "A relic to pick"
+	elseif entry.count > 0 then
+		entry.text = `{cleared} of {RealmConfig.FLOOR_COUNT} floors cleared`
+	else
+		entry.text = "Conquered this run"
+	end
+	return entry
+end
+
 local function duels(state: State): Item
 	local entry = item("duel", "Duels", "Duels")
 	local snapshot = state.duel
@@ -304,7 +331,16 @@ end
 
 -- Every row, in display order. A mode whose snapshot has not arrived yet shows WAITING.
 function AgendaConfig.build(state: State): { Item }
-	local items = { story(state), bounties(state), deal(state), tower(state), rush(state), duels(state), raid(state) }
+	local items = {
+		story(state),
+		bounties(state),
+		deal(state),
+		tower(state),
+		rush(state),
+		realm(state),
+		duels(state),
+		raid(state),
+	}
 	for _, entry in feats(state) do
 		table.insert(items, entry)
 	end
@@ -339,6 +375,9 @@ function AgendaConfig.unlockNotice(stage: number): string?
 	end
 	if stage == RaidConfig.UNLOCK_STAGE then
 		table.insert(modes, "Demon Raid")
+	end
+	if stage == RealmConfig.UNLOCK_STAGE then
+		table.insert(modes, "Secret Realm")
 	end
 	local parts: { string } = {}
 	if #modes > 0 then
