@@ -68,9 +68,8 @@ export type StoryStage = {
 	intro: { DialogueLine },
 	victory: DialogueLine,
 	defeat: DialogueLine,
+	-- Coins, paid into the same purse every upgrade spends (StoryEconomyBridge.GrantCoins).
 	firstClearGold: number,
-	firstClearGems: number,
-	firstClearScrolls: number,
 	repeatGold: number,
 }
 
@@ -113,10 +112,9 @@ export type Battle = {
 	hooks: CombatHooks?,
 }
 
+-- `gold` is Coins: the one purse shown in the arena wallet and spent on every upgrade.
 export type Rewards = {
 	gold: number,
-	gems: number,
-	scrolls: number,
 	xp: number,
 }
 
@@ -125,6 +123,17 @@ local BattleConfig = {}
 BattleConfig.STORY_ROUND_CAP = 15
 BattleConfig.IDLE_ROUND_CAP = 20
 BattleConfig.WAVES_PER_STAGE = 5
+
+-- Coins for one idle wave, or for replaying a cleared stage. Sized against the idle chest, which fills at
+-- 2 + stage Coins a minute (StageConfig.coinsPerCycle): watching the arena adds to it, it does not replace it.
+function BattleConfig.waveCoins(stage: number): number
+	return 1 + math.floor(math.max(1, stage) / 6)
+end
+
+-- Coins for the first clear of a stage: half an hour of that stage's idle chest.
+function BattleConfig.stageClearCoins(stage: number): number
+	return 30 * (2 + math.max(1, math.floor(stage)))
+end
 BattleConfig.MAX_SQUAD = 5
 BattleConfig.ACTION_SECONDS = 0.45
 BattleConfig.ROUND_GAP_SECONDS = 0.25
@@ -504,10 +513,8 @@ function BattleConfig.getStoryStage(stage: number): StoryStage
 		},
 		victory = line(victorySpeaker, "ally", entry[9] :: string),
 		defeat = line(bossSpeaker, "enemy", entry[10] :: string),
-		firstClearGold = math.floor(400 * 1.28 ^ (index - 1)),
-		firstClearGems = 40 + 10 * index,
-		firstClearScrolls = if index % 5 == 0 then 3 else 1,
-		repeatGold = math.floor(90 * 1.2 ^ (index - 1)),
+		firstClearGold = BattleConfig.stageClearCoins(index),
+		repeatGold = BattleConfig.waveCoins(index),
 	}
 end
 
@@ -519,19 +526,12 @@ function BattleConfig.xpToNext(level: number): number
 	return math.floor(40 * 1.12 ^ (math.max(1, level) - 1))
 end
 
-function BattleConfig.idleWaveRewards(stage: number, wave: number): Rewards
-	local base = math.floor(24 * 1.16 ^ (stage - 1))
+function BattleConfig.idleWaveRewards(stage: number, _wave: number): Rewards
 	return {
-		gold = base + (wave - 1) * math.floor(base * 0.1),
-		gems = 0,
-		scrolls = 0,
+		gold = BattleConfig.waveCoins(stage),
 		xp = math.floor(12 * 1.16 ^ (stage - 1)),
 	}
 end
-
-BattleConfig.IDLE_SCROLL_CHANCE = 0.06
-BattleConfig.IDLE_GEM_CHANCE = 0.12
-BattleConfig.IDLE_GEM_AMOUNT = 3
 
 function BattleConfig.unitPower(unit: { hp: number, atk: number, def: number, spd: number }): number
 	return math.floor(unit.hp * 0.25 + unit.atk * 4 + unit.def * 3 + unit.spd * 1.5)

@@ -118,6 +118,7 @@ local SWAY = TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOu
 
 local snapshot: Snapshot? = nil
 local storyCoins: number? = nil
+local storyGems: number? = nil
 local isOpen = false
 local view = "lineup"
 local selectedHeroId: string? = nil
@@ -757,7 +758,8 @@ local walletLabel = label(header, "", {
 }, "dark")
 
 local function walletText(): string
-	local gems = if snapshot then snapshot.reserveGems else 0
+	-- The purse's Gems (the ones the arena wallet shows) plus any Archive reserve not yet moved into it.
+	local gems = (storyGems or 0) + (if snapshot then snapshot.reserveGems else 0)
 	return `Coins {goldNumber(formatNumber(totalGold()))}   ·   Jade Gems {goldNumber(formatNumber(gems))}`
 end
 
@@ -3034,6 +3036,7 @@ task.spawn(function()
 	end
 	economySync.OnClientEvent:Connect(function(economy: StoryEconomyNet.Snapshot)
 		storyCoins = economy.coins
+		storyGems = economy.gems
 		if isOpen then
 			walletLabel.Text = walletText()
 		end

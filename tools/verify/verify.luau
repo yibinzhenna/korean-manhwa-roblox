@@ -586,6 +586,8 @@ tool("herald", "lune", { "run", "tools/verify/herald.luau" }, lastLines(2))
 tool("collection", "lune", { "run", "tools/verify/collection.luau" }, lastLines(2))
 tool("playtime", "lune", { "run", "tools/verify/playtime.luau" }, lastLines(2))
 tool("signin", "lune", { "run", "tools/verify/signin.luau" }, lastLines(2))
+-- Arena wallet: it shows the balances upgrades spend; the arena keeps no currency of its own.
+tool("wallet", "lune", { "run", "tools/verify/wallet.luau" }, lastLines(2))
 tool("expedition", "lune", { "run", "tools/verify/expedition.luau" }, lastLines(2))
 tool("bounties", "lune", { "run", "tools/verify/bounties.luau" }, lastLines(2))
 tool("shop deal", "lune", { "run", "tools/verify/shopdeal.luau" }, lastLines(2))

@@ -199,6 +199,8 @@ end
 local function sync(player: Player)
 	local state = playerStates[player]
 	if state then
+		player:SetAttribute(Economy.COINS_ATTRIBUTE, state.coins)
+		player:SetAttribute(Economy.GEMS_ATTRIBUTE, state.gems)
 		remotes[StoryEconomyNet.StoryEconomySync]:FireClient(player, buildSnapshot(state))
 	end
 end

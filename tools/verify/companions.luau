@@ -268,16 +268,21 @@ do
 	equal(uses, 1, "the arena scales Coins in more than one place")
 	local body = string.match(arena, "local function applyIdleRewards%(.-\nend\n") or ""
 	check(
-		string.find(body, "rewards.gold = CompanionConfig.scaleCoins(rewards.gold, companions)", 1, true) ~= nil,
+		string.find(body, "CompanionConfig.scaleCoins(rewards.gold * 100, companions) + state.coinCarry", 1, true)
+			~= nil,
 		"idle-wave Coins are not scaled"
 	)
 	local scaleAt = string.find(body, "CompanionConfig.scaleCoins", 1, true) or 0
-	local grantAt = string.find(body, "state.gold += rewards.gold", 1, true) or 0
+	local grantAt = string.find(body, "rewards.gold = payCoins(player, hundredths // 100)", 1, true) or 0
+	check(
+		string.find(body, "state.coinCarry = hundredths % 100", 1, true) ~= nil,
+		"the part of a Coin the bonus earned is not carried to the next wave"
+	)
 	check(scaleAt > 0 and scaleAt < grantAt, "Coins are granted before they are scaled")
 	check(
 		string.find(
 			arena,
-			"applyIdleRewards(state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))",
+			"applyIdleRewards(player, state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))",
 			1,
 			true
 		) ~= nil,

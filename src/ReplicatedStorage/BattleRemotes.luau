@@ -110,10 +110,8 @@ export type EndPayload = {
 	storyline: boolean?,
 }
 
+-- No currencies here: the wallet reads the purse's own Player attributes (Shared/Economy).
 export type SyncPayload = {
-	gold: number,
-	gems: number,
-	scrolls: number,
 	level: number,
 	xp: number,
 	xpNext: number,
