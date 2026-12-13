@@ -2,7 +2,7 @@
 
 -- 日程 Today: one list of what is left to do and to claim across the daily and weekly modes. Pure rules
 -- over the snapshots the other services already send (Bounties, the shop, the Tower, Boss Rush, the Secret
--- Realm, Duels, Demon Raid, Alliance, Feats); it
+-- Realm, Sect Trials, Duels, Demon Raid, Alliance, Feats); it
 -- adds no save data, no remote and no reward. The Today board (AgendaUI) renders `build` and each row
 -- opens that mode's own panel, where the server still decides everything.
 
@@ -39,6 +39,7 @@ export type State = {
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
 	realm: { periodId: number, cleared: number, relics: { string }, highestStage: number }?,
+	trials: { cleared: { [string]: number }, dayId: number, wins: { [string]: number }, highestStage: number }?,
 	alliance: { highestStage: number, id: number, points: number, claimed: number, claimable: number, tribute: boolean? }?,
 	duel: { unlocked: boolean, attemptsLeft: number, holds: number?, demonReady: boolean? }?,
 	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
@@ -203,6 +204,37 @@ local function rush(state: State): Item
 	-- Never an alert: a boss the team cannot beat yet would leave the dot lit all day.
 	entry.count = math.max(BossRushConfig.RUNG_COUNT - whole(snapshot.cleared), 0)
 	entry.text = if entry.count > 0 then `{plural(entry.count, "boss", "bosses")} left today` else "Done for today"
+	return entry
+end
+
+-- 門派試煉: the wins left today across the four sect climbs. Never an alert: a floor the team cannot beat
+-- yet would leave the dot lit all day.
+local function trials(state: State): Item
+	local entry = item("trials", "Sect Trials", "SectTrials")
+	local snapshot = state.trials
+	if not snapshot then
+		return entry
+	end
+	if not SectTrialConfig.isUnlocked(snapshot.highestStage) then
+		lock(entry, SectTrialConfig.UNLOCK_STAGE)
+		return entry
+	end
+	local cleared = if type(snapshot.cleared) == "table" then snapshot.cleared else {}
+	local wins = if type(snapshot.wins) == "table" then snapshot.wins else {}
+	local left, unconquered = 0, 0
+	for _, trial in SectTrialConfig.Trials do
+		local floors = math.min(whole(cleared[trial.id]), SectTrialConfig.FLOOR_COUNT)
+		if floors < SectTrialConfig.FLOOR_COUNT then
+			unconquered += 1
+			local today = math.max(SectTrialConfig.DAILY_WINS - whole(wins[trial.id]), 0)
+			left += math.min(today, SectTrialConfig.FLOOR_COUNT - floors)
+		end
+	end
+	entry.count = left
+	entry.text = if unconquered == 0
+		then "All trials conquered"
+		elseif left > 0 then `{plural(left, "win", "wins")} left today`
+		else "Done for today"
 	return entry
 end
 
@@ -380,6 +412,7 @@ function AgendaConfig.build(state: State): { Item }
 		tower(state),
 		rush(state),
 		realm(state),
+		trials(state),
 		duels(state),
 		raid(state),
 		alliance(state),
