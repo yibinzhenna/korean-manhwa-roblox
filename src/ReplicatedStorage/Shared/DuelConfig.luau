@@ -40,6 +40,10 @@ local DuelConfig = {
 	-- a server reads a player's list at most once every LOG_READ_SECONDS.
 	-- 守擂 Holding the ring: each challenge the saved team held pays the defender, a few times a day.
 	HOLD_GEMS = 5,
+	-- 心魔 Inner Demon: once a day the player may fight their own team. A win pays DEMON_GEMS and spends no
+	-- duel; a loss can be fought again.
+	DEMON_GEMS = 20,
+	DEMON_NAME = "Inner Demon",
 	HOLD_DAILY = 3,
 	LOG_STORE = "DuelLogV1",
 	LOG_MAX = 10,
@@ -88,6 +92,8 @@ export type SaveData = {
 	holdAt: number,
 	-- 段位 The highest rank (RANKS index) paid for in weekId; 1 when none is.
 	rank: number,
+	-- 心魔 The UTC day the Inner Demon was last beaten; 0 when it never was.
+	demonDay: number,
 }
 
 export type Rank = { name: string, points: number, gems: number }
@@ -441,7 +447,7 @@ end
 -- Save ----------------------------------------------------------------------------------------------------
 
 function DuelConfig.defaultSave(): SaveData
-	return { dayId = 0, attempts = 0, weekId = 0, points = 0, holds = 0, holdAt = 0, rank = 1 }
+	return { dayId = 0, attempts = 0, weekId = 0, points = 0, holds = 0, holdAt = 0, rank = 1, demonDay = 0 }
 end
 
 -- Any stored value -> a valid SaveData. Each half (day + attempts, week + points) is kept only when its
@@ -487,7 +493,27 @@ function DuelConfig.sanitize(data: unknown, now: number): SaveData
 		-- A time ahead of the clock would refuse every later hold.
 		save.holdAt = math.clamp(math.floor(holdAt :: number), 0, now + DuelConfig.LOG_CLOCK_SLACK_SECONDS)
 	end
+	-- A save from before the Inner Demon has not beaten it. A day ahead of the clock would hide it.
+	local demonDay = raw.demonDay
+	if
+		isFiniteNumber(demonDay)
+		and (demonDay :: number) % 1 == 0
+		and (demonDay :: number) >= 1
+		and (demonDay :: number) <= DuelConfig.getDayId(now)
+	then
+		save.demonDay = demonDay :: number
+	end
 	return save
+end
+
+-- 心魔 True when the Inner Demon has not been beaten on the UTC day of `now`.
+function DuelConfig.demonReady(save: SaveData, now: number): boolean
+	return save.demonDay ~= DuelConfig.getDayId(now)
+end
+
+-- 心魔 The player's own team under the demon's name.
+function DuelConfig.demon(defense: Defense): Defense
+	return { name = DuelConfig.DEMON_NAME, level = defense.level, lineup = defense.lineup }
 end
 
 -- Lazy resets: a new day gives the attempts back, a new week zeroes the points. True when either changed.

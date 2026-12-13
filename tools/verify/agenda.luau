@@ -600,6 +600,14 @@ do
 	local held = byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0, holds = 2 } })).duel
 	equal(held.alert, true, "duel alert with holds to claim")
 	equal(held.text, `Done for today · held reward {2 * Duel.HOLD_GEMS} Gems`, "duel text with holds")
+	local demon = byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0, demonReady = true } })).duel
+	equal(demon.alert, true, "duel alert with the Inner Demon waiting")
+	equal(demon.text, `Done for today · {Duel.DEMON_NAME} waits`, "duel text with the Inner Demon")
+	equal(
+		byId(Agenda.build({ duel = { unlocked = false, attemptsLeft = 0, demonReady = true } })).duel.alert,
+		false,
+		"locked duel alert with the Inner Demon"
+	)
 	local many = byId(Agenda.build({ duel = { unlocked = true, attemptsLeft = 0, holds = 1e9 } })).duel
 	equal(many.text, `Done for today · held reward {Duel.HOLD_DAILY * Duel.HOLD_GEMS} Gems`, "duel holds ceiling")
 	for _, junk in { -1, 0 / 0, "2", {} } do

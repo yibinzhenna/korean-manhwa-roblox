@@ -606,7 +606,9 @@ define("Duels", function(): Entry
 			)} to {num(DuelConfig.TIER_POINTS[3])} points and {num(DuelConfig.TIER_GEMS[1])} to {num(
 				DuelConfig.TIER_GEMS[3]
 			)} Gems; stronger rivals pay more.`,
-			`You have {num(DuelConfig.DAILY_ATTEMPTS)} duels a day. They return at midnight UTC.`,
+			`You have {num(DuelConfig.DAILY_ATTEMPTS)} duels a day. They return at midnight UTC. Once a day you can also face your {DuelConfig.DEMON_NAME}, your own team: a win pays {num(
+				DuelConfig.DEMON_GEMS
+			)} Gems and uses no duel.`,
 			`Points raise your weekly rank, from {DuelConfig.RANKS[1].name} to {DuelConfig.RANKS[#DuelConfig.RANKS].name}; each new rank pays Gems once a week. They also place you on the Duels board in Rankings.`,
 		},
 		tip = "Others fight your saved team: a loss costs nothing, a hold pays Gems. Avenge duels back a challenger who won.",

@@ -42,6 +42,8 @@ export type Snapshot = {
 	log: { LogLine },
 	-- 守擂 Held challenges that can be claimed now, each for DuelConfig.HOLD_GEMS.
 	holds: number,
+	-- 心魔 True when the Inner Demon can still be beaten today.
+	demonReady: boolean,
 }
 
 export type Notice = {
@@ -64,6 +66,8 @@ local DuelRemotes = {
 		Avenge = "avenge", -- (line: number, at: number)
 		-- 守擂 Claim the Gems for the challenges the saved team held. No arguments: the server counts them.
 		ClaimHolds = "claimHolds",
+		-- 心魔 Fight the player's own team, once a day. No arguments.
+		Demon = "demon",
 	},
 }
 

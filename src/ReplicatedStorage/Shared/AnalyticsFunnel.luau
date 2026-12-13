@@ -100,6 +100,8 @@ AnalyticsFunnel.Events = {
 	DuelRank = "DuelRank",
 	-- An Avenge duel was fought, won or lost.
 	DuelAvenge = "DuelAvenge",
+	-- 心魔 The Inner Demon was beaten and paid. Value: 1.
+	DuelDemon = "DuelDemon",
 	-- Feats board claims. Value: the track tier claimed / 1 per weekly task / season tiers claimed.
 	FeatClaim = "FeatClaim",
 	WeeklyTaskClaim = "WeeklyTaskClaim",
