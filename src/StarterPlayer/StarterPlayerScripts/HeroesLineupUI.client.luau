@@ -2397,7 +2397,12 @@ local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineup
 	}, "dark")
 	label(
 		ascend,
-		if goldCost then `{formatNumber(goldCost)} Coins` elseif state and not need then "Max stars" else "",
+		if goldCost
+			then `{formatNumber(goldCost)} Coins`
+			elseif state and not need then (if have > 0
+				then `Max stars · +{formatNumber(HeroRoster.getShardExchange(hero.id, have))} Coins`
+				else "Max stars")
+			else "",
 		{
 			Position = UDim2.fromOffset(0, 104),
 			Size = UDim2.new(1, 0, 0, 20),
@@ -2408,7 +2413,13 @@ local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineup
 		"dark",
 		"accent"
 	)
-	if state then
+	if state and not need then
+		-- Max stars: the shards have no other use, so the button exchanges them for Coins.
+		button(ascend, "EXCHANGE", C.JadeButton, UDim2.new(1, -28, 0, 44), UDim2.fromOffset(14, 132), function()
+			send(Actions.Exchange, hero.id)
+		end).TextSize =
+			17
+	elseif state then
 		button(ascend, "STAR UP", C.Crimson, UDim2.new(1, -28, 0, 44), UDim2.fromOffset(14, 132), function()
 			send(Actions.StarUp, hero.id)
 		end).TextSize =
