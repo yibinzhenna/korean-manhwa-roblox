@@ -164,7 +164,47 @@ local function copy(value: any): any
 	end
 	return out
 end
+-- Ordered stores shared by every server: name -> key -> value.
+local ordered: { [string]: { [string]: number } } = {}
+local orderedWrites = 0
 local DataStoreService = {
+	GetOrderedDataStore = function(_, name: string): any
+		ordered[name] = ordered[name] or {}
+		local data = ordered[name]
+		local store = {}
+		function store.UpdateAsync(_, key: string, transform: (any) -> any)
+			if storesFail then
+				error("store down")
+			end
+			orderedWrites += 1
+			data[key] = transform(data[key])
+		end
+		function store.GetSortedAsync(_, ascending: boolean, size: number): any
+			if storesFail then
+				error("store down")
+			end
+			local rows = {}
+			for key, value in data do
+				table.insert(rows, { key = key, value = value })
+			end
+			table.sort(rows, function(a, b)
+				if ascending then
+					return a.value < b.value
+				end
+				return a.value > b.value
+			end)
+			local page = {}
+			for index = 1, math.min(size, #rows) do
+				page[index] = rows[index]
+			end
+			return {
+				GetCurrentPage = function(): any
+					return page
+				end,
+			}
+		end
+		return store
+	end,
 	GetDataStore = function(_, name: string): any
 		storeData[name] = storeData[name] or {}
 		local data = storeData[name]
@@ -543,6 +583,17 @@ do
 	equal(junk.members["12"].name, "Wanderer", "a junk name")
 	equal(junk.points, 0, "junk points")
 	equal(Config.name(junk.first, junk.last), Config.name(1, #Config.NAME_LAST), "junk name words")
+	-- Ranking keys.
+	local rank = Config.readRank(Config.rankKey(record), 14)
+	equal(rank.id, 7, "rank id")
+	equal(Config.name(rank.first, rank.last), Config.name(2, 3), "rank name")
+	equal(rank.points, 14, "rank points")
+	for _, odd in
+		{ { "7_2", 5 }, { "x_1_1", 5 }, { "0_1_1", 5 }, { "7_2_3", 0 }, { "7_2_3", 0 / 0 }, { 7, 5 }, { "7_2_3", "5" } }
+	do
+		equal(Config.readRank(odd[1], odd[2]), nil, `readRank of junk {tostring(odd[1])}`)
+	end
+	check(Config.rankStore(WEEK) ~= Config.rankStore(WEEK + 1), "two weeks share a ranking")
 	equal(#Config.cleanName(string.rep("n", 99)), Config.NAME_MAX, "a long name is cut")
 	-- A cut never splits a character.
 	for lead = 0, 3 do
@@ -741,6 +792,49 @@ do
 		"a player without an alliance earns points"
 	)
 
+	-- Ranking: the round writes the alliance's total, once per change; a refresh shows the top alliances.
+	do
+		local week = ordered[Config.rankStore(WEEK)] or {}
+		local record = Config.sanitizeRecord(stored(1), NOW)
+		equal(week[Config.rankKey(record)], mine, "the round ranks the points of server A")
+		local writes = orderedWrites
+		A.round()
+		equal(orderedWrites, writes, "unchanged points are ranked again")
+		-- Another server ranked a newer total first: this server's older one does not replace it.
+		week[Config.rankKey(record)] = mine + 50
+		A.progress(founder, "storyWin", 1)
+		A.round()
+		equal(week[Config.rankKey(record)], mine + 50, "an older total replaces a newer one in the ranking")
+		mine += 1
+		week[Config.rankKey(record)] = mine
+		week["77_1_1"] = mine + 500
+		week["78_2_2"] = 3
+		week["junk"] = 900
+		for extra = 1, Config.RANK_MAX do
+			week[`{100 + extra}_1_2`] = 1
+		end
+		ticks += Config.RANK_SECONDS
+		A.act(outsider, Actions.Refresh)
+		local shown = A.last(outsider).ranking
+		equal(#shown, Config.RANK_MAX - 1, "the ranking's length (one junk key dropped)")
+		equal(shown[1].id, 77, "most points first")
+		equal(shown[2].id, 1, "the alliance is ranked")
+		equal(shown[2].points, mine, "its ranked points")
+		equal(Config.name(shown[2].first, shown[2].last), Config.name(2, 3), "its ranked name")
+		equal(shown[3].id, 78, "third by points")
+		-- The store being down keeps the last ranking.
+		storesFail = true
+		ticks += Config.RANK_SECONDS
+		A.act(outsider, Actions.Refresh)
+		storesFail = false
+		equal(#A.last(outsider).ranking, Config.RANK_MAX - 1, "the ranking is lost while the store is down")
+		for key in week do
+			if key ~= Config.rankKey(record) then
+				week[key] = nil
+			end
+		end
+	end
+
 	-- Milestones.
 	notice = A.act(founder, Actions.Claim)
 	equal(notice and notice.ok, false, "claiming before the alliance reaches the milestone")
@@ -879,6 +973,8 @@ do
 	check(has(panel, "PanelRouter.register(PANEL_NAME"), "panel: not registered")
 	check(has(panel, 'InfoTip.attachBeside(closeButton, "Alliance")'), "panel: no help seal")
 	check(has(panel, "PhoneSheet.attach"), "panel: no phone sheet")
+	check(has(panel, "for index, entry in s.ranking do"), "panel: does not show the ranking")
+	check(Config.RANK_MAX <= MAX, "the ranking is longer than the panel's rows")
 	for _, action in { "Refresh", "Create, pickFirst, pickLast", "Join, id", "Leave", "Claim" } do
 		check(has(panel, `actionRemote:FireServer(Actions.{action})`), `panel: does not send {action}`)
 	end

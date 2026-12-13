@@ -566,7 +566,9 @@ define("Alliance", function(): Entry
 			`Each milestone pays Gems once the alliance reaches it and you have earned your share of it (1/{num(
 				AllianceConfig.MAX_MEMBERS
 			)}). The last needs {num(last.points)} points.`,
-			"Points and milestones start over every Monday at midnight UTC.",
+			`Points and milestones start over every Monday at midnight UTC. Ranking shows the week's top {num(
+				AllianceConfig.RANK_MAX
+			)} alliances; it pays no prize.`,
 		},
 		tip = `After leaving an alliance you wait {minutes(AllianceConfig.REJOIN_SECONDS)} before joining another. Milestones you claimed stay claimed for the week.`,
 	}

@@ -12,6 +12,9 @@
 -- failed call keeps the points for the next round; points still unsent when the week ends are dropped.
 -- What a player is shown is the record as last seen plus this server's unsent points.
 --
+-- Ranking: the points round also writes each alliance's weekly total to an ordered store
+-- (AllianceConfig.rankStore), and a refresh shows its top RANK_MAX. Display only; it pays nothing.
+--
 -- Milestones are counted in the player's own save (once per player per week whatever the alliance) and
 -- marked claimed before the Gems are granted, so a milestone is never paid twice.
 
@@ -49,6 +52,11 @@ local pending: { [number]: { [string]: number } } = {}
 local pendingWeek = 0
 local openList: { AllianceConfig.OpenEntry } = {}
 local openAt = -math.huge
+-- The week's ranking as last read, and the points this server last wrote to it for each alliance.
+local ranking: { AllianceConfig.RankEntry } = {}
+local rankingAt = -math.huge
+local rankWritten: { [number]: number } = {}
+local rankWeek = 0
 local syncRemote: RemoteEvent
 local store: DataStore? = nil
 local warned = false
@@ -73,6 +81,66 @@ local function getStore(): DataStore?
 		warnOnce(`[Alliance] the data store is unavailable: {result}`)
 	end
 	return store
+end
+
+local function getRankStore(week: number): OrderedDataStore?
+	local ok, result = pcall(function(): OrderedDataStore
+		return DataStoreService:GetOrderedDataStore(AllianceConfig.rankStore(week))
+	end)
+	return if ok then result else nil
+end
+
+-- Writes the alliance's points to the week's ranking when they changed. Yields.
+local function writeRank(record: Record?)
+	if not record or record.points < 1 then
+		return
+	end
+	if record.week ~= rankWeek then
+		rankWeek = record.week
+		table.clear(rankWritten)
+	end
+	if rankWritten[record.id] == record.points then
+		return
+	end
+	local target = getRankStore(record.week)
+	if not target then
+		return
+	end
+	local ok = pcall(function()
+		-- The week's points only rise: a server writing an older total after a newer one changes nothing.
+		target:UpdateAsync(AllianceConfig.rankKey(record), function(stored: unknown): number
+			return if type(stored) == "number" then math.max(stored, record.points) else record.points
+		end)
+	end)
+	if ok then
+		rankWritten[record.id] = record.points
+	end
+end
+
+-- Reads the week's ranking unless this server's copy is fresh. Yields.
+local function refreshRanking()
+	if os.clock() - rankingAt < AllianceConfig.RANK_SECONDS then
+		return
+	end
+	rankingAt = os.clock()
+	local target = getRankStore(AllianceConfig.getWeekId(os.time()))
+	if not target then
+		return
+	end
+	local ok, page = pcall(function(): { { key: string, value: number } }
+		return target:GetSortedAsync(false, AllianceConfig.RANK_MAX):GetCurrentPage()
+	end)
+	if not ok then
+		return
+	end
+	local list: { AllianceConfig.RankEntry } = {}
+	for _, row in page do
+		local entry = AllianceConfig.readRank(row.key, row.value)
+		if entry then
+			table.insert(list, entry)
+		end
+	end
+	ranking = list
 end
 
 local function remember(id: number, record: Record?)
@@ -227,6 +295,7 @@ local function flushAll(deadline: number?)
 		local ok, record = flush(id)
 		if ok and not deadline then
 			relist(id, record)
+			writeRank(record)
 		end
 	end
 end
@@ -275,6 +344,7 @@ local function sync(player: Player, notice: AllianceRemotes.Notice?)
 		claimable = AllianceConfig.claimable(save, record, key),
 		members = members,
 		open = if save.id > 0 then {} else table.clone(openList),
+		ranking = table.clone(ranking),
 		rejoinAt = if save.leftAt > 0 then save.leftAt + AllianceConfig.REJOIN_SECONDS else 0,
 		resetsAt = AllianceConfig.getResetTime(now),
 	}
@@ -523,6 +593,10 @@ local function refresh(player: Player, save: AllianceConfig.SaveData)
 	end
 	if save.id <= 0 then
 		refreshOpen()
+	end
+	refreshRanking()
+	if states[player] ~= save then
+		return
 	end
 	sync(player)
 end
