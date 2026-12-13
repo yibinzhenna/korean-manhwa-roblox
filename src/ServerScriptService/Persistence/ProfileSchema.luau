@@ -14,6 +14,7 @@ local AlchemyConfig = require(ReplicatedStorage.Shared.AlchemyConfig)
 local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local RealmConfig = require(ReplicatedStorage.Shared.RealmConfig)
+local SectTrialConfig = require(ReplicatedStorage.Shared.SectTrialConfig)
 local AllianceConfig = require(ReplicatedStorage.Shared.AllianceConfig)
 local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
 local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
@@ -89,6 +90,7 @@ export type Profile = {
 	rankPrizes: LeaderboardConfig.PrizeSave,
 	bossRush: BossRushConfig.SaveData,
 	secretRealm: RealmConfig.SaveData,
+	sectTrials: SectTrialConfig.SaveData,
 	alliance: AllianceConfig.SaveData,
 	raid: RaidConfig.SaveData,
 	playtime: PlaytimeConfig.SaveData,
@@ -160,6 +162,7 @@ function ProfileSchema.createDefault(): Profile
 		rankPrizes = LeaderboardConfig.defaultPrizeSave(),
 		bossRush = BossRushConfig.defaultSave(),
 		secretRealm = RealmConfig.defaultSave(),
+		sectTrials = SectTrialConfig.defaultSave(),
 		alliance = AllianceConfig.defaultSave(),
 		raid = RaidConfig.defaultSave(),
 		playtime = PlaytimeConfig.defaultSave(),
@@ -316,6 +319,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		bossRush = BossRushConfig.sanitize(data.bossRush, os.time()),
 		-- Optional Secret Realm key added without a version bump; missing data starts with no run.
 		secretRealm = RealmConfig.sanitize(data.secretRealm, os.time()),
+		sectTrials = SectTrialConfig.sanitize(data.sectTrials, os.time()),
 		-- Optional Alliance key added without a version bump; missing data means no alliance.
 		alliance = AllianceConfig.sanitize(data.alliance, os.time()),
 		raid = RaidConfig.sanitize(data.raid, os.time()),

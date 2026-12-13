@@ -588,15 +588,18 @@ function BattleConfig.buildSquad(templates: { UnitTemplate }, level: number): { 
 	return squad
 end
 
--- Multipliers on a squad's stats for one fight. 1 leaves a stat as it is.
-export type Boost = { atk: number, hp: number, def: number }
+-- Multipliers on a squad's stats for one fight. 1 leaves a stat as it is. With `faction`, every unit of
+-- another faction is also scaled by `outsider` on all three stats (門派試煉 Sect Trials).
+export type Boost = { atk: number, hp: number, def: number, faction: string?, outsider: number? }
 
--- Scales a freshly built squad in place, before the battle starts. Results are whole numbers.
+-- Scales a freshly built squad in place, before the battle starts. Results are whole numbers; a unit keeps
+-- at least 1 ATK and 1 HP.
 function BattleConfig.boostSquad(squad: { Unit }, boost: Boost)
 	for _, unit in squad do
-		unit.atk = math.floor(unit.atk * boost.atk)
-		unit.def = math.floor(unit.def * boost.def)
-		unit.maxHp = math.floor(unit.maxHp * boost.hp)
+		local share = if boost.faction and unit.faction ~= boost.faction then boost.outsider or 1 else 1
+		unit.atk = math.max(1, math.floor(unit.atk * boost.atk * share))
+		unit.def = math.floor(unit.def * boost.def * share)
+		unit.maxHp = math.max(1, math.floor(unit.maxHp * boost.hp * share))
 		unit.hp = unit.maxHp
 	end
 end

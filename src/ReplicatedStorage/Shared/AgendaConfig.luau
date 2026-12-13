@@ -16,6 +16,7 @@ local FeatConfig = require(script.Parent.FeatConfig)
 local FestivalConfig = require(script.Parent.FestivalConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local RealmConfig = require(script.Parent.RealmConfig)
+local SectTrialConfig = require(script.Parent.SectTrialConfig)
 local AllianceConfig = require(script.Parent.AllianceConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
 local TowerConfig = require(script.Parent.TowerConfig)
@@ -423,6 +424,9 @@ function AgendaConfig.unlockNotice(stage: number): string?
 	end
 	if stage == AllianceConfig.UNLOCK_STAGE then
 		table.insert(modes, "Alliance")
+	end
+	if stage == SectTrialConfig.UNLOCK_STAGE then
+		table.insert(modes, "Sect Trials")
 	end
 	local parts: { string } = {}
 	if #modes > 0 then

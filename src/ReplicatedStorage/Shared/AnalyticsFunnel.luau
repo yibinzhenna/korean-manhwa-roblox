@@ -77,6 +77,8 @@ AnalyticsFunnel.Events = {
 	MeridianOpened = "MeridianOpened",
 	-- A 秘境 Secret Realm floor was won. Value: the floor.
 	RealmFloor = "RealmFloor",
+	-- 門派試煉 A Sect Trial floor was won (Shared/SectTrialConfig). Value: the floor.
+	SectTrialFloor = "SectTrialFloor",
 	-- A player joined or founded a 同盟 Alliance. Value: 1.
 	AllianceJoin = "AllianceJoin",
 	-- The day's 速戰 Swift Hunt was used. Value: the stage farmed.
