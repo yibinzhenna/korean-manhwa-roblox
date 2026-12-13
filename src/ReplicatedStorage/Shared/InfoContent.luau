@@ -693,7 +693,7 @@ define("Agenda", function(): Entry
 		title = "Today",
 		what = "One list of what is left to do and to claim across the daily and weekly modes.",
 		how = {
-			"Each row is a mode: the Storyline, Daily Bounties, the Daily Deal, the Tower, Boss Rush, the Secret Realm, Duels, Demon Raid, your Alliance, Weekly Tasks, Season and Feats.",
+			"Each row is a mode: Storyline, Daily Bounties, Daily Deal, Tower, Boss Rush, Secret Realm, Sect Trials, Duels, Demon Raid, Alliance, Weekly Tasks, Season and Feats.",
 			"A gold row has a reward to claim or fights left today (they come back at midnight UTC). Go opens that mode.",
 			`Expedition sends the heroes outside your team away for {hours(ExpeditionConfig.DURATION_SECONDS)}. They return with Coins and Gems; more heroes bring more.`,
 			`Play-time Gift pays Gems at {playtimeMarks()} minutes played each day. Daily Sign-in pays once a day, more each day of its {#SignInConfig.Rewards}-day cycle, and {SignInConfig.RETURN.gems} Gems more after {SignInConfig.RETURN_DAYS} days away.`,

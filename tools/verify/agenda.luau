@@ -257,6 +257,7 @@ local Feat = load(ReplicatedStorage.Shared.FeatConfig)
 local Bounty = load(ReplicatedStorage.BountyConfig)
 local Rush = load(ReplicatedStorage.Shared.BossRushConfig)
 local Realm = load(ReplicatedStorage.Shared.RealmConfig)
+local Trials = load(ReplicatedStorage.Shared.SectTrialConfig)
 local Alliance = load(ReplicatedStorage.Shared.AllianceConfig)
 local Duel = load(ReplicatedStorage.Shared.DuelConfig)
 local Raid = load(ReplicatedStorage.Shared.RaidConfig)
@@ -298,7 +299,7 @@ do
 	end
 	equal(
 		table.concat(order, ","),
-		"story,bounty,deal,tower,rush,realm,duel,raid,alliance,week,season,feat",
+		"story,bounty,deal,tower,rush,realm,trials,duel,raid,alliance,week,season,feat",
 		"the rows"
 	)
 	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
@@ -313,7 +314,7 @@ do
 			or stage == Raid.UNLOCK_STAGE
 			or stage == Realm.UNLOCK_STAGE
 			or stage == Alliance.UNLOCK_STAGE
-			or stage == 25 -- SectTrialConfig.UNLOCK_STAGE (tools/verify/secttrials.luau)
+			or stage == Trials.UNLOCK_STAGE
 			or stage == Story.HARD_UNLOCK_STAGE
 		equal(line ~= nil, opens, `unlockNotice at stage {stage}`)
 		if line then
@@ -352,6 +353,7 @@ do
 			"FeatRemotes",
 			"RaidRemotes",
 			"RealmRemotes",
+			"SectTrialRemotes",
 			"AllianceRemotes",
 			"StorylineRemotes",
 		}
@@ -524,6 +526,49 @@ do
 	equal(done.alert, false, "alliance alert with every milestone claimed")
 	equal(done.text, "Every milestone claimed this week", "alliance text with every milestone claimed")
 	equal(row(3, 0 / 0, -4, 0 / 0).alert, false, "alliance alert with junk")
+end
+
+-- Sect Trials: locks, counts the wins left today, never alerts.
+do
+	local function row(cleared: any, wins: any, highest: number?): any
+		return byId(Agenda.build({
+			trials = { cleared = cleared, dayId = 1, wins = wins, highestStage = highest or 60 },
+		})).trials
+	end
+	local TOP, DAILY, COUNT = Trials.FLOOR_COUNT, Trials.DAILY_WINS, #Trials.Trials
+	local locked = row({}, {}, Trials.UNLOCK_STAGE - 1)
+	equal(locked.locked, true, "trials lock below the unlock stage")
+	equal(locked.text, `Clear story stage {Trials.UNLOCK_STAGE}`, "trials lock text")
+	equal(locked.panel, "SectTrials", "trials panel")
+	local fresh = row({}, {})
+	equal(fresh.locked, false, "trials lock at the unlock stage")
+	equal(fresh.count, COUNT * DAILY, "trials count on a fresh day")
+	equal(fresh.text, `{COUNT * DAILY} wins left today`, "trials text on a fresh day")
+	equal(fresh.alert, false, "trials never alert")
+	local one = row({}, { MountHua = DAILY, Wudang = DAILY, Tang = DAILY, Blood = DAILY - 1 })
+	equal(one.count, 1, "trials count with one win left")
+	equal(one.text, "1 win left today", "trials text with one win left")
+	local spent = row({ Tang = 3 }, { MountHua = DAILY, Wudang = DAILY, Tang = DAILY + 5, Blood = DAILY })
+	equal(spent.count, 0, "trials count when spent")
+	equal(spent.text, "Done for today", "trials text when spent")
+	-- A conquered trial has no wins to offer; one floor from the top offers one.
+	local near = row({ MountHua = TOP, Wudang = TOP + 9, Tang = TOP, Blood = TOP - 1 }, {})
+	equal(near.count, 1, "trials count one floor from the last top")
+	local done = row({ MountHua = TOP, Wudang = TOP, Tang = TOP, Blood = TOP }, {})
+	equal(done.count, 0, "trials count when all are conquered")
+	equal(done.text, "All trials conquered", "trials text when all are conquered")
+	equal(row(nil, nil).count, COUNT * DAILY, "trials with no tables")
+	equal(row({ Tang = "x" }, { Tang = -4 }).count, COUNT * DAILY, "trials with junk values")
+	-- The row agrees with the rules the server uses.
+	local save = Trials.defaultSave()
+	save.cleared.Tang, save.wins.Tang, save.wins.Blood = TOP - 2, 1, DAILY
+	local expected = 0
+	for _, trial in Trials.Trials do
+		if Trials.nextFloor(save, trial.id) then
+			expected += math.min(Trials.winsLeft(save, trial.id), TOP - save.cleared[trial.id])
+		end
+	end
+	equal(row(save.cleared, save.wins).count, expected, "trials count against SectTrialConfig")
 end
 
 -- Secret Realm: locks, counts floors, alerts only for a relic to pick.
@@ -826,7 +871,7 @@ do
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 15, "refresh requests, the two claims and the Expedition button")
+	equal(fires, 16, "refresh requests, the two claims and the Expedition button")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"
@@ -835,7 +880,7 @@ do
 		string.find(ui, "state.day = math.floor(now / SECONDS_PER_DAY)", 1, true) ~= nil,
 		"the board does not take the day from the server clock"
 	)
-	for _, key in { "bounty", "rush", "realm", "alliance", "duel", "raid", "feat", "tower" } do
+	for _, key in { "bounty", "rush", "realm", "trials", "alliance", "duel", "raid", "feat", "tower" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
 	end
 	check(
