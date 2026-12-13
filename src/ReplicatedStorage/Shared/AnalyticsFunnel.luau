@@ -55,6 +55,8 @@ AnalyticsFunnel.Events = {
 	RankPrize = "RankPrize",
 	-- A daily sign-in gift was claimed. Value: the day of the 7-day cycle.
 	SignIn = "SignIn",
+	-- 重出江湖 A sign-in after SignInConfig.RETURN_DAYS or more days away paid the return gift. Value: 1.
+	SignInReturn = "SignInReturn",
 	-- A returned expedition was claimed. Value: bench heroes that went.
 	ExpeditionClaim = "ExpeditionClaim",
 	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
