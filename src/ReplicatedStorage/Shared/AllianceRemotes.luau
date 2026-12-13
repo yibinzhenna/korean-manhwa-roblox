@@ -24,6 +24,7 @@ local AllianceRemotes = {
 		Leave = "leave",
 		Claim = "claim",
 		Dismiss = "dismiss",
+		Tribute = "tribute",
 	},
 }
 
@@ -44,6 +45,8 @@ export type Snapshot = {
 	-- Milestones the player has claimed this week, and how many more can be claimed now.
 	claimed: number,
 	claimable: number,
+	-- 進貢 True when the player can pay today's tribute.
+	tribute: boolean,
 	-- Most points first.
 	members: { MemberRow },
 	-- Alliances with a free seat; sent while the player has none.

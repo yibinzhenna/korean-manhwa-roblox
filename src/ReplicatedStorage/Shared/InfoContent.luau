@@ -553,9 +553,9 @@ define("Alliance", function(): Entry
 			`It opens once you clear story stage {num(AllianceConfig.UNLOCK_STAGE)}. Join an alliance with a free seat, or found your own for {num(
 				AllianceConfig.CREATE_COINS
 			)} Coins.`,
-			`Story wins, Tower floors, Boss Rush, Duels, Demon Raids and Expeditions earn points for you and your alliance. A member away for {num(
-				AllianceConfig.IDLE_SECONDS / 86400
-			)} days can be dismissed.`,
+			`Story wins, Tower floors, Boss Rush, Duels, Demon Raids, Expeditions and a daily tribute (+{num(
+				AllianceConfig.TRIBUTE_COINS
+			)} Coins) earn alliance points. A member away for {num(AllianceConfig.IDLE_SECONDS / 86400)} days can be dismissed.`,
 			`Each milestone pays Gems once the alliance reaches it and you have earned your share of it (1/{num(
 				AllianceConfig.MAX_MEMBERS
 			)}). The last needs {num(last.points)} points.`,
