@@ -185,6 +185,17 @@ check(
 )
 check(has(storyUI, "Hard power {formatNumber(needed)}{row.weakness}"), "Hard rows must keep the weakness")
 
+-- Boss Rush, the Secret Realm and the Demon Raid fight story bosses and name the same weakness.
+for _, mode in { "BossRush", "Realm", "Raid" } do
+	local config = fs.readFile(`{ROOT}/Shared/{mode}Config.luau`)
+	check(
+		has(config, "weakness = if story then BattleConfig.counterHint(story.boss.faction) else nil"),
+		`{mode}Config must carry the boss's weakness`
+	)
+	local ui = fs.readFile(`src/StarterPlayer/StarterPlayerScripts/{mode}UI.client.luau`)
+	check(has(ui, ".weakness"), `{mode}UI must show the boss's weakness`)
+end
+
 print(`counters: {count} sects in one ring, +{BONUS * 100}% damage, {checks} checks`)
 if #failures > 0 then
 	for index = 1, math.min(#failures, 25) do

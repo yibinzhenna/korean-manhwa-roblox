@@ -383,7 +383,7 @@ local function render()
 		bestValue.Text = "0"
 	else
 		local boss = RaidConfig.getBoss(s.highestStage)
-		bossName.Text = boss.bossName
+		bossName.Text = if boss.weakness then `{boss.bossName} · {boss.weakness}` else boss.bossName
 		bossName.TextColor3 = CREAM
 		bossDetail.Text =
 			`Life {RaidConfig.formatDamage(boss.hp)} · no Defense\nEach raid: {RaidConfig.formatReward(boss.reward)}`

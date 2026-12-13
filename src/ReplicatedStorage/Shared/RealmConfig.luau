@@ -46,6 +46,8 @@ export type Floor = {
 	-- The Storyline stage whose boss and squad are fought.
 	stage: number,
 	bossName: string,
+	-- 相剋 "Weak: Mount Hua": the sect that counters the boss (BattleConfig.counterHint); nil when none does.
+	weakness: string?,
 	-- Sum of BattleConfig.unitPower over `templates`.
 	power: number,
 	templates: { BattleConfig.UnitTemplate },
@@ -162,6 +164,7 @@ function RealmConfig.getFloor(floor: number, highest: unknown): Floor
 		floor = index,
 		stage = stage,
 		bossName = if story then story.boss.name else "Guardian",
+		weakness = if story then BattleConfig.counterHint(story.boss.faction) else nil,
 		power = power,
 		templates = templates,
 		reward = {
