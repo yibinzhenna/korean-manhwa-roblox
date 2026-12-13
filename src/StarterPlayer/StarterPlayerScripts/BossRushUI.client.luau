@@ -359,7 +359,7 @@ local function render()
 		end
 		local rung = BossRushConfig.getRung(s.dayId, index, s.highestStage)
 		local won = index <= s.cleared
-		rungRow.name.Text = `{index}. {rung.bossName}`
+		rungRow.name.Text = `{index}. {rung.bossName}{if rung.weakness then ` · {rung.weakness}` else ""}`
 		rungRow.name.TextColor3 = if won then DIM else CREAM
 		rungRow.state.Text = if won then "Won" elseif index == s.cleared + 1 then "Next" else "Waiting"
 		rungRow.state.TextColor3 = if won then Colors.JadePale elseif index == s.cleared + 1 then GOLD else DIM
