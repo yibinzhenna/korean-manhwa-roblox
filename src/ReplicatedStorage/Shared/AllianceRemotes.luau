@@ -4,7 +4,7 @@
 -- remotes at startup; clients must go through `getRemote`.
 --
 -- Client -> server: AllianceAction(action, a?, b?). "create" reads a and b as the two name-word indexes;
--- "join" reads a as the alliance id. Everything else is decided by the server.
+-- "join" reads a as the alliance id; "dismiss" reads a as the member's key. Everything else is decided by the server.
 -- Server -> client: AllianceSync(snapshot, notice?).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,10 +23,12 @@ local AllianceRemotes = {
 		Join = "join",
 		Leave = "leave",
 		Claim = "claim",
+		Dismiss = "dismiss",
 	},
 }
 
-export type MemberRow = { name: string, points: number, leader: boolean, me: boolean }
+-- `key` names the member to the server ("dismiss"); `idle` is true when the viewer may dismiss them.
+export type MemberRow = { key: string, name: string, points: number, leader: boolean, me: boolean, idle: boolean }
 
 export type Snapshot = {
 	highestStage: number,

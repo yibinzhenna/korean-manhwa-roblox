@@ -28,6 +28,9 @@ export type Member = {
 	points: number,
 	-- os.time() when the member joined; the longest-standing member inherits the leadership.
 	joined: number,
+	-- os.time() when the member last joined or earned points. A record written before this was kept
+	-- reads as seen now.
+	seen: number,
 }
 
 export type Record = {
@@ -68,6 +71,8 @@ local AllianceConfig = {
 	-- Coins to found an alliance.
 	CREATE_COINS = 2000,
 	REJOIN_SECONDS = 3600,
+	-- 逐出 A member who has earned no points for this long is idle: any other member may dismiss them.
+	IDLE_SECONDS = 7 * 86400,
 	-- Alliances with a free seat kept in the list offered to players.
 	OPEN_MAX = 12,
 	-- The weekly ranking of alliances: one ordered data store a week (RANK_STORE .. "_" .. week id), keyed
@@ -235,6 +240,11 @@ function AllianceConfig.sanitizeRecord(stored: unknown, now: number): Record?
 				name = AllianceConfig.cleanName(value.name),
 				points = whole(value.points, AllianceConfig.POINTS_MAX),
 				joined = whole(value.joined, 2 ^ 40),
+				seen = if type(value.seen) == "number"
+						and value.seen == value.seen
+						and value.seen >= 1
+					then whole(value.seen, 2 ^ 40)
+					else math.max(0, math.floor(now)),
 			}
 			record.members[key] = member
 			count += 1
@@ -269,7 +279,7 @@ function AllianceConfig.newRecord(
 		leader = key,
 		week = AllianceConfig.getWeekId(now),
 		points = 0,
-		members = { [key] = { name = AllianceConfig.cleanName(name), points = 0, joined = now } },
+		members = { [key] = { name = AllianceConfig.cleanName(name), points = 0, joined = now, seen = now } },
 	}
 end
 
@@ -278,12 +288,13 @@ function AllianceConfig.addMember(record: Record, key: string, name: string, now
 	local existing = record.members[key]
 	if existing then
 		existing.name = AllianceConfig.cleanName(name)
+		existing.seen = math.max(existing.seen, now)
 		return true
 	end
 	if AllianceConfig.memberCount(record) >= AllianceConfig.MAX_MEMBERS then
 		return false
 	end
-	record.members[key] = { name = AllianceConfig.cleanName(name), points = 0, joined = now }
+	record.members[key] = { name = AllianceConfig.cleanName(name), points = 0, joined = now, seen = now }
 	return true
 end
 
@@ -307,11 +318,31 @@ function AllianceConfig.removeMember(record: Record, key: string)
 end
 
 -- Adds each member's new points; points of someone who is no longer a member are dropped.
-function AllianceConfig.addPoints(record: Record, earned: { [string]: number })
+-- True when `key` is a member who has earned no points for IDLE_SECONDS.
+function AllianceConfig.isIdle(record: Record, key: string, now: number): boolean
+	local member = record.members[key]
+	return member ~= nil and now - member.seen >= AllianceConfig.IDLE_SECONDS
+end
+
+-- Removes the idle member `target` on behalf of the member `by`. False (and nothing changes) unless both
+-- are members, they differ and `target` is idle.
+function AllianceConfig.dismiss(record: Record, by: string, target: string, now: number): boolean
+	if by == target or not record.members[by] or not AllianceConfig.isIdle(record, target, now) then
+		return false
+	end
+	AllianceConfig.removeMember(record, target)
+	return true
+end
+
+-- Adds the members' earned points. With `now`, the members who earned any are marked as seen then.
+function AllianceConfig.addPoints(record: Record, earned: { [string]: number }, now: number?)
 	for key, amount in earned do
 		local member = record.members[key]
 		local points = whole(amount, AllianceConfig.POINTS_MAX)
 		if member and points > 0 then
+			if now then
+				member.seen = math.max(member.seen, now)
+			end
 			member.points = math.min(member.points + points, AllianceConfig.POINTS_MAX)
 			record.points = math.min(record.points + points, AllianceConfig.POINTS_MAX)
 		end

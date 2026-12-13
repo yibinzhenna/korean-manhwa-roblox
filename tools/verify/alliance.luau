@@ -531,6 +531,53 @@ do
 	equal(Config.addMember(record, "102", "Renamed", NOW + 99), true, "a member joining again")
 	equal(record.members["102"].name, "Renamed", "a member's name is refreshed")
 	equal(record.members["102"].joined, NOW + 2, "joining again keeps the join time")
+	equal(record.members["102"].seen, NOW + 99, "joining again marks the member as seen")
+	equal(record.members["103"].seen, NOW + 3, "a new member is seen when they join")
+	do
+		-- 逐出 Idle members.
+		local hall = Config.newRecord(9, 1, 1, "1", "A", NOW)
+		Config.addMember(hall, "2", "B", NOW)
+		Config.addMember(hall, "3", "C", NOW)
+		local soon = NOW + Config.IDLE_SECONDS - 1
+		equal(Config.isIdle(hall, "2", soon), false, "not idle before IDLE_SECONDS")
+		equal(Config.isIdle(hall, "2", soon + 1), true, "idle at IDLE_SECONDS")
+		equal(Config.isIdle(hall, "9", soon + 1), false, "a stranger is not idle")
+		Config.addPoints(hall, { ["2"] = 4 }, soon)
+		equal(hall.members["2"].seen, soon, "earning points marks the member as seen")
+		equal(hall.members["3"].seen, NOW, "another member's points do not")
+		Config.addPoints(hall, { ["3"] = 4 })
+		equal(hall.members["3"].seen, NOW, "points added without a time do not mark the member")
+		Config.addPoints(hall, { ["2"] = 4 }, NOW)
+		equal(hall.members["2"].seen, soon, "an older time does not move the mark back")
+		local later = soon + 1
+		equal(Config.dismiss(hall, "1", "2", later), false, "an active member is not dismissed")
+		equal(Config.dismiss(hall, "3", "3", later), false, "a member does not dismiss themselves")
+		equal(Config.dismiss(hall, "9", "3", later), false, "a stranger dismisses nobody")
+		equal(Config.dismiss(hall, "2", "9", later), false, "a stranger is not dismissed")
+		equal(Config.memberCount(hall), 3, "refused dismissals remove nobody")
+		equal(Config.dismiss(hall, "2", "1", later), true, "the idle leader is dismissed")
+		equal(hall.leader, "2", "the leadership passes to the longest-standing member")
+		equal(hall.points, 12, "the dismissed member's alliance keeps its points")
+		-- A record written before `seen` was kept: its members read as seen now, whatever their join time.
+		local old = {
+			id = 4,
+			first = 1,
+			last = 1,
+			leader = "1",
+			week = WEEK,
+			points = 0,
+			members = {
+				["1"] = { name = "A", points = 0, joined = NOW - 90 * DAY },
+				["2"] = { name = "B", points = 0, joined = NOW - 90 * DAY, seen = 0 / 0 },
+				["3"] = { name = "C", points = 0, joined = NOW - 90 * DAY, seen = NOW - 8 * DAY },
+			},
+		}
+		local read = Config.sanitizeRecord(old, NOW)
+		equal(read.members["1"].seen, NOW, "a member without a mark is seen now")
+		equal(read.members["2"].seen, NOW, "a junk mark reads as now")
+		equal(Config.isIdle(read, "1", NOW), false, "a member without a mark is not idle")
+		equal(Config.isIdle(read, "3", NOW), true, "a kept mark is read")
+	end
 	equal(Config.memberCount(record), MAX, "member count when full")
 
 	Config.addPoints(record, { ["100"] = 5, ["103"] = 9, ["999"] = 50, ["104"] = -3, ["105"] = 0 / 0 })
@@ -956,6 +1003,71 @@ do
 		equal(afterUpdate, nil, "the claim did not write its points")
 		equal(lateNotice and lateNotice.ok, false, "last week's points claim the new week's milestone")
 		equal(B.gems[late], paid, "last week's points are paid in the new week")
+
+		-- 逐出 Dismissing: only a member idle for IDLE_SECONDS, by another member, decided by the record.
+		B.progress(late, "storyWin", 1)
+		B.round()
+		B.act(late, Actions.Refresh)
+		local rows = B.last(late).members
+		local idle, active = 0, 0
+		for _, row in rows do
+			if row.idle then
+				idle += 1
+			else
+				active += 1
+			end
+			check(not (row.me and row.idle), "the viewer is shown as idle to themselves")
+		end
+		equal(active, 1, "members shown as active")
+		equal(idle, #rows - 1, "members shown as idle")
+		local count = #rows
+		local events = #B.events
+		for _, junk in { "104", "999", 110, "x", "", string.rep("1", 30), {} } :: { any } do
+			lateNotice = B.act(late, Actions.Dismiss, junk)
+			equal(lateNotice and lateNotice.ok, false, `dismissing {tostring(junk)}`)
+		end
+		equal(
+			Config.memberCount(Config.sanitizeRecord(stored(1), clock)),
+			count,
+			"a refused dismissal removes a member"
+		)
+		-- An idle member may not dismiss an active one.
+		lateNotice = B.act(veteran, Actions.Dismiss, "104")
+		equal(lateNotice and lateNotice.ok, false, "dismissing an active member")
+		check(Config.sanitizeRecord(stored(1), clock).members["104"] ~= nil, "an active member was dismissed")
+		-- Points earned on this server and not yet sent count as activity.
+		B.progress(veteran, "storyWin", 1)
+		lateNotice = B.act(late, Actions.Dismiss, "103")
+		equal(lateNotice and lateNotice.ok, false, "dismissing a member with unsent points")
+		B.round()
+		lateNotice = B.act(late, Actions.Dismiss, "103")
+		equal(lateNotice and lateNotice.ok, false, "dismissing a member whose points were just sent")
+		equal(#B.events, events, "a refused dismissal is recorded")
+		-- The leader is idle: dismissed, and the leadership passes to the longest-standing member left.
+		local leader = Config.sanitizeRecord(stored(1), clock).leader
+		equal(leader, "102", "the leader before the dismissal")
+		lateNotice = B.act(late, Actions.Dismiss, leader)
+		equal(lateNotice and lateNotice.ok, true, "dismissing the idle leader")
+		local left = Config.sanitizeRecord(stored(1), clock)
+		equal(left.members["102"], nil, "the dismissed member is removed")
+		equal(left.leader, "103", "the leadership passes on")
+		equal(Config.memberCount(left), count - 1, "one member fewer")
+		equal(openIds(), `1:{count - 1}`, "the freed seat is listed")
+		equal(B.events[#B.events], "AllianceDismiss:1", "the dismissal is recorded")
+		equal(#B.last(late).members, count - 1, "the dismisser sees the member gone")
+		-- The dismissed player's save forgets the alliance, with no wait to join another.
+		B.act(poor, Actions.Refresh)
+		equal(B.last(poor).id, 0, "the dismissed player keeps the alliance")
+		equal(B.last(poor).rejoinAt, 0, "the dismissed player waits to join again")
+		-- The store being down dismisses nobody.
+		storesFail = true
+		lateNotice = B.act(late, Actions.Dismiss, "105")
+		storesFail = false
+		equal(lateNotice and lateNotice.ok, false, "dismissing while the store is down")
+		check(
+			Config.sanitizeRecord(stored(1), clock).members["105"] ~= nil,
+			"a member was dismissed with the store down"
+		)
 	end
 end
 
@@ -969,11 +1081,13 @@ do
 	local funnel = fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau")
 	check(has(funnel, 'AllianceJoin = "AllianceJoin"'), "AllianceJoin is not an analytics event")
 	check(has(funnel, 'AllianceClaim = "AllianceClaim"'), "AllianceClaim is not an analytics event")
+	check(has(funnel, 'AllianceDismiss = "AllianceDismiss"'), "AllianceDismiss is not an analytics event")
 	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AllianceUI.client.luau")
 	check(has(panel, "PanelRouter.register(PANEL_NAME"), "panel: not registered")
 	check(has(panel, 'InfoTip.attachBeside(closeButton, "Alliance")'), "panel: no help seal")
 	check(has(panel, "PhoneSheet.attach"), "panel: no phone sheet")
 	check(has(panel, "for index, entry in s.ranking do"), "panel: does not show the ranking")
+	check(has(panel, "actionRemote:FireServer(Actions.Dismiss, key)"), "panel: no Dismiss button")
 	check(Config.RANK_MAX <= MAX, "the ranking is longer than the panel's rows")
 	for _, action in { "Refresh", "Create, pickFirst, pickLast", "Join, id", "Leave", "Claim" } do
 		check(has(panel, `actionRemote:FireServer(Actions.{action})`), `panel: does not send {action}`)
