@@ -767,6 +767,25 @@ do
 	notice = A.act(outsider, Actions.Claim)
 	equal(notice and notice.ok, false, "claiming without an alliance")
 
+	-- A free seat the list lost (two servers wrote it out of order) is listed again by the points round.
+	do
+		local store = storeData[Config.STORE]
+		local kept = copy(store[Config.OPEN_KEY])
+		local record = copy(stored(1))
+		record.members["202"] = nil
+		store[Config.recordKey(1)] = record
+		store[Config.OPEN_KEY] = {}
+		ticks += 60
+		A.progress(founder, "storyWin", 1)
+		A.round()
+		equal(openIds(), `1:{MAX - 1}`, "a free seat the list lost is not listed again")
+		Config.addMember(record, "202", "RivalB", NOW)
+		record.points = Config.sanitizeRecord(stored(1), NOW).points
+		record.members["100"].points = Config.sanitizeRecord(stored(1), NOW).members["100"].points
+		store[Config.recordKey(1)] = record
+		store[Config.OPEN_KEY] = kept
+	end
+
 	-- Leaving: the wait, the leadership, the seat.
 	local profile = A.quit(founder)
 	equal(profile.alliance.id, 1, "the alliance is saved")

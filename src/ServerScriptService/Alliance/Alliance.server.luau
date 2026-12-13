@@ -197,6 +197,24 @@ local function flush(id: number): (boolean, Record?)
 	return ok, record
 end
 
+-- Two servers changing one roster can write the free-seat list out of order, leaving an alliance with a
+-- free seat unlisted. The points round has the fresh record in hand, so it lists the alliance again.
+local function relist(id: number, record: Record?)
+	if not record or AllianceConfig.memberCount(record) >= AllianceConfig.MAX_MEMBERS then
+		return
+	end
+	refreshOpen()
+	if #openList >= AllianceConfig.OPEN_MAX then
+		return
+	end
+	for _, entry in openList do
+		if entry.id == id then
+			return
+		end
+	end
+	updateOpen(id, record)
+end
+
 local function flushAll(deadline: number?)
 	local ids = {}
 	for id in pending do
@@ -206,7 +224,10 @@ local function flushAll(deadline: number?)
 		if deadline and os.clock() >= deadline then
 			return
 		end
-		flush(id)
+		local ok, record = flush(id)
+		if ok and not deadline then
+			relist(id, record)
+		end
 	end
 end
 
