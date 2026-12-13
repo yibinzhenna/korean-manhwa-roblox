@@ -689,6 +689,32 @@ BattleConfig.COUNTERS = {
 	crimson = "jade", -- Tang poisons and needles outreach Mount Hua's blades
 } :: { [string]: string }
 
+-- The hero sect each battle faction stands for, as players are shown it (HeroRoster.Factions `short`).
+BattleConfig.SECT_NAMES = {
+	jade = "Mount Hua",
+	azure = "Wudang",
+	crimson = "Tang",
+	blood = "Blood",
+} :: { [string]: string }
+
+-- The battle faction that counters `target`; nil when nothing does.
+function BattleConfig.counteredBy(target: unknown): string?
+	for attacker, countered in BattleConfig.COUNTERS do
+		if countered == target then
+			return attacker
+		end
+	end
+	return nil
+end
+
+-- "Weak: Mount Hua" for a foe of `target` faction: the sect whose heroes deal COUNTER_BONUS more to it.
+-- nil when no sect counters it.
+function BattleConfig.counterHint(target: unknown): string?
+	local attacker = BattleConfig.counteredBy(target)
+	local name = if attacker then BattleConfig.SECT_NAMES[attacker] else nil
+	return if name then `Weak: {name}` else nil
+end
+
 -- Damage multiplier for an attacker of `attacker` faction striking a `target` faction unit.
 function BattleConfig.counterMultiplier(attacker: string, target: string): number
 	return if BattleConfig.COUNTERS[attacker] == target then 1 + BattleConfig.COUNTER_BONUS else 1
