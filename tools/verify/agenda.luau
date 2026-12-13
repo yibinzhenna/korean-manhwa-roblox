@@ -256,6 +256,7 @@ local Agenda = load(ReplicatedStorage.Shared.AgendaConfig)
 local Feat = load(ReplicatedStorage.Shared.FeatConfig)
 local Bounty = load(ReplicatedStorage.BountyConfig)
 local Rush = load(ReplicatedStorage.Shared.BossRushConfig)
+local Realm = load(ReplicatedStorage.Shared.RealmConfig)
 local Duel = load(ReplicatedStorage.Shared.DuelConfig)
 local Raid = load(ReplicatedStorage.Shared.RaidConfig)
 
@@ -294,7 +295,7 @@ do
 		equal(entry.locked, false, `{entry.id} lock before any snapshot`)
 		check(type(entry.name) == "string" and #entry.name > 0 and #entry.name <= 16, `{entry.id} name`)
 	end
-	equal(table.concat(order, ","), "story,bounty,deal,tower,rush,duel,raid,week,season,feat", "the rows")
+	equal(table.concat(order, ","), "story,bounty,deal,tower,rush,realm,duel,raid,week,season,feat", "the rows")
 	equal(Agenda.ROW_COUNT, #items, "ROW_COUNT")
 
 	-- What a first clear opens: only the stages that open something, each mode named once.
@@ -305,18 +306,19 @@ do
 		local opens = stage == Rush.UNLOCK_STAGE
 			or stage == Duel.UNLOCK_STAGE
 			or stage == Raid.UNLOCK_STAGE
+			or stage == Realm.UNLOCK_STAGE
 			or stage == Story.HARD_UNLOCK_STAGE
 		equal(line ~= nil, opens, `unlockNotice at stage {stage}`)
 		if line then
 			check(#line <= 80, `unlockNotice at stage {stage} is {#line} characters`)
-			for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Hard mode" } do
+			for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Secret Realm", "Hard mode" } do
 				if string.find(line, mode, 1, true) then
 					named[mode] = (named[mode] or 0) + 1
 				end
 			end
 		end
 	end
-	for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Hard mode" } do
+	for _, mode in { "Boss Rush", "Duels", "Demon Raid", "Secret Realm", "Hard mode" } do
 		equal(named[mode], 1, `{mode} named by unlockNotice`)
 	end
 	equal(
@@ -325,13 +327,18 @@ do
 		"unlockNotice at stage 10"
 	)
 	equal(Agenda.unlockNotice(20), "Now open: Demon Raid on the Tower board.", "unlockNotice at stage 20")
+	equal(
+		Agenda.unlockNotice(Realm.UNLOCK_STAGE),
+		"Now open: Secret Realm on the Tower board.",
+		"unlockNotice at the realm's stage"
+	)
 	equal(Agenda.alerts(items), 0, "alerts before any snapshot")
 	local scripts = ""
 	for _, name in fs.readDir("src/StarterPlayer/StarterPlayerScripts") do
 		scripts ..= fs.readFile("src/StarterPlayer/StarterPlayerScripts/" .. name)
 	end
 	local remotes = ""
-	for _, name in { "BossRushRemotes", "DuelRemotes", "FeatRemotes", "RaidRemotes", "StorylineRemotes" } do
+	for _, name in { "BossRushRemotes", "DuelRemotes", "FeatRemotes", "RaidRemotes", "RealmRemotes", "StorylineRemotes" } do
 		remotes ..= fs.readFile(`src/ReplicatedStorage/Shared/{name}.luau`)
 	end
 	for _, entry in items do
@@ -464,6 +471,42 @@ do
 	equal(row.count, 0, "bounty count with all claimed")
 	equal(row.alert, false, "bounty alert with all claimed")
 	equal(row.text, `{#Bounty.Bounties} of {#Bounty.Bounties} claimed today`, "bounty text with all claimed")
+end
+
+-- Secret Realm: locks, counts floors, alerts only for a relic to pick.
+do
+	local function row(cleared: number, relics: { string }, highest: number?): any
+		return byId(Agenda.build({
+			realm = { periodId = 1, cleared = cleared, relics = relics, highestStage = highest or 60 },
+		})).realm
+	end
+	local locked = row(0, {}, Realm.UNLOCK_STAGE - 1)
+	equal(locked.locked, true, "realm lock below the unlock stage")
+	equal(locked.text, `Clear story stage {Realm.UNLOCK_STAGE}`, "realm lock text")
+	equal(locked.panel, "Realm", "realm panel")
+	local held: { string } = {}
+	for cleared = 0, Realm.FLOOR_COUNT do
+		local settled = row(cleared, held)
+		equal(settled.locked, false, `realm lock at {cleared}`)
+		equal(settled.count, Realm.FLOOR_COUNT - cleared, `realm count at {cleared}`)
+		equal(settled.alert, false, `realm alert at {cleared} with every relic picked`)
+		equal(
+			settled.text,
+			if cleared == Realm.FLOOR_COUNT
+				then "Conquered this run"
+				else `{cleared} of {Realm.FLOOR_COUNT} floors cleared`,
+			`realm text at {cleared}`
+		)
+		if cleared < Realm.FLOOR_COUNT - 1 then
+			local owed = row(cleared + 1, held)
+			equal(owed.alert, true, `realm alert with a relic owed after floor {cleared + 1}`)
+			equal(owed.text, "A relic to pick", `realm text with a relic owed after floor {cleared + 1}`)
+			held = table.clone(held)
+			table.insert(held, "nineSuns")
+		end
+	end
+	equal(row(99, held).count, 0, "realm count past the last floor")
+	equal(row(3, nil :: any).alert, true, "realm with no relic list")
 end
 
 -- Boss Rush: locks, counts down, never alerts.
@@ -722,7 +765,7 @@ do
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 13, "refresh requests, the two claims and the Expedition button")
+	equal(fires, 14, "refresh requests, the two claims and the Expedition button")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"
@@ -731,7 +774,7 @@ do
 		string.find(ui, "state.day = math.floor(now / SECONDS_PER_DAY)", 1, true) ~= nil,
 		"the board does not take the day from the server clock"
 	)
-	for _, key in { "bounty", "rush", "duel", "raid", "feat", "tower" } do
+	for _, key in { "bounty", "rush", "realm", "duel", "raid", "feat", "tower" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
 	end
 	check(
