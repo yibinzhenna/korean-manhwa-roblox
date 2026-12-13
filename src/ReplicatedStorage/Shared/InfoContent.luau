@@ -500,7 +500,9 @@ define("IdleSpoils", function(): Entry
 			`The chest stops filling after {hours(StageConfig.IDLE_CAP_SECONDS)}.`,
 			`Dao Seals from Rebirth make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
 		},
-		tip = "Empty the chest before it is full, and before a Rebirth: uncollected spoils are lost.",
+		tip = `Empty the chest before it is full or a Rebirth. A day's first chest of {num(
+			StageConfig.ENCOUNTER_MIN_SECONDS / 60
+		)}+ minutes brings a chance encounter.`,
 	}
 end)
 

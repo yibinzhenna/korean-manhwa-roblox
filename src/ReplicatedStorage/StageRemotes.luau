@@ -30,6 +30,8 @@ export type Summary = {
 	xp: number,
 	spiritIron: number,
 	levelUp: number?,
+	-- 奇遇 The day's chance encounter, when this chest met it: paid on top of the amounts above.
+	encounter: { name: string, coins: number, gems: number }?,
 }
 
 local StageRemotes = {
