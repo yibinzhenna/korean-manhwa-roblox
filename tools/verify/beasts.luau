@@ -170,7 +170,7 @@ for squadIndex, squad in { HeroRoster.STARTERS, {} } :: { { string } } do
 					for _, stat in HeroRoster.STAT_ORDER do
 						local before = base.heroStats[heroId][stat]
 						local share = beast.bonus[stat]
-						local want = if share then before + math.floor(before * share * bond) else before
+						local want = if share then before + before * Config.thousandths(share, bond) // 1000 else before
 						check(stats[stat] == want, `{name}: {heroId} {stat} is {stats[stat]}, expected {want}`)
 						sums[stat] += stats[stat]
 					end
@@ -198,6 +198,23 @@ do
 	Config.applyToTeam(capped, 1, MAX)
 	Config.applyToTeam(over, 1, MAX + 50)
 	check(capped.cp == over.cp, "a bond past the cap must fight as the cap")
+end
+
+do
+	-- A bonus that is a whole number must not lose a point to decimal rounding.
+	local result: any = { stats = { ATK = 0, HP = 2040, DEF = 0, SPD = 0 }, heroStats = {}, cp = 0 }
+	result.heroStats.hero = { ATK = 100, HP = 2040, DEF = 100, SPD = 100 }
+	Config.applyToTeam(result, 2, 15)
+	check(result.heroStats.hero.HP == 2040 + 459, `2,040 HP at +22.5% is {result.heroStats.hero.HP}`)
+	for _, beast in Config.Beasts do
+		for _, share in beast.bonus do
+			check(
+				math.abs(share * 1000 - math.floor(share * 1000 + 0.5)) < 1e-9,
+				`{beast.name}: shares are thousandths`
+			)
+			check(Config.thousandths(share, 7) == math.floor(share * 1000 + 0.5) * 7, "thousandths scale with the bond")
+		end
+	end
 end
 
 -- Text -------------------------------------------------------------------------------------------------

@@ -88,6 +88,11 @@ function BeastConfig.nextUnlocked(index: unknown, cleared: unknown): number
 	return 0
 end
 
+-- Thousandths of a stat the beast adds at bond level `bond`, as a whole number.
+function BeastConfig.thousandths(share: number, bond: number): number
+	return math.floor(share * 1000 + 0.5) * bond
+end
+
 local function percent(share: number): string
 	return tostring(math.floor(share * 1000 + 0.5) / 10)
 end
@@ -135,7 +140,8 @@ function BeastConfig.applyToTeam(result: BondConfig.TeamResult, index: unknown, 
 			local share = beast.bonus[stat]
 			if share then
 				local before: number = heroStats[stat]
-				local after = before + math.floor(before * share * bond)
+				-- Thousandths, in whole numbers: 0.015 * 15 * 2040 must be 459, not 458.99.
+				local after = before + before * BeastConfig.thousandths(share, bond) // 1000
 				heroStats[stat] = after
 				teamStats[stat] += after - before
 			end
