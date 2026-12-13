@@ -15,6 +15,7 @@ local ExpeditionConfig = require(ReplicatedStorage.Shared.ExpeditionConfig)
 local ExpeditionRemotes = require(ReplicatedStorage.Shared.ExpeditionRemotes)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
+local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "expedition"
@@ -111,6 +112,7 @@ local function claim(player: Player, save: ExpeditionConfig.SaveData)
 		return
 	end
 	AnalyticsHook.record(player, "ExpeditionClaim", heroes)
+	FeatProgress.add(player, "expedition", 1)
 end
 
 local function onAction(player: Player, action: unknown)

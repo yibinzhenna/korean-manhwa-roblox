@@ -305,13 +305,13 @@ do
 		equal(Feat.reached(track, 0), 0, `{track.id}: reached at 0`)
 		equal(Feat.reached(track, Feat.MAX_VALUE), #track.thresholds, `{track.id}: reached at the cap`)
 	end
-	for _, id in { "story", "hard", "tower", "seals", "duel", "rush", "raid", "summon", "signin" } do
+	for _, id in { "story", "hard", "tower", "seals", "duel", "rush", "raid", "summon", "signin", "expedition" } do
 		check(Feat.get(id) ~= nil, `track {id} is missing (ids are save keys)`)
 	end
 	for _, odd in { nil, 5, {}, "nope", "" } :: { any } do
 		equal(Feat.get(odd), nil, `get({tostring(odd)})`)
 	end
-	check(totalGems <= 2800, `all feats pay {totalGems} Gems, over the 2800 budget`)
+	check(totalGems <= 3100, `all feats pay {totalGems} Gems, over the 3100 budget`)
 	local story = Feat.get("story")
 	equal(story.thresholds[#story.thresholds], Storyline.STAGE_COUNT, "the last story feat is not the last stage")
 	equal(Feat.get("hard").thresholds[1], Storyline.HARD_UNLOCK_STAGE, "the first Hard feat")
@@ -988,6 +988,7 @@ do
 		["src/ServerScriptService/Duels.server.luau"] = 'FeatProgress.add(player, "duel", 1)',
 		["src/ServerScriptService/BossRush.server.luau"] = 'FeatProgress.add(player, "rush", 1)',
 		["src/ServerScriptService/SignIn/SignIn.server.luau"] = 'FeatProgress.reach(player, "signin", save.count)',
+		["src/ServerScriptService/Expedition/Expedition.server.luau"] = 'FeatProgress.add(player, "expedition", 1)',
 	}
 	for path, call in hooks do
 		check(string.find(fs.readFile(path), call, 1, true) ~= nil, `{path} does not call {call}`)
