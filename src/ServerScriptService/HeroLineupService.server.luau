@@ -17,6 +17,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
@@ -42,6 +43,7 @@ type PlayerState = {
 	reserveGems: number,
 	archiveClaimed: { boolean },
 	meridians: number,
+	formation: number,
 }
 
 local Actions = HeroLineupRemotes.Actions
@@ -259,6 +261,7 @@ local function createState(): PlayerState
 		reserveGems = 0,
 		archiveClaimed = {},
 		meridians = 0,
+		formation = 0,
 	}
 	for index = 1, TEAM_COUNT do
 		state.teams[index] = createTeam()
@@ -290,6 +293,7 @@ local function applySave(state: PlayerState, saved: LineupSaveData.SaveData)
 	state.reserveGems = saved.reserveGems
 	state.archiveClaimed = table.clone(saved.archiveClaimed)
 	state.meridians = saved.meridians
+	state.formation = saved.formation
 end
 
 local function toSave(state: PlayerState): LineupSaveData.SaveData
@@ -315,6 +319,7 @@ local function toSave(state: PlayerState): LineupSaveData.SaveData
 		reserveGems = state.reserveGems,
 		archiveClaimed = table.clone(state.archiveClaimed),
 		meridians = state.meridians,
+		formation = state.formation,
 	}
 end
 
@@ -360,6 +365,7 @@ local function buildSnapshot(state: PlayerState): Snapshot
 		reserveGems = state.reserveGems,
 		archiveClaimed = table.clone(state.archiveClaimed),
 		meridians = state.meridians,
+		formation = state.formation,
 	}
 end
 
@@ -383,6 +389,7 @@ local function publishTeam(player: Player, state: PlayerState)
 	GearService.applyToTeam(player, result)
 	CollectionConfig.applyToTeam(result, countOwned(state))
 	MeridianConfig.applyToTeam(result, state.meridians)
+	FormationConfig.applyToTeam(result, state.formation, team)
 	RebirthBonus.applyToTeam(player, result)
 
 	local lineup = {}
@@ -740,6 +747,29 @@ local function openMeridian(player: Player, state: PlayerState)
 	reply(player, true, `Acupoint opened. {MeridianConfig.describe(point)}.`)
 end
 
+-- 陣法 Puts the team in a formation that Storyline progress has opened, or in none (0). Free.
+local function setFormation(player: Player, state: PlayerState, rawIndex: unknown)
+	if rawIndex == 0 then
+		state.formation = 0
+		reply(player, true, "The team fights in no formation.")
+		return
+	end
+	local index = FormationConfig.sanitize(rawIndex)
+	local formation = FormationConfig.get(index)
+	if not formation or index ~= rawIndex then
+		return
+	end
+	if not FormationConfig.isUnlocked(index, player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)) then
+		reply(player, false, `{formation.name} opens after Storyline stage {formation.stage}.`)
+		return
+	end
+	if state.formation ~= index then
+		state.formation = index
+		AnalyticsHook.record(player, "FormationSet", index)
+	end
+	reply(player, true, `{formation.name} formation: {FormationConfig.describe(index)}.`)
+end
+
 -- 化魂 Shards of a hero at max stars have no other use: all of them are exchanged for Coins at once.
 local function exchange(player: Player, state: PlayerState, heroId: unknown)
 	if typeof(heroId) ~= "string" then
@@ -917,6 +947,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.Exchange] = exchange,
 	[Actions.ResetLevel] = resetLevel,
 	[Actions.OpenMeridian] = openMeridian,
+	[Actions.SetFormation] = setFormation,
 	[Actions.Ascend] = ascend,
 	[Actions.Unlock] = unlock,
 	[Actions.Recruit] = recruit,
