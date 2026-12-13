@@ -142,6 +142,13 @@ local source = fs.readFile(`{ROOT}/BattleConfig.luau`)
 local _, uses = string.gsub(source, "%* BattleConfig%.counterMultiplier%(actor%.faction, target%.faction%)", "")
 check(uses == 2, "both basic strikes and technique damage must apply the counter")
 
+local passives = fs.readFile(`{ROOT}/Shared/HeroPassives.luau`)
+check(
+	has(passives, "BattleConfig.counterMultiplier(actor.faction, foe.faction)")
+		and has(passives, "BattleConfig.counterMultiplier(actor.faction, t.faction)"),
+	"passive splash and poison, computed from fresh damage, must apply the counter too"
+)
+
 local info = fs.readFile(`{ROOT}/Shared/InfoContent.luau`)
 check(has(info, "BattleConfig.COUNTER_BONUS * 100"), "the Heroes help must quote the bonus from BattleConfig")
 local short = {}
