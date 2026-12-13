@@ -816,6 +816,16 @@ do
 				level = target
 			end
 		end
+		for index, value in levels do
+			if value == level and value < caps[index] then
+				local price = HeroRoster.getLevelCost(value)
+				if price > purse then
+					break
+				end
+				purse -= price
+				levels[index] = value + 1
+			end
+		end
 		return levels, purse
 	end
 	local cases = {
@@ -824,6 +834,12 @@ do
 		{ levels = { 5, 20 }, caps = { 10, 30 } },
 		{ levels = { 12 }, caps = { 60 } },
 	}
+	do
+		-- Five heroes tied at Lv 1 and Coins for three levels: three of them rise.
+		local after, left = train({ 1, 1, 1, 1, 1 }, { 20, 20, 20, 20, 20 }, 3 * cost(1, 1) + 1)
+		equal(table.concat(after, ","), "2,2,2,1,1", "train a tied team with Coins for three levels")
+		equal(left, 1, "train a tied team: Coins left")
+	end
 	for caseIndex, case in cases do
 		for _, purse in { 0, 20, 500, 5000, 60000, 1e9 } do
 			local what = `train case {caseIndex} with {purse} Coins`
@@ -841,14 +857,11 @@ do
 				end
 			end
 			equal(spent, purse - left, `{what}: Coins spent`)
-			-- Lowest first: no hero was raised above another that could still have been raised.
-			check(raisedTop <= lowest, `{what}: a hero was raised to {raisedTop} while one stayed at {lowest}`)
-			-- As far as the Coins go: one more level for the lowest heroes is not affordable.
+			-- Lowest first: no hero was raised more than one level above another that could still be raised.
+			check(raisedTop <= lowest + 1, `{what}: a hero was raised to {raisedTop} while one stayed at {lowest}`)
+			-- As far as the Coins go: not even one level for one of the lowest heroes is affordable.
 			if lowest < math.huge then
-				check(
-					HeroRoster.getTeamTrainCost(after, case.caps, lowest + 1) > left,
-					`{what}: {left} Coins left could still buy a level`
-				)
+				check(HeroRoster.getLevelCost(lowest) > left, `{what}: {left} Coins left could still buy a level`)
 			end
 		end
 	end
@@ -868,6 +881,10 @@ do
 	)
 	check(has(body, "if cost > 0 and not spendGold(player, state, cost) then"), "Train must pay before it levels")
 	check(has(body, "step = math.floor(step / 2)"), "Train must fall back to smaller steps")
+	check(
+		has(body, "if not spendGold(player, state, HeroRoster.getLevelCost(hero.level)) then"),
+		"Train must spend what is left on single heroes"
+	)
 	check(has(body, 'AnalyticsHook.record(player, "TeamTrain", gained)'), "a training is not recorded")
 	check(has(server, "[Actions.TrainTeam] = trainTeam,"), "the Train action is not wired")
 	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")

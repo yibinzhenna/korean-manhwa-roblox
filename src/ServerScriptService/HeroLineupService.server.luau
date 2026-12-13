@@ -557,7 +557,7 @@ local function trainTeam(player: Player, state: PlayerState)
 
 	-- Greedy halving, as in levelUp: raise the team's floor by the largest affordable step, then smaller.
 	local gained = 0
-	local nextCost = costTo(level + 1)
+	local nextCost = HeroRoster.getLevelCost(level)
 	local step = top - level
 	while step >= 1 and level < top do
 		step = math.min(step, top - level)
@@ -574,6 +574,17 @@ local function trainTeam(player: Player, state: PlayerState)
 				end
 			end
 			level = target
+		end
+	end
+	-- The Coins left cannot lift every hero on the floor: lift them one at a time, in team order.
+	for _, trainee in trainees do
+		local hero = trainee.hero
+		if hero.level == level and hero.level < trainee.cap then
+			if not spendGold(player, state, HeroRoster.getLevelCost(hero.level)) then
+				break
+			end
+			hero.level += 1
+			gained += 1
 		end
 	end
 
