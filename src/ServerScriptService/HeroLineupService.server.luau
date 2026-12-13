@@ -18,6 +18,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
@@ -711,7 +712,7 @@ local function openMeridian(player: Player, state: PlayerState)
 		return
 	end
 	local needed = MeridianConfig.stageNeeded(point)
-	local cleared = player:GetAttribute("BattleHighestStage")
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
 	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
 		local name = MeridianConfig.NAMES[MeridianConfig.meridianOf(point)]
 		reply(player, false, `The {name} Meridian opens after Storyline stage {needed}.`)

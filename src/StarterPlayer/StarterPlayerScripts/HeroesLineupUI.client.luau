@@ -18,6 +18,7 @@ local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
@@ -2761,7 +2762,7 @@ local function renderMeridians()
 		return
 	end
 	local needed = MeridianConfig.stageNeeded(point)
-	local cleared = player:GetAttribute("BattleHighestStage")
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
 	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
 		meridianButton.Text = `Opens after stage {needed}`
 	else

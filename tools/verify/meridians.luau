@@ -95,7 +95,10 @@ for point = 1, MAX do
 	lastStage = stage
 end
 check(Config.stageNeeded(1) == 0, "the first meridian must be open from the start")
-check(lastStage <= 24 * 10, "the last meridian must open within the Storyline")
+check(
+	lastStage <= load(`{ROOT}/Shared/StorylineConfig`).STAGE_COUNT,
+	"the last meridian must open within the Storyline"
+)
 for _, bad in { 0, -1, MAX + 1, 1.5 } do
 	check(Config.cost(bad) == nil, `cost({bad}) must be nil`)
 end
@@ -225,6 +228,10 @@ if openAt then
 		"openMeridian must check the Storyline gate, then spend, then open"
 	)
 	check(has(body, 'AnalyticsHook.record(player, "MeridianOpened", point)'), "an opened acupoint is not recorded")
+	check(
+		has(body, "player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)"),
+		"the gate must read Storyline progress, not the arena stage"
+	)
 end
 check(has(service, "[Actions.OpenMeridian] = openMeridian"), "the OpenMeridian action is not routed")
 check(has(service, "state.meridians = saved.meridians"), "the saved acupoints are not loaded")
@@ -240,6 +247,7 @@ local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.cl
 check(has(ui, "send(Actions.OpenMeridian)"), "the Hero Archive must have the Open button")
 check(has(ui, "MeridianConfig.describe(opened)"), "the Hero Archive must show the bonus")
 check(not has(ui, "MeridianConfig.applyToTeam"), "the client must not apply the bonus")
+check(has(ui, "player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)"), "the button must read Storyline progress")
 
 print(`meridians: {MAX} acupoints, up to +{MAX / #Config.STATS * PER * 100}% per stat, {checks} checks`)
 if #failures > 0 then
