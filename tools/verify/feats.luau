@@ -266,6 +266,14 @@ local Feat = load(ReplicatedStorage.Shared.FeatConfig)
 local Remotes = load(ReplicatedStorage.Shared.FeatRemotes)
 local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Tower = load(ReplicatedStorage.Shared.TowerConfig)
+-- The Secret Realm's two numbers the weekly task and the season lean on, read from its source.
+local Realm = {}
+do
+	local source = fs.readFile("src/ReplicatedStorage/Shared/RealmConfig.luau")
+	Realm.FLOOR_COUNT = tonumber(string.match(source, "\n\tFLOOR_COUNT = (%d+),")) :: number
+	Realm.PERIOD_DAYS = tonumber(string.match(source, "\n\tPERIOD_DAYS = (%d+),")) :: number
+	assert(Realm.FLOOR_COUNT and Realm.PERIOD_DAYS, "RealmConfig.FLOOR_COUNT / PERIOD_DAYS not found")
+end
 local Rebirth = load(ReplicatedStorage.RebirthConfig)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
 local Progress = load(ServerScriptService.Feats.FeatProgress)
@@ -341,13 +349,17 @@ do
 		end
 	end
 	equal(chests, 1, "weekly chests")
-	check(weekGems <= 250, `a week pays {weekGems} Gems, over the 250 budget`)
-	for _, id in { "storyWin", "floor", "duel", "rush", "summon", "chest" } do
+	check(weekGems <= 300, `a week pays {weekGems} Gems, over the 300 budget`)
+	for _, id in { "storyWin", "floor", "duel", "rush", "summon", "raid", "realm", "demon", "chest" } do
 		check(Feat.getTask(id) ~= nil, `weekly task {id} is missing (ids are save keys)`)
 	end
 	-- Boss Rush has 3 fights a day and Duels 5: both tasks fit in a week with days to spare.
 	check(Feat.getTask("rush").target <= 3 * 4, "the Boss Rush task needs more than four days")
 	check(Feat.getTask("duel").target <= 5 * 4, "the Duel task needs more than four days")
+	-- The Inner Demon is one win a day; the Secret Realm is one run of floors every PERIOD_DAYS days.
+	check(Feat.getTask("demon").target <= 4, "the Inner Demon task needs more than four days")
+	check(Feat.getTask("realm").target <= Realm.FLOOR_COUNT * 2, "the Secret Realm task needs more than two runs")
+	equal(Feat.Tasks[#Feat.Tasks].chest, true, "the chest is not the last task")
 
 	local save = Feat.defaultSave()
 	equal(Feat.rollWeek(save, 7), true, "rollWeek on a new save")
@@ -480,8 +492,12 @@ do
 		sources[source.id] = source.points
 		seen += 1
 	end
-	equal(seen, 6, "season sources")
-	check(sources.duel * 5 + sources.rush * 3 + sources.raid * 2 < DAILY, "the capped modes alone fill the day")
+	equal(seen, 8, "season sources")
+	check(
+		sources.duel * 5 + sources.rush * 3 + sources.raid * 2 + sources.demon + sources.realm * Realm.FLOOR_COUNT / Realm.PERIOD_DAYS
+			< DAILY,
+		"the capped modes alone fill the day"
+	)
 	-- Rewards.
 	local gems, edicts = 0, 0
 	for tier = 1, TIERS do
@@ -1005,6 +1021,8 @@ do
 		rush = "src/ServerScriptService/BossRush.server.luau",
 		summon = "src/ServerScriptService/Summoning/SummoningService.server.luau",
 		raid = "src/ServerScriptService/Raid.server.luau",
+		realm = "src/ServerScriptService/Realm.server.luau",
+		demon = "src/ServerScriptService/Duels.server.luau",
 	}
 	for _, weekly in Feat.Tasks do
 		if not weekly.chest then

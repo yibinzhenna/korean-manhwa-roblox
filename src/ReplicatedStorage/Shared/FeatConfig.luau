@@ -201,6 +201,9 @@ local tasks: { Task } = {
 	{ id = "summon", title = "Summon 10 times", target = 10, reward = { gems = 30, edicts = 0 } },
 	-- Added later; the chest still asks for 4, so a player without the Demon Raid can finish the week.
 	{ id = "raid", title = "Fight 6 Demon Raids", target = 6, reward = { gems = 30, edicts = 0 } },
+	-- Added later still: the Secret Realm (a run of 9 floors every 2 days) and the daily Inner Demon.
+	{ id = "realm", title = "Clear 12 Secret Realm floors", target = 12, reward = { gems = 30, edicts = 0 } },
+	{ id = "demon", title = "Defeat your Inner Demon 4 times", target = 4, reward = { gems = 30, edicts = 0 } },
 	{
 		id = "chest",
 		title = "Finish 4 weekly tasks",
@@ -243,6 +246,8 @@ local seasonSources: { SeasonSource } = {
 	{ id = "rush", label = "Boss Rush win", points = 5 },
 	{ id = "raid", label = "Demon Raid", points = 10 },
 	{ id = "summon", label = "Summon", points = 1 },
+	{ id = "realm", label = "Secret Realm floor", points = 3 },
+	{ id = "demon", label = "Inner Demon", points = 5 },
 }
 local seasonSourceById: { [string]: SeasonSource } = {}
 for _, source in seasonSources do

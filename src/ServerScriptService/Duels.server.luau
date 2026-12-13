@@ -612,6 +612,7 @@ local function demon(player: Player, state: State)
 		return
 	end
 	AnalyticsHook.record(player, "DuelDemon", 1)
+	FeatProgress.add(player, "demon", 1)
 	sync(player, { ok = true, message = `Your Inner Demon is cut down: {DuelConfig.DEMON_GEMS} Gems.` })
 end
 

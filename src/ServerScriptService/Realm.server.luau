@@ -23,6 +23,7 @@ local RealmConfig = require(ReplicatedStorage.Shared.RealmConfig)
 local RealmRemotes = require(ReplicatedStorage.Shared.RealmRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
+local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local GearService = require(script.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
@@ -175,6 +176,7 @@ local function attempt(player: Player, save: RealmConfig.SaveData)
 
 	save.cleared = index
 	AnalyticsHook.record(player, "RealmFloor", index)
+	FeatProgress.add(player, "realm", 1)
 	grantReward(player, floor.reward)
 	local after = if RealmConfig.pendingChoice(save) then " Pick a relic." else ""
 	sync(player, {
