@@ -71,6 +71,8 @@ local lastResync = 0
 local pickFirst = 1
 local pickLast = 1
 local leaveArmedAt = -math.huge
+-- True while the list shows the week's ranking of alliances.
+local showRanking = false
 
 local function reducedMotion(): boolean
 	if player:GetAttribute(CombatVFXConfig.REDUCE_MOTION_ATTRIBUTE) == true then
@@ -362,8 +364,19 @@ local function footButton(name: string, size: UDim2, position: UDim2): TextButto
 end
 
 -- Without an alliance: the two name words (a tap shows the next word) and the Found button.
-local firstButton = footButton("NameFirst", UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN), UDim2.fromOffset(16, FOOT_TOP))
-local lastButton = footButton("NameLast", UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN), UDim2.new(0.5, 4, 0, FOOT_TOP))
+local THIRD = (BOARD_SIZE.X - 32 - 2 * ROW_GAP) / 3
+local firstButton = footButton("NameFirst", UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN), UDim2.fromOffset(16, FOOT_TOP))
+local lastButton = footButton(
+	"NameLast",
+	UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN),
+	UDim2.fromOffset(16 + THIRD + ROW_GAP, FOOT_TOP)
+)
+-- Switches the list between the week's ranking of alliances and the members (or the free seats).
+local rankButton = footButton(
+	"Ranking",
+	UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN),
+	UDim2.fromOffset(16 + 2 * (THIRD + ROW_GAP), FOOT_TOP)
+)
 -- Found an alliance, or leave the one the player is in.
 local mainButton = footButton(
 	"Main",
@@ -383,7 +396,25 @@ end
 
 local function renderList(s: Snapshot?)
 	local shown = 0
-	if s and s.id > 0 then
+	if s and showRanking then
+		listCaption.Text = if #s.ranking > 0
+			then "Top alliances · points this week"
+			else "No alliance has earned points this week."
+		for index, entry in s.ranking do
+			local row = listRows[index]
+			if not row then
+				break
+			end
+			shown = index
+			row.id = 0
+			row.root.Visible = true
+			row.join.Visible = false
+			row.name.Text = `{index}. {AllianceConfig.name(entry.first, entry.last)} #{entry.id}`
+			row.name.TextColor3 = if entry.id == s.id then GOLD else CREAM
+			row.value.Visible = true
+			row.value.Text = formatNumber(entry.points)
+		end
+	elseif s and s.id > 0 then
 		listCaption.Text = `Members {#s.members} of {AllianceConfig.MAX_MEMBERS} · points this week`
 		for index, member in s.members do
 			local row = listRows[index]
@@ -449,6 +480,9 @@ local function renderFoot()
 	local member = s ~= nil and s.id > 0
 	firstButton.Visible = not member
 	lastButton.Visible = not member
+	rankButton.Text = if showRanking then (if member then "Members" else "Free seats") else "Ranking"
+	rankButton.Size = UDim2.fromOffset(if member then BOARD_SIZE.X - 32 else THIRD, Viewport.TOUCH_MIN)
+	rankButton.Position = UDim2.fromOffset(if member then 16 else 16 + 2 * (THIRD + ROW_GAP), FOOT_TOP)
 	firstButton.Text = AllianceConfig.NAME_FIRST[pickFirst]
 	lastButton.Text = AllianceConfig.NAME_LAST[pickLast]
 	local ready = false
@@ -553,6 +587,12 @@ claimButton.Activated:Connect(function()
 	if s and s.claimable > 0 then
 		actionRemote:FireServer(Actions.Claim)
 	end
+end)
+
+rankButton.Activated:Connect(function()
+	showRanking = not showRanking
+	renderList(snapshot)
+	renderFoot()
 end)
 
 firstButton.Activated:Connect(function()

@@ -43,6 +43,9 @@ export type Record = {
 
 export type OpenEntry = { id: number, first: number, last: number, count: number }
 
+-- One row of the weekly ranking of alliances.
+export type RankEntry = { id: number, first: number, last: number, points: number }
+
 export type SaveData = {
 	-- 0 when the player has no alliance.
 	id: number,
@@ -67,6 +70,12 @@ local AllianceConfig = {
 	REJOIN_SECONDS = 3600,
 	-- Alliances with a free seat kept in the list offered to players.
 	OPEN_MAX = 12,
+	-- The weekly ranking of alliances: one ordered data store a week (RANK_STORE .. "_" .. week id), keyed
+	-- by rankKey, holding the alliance's points. An alliance that disbands stays ranked until the week ends.
+	RANK_STORE = "AllianceRankV1",
+	RANK_MAX = 10,
+	-- Seconds a server keeps its copy of the ranking.
+	RANK_SECONDS = 60,
 	NAME_MAX = 20,
 	POINTS_MAX = 1e7,
 	-- Seconds between two rounds that send this server's points to the store.
@@ -387,6 +396,32 @@ function AllianceConfig.listOpen(stored: unknown, id: number, record: Record?): 
 end
 
 -- The player's save ------------------------------------------------------------------------------------
+
+function AllianceConfig.rankStore(week: number): string
+	return `{AllianceConfig.RANK_STORE}_{week}`
+end
+
+-- The ranking key carries the name words, so the ranking is read without opening any record.
+function AllianceConfig.rankKey(record: Record): string
+	return `{record.id}_{record.first}_{record.last}`
+end
+
+function AllianceConfig.readRank(key: unknown, points: unknown): RankEntry?
+	if type(key) ~= "string" or type(points) ~= "number" or points ~= points or points < 1 then
+		return nil
+	end
+	local id, first, last = string.match(key, "^(%d+)_(%d+)_(%d+)$")
+	local number = AllianceConfig.readId(tonumber(id))
+	if number <= 0 then
+		return nil
+	end
+	return {
+		id = number,
+		first = index(tonumber(first), AllianceConfig.NAME_FIRST),
+		last = index(tonumber(last), AllianceConfig.NAME_LAST),
+		points = math.min(math.floor(points), AllianceConfig.POINTS_MAX),
+	}
+end
 
 function AllianceConfig.defaultSave(): SaveData
 	return { id = 0, week = 0, claimed = 0, leftAt = 0 }

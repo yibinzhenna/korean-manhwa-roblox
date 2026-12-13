@@ -43,6 +43,8 @@ export type Snapshot = {
 	members: { MemberRow },
 	-- Alliances with a free seat; sent while the player has none.
 	open: { AllianceConfig.OpenEntry },
+	-- The alliances with the most points this week, most first.
+	ranking: { AllianceConfig.RankEntry },
 	-- Server clock (os.time) values; compare with Workspace:GetServerTimeNow().
 	rejoinAt: number,
 	resetsAt: number,
