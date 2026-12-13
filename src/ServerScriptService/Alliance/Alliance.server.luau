@@ -251,7 +251,7 @@ local function flush(id: number): (boolean, Record?)
 		if not stored then
 			return nil
 		end
-		AllianceConfig.addPoints(stored, sending)
+		AllianceConfig.addPoints(stored, sending, os.time())
 		return stored
 	end)
 	if not ok and week == pendingWeek then
@@ -306,7 +306,7 @@ local function view(id: number): Record?
 	local record = if entry and entry.record then AllianceConfig.sanitizeRecord(entry.record, os.time()) else nil
 	local unsent = pending[id]
 	if record and unsent and pendingWeek == record.week then
-		AllianceConfig.addPoints(record, unsent)
+		AllianceConfig.addPoints(record, unsent, os.time())
 	end
 	return record
 end
@@ -329,7 +329,14 @@ local function sync(player: Player, notice: AllianceRemotes.Notice?)
 	local mine = 0
 	if record then
 		for _, row in AllianceConfig.ranked(record) do
-			table.insert(members, { name = row.name, points = row.points, leader = row.leader, me = row.key == key })
+			table.insert(members, {
+				key = row.key,
+				name = row.name,
+				points = row.points,
+				leader = row.leader,
+				me = row.key == key,
+				idle = row.key ~= key and AllianceConfig.isIdle(record, row.key, now),
+			})
 		end
 		local member = record.members[key]
 		mine = if member then member.points else 0
@@ -366,8 +373,19 @@ local function resolve(player: Player, save: AllianceConfig.SaveData)
 	if states[player] ~= save or save.id ~= id or not ok then
 		return
 	end
-	if not record or not record.members[AllianceConfig.memberKey(player.UserId)] then
+	local key = AllianceConfig.memberKey(player.UserId)
+	if not record or not record.members[key] then
 		save.id = 0
+	elseif AllianceConfig.isStale(record, key, os.time()) then
+		-- 逐出 A member back in the game is no longer idle, on every server, before they earn a point.
+		updateRecord(id, function(stored: Record?): Record?
+			local now = os.time()
+			if not stored or not AllianceConfig.isStale(stored, key, now) then
+				return nil
+			end
+			stored.members[key].seen = now
+			return stored
+		end)
 	end
 end
 
@@ -518,12 +536,14 @@ local function leave(player: Player, save: AllianceConfig.SaveData)
 	if unsent then
 		unsent[key] = nil
 	end
+	local member = false
 	local ok, record = updateRecord(id, function(stored: Record?): Record?
-		if not stored then
+		member = stored ~= nil and stored.members[key] ~= nil
+		if not stored or not member then
 			return nil
 		end
 		if owed then
-			AllianceConfig.addPoints(stored, { [key] = owed })
+			AllianceConfig.addPoints(stored, { [key] = owed }, os.time())
 		end
 		AllianceConfig.removeMember(stored, key)
 		return stored
@@ -539,9 +559,64 @@ local function leave(player: Player, save: AllianceConfig.SaveData)
 	end
 	if states[player] == save and save.id == id then
 		save.id = 0
-		save.leftAt = os.time()
-		sync(player, { ok = true, message = "You left the alliance." })
+		if member then
+			save.leftAt = os.time()
+			sync(player, { ok = true, message = "You left the alliance." })
+		else
+			-- Dismissed, or the alliance is gone: nothing was left, so there is no wait.
+			sync(player, { ok = false, message = "You are no longer in that alliance." })
+		end
 	end
+	if member then
+		updateOpen(id, record)
+	end
+end
+
+-- 逐出 Any member may remove a member not seen for IDLE_SECONDS, so a seat is not held
+-- by a player who is gone. The record decides who is idle; the client only names the member.
+local function dismiss(player: Player, save: AllianceConfig.SaveData, rawTarget: unknown)
+	local id = save.id
+	local key = AllianceConfig.memberKey(player.UserId)
+	if id <= 0 or type(rawTarget) ~= "string" or #rawTarget > 20 or not tonumber(rawTarget) or rawTarget == key then
+		sync(player, { ok = false, message = "No such member." })
+		return
+	end
+	local target = rawTarget
+	-- Points earned on this server and not yet sent: the member is here and active.
+	local unsent = pending[id]
+	if unsent and unsent[target] then
+		sync(player, { ok = false, message = "That member is active again." })
+		return
+	end
+	local removed = false
+	local name = ""
+	local ok, record = updateRecord(id, function(stored: Record?): Record?
+		removed = false
+		if not stored then
+			return nil
+		end
+		local member = stored.members[target]
+		name = if member then member.name else ""
+		removed = AllianceConfig.dismiss(stored, key, target, os.time())
+		return if removed then stored else nil
+	end)
+	if states[player] ~= save then
+		if ok and removed then
+			updateOpen(id, record)
+		end
+		return
+	end
+	if not ok then
+		sync(player, { ok = false, message = "The alliance hall is closed. Try again later." })
+		return
+	end
+	if not removed then
+		resolve(player, save)
+		sync(player, { ok = false, message = "That member is not idle." })
+		return
+	end
+	AnalyticsHook.record(player, "AllianceDismiss", 1)
+	sync(player, { ok = true, message = `{name} was dismissed for {AllianceConfig.IDLE_SECONDS / 86400} idle days.` })
 	updateOpen(id, record)
 end
 
@@ -607,6 +682,7 @@ local handlers: { [string]: (Player, AllianceConfig.SaveData, unknown, unknown) 
 	[Actions.Join] = join,
 	[Actions.Leave] = leave,
 	[Actions.Claim] = claim,
+	[Actions.Dismiss] = dismiss,
 }
 
 local function onAction(player: Player, action: unknown, a: unknown, b: unknown)
