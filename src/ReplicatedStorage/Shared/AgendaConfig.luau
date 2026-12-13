@@ -38,7 +38,7 @@ export type State = {
 	tower: { highestFloorThisWeek: number, nextFloor: number?, sweepFloor: number? }?,
 	rush: { cleared: number, highestStage: number }?,
 	realm: { periodId: number, cleared: number, relics: { string }, highestStage: number }?,
-	alliance: { highestStage: number, id: number, points: number, claimed: number, claimable: number }?,
+	alliance: { highestStage: number, id: number, points: number, claimed: number, claimable: number, tribute: boolean? }?,
 	duel: { unlocked: boolean, attemptsLeft: number, holds: number? }?,
 	raid: { used: number, highestStage: number, fights: number?, claimed: number?, worldTotal: number? }?,
 	feat: {
@@ -251,6 +251,11 @@ local function alliance(state: State): Item
 		entry.count = claimable
 		entry.alert = true
 		entry.text = `{plural(claimable, "milestone", "milestones")} to claim`
+	elseif snapshot.tribute == true then
+		-- 進貢 Today's tribute is waiting.
+		entry.count = 1
+		entry.alert = true
+		entry.text = "Pay today's tribute"
 	elseif milestone then
 		entry.text = `{whole(snapshot.points)} of {milestone.points} points this week`
 	else

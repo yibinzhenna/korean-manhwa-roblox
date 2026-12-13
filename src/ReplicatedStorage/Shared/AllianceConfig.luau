@@ -65,6 +65,8 @@ export type SaveData = {
 	claimed: number,
 	-- os.time() the player last left an alliance; 0 if never.
 	leftAt: number,
+	-- 進貢 UTC day (`dayId`) of the player's last tribute; 0 if never.
+	tributeDay: number,
 }
 
 export type Milestone = { points: number, gems: number }
@@ -121,6 +123,10 @@ local AllianceConfig = {
 	RENOWN_MAX = 1e9,
 	-- Player attribute set by the Alliance service: the level of the player's alliance, 0 with none.
 	LEVEL_ATTRIBUTE = "AllianceLevel",
+
+	-- 進貢 Tribute: once a UTC day a member pays their respects, for Coins and alliance points.
+	TRIBUTE_COINS = 300,
+	TRIBUTE_POINTS = 5,
 
 	-- Weekly points per counted action.
 	POINTS = {
@@ -540,7 +546,19 @@ function AllianceConfig.readRank(key: unknown, points: unknown): RankEntry?
 end
 
 function AllianceConfig.defaultSave(): SaveData
-	return { id = 0, week = 0, claimed = 0, leftAt = 0 }
+	return { id = 0, week = 0, claimed = 0, leftAt = 0, tributeDay = 0 }
+end
+
+-- 進貢 The UTC day of `now`, counted from 1970; 0 for junk.
+function AllianceConfig.dayId(now: unknown): number
+	return whole(now, 2 ^ 40) // 86400
+end
+
+-- True when the player has not paid tribute on the UTC day of `now`. The day belongs to the player, not
+-- the alliance, so changing alliance earns no second tribute.
+function AllianceConfig.canTribute(save: SaveData, now: number): boolean
+	local today = AllianceConfig.dayId(now)
+	return save.id > 0 and today > 0 and save.tributeDay < today
 end
 
 function AllianceConfig.rollover(save: SaveData, now: number): boolean
@@ -562,6 +580,8 @@ function AllianceConfig.sanitize(data: unknown, now: number): SaveData
 	local raw = data :: any
 	save.id = AllianceConfig.readId(raw.id)
 	save.leftAt = whole(raw.leftAt, 2 ^ 40)
+	-- A day ahead of this server's clock is kept for one day at most, so a bad clock locks nobody out.
+	save.tributeDay = math.min(whole(raw.tributeDay, 2 ^ 31), AllianceConfig.dayId(now) + 1)
 	-- Claims of a week this server has not reached yet (its clock is behind) are kept, never paid twice.
 	local week = whole(raw.week, 2 ^ 31)
 	if week >= save.week then

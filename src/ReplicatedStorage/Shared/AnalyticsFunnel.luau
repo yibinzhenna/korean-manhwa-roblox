@@ -79,6 +79,7 @@ AnalyticsFunnel.Events = {
 	SwiftHunt = "SwiftHunt",
 	-- A weekly 同盟 Alliance milestone was claimed. Value: the milestone.
 	AllianceClaim = "AllianceClaim",
+	AllianceTribute = "AllianceTribute",
 	-- A member dismissed an idle member of their 同盟 Alliance. Value: 1.
 	AllianceDismiss = "AllianceDismiss",
 	-- The Train button levelled the deployed team. Value: the levels gained.
