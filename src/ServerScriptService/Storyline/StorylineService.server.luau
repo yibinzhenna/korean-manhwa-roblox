@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 
@@ -123,6 +124,7 @@ local function readTemplate(entry: unknown): UnitTemplate?
 		atk = atk,
 		def = positiveNumber(raw.def) or 0,
 		spd = positiveNumber(raw.spd) or 100,
+		mastery = Techniques.sanitizeMastery(raw.mastery),
 	}
 end
 

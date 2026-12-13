@@ -9,12 +9,15 @@ local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 
 export type SavedHero = {
 	level: number,
 	stars: number,
 	gear: HeroRoster.GearLevels,
 	ascension: number,
+	-- 參悟 Rank of the hero's technique (Shared/Techniques); 0 = unstudied.
+	mastery: number,
 }
 
 export type SaveData = {
@@ -62,6 +65,7 @@ local function readHero(raw: unknown): SavedHero?
 		stars = stars,
 		gear = gear,
 		ascension = ascension,
+		mastery = Techniques.sanitizeMastery(data.mastery),
 	}
 end
 

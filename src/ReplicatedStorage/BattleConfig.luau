@@ -21,6 +21,8 @@ export type UnitTemplate = {
 	atk: number,
 	def: number,
 	spd: number,
+	-- 參悟 Rank of the hero's technique (Techniques.sanitizeMastery); nil = 0.
+	mastery: number?,
 }
 
 export type Unit = {
@@ -51,6 +53,8 @@ export type Unit = {
 	charging: number,
 	phase: number,
 	raged: boolean,
+	-- 參悟 Rank of the unit's technique, 0..Techniques.MAX_MASTERY. Heroes only.
+	mastery: number,
 }
 
 export type DialogueLine = {
@@ -568,6 +572,7 @@ local function makeUnit(template: UnitTemplate, side: Side, slot: number, scale:
 		charging = 0,
 		phase = 1,
 		raged = false,
+		mastery = if isBoss then 0 else Techniques.sanitizeMastery(template.mastery),
 	}
 end
 
@@ -797,6 +802,8 @@ local function cast(
 	local results = Techniques.resolve(technique, actor, allies, targetFoes :: { any }, random)
 	local power = if actor.staggered then Techniques.STAGGER_POWER else 1
 	actor.staggered = false
+	-- 參悟 A studied technique deals, heals and shields more.
+	local mastery = Techniques.masteryMultiplier(actor.mastery)
 	local hooks = battle.hooks
 	local hits: { Hit } = {}
 	local interrupted = false
@@ -812,6 +819,7 @@ local function cast(
 			else
 				local raw = result.damage :: number
 					* power
+					* mastery
 					* BattleConfig.counterMultiplier(actor.faction, target.faction)
 				if hooks and hooks.modifyDamage then
 					raw = hooks.modifyDamage(actor, target, raw, true)
@@ -824,7 +832,7 @@ local function cast(
 			end
 		end
 		if result.heal then
-			local healAmt = result.heal :: number
+			local healAmt = math.floor(result.heal :: number * mastery)
 			if hooks and hooks.modifyHeal then
 				healAmt = math.max(1, math.floor(hooks.modifyHeal(actor, target, healAmt)))
 			end
@@ -832,7 +840,8 @@ local function cast(
 			target.hp = math.min(target.maxHp, target.hp + healAmt)
 		end
 		if result.shield then
-			target.shield = math.max(target.shield, result.shield)
+			result.shield = math.floor(result.shield * mastery)
+			target.shield = math.max(target.shield, result.shield :: number)
 		end
 		if not dodged and result.stunTurns and target.hp > 0 then
 			if target.stun > 0 or target.stunGuard > 0 then

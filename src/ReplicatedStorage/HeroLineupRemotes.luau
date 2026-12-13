@@ -18,6 +18,7 @@ export type HeroView = {
 	stars: number,
 	gear: { weapon: number, robe: number, talisman: number },
 	ascension: number?, -- 0..HeroUpgradeConfig.MAX_ASCENSION; nil = 0
+	mastery: number?, -- 參悟 0..Techniques.MAX_MASTERY; nil = 0
 }
 
 export type Snapshot = {
@@ -60,7 +61,8 @@ HeroLineupRemotes.Actions = {
 	StarUp = "StarUp", -- (heroId)
 	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
 	SetFormation = "SetFormation", -- (index) a 陣法 FormationConfig index, or 0 for none
-	OpenMeridian = "OpenMeridian", -- () the next 經脈 acupoint, for Coins
+	OpenMeridian = "OpenMeridian",
+	Study = "Study", -- (heroId) 參悟 one more rank of the hero's technique, for Coins -- () the next 經脈 acupoint, for Coins
 	Ascend = "Ascend", -- (heroId) needs the hero at its level cap
 	Unlock = "Unlock", -- (heroId)
 	Recruit = "Recruit", -- ("gold" | "gems")
