@@ -17,6 +17,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
@@ -39,6 +40,7 @@ type PlayerState = {
 	reserveGold: number,
 	reserveGems: number,
 	archiveClaimed: { boolean },
+	meridians: number,
 }
 
 local Actions = HeroLineupRemotes.Actions
@@ -255,6 +257,7 @@ local function createState(): PlayerState
 		reserveGold = 0,
 		reserveGems = 0,
 		archiveClaimed = {},
+		meridians = 0,
 	}
 	for index = 1, TEAM_COUNT do
 		state.teams[index] = createTeam()
@@ -285,6 +288,7 @@ local function applySave(state: PlayerState, saved: LineupSaveData.SaveData)
 	state.reserveGold = saved.reserveGold
 	state.reserveGems = saved.reserveGems
 	state.archiveClaimed = table.clone(saved.archiveClaimed)
+	state.meridians = saved.meridians
 end
 
 local function toSave(state: PlayerState): LineupSaveData.SaveData
@@ -309,6 +313,7 @@ local function toSave(state: PlayerState): LineupSaveData.SaveData
 		reserveGold = state.reserveGold,
 		reserveGems = state.reserveGems,
 		archiveClaimed = table.clone(state.archiveClaimed),
+		meridians = state.meridians,
 	}
 end
 
@@ -342,6 +347,7 @@ local function buildSnapshot(state: PlayerState): Snapshot
 		reserveGold = state.reserveGold,
 		reserveGems = state.reserveGems,
 		archiveClaimed = table.clone(state.archiveClaimed),
+		meridians = state.meridians,
 	}
 end
 
@@ -363,6 +369,7 @@ local function publishTeam(player: Player, state: PlayerState)
 	local result = BondConfig.computeTeam(entries)
 	GearService.applyToTeam(player, result)
 	CollectionConfig.applyToTeam(result, countOwned(state))
+	MeridianConfig.applyToTeam(result, state.meridians)
 	RebirthBonus.applyToTeam(player, result)
 
 	local lineup = {}
@@ -695,6 +702,30 @@ local function grantCoins(player: Player, amount: number): boolean
 	return invokePurse(player, "GrantCoins", amount)
 end
 
+-- 經脈 Opens the next acupoint for Coins. The meridian it lies on must be unlocked by Storyline progress.
+local function openMeridian(player: Player, state: PlayerState)
+	local point = state.meridians + 1
+	local cost = MeridianConfig.cost(point)
+	if not cost then
+		reply(player, false, "Every acupoint is open.")
+		return
+	end
+	local needed = MeridianConfig.stageNeeded(point)
+	local cleared = player:GetAttribute("BattleHighestStage")
+	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
+		local name = MeridianConfig.NAMES[MeridianConfig.meridianOf(point)]
+		reply(player, false, `The {name} Meridian opens after Storyline stage {needed}.`)
+		return
+	end
+	if not spendGold(player, state, cost) then
+		reply(player, false, `Not enough Coins. The next acupoint costs {cost} Coins.`)
+		return
+	end
+	state.meridians = point
+	AnalyticsHook.record(player, "MeridianOpened", point)
+	reply(player, true, `Acupoint opened. {MeridianConfig.describe(point)}.`)
+end
+
 -- 化魂 Shards of a hero at max stars have no other use: all of them are exchanged for Coins at once.
 local function exchange(player: Player, state: PlayerState, heroId: unknown)
 	if typeof(heroId) ~= "string" then
@@ -843,6 +874,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.Gear] = upgradeGear,
 	[Actions.StarUp] = starUp,
 	[Actions.Exchange] = exchange,
+	[Actions.OpenMeridian] = openMeridian,
 	[Actions.Ascend] = ascend,
 	[Actions.Unlock] = unlock,
 	[Actions.Recruit] = recruit,

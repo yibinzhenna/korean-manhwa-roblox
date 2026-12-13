@@ -59,6 +59,8 @@ AnalyticsFunnel.Events = {
 	ExpeditionClaim = "ExpeditionClaim",
 	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
 	ShardExchange = "ShardExchange",
+	-- A 經脈 acupoint was opened. Value: acupoints open afterwards.
+	MeridianOpened = "MeridianOpened",
 	-- The Train button levelled the deployed team. Value: the levels gained.
 	TeamTrain = "TeamTrain",
 	-- Refine all refined a hero's gear. Value: the refine levels bought.
