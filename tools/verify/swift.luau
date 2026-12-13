@@ -115,6 +115,37 @@ local folder = {
 	end,
 }
 
+-- The wallet the chest pays into (奇遇 chance encounter checks).
+local wallet = { coins = 0, gems = 0, refuseGems = false }
+local function grantFunction(pay: (number) -> boolean): any
+	return {
+		IsA = function(): boolean
+			return true
+		end,
+		Invoke = function(_: any, _: any, amount: number): boolean
+			return pay(amount)
+		end,
+	}
+end
+local grants: { [string]: any } = {
+	GrantCoins = grantFunction(function(amount: number): boolean
+		wallet.coins += amount
+		return true
+	end),
+	GrantGems = grantFunction(function(amount: number): boolean
+		if wallet.refuseGems then
+			return false
+		end
+		wallet.gems += amount
+		return true
+	end),
+}
+local bridge = {
+	FindFirstChild = function(_: any, name: string): any
+		return grants[name]
+	end,
+}
+
 local loaded: { [string]: any } = {}
 local function node(path: string): any
 	return setmetatable({ __path = path }, {
@@ -124,7 +155,7 @@ local function node(path: string): any
 			end
 			if key == "FindFirstChild" then
 				return function(_: any, name: string): any
-					return if name == "StageRemotes" then folder else nil
+					return if name == "StageRemotes" then folder elseif name == "StoryEconomyBridge" then bridge else nil
 				end
 			end
 			if key == "GetAttribute" then
@@ -173,6 +204,7 @@ local function load(path: string): any
 					end,
 					wait = function() end,
 				},
+				pcall = pcall,
 				require = function(target: any): any
 					return load(target.__path)
 				end,
@@ -325,6 +357,102 @@ local funnel = fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau")
 check(has(funnel, 'SwiftHunt = "SwiftHunt"'), "SwiftHunt is not an analytics event")
 local info = fs.readFile("src/ReplicatedStorage/Shared/InfoContent.luau")
 check(has(info, "StageConfig.SWIFT_SECONDS"), "help: the hunt is not explained")
+
+-- 奇遇 Chance encounter ------------------------------------------------------------------------------------
+
+do
+	local list = Config.ENCOUNTERS
+	check(#list >= 4, "at least four encounters")
+	local names: { [string]: boolean } = {}
+	for index, encounter in list do
+		check(encounter.name ~= "" and #encounter.name <= 24 and not names[encounter.name], `encounter {index}: name`)
+		names[encounter.name] = true
+		check(
+			encounter.minutes >= 30 and encounter.minutes <= 480 and encounter.minutes % 1 == 0,
+			`encounter {index}: minutes`
+		)
+		check(encounter.gems >= 0 and encounter.gems <= 10 and encounter.gems % 1 == 0, `encounter {index}: Gems`)
+		equal(
+			Config.encounterCoins(encounter, 12),
+			encounter.minutes * 60 / Config.CYCLE_SECONDS * Config.coinsPerCycle(12),
+			`encounter {index}: Coins`
+		)
+	end
+	equal(Config.createDefault().fateDay, 0, "a new save has met no encounter")
+	equal(Config.sanitize({}).fateDay, 0, "an old save has met no encounter")
+	equal(Config.sanitize({ fateDay = -4 }).fateDay, 0, "a junk fate day")
+	local seen: { [string]: boolean } = {}
+	for day = 0, #list - 1 do
+		local encounter = Config.encounterFor(77, now + day * DAY)
+		equal(encounter, Config.encounterFor(77, now + day * DAY + 5), "one encounter a day")
+		check(encounter ~= Config.encounterFor(78, now + day * DAY), "two players meet the same encounter")
+		seen[encounter.name] = true
+	end
+	for _, encounter in list do
+		check(seen[encounter.name], `{encounter.name} is never met`)
+	end
+	for _, junk in { 0 / 0, math.huge, "7", false, -3.5 } :: { any } do
+		check(Config.encounterFor(junk, now) ~= nil, `encounterFor user {tostring(junk)}`)
+	end
+	local fresh = Config.createDefault()
+	check(Config.encounterReady(fresh, Config.ENCOUNTER_MIN_SECONDS, now), "ready with enough time")
+	check(not Config.encounterReady(fresh, Config.ENCOUNTER_MIN_SECONDS - 1, now), "ready with too little time")
+	fresh.fateDay = Config.dayId(now)
+	check(not Config.encounterReady(fresh, 1e6, now), "ready twice a day")
+	check(Config.encounterReady(fresh, 1e6, now + DAY), "not ready the next day")
+	check(Config.MIN_COLLECT_SECONDS < Config.ENCOUNTER_MIN_SECONDS, "a Swift Hunt alone meets the encounter")
+
+	Service.bindBattle({
+		grantXp = function(): (boolean, number?)
+			return true, nil
+		end,
+	} :: any)
+	local wanderer: any = { Parent = Players, GetAttribute = player.GetAttribute, UserId = 4 }
+	profile.stages = { highestCleared = 11, idleMark = now - Config.ENCOUNTER_MIN_SECONDS + 60 }
+	multiplier = 1
+	added(wanderer)
+	local function collectAs()
+		clock += 1
+		action(wanderer, Remotes.Actions.Collect)
+	end
+	-- Too little time in the chest: spoils only, and the day's encounter stays.
+	local recorded = #events
+	collectAs()
+	check(last().summary ~= nil, "a short chest is not collected")
+	equal(last().summary.encounter, nil, "a short chest met the encounter")
+	equal(#events, recorded, "a short chest recorded an encounter")
+	now += Config.ENCOUNTER_MIN_SECONDS
+	local expected = Config.encounterFor(4, now)
+	local coins, gems = wallet.coins, wallet.gems
+	collectAs()
+	local summary = last().summary
+	check(summary and summary.encounter, "the day's first long chest met no encounter")
+	equal(summary.encounter.name, expected.name, "the encounter's name")
+	equal(summary.encounter.coins, Config.encounterCoins(expected, 12), "the encounter's Coins")
+	equal(summary.encounter.gems, expected.gems, "the encounter's Gems")
+	equal(wallet.coins - coins, summary.coins + summary.encounter.coins, "Coins paid with the encounter")
+	equal(wallet.gems - gems, expected.gems, "Gems paid with the encounter")
+	equal(events[#events], "ChanceEncounter:12", "the encounter is recorded")
+	now += Config.ENCOUNTER_MIN_SECONDS * 2
+	coins = wallet.coins
+	collectAs()
+	equal(last().summary.encounter, nil, "a second encounter in a day")
+	equal(wallet.coins - coins, last().summary.coins, "a second chest paid more than its spoils")
+	-- A later day, with the Gems refused: the Coins are paid and no Gems are claimed.
+	wallet.refuseGems = true
+	repeat
+		now += DAY
+	until Config.encounterFor(4, now).gems > 0
+	gems = wallet.gems
+	collectAs()
+	check(last().summary.encounter ~= nil, "no encounter on a later day")
+	equal(last().summary.encounter.gems, 0, "refused Gems are reported")
+	equal(wallet.gems, gems, "refused Gems were paid")
+	wallet.refuseGems = false
+	check(has(panel, "summary.encounter"), "panel: does not show the encounter")
+	check(has(funnel, 'ChanceEncounter = "ChanceEncounter"'), "ChanceEncounter is not an analytics event")
+	check(has(info, "StageConfig.ENCOUNTER_MIN_SECONDS"), "help: the encounter is not explained")
+end
 
 if #failures > 0 then
 	for _, message in failures do

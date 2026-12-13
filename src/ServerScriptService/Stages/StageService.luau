@@ -188,6 +188,19 @@ local function grantCoins(player: Player, amount: number): boolean
 	return ok and granted == true
 end
 
+-- True when the Gems reached the wallet.
+local function grantGems(player: Player, amount: number): boolean
+	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
+	local grant = bridge and bridge:FindFirstChild("GrantGems")
+	if not (grant and grant:IsA("BindableFunction")) then
+		return false
+	end
+	local ok, granted = pcall(function(): unknown
+		return grant:Invoke(player, amount)
+	end)
+	return ok and granted == true
+end
+
 local function collect(player: Player, save: SaveData)
 	if collecting[player] then
 		return
@@ -211,12 +224,28 @@ local function collect(player: Player, save: SaveData)
 		return
 	end
 
+	-- 奇遇 The day's first chest with enough time in it also pays a chance encounter.
+	local encounter = if StageConfig.encounterReady(save, pot.seconds, now)
+		then StageConfig.encounterFor(player.UserId, now)
+		else nil
+	local encounterCoins = if encounter then StageConfig.encounterCoins(encounter, stage) else 0
+	-- One grant may not pass the chest's limit (StageConfig.MAX_POT_COINS).
+	encounterCoins = math.min(encounterCoins, math.max(0, StageConfig.MAX_POT_COINS - rewards.coins))
+
 	collecting[player] = true
 	-- Coins are the one grant that can be refused; on refusal the pot stays intact.
-	if rewards.coins > 0 and not grantCoins(player, rewards.coins) then
+	local coins = rewards.coins + encounterCoins
+	if coins > 0 and not grantCoins(player, coins) then
 		collecting[player] = nil
 		reply(player, false, "The coin ledger is not ready. Try again shortly.")
 		return
+	end
+	local met: { name: string, coins: number, gems: number }? = nil
+	if encounter then
+		save.fateDay = StageConfig.dayId(now)
+		local gems = if encounter.gems > 0 and grantGems(player, encounter.gems) then encounter.gems else 0
+		met = { name = encounter.name, coins = encounterCoins, gems = gems }
+		AnalyticsHook.record(player, "ChanceEncounter", stage)
 	end
 	save.bank = {
 		seconds = 0,
@@ -249,6 +278,7 @@ local function collect(player: Player, save: SaveData)
 		xp = xpGranted,
 		spiritIron = rewards.spiritIron,
 		levelUp = levelUp,
+		encounter = met,
 	})
 end
 
@@ -334,6 +364,7 @@ local function onPlayerAdded(player: Player)
 	save.idleMark -= studioOfflineSeconds()
 	-- A junk day far ahead would lock the Swift Hunt for good; one day ahead is another server's midnight.
 	save.swiftDay = math.min(save.swiftDay, StageConfig.dayId(now) + 1)
+	save.fateDay = math.min(save.fateDay, StageConfig.dayId(now) + 1)
 	states[player] = save
 	sync(player)
 end
