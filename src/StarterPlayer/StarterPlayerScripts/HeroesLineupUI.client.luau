@@ -17,6 +17,8 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
@@ -2725,9 +2727,53 @@ local archiveFooter = frame(archiveInner, {
 	BackgroundTransparency = 1,
 })
 
+-- 經脈 Meridians: the bonus so far and the next acupoint, with the button that opens it for Coins.
+local MERIDIAN_BUTTON_WIDTH = 240
+local meridianRow = frame(archiveInner, {
+	Name = "Meridians",
+	Position = UDim2.new(0, 14, 1, -128),
+	Size = UDim2.new(1, -28, 0, 36),
+	BackgroundTransparency = 1,
+})
+local meridianLabel = label(meridianRow, "", {
+	Size = UDim2.new(1, -MERIDIAN_BUTTON_WIDTH - 10, 1, 0),
+	TextSize = TS.Caption,
+	TextWrapped = true,
+}, "dark")
+local meridianButton = button(
+	meridianRow,
+	"",
+	C.JadeButton,
+	UDim2.new(0, MERIDIAN_BUTTON_WIDTH, 1, 0),
+	UDim2.new(1, -MERIDIAN_BUTTON_WIDTH, 0, 0),
+	function()
+		send(Actions.OpenMeridian)
+	end
+)
+
+local function renderMeridians()
+	local opened = if snapshot then snapshot.meridians else 0
+	local point = opened + 1
+	local cost = MeridianConfig.cost(point)
+	local nextPoint = MeridianConfig.describeNext(opened)
+	meridianLabel.Text = `經脈 {MeridianConfig.describe(opened)}{if nextPoint then `. Next: {nextPoint}` else ""}`
+	if not cost then
+		meridianButton.Text = "Every acupoint open"
+		return
+	end
+	local needed = MeridianConfig.stageNeeded(point)
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
+		meridianButton.Text = `Opens after stage {needed}`
+	else
+		meridianButton.Text = `Open · {formatNumber(cost)} Coins`
+	end
+end
+
 local function renderArchive()
 	clear(archiveGrid)
 	clear(archiveFooter)
+	renderMeridians()
 	local owned = ownedCount()
 	local total = #HeroRoster.Heroes
 	archiveCounter.Text = `{owned} / {total}`
@@ -2927,9 +2973,13 @@ local function layoutPanel(): Vector2
 	-- Archive: on a phone the progress track and chest drop to a second row and the footer stacks.
 	local archiveWidth = if stacked then PHONE_WIDTH - 28 else 972
 	local gridTop = if stacked then 116 else 60
-	local gridHeight = if stacked then archiveGridHeight() else 380
+	-- The Meridians row sits between the grid and the footer.
+	local meridianHeight = if stacked then Viewport.TOUCH_MIN else 36
+	local gridHeight = if stacked then archiveGridHeight() else 380 - meridianHeight - 8
 	local footerHeight = if stacked then 148 else 72
-	local archiveHeight = if stacked then gridTop + gridHeight + footerHeight + 36 else 544
+	local archiveHeight = if stacked then gridTop + gridHeight + meridianHeight + 8 + footerHeight + 36 else 544
+	meridianRow.Position = UDim2.new(0, 14, 1, -footerHeight - 10 - meridianHeight - 4)
+	meridianRow.Size = UDim2.new(1, -28, 0, meridianHeight)
 	archiveFrame.Size = UDim2.fromOffset(archiveWidth, archiveHeight)
 	archiveTrack.Position = if stacked then UDim2.fromOffset(14, 77) else UDim2.fromOffset(486, 20)
 	archiveTrack.Size = UDim2.fromOffset(if stacked then 380 else 270, 14)

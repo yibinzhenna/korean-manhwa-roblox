@@ -584,6 +584,7 @@ tool("agenda", "lune", { "run", "tools/verify/agenda.luau" }, lastLines(2))
 tool("gear sets", "lune", { "run", "tools/verify/gearsets.luau" }, lastLines(2))
 tool("herald", "lune", { "run", "tools/verify/herald.luau" }, lastLines(2))
 tool("collection", "lune", { "run", "tools/verify/collection.luau" }, lastLines(2))
+tool("meridians", "lune", { "run", "tools/verify/meridians.luau" }, lastLines(2))
 tool("playtime", "lune", { "run", "tools/verify/playtime.luau" }, lastLines(2))
 tool("signin", "lune", { "run", "tools/verify/signin.luau" }, lastLines(2))
 -- Arena wallet: it shows the balances upgrades spend; the arena keeps no currency of its own.
