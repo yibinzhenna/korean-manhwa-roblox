@@ -587,6 +587,7 @@ tool("collection", "lune", { "run", "tools/verify/collection.luau" }, lastLines(
 tool("meridians", "lune", { "run", "tools/verify/meridians.luau" }, lastLines(2))
 tool("formations", "lune", { "run", "tools/verify/formations.luau" }, lastLines(2))
 tool("counters", "lune", { "run", "tools/verify/counters.luau" }, lastLines(2))
+tool("mastery", "lune", { "run", "tools/verify/mastery.luau" }, lastLines(2))
 tool("realm", "lune", { "run", "tools/verify/realm.luau" }, lastLines(2))
 -- 同盟 Alliance: records, seats, points rounds and milestones across two servers on one fake store.
 tool("alliance", "lune", { "run", "tools/verify/alliance.luau" }, lastLines(2))
