@@ -439,7 +439,7 @@ define("Heroes", function(): Entry
 		)}.`,
 		`A hero at their level cap can Ascend for Coins, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
 			HeroUpgradeConfig.ASCEND_LEVEL_BONUS
-		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}.`,
+		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}. Reset returns a hero to Lv 1 and refunds its levels.`,
 	}
 	if sworn and sworn.heroes then
 		local names = {}

@@ -52,6 +52,7 @@ HeroLineupRemotes.Actions = {
 	RemoveAll = "RemoveAll",
 	Auto = "Auto",
 	Level = "Level", -- (heroId, amount: 1 | 10 | "max")
+	ResetLevel = "ResetLevel", -- (heroId) 散功 back to Lv 1; the Coins its levels cost are returned
 	TrainTeam = "TrainTeam", -- levels the deployed team, lowest hero first, as far as the Coins go
 	Gear = "Gear", -- (heroId, gearSlotId)
 	StarUp = "StarUp", -- (heroId)

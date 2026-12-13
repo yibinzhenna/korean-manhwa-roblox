@@ -807,6 +807,47 @@ do
 	check(has(ui, "HeroRoster.getShardExchange(hero.id, have)"), "the Heroes panel must show the Coins")
 end
 
+-- 散功 Reset: the refund is exactly what the levels cost, and the server takes the levels before it pays.
+do
+	equal(HeroRoster.getResetRefund(1), 0, "Lv 1 refunds nothing")
+	equal(HeroRoster.getResetRefund(2), HeroRoster.getLevelCost(1), "Lv 2 refunds the first level")
+	for _, level in { 3, 10, 57, 240 } do
+		equal(HeroRoster.getResetRefund(level), HeroRoster.getLevelRangeCost(1, level - 1), `Lv {level} refund`)
+		equal(
+			HeroRoster.getResetRefund(level) + HeroRoster.getLevelRangeCost(level, 5),
+			HeroRoster.getResetRefund(level + 5),
+			`Lv {level}: levelling then resetting returns what was paid`
+		)
+	end
+	for _, junk in { 0, -4, 0 / 0, math.huge, "9", {} } :: { any } do
+		equal(HeroRoster.getResetRefund(junk), 0, `refund of {tostring(junk)}`)
+	end
+	equal(HeroRoster.getResetRefund(2.9), HeroRoster.getLevelCost(1), "a fractional level is floored")
+
+	local function has(source: string, text: string): boolean
+		return string.find(source, text, 1, true) ~= nil
+	end
+	local server = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
+	local from = string.find(server, "local function resetLevel(", 1, true)
+	local to = from and string.find(server, "\nend\n", from, true)
+	local body = if from and to then string.sub(server, from, to) else ""
+	check(body ~= "", "the server has no reset action")
+	check(has(body, "HeroRoster.getResetRefund(level)"), "the server must price the refund itself")
+	local taken = string.find(body, "hero.level = 1", 1, true)
+	local paid = string.find(body, "grantCoins(player, coins)", 1, true)
+	check(taken ~= nil and paid ~= nil and taken < paid, "the levels must be taken before the Coins are paid")
+	check(has(body, "hero.level = math.max(hero.level, level)"), "a failed payment must give the levels back")
+	check(not has(body, "hero.stars =") and not has(body, "hero.ascension ="), "a reset must keep stars and ascensions")
+	check(has(body, 'AnalyticsHook.record(player, "HeroReset", level)'), "a reset is not recorded")
+	check(has(server, "[Actions.ResetLevel] = resetLevel,"), "the reset action is not wired")
+	local funnel = fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau")
+	check(has(funnel, 'HeroReset = "HeroReset"'), "HeroReset is not an analytics event")
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
+	check(has(ui, "send(Actions.ResetLevel, hero.id)"), "the Heroes panel must offer the reset")
+	check(has(ui, "HeroRoster.getResetRefund(state.level)"), "the Heroes panel must show the refund")
+	check(has(ui, "os.clock() - armedAt < RESET_CONFIRM_SECONDS"), "the reset must ask twice")
+end
+
 -- 齊修 Train team: the cost of raising a team's floor, and the server loop that spends it. The loop is
 -- replayed here against a purse to check it levels the lowest heroes first and never overspends.
 do
