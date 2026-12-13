@@ -1,7 +1,7 @@
 --!strict
 
 -- 英雄榜 Rankings: wires LeaderboardService to the real services. Scores come from the loaded profile on join,
--- from the server-set BattleHighestStage attribute, and from LeaderboardScores reports (Tower, Rebirth). The
+-- from the server-set BattleHighestStage and team power attributes, and from LeaderboardScores reports (Tower, Rebirth). The
 -- one remote lets a client ask to see a board; it carries no score.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
+local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
@@ -20,6 +21,8 @@ local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local STAGE_ATTRIBUTE = "BattleHighestStage"
+-- Set by HeroLineupService whenever the deployed team changes; never by the client.
+local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.CP
 local FLUSH_SECONDS = 10
 -- Minimum seconds between two board requests from one player.
 local REQUEST_COOLDOWN = 1
@@ -153,8 +156,18 @@ local function onPlayerAdded(player: Player)
 	end
 	player:GetAttributeChangedSignal(STAGE_ATTRIBUTE):Connect(function()
 		service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))
+		local function reportPower()
+			service.report(userId, "power", LeaderboardConfig.logScore(player:GetAttribute(POWER_ATTRIBUTE)))
+		end
+		player:GetAttributeChangedSignal(POWER_ATTRIBUTE):Connect(reportPower)
+		reportPower()
 	end)
 	service.report(userId, "stage", player:GetAttribute(STAGE_ATTRIBUTE))
+	local function reportPower()
+		service.report(userId, "power", LeaderboardConfig.logScore(player:GetAttribute(POWER_ATTRIBUTE)))
+	end
+	player:GetAttributeChangedSignal(POWER_ATTRIBUTE):Connect(reportPower)
+	reportPower()
 
 	local save = LeaderboardConfig.sanitizePrizeSave(profile.rankPrizes, now)
 	prizeSaves[player] = save

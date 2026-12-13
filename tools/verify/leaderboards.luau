@@ -76,7 +76,7 @@ for _, board in Config.Boards do
 	equal(Config.resetsAt(board, NOW) ~= nil, board.weekly, `{board.id} reset time`)
 	check(#board.title > 0 and #board.caption > 0, `{board.id} needs a title and a caption`)
 end
-for _, id in { "stage", "tower", "rebirth" } do
+for _, id in { "stage", "tower", "rebirth", "power" } do
 	check(ids[id], `board {id} is missing`)
 end
 equal(Config.get("nope"), nil, "unknown board")
@@ -88,6 +88,16 @@ equal(Config.sanitizeScore("9"), 0, "text score")
 equal(Config.sanitizeScore(math.huge), Config.MAX_SCORE, "huge score")
 equal(Config.formatScore(Config.get("stage"), 42), "Stage 42", "stage format")
 equal(Config.formatScore(Config.get("rebirth"), 3), "3", "rebirth format")
+do
+	-- Power: a permanent board that never pays a weekly prize, stored as a log score so any team power fits.
+	local power = Config.get("power")
+	check(power ~= nil and not power.weekly and power.log == true, "power must be a permanent log board")
+	equal(Config.formatScore(power, Config.logScore(12345)), "12,345", "power format")
+	check(Config.logScore(2e12) > Config.logScore(1e12), "power above MAX_SCORE still ranks")
+	equal(Config.logScore(nil), 0, "missing power")
+	local gems = Config.prizeFor({ power = 1 })
+	equal(gems, 0, "the power board pays no weekly prize")
+end
 check(Config.TOP_COUNT >= 10 and Config.TOP_COUNT <= 100, "TOP_COUNT must fit one OrderedDataStore page")
 -- OrderedDataStore budget is 5 + 2 x players reads per minute, 30 + 5 x players writes per minute.
 check(#Config.Boards * 60 / Config.REFRESH_SECONDS <= 5, "refresh reads exceed the one-player budget")
@@ -538,6 +548,28 @@ do
 		"the client does not show the prize"
 	)
 	check(not has(ui, "LeaderboardRemotes.PRIZE):FireServer"), "the client must never send on the prize remote")
+end
+
+do
+	local server = fs.readFile("src/ServerScriptService/Leaderboards/Leaderboards.server.luau")
+	for _, needle in
+		{
+			"local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.CP",
+			"player:GetAttributeChangedSignal(POWER_ATTRIBUTE):Connect(reportPower)",
+			'service.report(userId, "power", LeaderboardConfig.logScore(player:GetAttribute(POWER_ATTRIBUTE)))',
+		}
+	do
+		check(string.find(server, needle, 1, true) ~= nil, `Leaderboards.server.luau lacks: {needle}`)
+	end
+	check(
+		string.find(
+			fs.readFile("src/ServerScriptService/HeroLineupService.server.luau"),
+			"player:SetAttribute(Attributes.CP, result.cp)",
+			1,
+			true
+		) ~= nil,
+		"the server must set the team power attribute"
+	)
 end
 
 for path, call in

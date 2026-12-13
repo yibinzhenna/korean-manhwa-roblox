@@ -335,7 +335,10 @@ do
 	equal(board and board.store, "RankRaidV1", "the raid board's store")
 	equal(board and board.log, true, "the raid board is not on a log scale")
 	for _, other in Leaderboards.Boards do
-		check(other.id == Raid.BOARD_ID or not other.log, `board {other.id} moved to a log scale`)
+		check(
+			other.id == Raid.BOARD_ID or other.id == "power" or not other.log,
+			`board {other.id} moved to a log scale`
+		)
 	end
 	-- The log score keeps the order of any two totals that differ by 1 part in a million, and reads back.
 	local previous = -1
@@ -366,7 +369,7 @@ do
 	equal(Leaderboards.formatScore(board, Raid.boardScore(123456)), "123,456", "board text of a small total")
 	equal(Leaderboards.formatScore(board, Raid.boardScore(4560000000)), "4.56B", "board text of a large total")
 	equal(Leaderboards.formatScore(board, 0), "0", "board text of no damage")
-	equal(Leaderboards.Boards[#Leaderboards.Boards].id, Raid.BOARD_ID, "the raid board is not added at the end")
+	equal(Leaderboards.Boards[5].id, Raid.BOARD_ID, "the raid board is not the fifth board")
 	local stores = { "RankStageV1", "RankTowerV1", "RankRebirthV1", "RankDuelV1" }
 	for index, store in stores do
 		equal(Leaderboards.Boards[index].store, store, `board {index}: an existing store changed`)
