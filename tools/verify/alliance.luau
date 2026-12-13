@@ -1194,6 +1194,13 @@ do
 	equal(chief.attributes[Config.LEVEL_ATTRIBUTE], 1, "the level is published")
 	S.act(chief, Actions.Leave)
 	equal(chief.attributes[Config.LEVEL_ATTRIBUTE], 0, "leaving clears the level")
+	check(
+		has(
+			fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau"),
+			"member:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)"
+		),
+		"a level reached by the points round is not published to the members online"
+	)
 
 	local source = fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau")
 	check(has(source, "player:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)"), "the level is not published")

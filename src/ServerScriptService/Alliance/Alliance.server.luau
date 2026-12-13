@@ -297,6 +297,15 @@ local function flushAll(deadline: number?)
 		end
 		local ok, record = flush(id)
 		if ok and not deadline then
+			-- 威望 A level the round's points reached strengthens the members here at once.
+			if record then
+				local level = AllianceConfig.level(record.renown)
+				for member, save in states do
+					if save.id == id and record.members[AllianceConfig.memberKey(member.UserId)] then
+						member:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)
+					end
+				end
+			end
 			relist(id, record)
 			writeRank(record)
 		end
