@@ -574,7 +574,7 @@ define("Rankings", function(): Entry
 		title = "Rankings",
 		what = "Boards that rank every cultivator in the game, not only the ones on this server.",
 		how = {
-			"Story ranks the highest stage you have ever cleared. A Rebirth does not lower it.",
+			"Story ranks the highest stage you have ever cleared; a Rebirth does not lower it. Power ranks the highest team power you have reached.",
 			"Tower and Duels rank this week's highest floor and Duel points. Both start empty every Monday at midnight UTC.",
 			`Each board shows the top {num(LeaderboardConfig.TOP_COUNT)}. New scores can take a few minutes to appear.`,
 			`Weekly boards pay Gems when the week ends: {LeaderboardConfig.describePrizes()}. They arrive when you next join.`,
