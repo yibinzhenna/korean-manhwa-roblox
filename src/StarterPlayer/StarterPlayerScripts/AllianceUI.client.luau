@@ -357,6 +357,7 @@ local function footButton(name: string, size: UDim2, position: UDim2): TextButto
 	button.TextSize = TextSize.Small
 	button.TextColor3 = CREAM
 	button.Text = ""
+	button.TextTruncate = Enum.TextTruncate.AtEnd
 	button.Parent = board
 	corner(button, UITheme.Sizes.CornerRadiusSmall)
 	stroke(button, Colors.GoldMuted, 0.4)
