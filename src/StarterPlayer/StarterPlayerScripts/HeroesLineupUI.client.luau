@@ -990,30 +990,27 @@ local cpRow = frame(leftPanel, {
 	Size = UDim2.new(1, 0, 0, 46),
 	BackgroundTransparency = 1,
 })
-local cpBox = frame(cpRow, { Size = UDim2.fromOffset(222, 46), BackgroundColor3 = C.Lacquer })
+local cpBox = frame(cpRow, { Size = UDim2.fromOffset(160, 46), BackgroundColor3 = C.Lacquer })
 corner(cpBox, 4)
 stroke(cpBox, C.Gold, 1.5, 0.1)
 gradient(cpBox, C.LacquerSoft, C.Lacquer)
-label(cpBox, "Team Power", {
-	Position = UDim2.fromOffset(12, 0),
-	Size = UDim2.new(0, 104, 1, 0),
-	FontFace = SERIF_BOLD,
-	TextSize = TS.Small,
-	TextWrapped = false,
-}, "dark")
 local cpValue = label(cpBox, "CP 0", {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 0),
-	Size = UDim2.new(0, 104, 1, 0),
-	TextXAlignment = Enum.TextXAlignment.Right,
+	Position = UDim2.new(1, -10, 0, 0),
+	Size = UDim2.new(1, -20, 1, 0),
+	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = NUMBERS,
 	TextSize = TS.CP,
 	TextWrapped = false,
 }, "dark", "accent")
-button(cpRow, "Auto", C.JadeButton, UDim2.fromOffset(110, 46), UDim2.fromOffset(232, 0), function()
+button(cpRow, "Auto", C.JadeButton, UDim2.fromOffset(88, 46), UDim2.fromOffset(168, 0), function()
 	send(Actions.Auto)
 end)
-button(cpRow, "Remove all", C.Cinnabar, UDim2.fromOffset(124, 46), UDim2.fromOffset(352, 0), function()
+-- 齊修 Levels the deployed team, lowest hero first, as far as the Coins go.
+button(cpRow, "Train", C.Crimson, UDim2.fromOffset(88, 46), UDim2.fromOffset(264, 0), function()
+	send(Actions.TrainTeam)
+end)
+button(cpRow, "Remove all", C.Cinnabar, UDim2.fromOffset(116, 46), UDim2.fromOffset(360, 0), function()
 	send(Actions.RemoveAll)
 end)
 

@@ -782,6 +782,115 @@ do
 	check(has(ui, "HeroRoster.getShardExchange(hero.id, have)"), "the Heroes panel must show the Coins")
 end
 
+-- 齊修 Train team: the cost of raising a team's floor, and the server loop that spends it. The loop is
+-- replayed here against a purse to check it levels the lowest heroes first and never overspends.
+do
+	local cost = HeroRoster.getLevelRangeCost
+	equal(HeroRoster.getTeamTrainCost({ 5, 5 }, { 20, 20 }, 5), 0, "train to the current level")
+	equal(HeroRoster.getTeamTrainCost({ 5, 9 }, { 20, 20 }, 8), cost(5, 3), "train lifts only heroes below the target")
+	equal(HeroRoster.getTeamTrainCost({ 5, 9 }, { 20, 20 }, 12), cost(5, 7) + cost(9, 3), "train lifts both")
+	equal(HeroRoster.getTeamTrainCost({ 5, 9 }, { 7, 20 }, 12), cost(5, 2) + cost(9, 3), "train stops at a hero's cap")
+	equal(HeroRoster.getTeamTrainCost({}, {}, 50), 0, "train an empty team")
+
+	local function train(levels: { number }, caps: { number }, purse: number): ({ number }, number)
+		levels = table.clone(levels)
+		local level, top = math.huge, 0
+		for index, value in levels do
+			if value < caps[index] then
+				level = math.min(level, value)
+				top = math.max(top, caps[index])
+			end
+		end
+		local step = top - level
+		while step >= 1 and level < top do
+			step = math.min(step, top - level)
+			local target = level + step
+			local price = HeroRoster.getTeamTrainCost(levels, caps, target)
+			if price > purse then
+				step = math.floor(step / 2)
+			else
+				purse -= price
+				for index, value in levels do
+					levels[index] = math.max(value, math.min(target, caps[index]))
+				end
+				level = target
+			end
+		end
+		for index, value in levels do
+			if value == level and value < caps[index] then
+				local price = HeroRoster.getLevelCost(value)
+				if price > purse then
+					break
+				end
+				purse -= price
+				levels[index] = value + 1
+			end
+		end
+		return levels, purse
+	end
+	local cases = {
+		{ levels = { 1, 1, 1, 1, 1 }, caps = { 20, 20, 20, 20, 20 } },
+		{ levels = { 3, 17, 9, 20, 1 }, caps = { 20, 30, 20, 20, 40 } },
+		{ levels = { 5, 20 }, caps = { 10, 30 } },
+		{ levels = { 12 }, caps = { 60 } },
+	}
+	do
+		-- Five heroes tied at Lv 1 and Coins for three levels: three of them rise.
+		local after, left = train({ 1, 1, 1, 1, 1 }, { 20, 20, 20, 20, 20 }, 3 * cost(1, 1) + 1)
+		equal(table.concat(after, ","), "2,2,2,1,1", "train a tied team with Coins for three levels")
+		equal(left, 1, "train a tied team: Coins left")
+	end
+	for caseIndex, case in cases do
+		for _, purse in { 0, 20, 500, 5000, 60000, 1e9 } do
+			local what = `train case {caseIndex} with {purse} Coins`
+			local after, left = train(case.levels, case.caps, purse)
+			check(left >= 0, `{what} overspent`)
+			local spent, lowest, raisedTop = 0, math.huge, 0
+			for index, value in after do
+				check(value >= case.levels[index] and value <= case.caps[index], `{what}: hero {index} at {value}`)
+				spent += cost(case.levels[index], value - case.levels[index])
+				if value < case.caps[index] then
+					lowest = math.min(lowest, value)
+				end
+				if value > case.levels[index] then
+					raisedTop = math.max(raisedTop, value)
+				end
+			end
+			equal(spent, purse - left, `{what}: Coins spent`)
+			-- Lowest first: no hero was raised more than one level above another that could still be raised.
+			check(raisedTop <= lowest + 1, `{what}: a hero was raised to {raisedTop} while one stayed at {lowest}`)
+			-- As far as the Coins go: not even one level for one of the lowest heroes is affordable.
+			if lowest < math.huge then
+				check(HeroRoster.getLevelCost(lowest) > left, `{what}: {left} Coins left could still buy a level`)
+			end
+		end
+	end
+
+	local function has(source: string, text: string): boolean
+		return string.find(source, text, 1, true) ~= nil
+	end
+	local server = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
+	local from = string.find(server, "local function trainTeam(player: Player, state: PlayerState)", 1, true)
+	local to = from and string.find(server, "\nend\n", from, true)
+	local body = if from and to then string.sub(server, from, to) else ""
+	check(body ~= "", "the server has no Train action that reads only the player")
+	check(has(body, "state.teams[state.activeTeam]"), "Train must level the deployed team")
+	check(
+		has(body, "HeroRoster.getTeamTrainCost(levels, caps, target)"),
+		"Train must price levels with the shared rule"
+	)
+	check(has(body, "if cost > 0 and not spendGold(player, state, cost) then"), "Train must pay before it levels")
+	check(has(body, "step = math.floor(step / 2)"), "Train must fall back to smaller steps")
+	check(
+		has(body, "if not spendGold(player, state, HeroRoster.getLevelCost(hero.level)) then"),
+		"Train must spend what is left on single heroes"
+	)
+	check(has(body, 'AnalyticsHook.record(player, "TeamTrain", gained)'), "a training is not recorded")
+	check(has(server, "[Actions.TrainTeam] = trainTeam,"), "the Train action is not wired")
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
+	check(has(ui, "send(Actions.TrainTeam)"), "the Heroes panel must offer Train")
+end
+
 if #failures > 0 then
 	for index, message in failures do
 		if index <= 40 then

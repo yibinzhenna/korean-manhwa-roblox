@@ -1261,6 +1261,19 @@ function HeroRoster.getLevelRangeCost(level: number, count: number): number
 	return total
 end
 
+-- 齊修 Gold to bring every hero of a team that is below `target` up to it, each stopping at its own cap.
+-- `levels[i]` and `caps[i]` describe one hero.
+function HeroRoster.getTeamTrainCost(levels: { number }, caps: { number }, target: number): number
+	local total = 0
+	for index, level in levels do
+		local goal = math.min(target, caps[index])
+		if level < goal then
+			total += HeroRoster.getLevelRangeCost(level, goal - level)
+		end
+	end
+	return total
+end
+
 -- Gold to raise a gear slot from `level` to `level + 1`, or nil at max.
 function HeroRoster.getGearCost(level: number): number?
 	if level >= HeroRoster.MAX_GEAR_LEVEL then

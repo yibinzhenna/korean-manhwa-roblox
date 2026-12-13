@@ -57,6 +57,8 @@ AnalyticsFunnel.Events = {
 	SignIn = "SignIn",
 	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
 	ShardExchange = "ShardExchange",
+	-- The Train button levelled the deployed team. Value: the levels gained.
+	TeamTrain = "TeamTrain",
 	-- A destined hero was named in the Summoning Hall.
 	DestinedHero = "DestinedHero",
 	-- Value: Gems granted by a Gem pack bought for Robux.
