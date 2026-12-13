@@ -809,6 +809,14 @@ local function showNotice(notice: Notice)
 	end)
 end
 
+-- Clears the toast at once: a notice about the team must not sit on top of a hero's detail card.
+local function hideNotice()
+	noticeToken += 1
+	toast.BackgroundTransparency = 1
+	toast.TextTransparency = 1
+	toastStroke.Transparency = 1
+end
+
 local render: () -> ()
 -- Re-measures the panel and its phone sheet; on phones the roster's row count sets the panel height.
 local resizePanel: () -> ()
@@ -833,6 +841,7 @@ closeButton.TextSize = TS.Button
 InfoTip.attachBeside(closeButton, "Heroes")
 
 local function openDetail(heroId: string)
+	hideNotice()
 	selectedHeroId = heroId
 	selectedSkill = 0
 	detailTab = "Upgrade"

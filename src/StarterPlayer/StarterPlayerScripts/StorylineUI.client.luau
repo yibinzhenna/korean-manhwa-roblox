@@ -101,6 +101,7 @@ end
 local function text(parent: Instance, props: { [string]: any }): TextLabel
 	local label = new("TextLabel", {
 		BackgroundTransparency = 1,
+		Text = "",
 		FontFace = SANS,
 		TextSize = 15,
 		TextColor3 = C.Ink,
@@ -288,6 +289,25 @@ for _, act in StorylineConfig.Acts do
 	end)
 	tabs[act.number] = tab
 end
+-- Tabs are widened so a whole number of them fills the row: no tab is cut in half at the Mode button.
+local TAB_GAP = 8
+local tabPitch = 84 + TAB_GAP
+local function fitTabs()
+	-- AbsoluteSize is in screen pixels; tab sizes are in the panel's own, scaled, pixels.
+	local width = math.floor(tabBar.AbsoluteSize.X / math.max(panelScale.Scale, 0.01))
+	if width <= 0 then
+		return
+	end
+	local shown = math.max(1, (width + TAB_GAP) // (84 + TAB_GAP))
+	local tabWidth = (width - (shown - 1) * TAB_GAP) // shown
+	tabPitch = tabWidth + TAB_GAP
+	for _, tab in tabs do
+		tab.Size = UDim2.new(0, tabWidth, 1, 0)
+	end
+	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * tabPitch, 0)
+end
+tabBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTabs)
+fitTabs()
 
 local list: ScrollingFrame = new("ScrollingFrame", {
 	Size = UDim2.new(1, -36, 1, -194),
@@ -423,7 +443,7 @@ render = function()
 		tab.TextColor3 = if selected then C.GoldPale elseif open then C.Ink else C.InkSoft
 	end
 	-- Keep the selected tab in view, with the one before it showing.
-	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * 92, 0)
+	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * tabPitch, 0)
 	for header, actNumber in episodeHeaders do
 		header.Visible = actNumber == selectedAct
 	end

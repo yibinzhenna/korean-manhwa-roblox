@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
@@ -409,11 +410,32 @@ rescale()
 
 gui.Parent = playerGui
 -- The chest draws above the arena, so on a phone it would sit on top of whichever sheet is open.
+-- It also makes way for the fanned-out More plaques (they open over it on a phone) and for the Storyline
+-- dialogue, whose Hold to Skip plaque sits in the same corner.
+local SCENE_GUI = "StorylineDialogue"
+local function sceneShowing(): boolean
+	local scene = playerGui:FindFirstChild(SCENE_GUI)
+	return scene ~= nil and scene:IsA("ScreenGui") and scene.Enabled
+end
 local function showChest()
-	chestButton.Visible = not (Viewport.isPhone() and PanelRouter.current() ~= PanelRouter.NONE)
+	local phone = Viewport.isPhone()
+	chestButton.Visible = not (
+		sceneShowing() or (phone and (PanelRouter.current() ~= PanelRouter.NONE or MurimFrame.isDockOpen()))
+	)
+end
+local function watchScene(child: Instance)
+	if child.Name == SCENE_GUI and child:IsA("ScreenGui") then
+		child:GetPropertyChangedSignal("Enabled"):Connect(showChest)
+		showChest()
+	end
+end
+playerGui.ChildAdded:Connect(watchScene)
+for _, child in playerGui:GetChildren() do
+	watchScene(child)
 end
 PanelRouter.onChanged(showChest)
 Viewport.onChanged(showChest)
+MurimFrame.onDockChanged(showChest)
 PhoneSheet.attach({
 	panel = panel,
 	designSize = Vector2.new(480, 400),
