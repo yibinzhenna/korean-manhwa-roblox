@@ -17,6 +17,7 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
@@ -1833,7 +1834,7 @@ local bondsHeader = frame(bondsModal, {
 })
 corner(bondsHeader, 6)
 MurimFrame.plaque(bondsHeader, C.Rosewood)
-label(bondsHeader, "BONDS", {
+label(bondsHeader, "FORMATION & BONDS", {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
 	TextSize = TS.Heading,
@@ -1857,8 +1858,61 @@ local bondsList = new("ScrollingFrame", {
 }, bondsModal)
 new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, bondsList)
 
+-- 陣法 One row per formation at the head of the Bonds list, with the button that puts the team in it.
+local function renderFormations()
+	local inUse = if snapshot then snapshot.formation else 0
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	local count = #FormationConfig.Formations
+	for index, formation in FormationConfig.Formations do
+		local active = index == inUse
+		local unlocked = FormationConfig.isUnlocked(index, cleared)
+		local row = frame(bondsList, {
+			Name = `Formation{index}`,
+			Size = UDim2.new(1, -8, 0, 54),
+			BackgroundColor3 = if active then C.Paper else C.Tan,
+			LayoutOrder = index - count - 1,
+			ZIndex = 33,
+		})
+		corner(row, 3)
+		stroke(row, if active then C.Gold else C.ParchmentDim, if active then 2 else 1, 0)
+		label(row, `{formation.hanzi} {formation.name} formation`, {
+			Position = UDim2.fromOffset(12, 4),
+			Size = UDim2.new(1, -180, 0, 22),
+			FontFace = SERIF_BOLD,
+			TextSize = TS.Small,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 34,
+		}, "parchment")
+		label(row, FormationConfig.describe(index), {
+			Position = UDim2.fromOffset(12, 28),
+			Size = UDim2.new(1, -180, 0, 20),
+			FontFace = NUMBERS,
+			TextSize = TS.Caption,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 34,
+		}, "parchment", if active then "accent" else "soft")
+		local use = button(
+			row,
+			if active then "In use" elseif unlocked then "Use" else `Stage {formation.stage}`,
+			if active then C.LacquerSoft elseif unlocked then C.JadeButton else C.LacquerSoft,
+			UDim2.fromOffset(150, touch(38)),
+			UDim2.new(1, -160, 0.5, -touch(38) / 2),
+			function()
+				if unlocked and not active then
+					send(Actions.SetFormation, index)
+				end
+			end
+		)
+		use.TextSize = TS.Caption
+		use.ZIndex = 34
+	end
+end
+
 local function renderBondsPopup()
 	clear(bondsList)
+	renderFormations()
 	local ids: { string } = {}
 	for _, heroId in getActiveTeam() do
 		if heroId ~= EMPTY then

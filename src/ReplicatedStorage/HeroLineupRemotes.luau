@@ -30,6 +30,8 @@ export type Snapshot = {
 	archiveClaimed: { boolean },
 	-- 經脈 acupoints opened (Shared/MeridianConfig).
 	meridians: number,
+	-- 陣法 the formation in use (Shared/FormationConfig); 0 = none.
+	formation: number,
 }
 
 export type Notice = {
@@ -57,6 +59,7 @@ HeroLineupRemotes.Actions = {
 	Gear = "Gear", -- (heroId, gearSlotId)
 	StarUp = "StarUp", -- (heroId)
 	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
+	SetFormation = "SetFormation", -- (index) a 陣法 FormationConfig index, or 0 for none
 	OpenMeridian = "OpenMeridian", -- () the next 經脈 acupoint, for Coins
 	Ascend = "Ascend", -- (heroId) needs the hero at its level cap
 	Unlock = "Unlock", -- (heroId)
