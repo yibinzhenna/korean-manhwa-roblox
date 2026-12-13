@@ -1277,6 +1277,15 @@ function HeroRoster.getLevelRangeCost(level: number, count: number): number
 	return total
 end
 
+-- 散功 Gold returned when a hero at `level` is reset to Lv 1: every level's price, in full. 0 for a
+-- level that is not a whole number above 1.
+function HeroRoster.getResetRefund(level: unknown): number
+	if type(level) ~= "number" or level ~= level or level == math.huge or level < 2 then
+		return 0
+	end
+	return HeroRoster.getLevelRangeCost(1, math.floor(level) - 1)
+end
+
 -- 齊修 Gold to bring every hero of a team that is below `target` up to it, each stopping at its own cap.
 -- `levels[i]` and `caps[i]` describe one hero.
 function HeroRoster.getTeamTrainCost(levels: { number }, caps: { number }, target: number): number
