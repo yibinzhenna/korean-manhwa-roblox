@@ -426,7 +426,9 @@ define("Heroes", function(): Entry
 	local example = BondConfig.Bonds[1]
 	local low, high = example.tiers[1], example.tiers[#example.tiers]
 	local how = {
-		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first.`,
+		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first. Your {num(
+			HeroRoster.PASSING_MASTERS
+		)} highest heroes pass on power: every other hero fights at the level of the lowest of them.`,
 		`Sects counter each other for +{num(BattleConfig.COUNTER_BONUS * 100)}% damage: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
 		`Heroes of one sect or one fighting style wake a bond: sect bonds at {listing(steps.Faction)} heroes, style bonds at {listing(
 			steps.Trait

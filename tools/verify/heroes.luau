@@ -758,6 +758,31 @@ do
 	end
 	equal(HeroRoster.getShardExchange("nobody", 10), 0, "unknown hero exchange")
 
+	-- 傳功 Passing on power: the level of the fifth-highest hero; nothing with fewer than five.
+	equal(HeroRoster.PASSING_MASTERS, HeroRoster.TEAM_SIZE, "the masters are one full team")
+	equal(HeroRoster.getPassedLevel({}), 0, "passed level of no heroes")
+	equal(HeroRoster.getPassedLevel({ 50, 40, 30, 20 }), 0, "passed level of four heroes")
+	equal(HeroRoster.getPassedLevel({ 1, 1, 1, 1, 1 }), 1, "passed level of five starters")
+	equal(HeroRoster.getPassedLevel({ 3, 90, 12, 60, 1, 45, 30, 7 }), 12, "passed level is the fifth highest")
+	equal(HeroRoster.getPassedLevel({ 80, 80, 80, 80, 80, 1, 1 }), 80, "passed level of an even top five")
+	do
+		local levels = { 9, 2, 7, 4, 5, 1 }
+		HeroRoster.getPassedLevel(levels)
+		equal(table.concat(levels, ","), "9,2,7,4,5,1", "getPassedLevel must not reorder its input")
+		local lineup = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
+		local _, uses = string.gsub(lineup, "math%.max%(hero%.level, passed%)", "")
+		check(uses == 3, "team stats, the lineup view and Auto's CP must all use the passed level")
+		check(
+			string.find(lineup, "levels[heroId] = hero.level", 1, true) ~= nil,
+			"GetHeroLevels must keep reporting trained levels"
+		)
+		local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
+		check(
+			string.find(panel, "math.max(state.level, passedLevel())", 1, true) ~= nil,
+			"the Heroes panel must show the level a hero fights at"
+		)
+	end
+
 	local function has(source: string, text: string): boolean
 		return string.find(source, text, 1, true) ~= nil
 	end
