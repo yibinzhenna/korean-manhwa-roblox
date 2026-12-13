@@ -284,11 +284,25 @@ local noticeText = label(body, "", UDim2.new(1, -40, 0, 34), UDim2.fromOffset(20
 noticeText.TextWrapped = true
 
 local collectButton =
-	lacquerButton(body, "Collect", UDim2.fromOffset(170, 40), UDim2.new(0.5, -85, 1, -58), 24) :: TextButton
+	lacquerButton(body, "Collect", UDim2.fromOffset(190, 40), UDim2.new(0.5, -200, 1, -58), 24) :: TextButton
 Viewport.adapt(
 	collectButton,
-	{ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(0.5, -85, 1, -58) },
-	{ Size = UDim2.fromOffset(170, Viewport.TOUCH_MIN), Position = UDim2.new(0.5, -85, 1, -60) }
+	{ Size = UDim2.fromOffset(190, 40), Position = UDim2.new(0.5, -200, 1, -58) },
+	{ Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN), Position = UDim2.new(0.5, -200, 1, -60) }
+)
+-- 速戰 Swift Hunt: once a day, hours of spoils into the chest at once.
+local SWIFT_HOURS = StageConfig.SWIFT_SECONDS / 3600
+local swiftButton = lacquerButton(
+	body,
+	`Swift Hunt +{SWIFT_HOURS}h`,
+	UDim2.fromOffset(190, 40),
+	UDim2.new(0.5, 10, 1, -58),
+	24
+) :: TextButton
+Viewport.adapt(
+	swiftButton,
+	{ Size = UDim2.fromOffset(190, 40), Position = UDim2.new(0.5, 10, 1, -58) },
+	{ Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN), Position = UDim2.new(0.5, 10, 1, -60) }
 )
 
 -- State & rendering --------------------------------------------------------------------------------------
@@ -314,7 +328,7 @@ local function render()
 	local pot = currentPot(s)
 	local ready = pot.seconds >= s.minCollectSeconds
 	local capped = pot.seconds >= s.capSeconds
-	readyDot.Visible = ready
+	readyDot.Visible = ready or s.swiftReady
 	chestTimer.Text = if capped then "Full" else OfflineGainsConfig.formatDuration(pot.seconds)
 
 	if not isOpen then
@@ -336,6 +350,10 @@ local function render()
 	collectButton.Active = ready
 	collectButton.AutoButtonColor = ready
 	collectButton.BackgroundColor3 = if ready then C.Lacquer else C.Muted
+	swiftButton.Text = if s.swiftReady then `Swift Hunt +{SWIFT_HOURS}h` else "Swift Hunt: tomorrow"
+	swiftButton.Active = s.swiftReady
+	swiftButton.AutoButtonColor = s.swiftReady
+	swiftButton.BackgroundColor3 = if s.swiftReady then C.Lacquer else C.Muted
 end
 
 local function showSummary(summary: StageRemotes.Summary)
@@ -388,6 +406,13 @@ collectButton.Activated:Connect(function()
 	local s = snapshot
 	if s and currentPot(s).seconds >= s.minCollectSeconds then
 		actionRemote:FireServer(StageRemotes.Actions.Collect)
+	end
+end)
+
+swiftButton.Activated:Connect(function()
+	local s = snapshot
+	if s and s.swiftReady then
+		actionRemote:FireServer(StageRemotes.Actions.Swift)
 	end
 end)
 

@@ -28,6 +28,7 @@ export type SaveData = {
 	squadXp: number,
 	idleMark: number, -- os.time() the live accrual runs from; 0 = not started yet
 	bank: Pot, -- spoils accrued at earlier stages (settled whenever the farm stage advances)
+	swiftDay: number, -- UTC day of the last Swift Hunt; 0 = never
 }
 
 export type Rewards = {
@@ -50,6 +51,9 @@ local StageConfig = {
 	-- Caches are granted in one call, so this only has to keep the number exact; it is far above 8h of caches
 	-- at the largest Dao Seal multiplier (about 5e8).
 	MAX_POT_IRON_CACHES = 1e12,
+	-- 速戰 Swift Hunt: once a UTC day the chest gains this much farming at once, over its limit.
+	SWIFT_SECONDS = 2 * 60 * 60,
+	SECONDS_PER_DAY = 86400,
 	-- Share of one live idle wave's XP earned per idle cycle.
 	XP_SHARE = 0.25,
 
@@ -105,6 +109,35 @@ function StageConfig.extendPot(
 	}
 end
 
+function StageConfig.dayId(now: unknown): number
+	if type(now) ~= "number" or now ~= now or now < 0 or now == math.huge then
+		return 0
+	end
+	return math.floor(now / StageConfig.SECONDS_PER_DAY)
+end
+
+-- True when the day's Swift Hunt is still unused. A hunt made on a server already past midnight counts
+-- for that day on a server still before it.
+function StageConfig.swiftReady(save: SaveData, now: number): boolean
+	local today = StageConfig.dayId(now)
+	return today > 0 and save.swiftDay < today
+end
+
+-- `pot` plus SWIFT_SECONDS of farming at `stage`. The chest's time does not move (past the least a chest
+-- needs to be collected), so its limit does not cut the hunt short and the chest fills on as before.
+function StageConfig.swiftPot(pot: Pot, stage: number, multiplier: number?): Pot
+	local cycles = StageConfig.SWIFT_SECONDS / StageConfig.CYCLE_SECONDS * math.max(1, multiplier or 1)
+	return {
+		seconds = math.max(pot.seconds, StageConfig.MIN_COLLECT_SECONDS),
+		coins = math.min(pot.coins + cycles * StageConfig.coinsPerCycle(stage), StageConfig.MAX_POT_COINS),
+		xp = math.min(pot.xp + cycles * StageConfig.xpPerCycle(stage), StageConfig.MAX_AMOUNT),
+		ironCaches = math.min(
+			pot.ironCaches + cycles / StageConfig.IRON_CYCLES_PER_CACHE,
+			StageConfig.MAX_POT_IRON_CACHES
+		),
+	}
+end
+
 -- The full uncollected pot at `now` (os.time()).
 function StageConfig.computePot(save: SaveData, now: number, multiplier: number?, extraCapSeconds: number?): Pot
 	local elapsed = if save.idleMark > 0 then now - save.idleMark else 0
@@ -134,6 +167,7 @@ function StageConfig.createDefault(): SaveData
 		squadXp = 0,
 		idleMark = 0,
 		bank = StageConfig.emptyPot(),
+		swiftDay = 0,
 	}
 end
 
@@ -166,6 +200,7 @@ function StageConfig.sanitize(raw: unknown): SaveData
 		squadXp = readNumber(data.squadXp, 0, 0, StageConfig.MAX_AMOUNT),
 		idleMark = readInteger(data.idleMark, 0, 0, StageConfig.MAX_AMOUNT),
 		bank = StageConfig.sanitizePot(data.bank),
+		swiftDay = readInteger(data.swiftDay, 0, 0, StageConfig.MAX_AMOUNT),
 	}
 end
 
