@@ -344,11 +344,25 @@ local function create(player: Player, save: AllianceConfig.SaveData, first: unkn
 		sync(player, { ok = false, message = "The alliance could not be founded. Your Coins were returned." })
 		return
 	end
-	if states[player] == save then
-		save.id = newId
-		AnalyticsHook.record(player, "AllianceJoin", 1)
-		sync(player, { ok = true, message = `{AllianceConfig.name(record.first, record.last)} is founded.` })
+	if states[player] ~= save then
+		-- The founder left the game while the alliance was being written, so their save does not name it:
+		-- take them out again (the alliance, now empty, is gone) and return the Coins if the purse is
+		-- still there.
+		local removed = updateRecord(newId, function(stored: Record?): Record?
+			if not stored then
+				return nil
+			end
+			AllianceConfig.removeMember(stored, key)
+			return stored
+		end)
+		if removed then
+			invokeEconomy(player, "GrantCoins", AllianceConfig.CREATE_COINS)
+		end
+		return
 	end
+	save.id = newId
+	AnalyticsHook.record(player, "AllianceJoin", 1)
+	sync(player, { ok = true, message = `{AllianceConfig.name(record.first, record.last)} is founded.` })
 	updateOpen(newId, record)
 end
 

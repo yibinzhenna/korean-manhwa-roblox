@@ -659,6 +659,28 @@ do
 	equal(notice and notice.ok, false, "founding a second alliance")
 	equal(stored(2), nil, "a second alliance was written")
 
+	-- A founder who leaves the game while the alliance is being written leaves no alliance behind.
+	do
+		local fleeting = A.join(150, "Fleeting", OPEN)
+		A.coins[fleeting] = Config.CREATE_COINS
+		local updates = 0
+		local function onUpdate()
+			updates += 1
+			-- The id counter, then the record.
+			if updates == 2 then
+				A.quit(fleeting)
+			else
+				beforeUpdate = onUpdate
+			end
+		end
+		beforeUpdate = onUpdate
+		A.act(fleeting, Actions.Create, 1, 1)
+		equal(updates, 2, "the founder did not leave during the write")
+		equal(Config.sanitizeRecord(stored(2), NOW), nil, "a founder who left the game still holds a seat")
+		equal(openIds(), "1:1", "an alliance without its founder is listed")
+		equal(A.coins[fleeting], Config.CREATE_COINS, "the Coins of a founding undone are kept")
+	end
+
 	-- Joining from another server; a full alliance; the last seat is given once.
 	local seated = { founder }
 	for index = 2, MAX - 1 do
@@ -770,7 +792,7 @@ do
 	clock += Config.REJOIN_SECONDS
 	notice = B.act(founder, Actions.Create, 4, 5)
 	equal(notice and notice.ok, true, "founding after the wait")
-	equal(B.last(founder).id, 2, "the second alliance is #2")
+	equal(B.last(founder).id, 3, "the next alliance is #3")
 	-- The week's claims follow the player, not the alliance.
 	B.progress(founder, "storyWin", first.points)
 	notice = B.act(founder, Actions.Claim)
@@ -780,9 +802,9 @@ do
 	-- An alliance everyone left is gone, and a member it no longer lists is dropped.
 	notice = B.act(founder, Actions.Leave)
 	equal(notice and notice.ok, true, "the last member leaves")
-	equal(Config.sanitizeRecord(stored(2), clock), nil, "an empty alliance remains")
+	equal(Config.sanitizeRecord(stored(3), clock), nil, "an empty alliance remains")
 	equal(openIds(), `1:{MAX - 1}`, "an empty alliance is listed")
-	local ghost = A.join(400, "Ghost", OPEN, { alliance = { id = 2, week = WEEK, claimed = 0, leftAt = 0 } })
+	local ghost = A.join(400, "Ghost", OPEN, { alliance = { id = 3, week = WEEK, claimed = 0, leftAt = 0 } })
 	equal(A.last(ghost).id, 0, "a member of a gone alliance keeps it")
 	local stranger = A.join(401, "Stranger", OPEN, { alliance = { id = 1, week = WEEK, claimed = 0, leftAt = 0 } })
 	equal(A.last(stranger).id, 0, "a player the record does not list keeps the alliance")
