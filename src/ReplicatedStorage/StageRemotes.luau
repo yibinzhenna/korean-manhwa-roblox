@@ -14,6 +14,7 @@ export type Snapshot = {
 	capSeconds: number,
 	minCollectSeconds: number,
 	multiplier: number, -- Dao Seal idle spoils multiplier for the client's live preview
+	swiftReady: boolean, -- today's Swift Hunt is unused
 }
 
 export type Notice = {
@@ -40,6 +41,7 @@ local StageRemotes = {
 StageRemotes.Actions = {
 	Sync = "Sync",
 	Collect = "Collect", -- no args; the server computes the pot from its own clock
+	Swift = "Swift", -- no args; 速戰 Swift Hunt, once a UTC day
 }
 
 function StageRemotes.getRemote(name: string): RemoteEvent

@@ -21,6 +21,7 @@ local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local StageRemotes = require(ReplicatedStorage.StageRemotes)
 
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
 local GearService = require(script.Parent.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
@@ -78,6 +79,7 @@ local function buildSnapshot(player: Player, save: SaveData): StageRemotes.Snaps
 		capSeconds = StageConfig.capSeconds(extraCap),
 		minCollectSeconds = StageConfig.MIN_COLLECT_SECONDS,
 		multiplier = multiplier,
+		swiftReady = StageConfig.swiftReady(save, os.time()),
 	}
 end
 
@@ -250,11 +252,35 @@ local function collect(player: Player, save: SaveData)
 	})
 end
 
+-- 速戰 Swift Hunt: once a UTC day, SWIFT_SECONDS of spoils at the farm stage go into the chest at once.
+local function swift(player: Player, save: SaveData)
+	if collecting[player] then
+		return
+	end
+	local now = os.time()
+	if not StageConfig.swiftReady(save, now) then
+		reply(player, false, "Today's Swift Hunt is done. It returns at midnight UTC.")
+		return
+	end
+	-- Bank the chest first, so the hunt is added to what it holds now.
+	settleBank(player, save, now)
+	save.swiftDay = StageConfig.dayId(now)
+	save.bank =
+		StageConfig.swiftPot(save.bank, StageConfig.farmStage(save.highestCleared), RebirthBonus.getSpoils(player))
+	AnalyticsHook.record(player, "SwiftHunt", StageConfig.farmStage(save.highestCleared))
+	reply(
+		player,
+		true,
+		`Swift Hunt: {StageConfig.SWIFT_SECONDS / 3600} hours of spoils added to the chest. Collect them.`
+	)
+end
+
 local handlers: { [string]: (Player, SaveData) -> () } = {
 	[Actions.Sync] = function(player: Player)
 		sync(player)
 	end,
 	[Actions.Collect] = collect,
+	[Actions.Swift] = swift,
 }
 
 local function onAction(player: Player, action: unknown)
@@ -306,6 +332,8 @@ local function onPlayerAdded(player: Player)
 		save.idleMark = now
 	end
 	save.idleMark -= studioOfflineSeconds()
+	-- A junk day far ahead would lock the Swift Hunt for good; one day ahead is another server's midnight.
+	save.swiftDay = math.min(save.swiftDay, StageConfig.dayId(now) + 1)
 	states[player] = save
 	sync(player)
 end

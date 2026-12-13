@@ -495,7 +495,7 @@ define("IdleSpoils", function(): Entry
 			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
 			`Every {num(StageConfig.IRON_CYCLES_PER_CACHE)}th time also adds a cache of Spirit Iron.`,
 			`The chest stops filling after {hours(StageConfig.IDLE_CAP_SECONDS)}.`,
-			"Dao Seals from Rebirth make it fill faster.",
+			`Dao Seals from Rebirth make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
 		},
 		tip = "Empty the chest before it is full, and before a Rebirth: uncollected spoils are lost.",
 	}

@@ -593,6 +593,7 @@ tool("realm", "lune", { "run", "tools/verify/realm.luau" }, lastLines(2))
 tool("alliance", "lune", { "run", "tools/verify/alliance.luau" }, lastLines(2))
 tool("playtime", "lune", { "run", "tools/verify/playtime.luau" }, lastLines(2))
 tool("signin", "lune", { "run", "tools/verify/signin.luau" }, lastLines(2))
+tool("swift", "lune", { "run", "tools/verify/swift.luau" }, lastLines(2))
 -- Arena wallet: it shows the balances upgrades spend; the arena keeps no currency of its own.
 tool("wallet", "lune", { "run", "tools/verify/wallet.luau" }, lastLines(2))
 tool("expedition", "lune", { "run", "tools/verify/expedition.luau" }, lastLines(2))
