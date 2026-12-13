@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
+local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 
 export type SavedHero = {
 	level: number,
@@ -23,6 +24,8 @@ export type SaveData = {
 	reserveGold: number,
 	reserveGems: number,
 	archiveClaimed: { boolean },
+	-- 經脈 acupoints opened (Shared/MeridianConfig).
+	meridians: number,
 }
 
 local EMPTY = ""
@@ -126,6 +129,7 @@ function LineupSaveData.sanitize(raw: unknown): SaveData?
 		reserveGold = readInteger(data.reserveGold, 0, 0, MAX_AMOUNT),
 		reserveGems = readInteger(data.reserveGems, 0, 0, MAX_AMOUNT),
 		archiveClaimed = archiveClaimed,
+		meridians = MeridianConfig.sanitize(data.meridians),
 	}
 end
 

@@ -556,7 +556,7 @@ do
 	equal(listeners, 1, "the power attribute is listened to once per player")
 	for _, needle in
 		{
-			"local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.CP",
+			"local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.BattlePower",
 			"player:GetAttributeChangedSignal(POWER_ATTRIBUTE):Connect(reportPower)",
 			'service.report(userId, "power", LeaderboardConfig.logScore(player:GetAttribute(POWER_ATTRIBUTE)))',
 		}
@@ -565,12 +565,30 @@ do
 	end
 	check(
 		string.find(
-			fs.readFile("src/ServerScriptService/HeroLineupService.server.luau"),
-			"player:SetAttribute(Attributes.CP, result.cp)",
+			fs.readFile("src/ServerScriptService/AutoBattleService.server.luau"),
+			'player:SetAttribute("BattleTeamPower", power)',
 			1,
 			true
 		) ~= nil,
 		"the server must set the team power attribute"
+	)
+	check(
+		string.find(
+			fs.readFile("src/ReplicatedStorage/HeroLineupRemotes.luau"),
+			'BattlePower = "BattleTeamPower"',
+			1,
+			true
+		) ~= nil,
+		"the shared name of the team power attribute must match the one the arena sets"
+	)
+	check(
+		string.find(
+			fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau"),
+			"player:GetAttribute(HeroLineupRemotes.Attributes.BattlePower)",
+			1,
+			true
+		) ~= nil,
+		"the Heroes panel must show the same team power as the arena HUD"
 	)
 end
 

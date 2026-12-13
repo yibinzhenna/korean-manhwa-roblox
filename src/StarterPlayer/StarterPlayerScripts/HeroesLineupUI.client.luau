@@ -17,6 +17,8 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
@@ -118,6 +120,7 @@ local SWAY = TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOu
 
 local snapshot: Snapshot? = nil
 local storyCoins: number? = nil
+local storyGems: number? = nil
 local isOpen = false
 local view = "lineup"
 local selectedHeroId: string? = nil
@@ -281,6 +284,21 @@ end
 
 local function getHeroState(heroId: string): HeroLineupRemotes.HeroView?
 	return if snapshot then snapshot.heroes[heroId] else nil
+end
+
+-- 傳功 The level a hero fights at: their own, or the level passed on by the five highest heroes if higher.
+local function passedLevel(): number
+	local levels = {}
+	if snapshot then
+		for _, hero in snapshot.heroes do
+			table.insert(levels, hero.level)
+		end
+	end
+	return HeroRoster.getPassedLevel(levels)
+end
+
+local function fightLevel(state: HeroLineupRemotes.HeroView): number
+	return math.max(state.level, passedLevel())
 end
 
 local function getActiveTeam(): { string }
@@ -757,7 +775,8 @@ local walletLabel = label(header, "", {
 }, "dark")
 
 local function walletText(): string
-	local gems = if snapshot then snapshot.reserveGems else 0
+	-- The purse's Gems (the ones the arena wallet shows) plus any Archive reserve not yet moved into it.
+	local gems = (storyGems or 0) + (if snapshot then snapshot.reserveGems else 0)
 	return `Coins {goldNumber(formatNumber(totalGold()))}   ·   Jade Gems {goldNumber(formatNumber(gems))}`
 end
 
@@ -807,6 +826,14 @@ local function showNotice(notice: Notice)
 	end)
 end
 
+-- Clears the toast at once: a notice about the team must not sit on top of a hero's detail card.
+local function hideNotice()
+	noticeToken += 1
+	toast.BackgroundTransparency = 1
+	toast.TextTransparency = 1
+	toastStroke.Transparency = 1
+end
+
 local render: () -> ()
 -- Re-measures the panel and its phone sheet; on phones the roster's row count sets the panel height.
 local resizePanel: () -> ()
@@ -831,6 +858,7 @@ closeButton.TextSize = TS.Button
 InfoTip.attachBeside(closeButton, "Heroes")
 
 local function openDetail(heroId: string)
+	hideNotice()
 	selectedHeroId = heroId
 	selectedSkill = 0
 	detailTab = "Upgrade"
@@ -1240,7 +1268,9 @@ local function heroCP(heroId: string): number
 	if not state then
 		return 0
 	end
-	return HeroRoster.computeCP(HeroRoster.computeStats(heroId, state.level, state.stars, state.gear, state.ascension))
+	return HeroRoster.computeCP(
+		HeroRoster.computeStats(heroId, fightLevel(state), state.stars, state.gear, state.ascension)
+	)
 end
 
 -- "Sword / Assassin" -> "Sword".
@@ -1322,7 +1352,7 @@ local function renderSlots()
 				LayoutOrder = 1,
 				ZIndex = 5,
 			}, "dark")
-			label(plaque, `Lv {state.level}`, {
+			label(plaque, `Lv {fightLevel(state)}`, {
 				Size = UDim2.new(1, -8, 0, 17),
 				TextXAlignment = Enum.TextXAlignment.Center,
 				FontFace = NUMBERS,
@@ -1626,7 +1656,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		TextSize = TS.HeroName,
 		LayoutOrder = 1,
 	}, "dark")
-	label(rows, if state then `{goldNumber(`Lv {state.level}`)}  ·  {weaponOf(hero)}` else weaponOf(hero), {
+	label(rows, if state then `{goldNumber(`Lv {fightLevel(state)}`)}  ·  {weaponOf(hero)}` else weaponOf(hero), {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -1748,13 +1778,23 @@ local function renderFactionPills()
 	end
 end
 
+-- The deployed team's power as the arena fights with it (passives, bonds and squad level included): the
+-- same figure as the arena HUD and the Storyline. Falls back to the roster sum until the arena reports.
+local function teamPower(): number
+	local power = player:GetAttribute(HeroLineupRemotes.Attributes.BattlePower)
+	if typeof(power) ~= "number" then
+		power = player:GetAttribute(HeroLineupRemotes.Attributes.CP)
+	end
+	return if typeof(power) == "number" then power else 0
+end
+
 local function renderLineup()
 	renderTeamTabs()
 	renderSlots()
 	renderActiveBonds()
 	renderFactionPills()
 	renderGrid()
-	cpValue.Text = `CP {formatNumber(player:GetAttribute(HeroLineupRemotes.Attributes.CP) or 0)}`
+	cpValue.Text = `CP {formatNumber(teamPower())}`
 	ownedLabel.Text = `Owned {goldNumber(`{ownedCount()} / {#HeroRoster.Heroes}`)}`
 end
 
@@ -2111,11 +2151,18 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 	local maxCost = HeroRoster.getLevelRangeCost(state.level, headroom)
 	label(
 		content,
-		if headroom > 0
-			then `Lv {state.level} → {state.level + 1} costs {formatNumber(nextCost)} Coins. Coins on hand: {formatNumber(
-				totalGold()
-			)}.`
-			else `{hero.name} is at the Lv {cap} cap. Ascend to raise it.`,
+		(
+			if headroom > 0
+				then `Lv {state.level} → {state.level + 1} costs {formatNumber(nextCost)} Coins. Coins on hand: {formatNumber(
+					totalGold()
+				)}.`
+				else `{hero.name} is at the Lv {cap} cap. Ascend to raise it.`
+		)
+			.. (
+				if fightLevel(state) > state.level
+					then ` Fights at Lv {fightLevel(state)}: power passed on by your five highest heroes.`
+					else ""
+			),
 		{
 			Position = UDim2.fromOffset(14, 10),
 			Size = UDim2.new(1, -28, 0, 40),
@@ -2223,7 +2270,7 @@ end
 
 local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
 	local shardCost, goldCost = HeroRoster.getStarUpCost(state.stars)
-	local current = HeroRoster.computeStats(hero.id, state.level, state.stars, state.gear, state.ascension)
+	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, state.ascension)
 	if not shardCost or not goldCost then
 		label(content, `{hero.name} has reached {HeroRoster.MAX_STARS} stars.`, {
 			Position = UDim2.fromOffset(14, 10),
@@ -2233,7 +2280,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 		})
 		return
 	end
-	local nextStats = HeroRoster.computeStats(hero.id, state.level, state.stars + 1, state.gear, state.ascension)
+	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars + 1, state.gear, state.ascension)
 	label(
 		content,
 		`{state.stars}★ → {state.stars + 1}★   ·   Level cap {HeroRoster.getLevelCap(
@@ -2302,8 +2349,8 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 	end
 
 	local cap = HeroRoster.getLevelCap(state.stars, tier)
-	local current = HeroRoster.computeStats(hero.id, state.level, state.stars, state.gear, tier)
-	local nextStats = HeroRoster.computeStats(hero.id, state.level, state.stars, state.gear, tier + 1)
+	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, tier)
+	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, tier + 1)
 	label(content, `Level cap {cap} → {HeroRoster.getLevelCap(state.stars, tier + 1)}`, {
 		Position = UDim2.fromOffset(14, 38),
 		Size = UDim2.fromOffset(200, 20),
@@ -2479,7 +2526,7 @@ local function renderDetail()
 	local stylePill = pill(info, style.name, C.LacquerSoft, 100, 24)
 	stylePill.Position = UDim2.fromOffset(198, 42)
 
-	local level = if state then state.level else 0
+	local level = if state then fightLevel(state) else 0
 	local stats = HeroRoster.computeStats(
 		hero.id,
 		math.max(level, 1),
@@ -2704,9 +2751,53 @@ local archiveFooter = frame(archiveInner, {
 	BackgroundTransparency = 1,
 })
 
+-- 經脈 Meridians: the bonus so far and the next acupoint, with the button that opens it for Coins.
+local MERIDIAN_BUTTON_WIDTH = 240
+local meridianRow = frame(archiveInner, {
+	Name = "Meridians",
+	Position = UDim2.new(0, 14, 1, -128),
+	Size = UDim2.new(1, -28, 0, 36),
+	BackgroundTransparency = 1,
+})
+local meridianLabel = label(meridianRow, "", {
+	Size = UDim2.new(1, -MERIDIAN_BUTTON_WIDTH - 10, 1, 0),
+	TextSize = TS.Caption,
+	TextWrapped = true,
+}, "dark")
+local meridianButton = button(
+	meridianRow,
+	"",
+	C.JadeButton,
+	UDim2.new(0, MERIDIAN_BUTTON_WIDTH, 1, 0),
+	UDim2.new(1, -MERIDIAN_BUTTON_WIDTH, 0, 0),
+	function()
+		send(Actions.OpenMeridian)
+	end
+)
+
+local function renderMeridians()
+	local opened = if snapshot then snapshot.meridians else 0
+	local point = opened + 1
+	local cost = MeridianConfig.cost(point)
+	local nextPoint = MeridianConfig.describeNext(opened)
+	meridianLabel.Text = `經脈 {MeridianConfig.describe(opened)}{if nextPoint then `. Next: {nextPoint}` else ""}`
+	if not cost then
+		meridianButton.Text = "Every acupoint open"
+		return
+	end
+	local needed = MeridianConfig.stageNeeded(point)
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
+		meridianButton.Text = `Opens after stage {needed}`
+	else
+		meridianButton.Text = `Open · {formatNumber(cost)} Coins`
+	end
+end
+
 local function renderArchive()
 	clear(archiveGrid)
 	clear(archiveFooter)
+	renderMeridians()
 	local owned = ownedCount()
 	local total = #HeroRoster.Heroes
 	archiveCounter.Text = `{owned} / {total}`
@@ -2906,9 +2997,13 @@ local function layoutPanel(): Vector2
 	-- Archive: on a phone the progress track and chest drop to a second row and the footer stacks.
 	local archiveWidth = if stacked then PHONE_WIDTH - 28 else 972
 	local gridTop = if stacked then 116 else 60
-	local gridHeight = if stacked then archiveGridHeight() else 380
+	-- The Meridians row sits between the grid and the footer.
+	local meridianHeight = if stacked then Viewport.TOUCH_MIN else 36
+	local gridHeight = if stacked then archiveGridHeight() else 380 - meridianHeight - 8
 	local footerHeight = if stacked then 148 else 72
-	local archiveHeight = if stacked then gridTop + gridHeight + footerHeight + 36 else 544
+	local archiveHeight = if stacked then gridTop + gridHeight + meridianHeight + 8 + footerHeight + 36 else 544
+	meridianRow.Position = UDim2.new(0, 14, 1, -footerHeight - 10 - meridianHeight - 4)
+	meridianRow.Size = UDim2.new(1, -28, 0, meridianHeight)
 	archiveFrame.Size = UDim2.fromOffset(archiveWidth, archiveHeight)
 	archiveTrack.Position = if stacked then UDim2.fromOffset(14, 77) else UDim2.fromOffset(486, 20)
 	archiveTrack.Size = UDim2.fromOffset(if stacked then 380 else 270, 14)
@@ -3017,11 +3112,13 @@ GearPanel.onChanged(function()
 	end
 end)
 
-player:GetAttributeChangedSignal(HeroLineupRemotes.Attributes.CP):Connect(function()
-	if isOpen and view == "lineup" then
-		cpValue.Text = `CP {formatNumber(player:GetAttribute(HeroLineupRemotes.Attributes.CP) or 0)}`
-	end
-end)
+for _, attribute in { HeroLineupRemotes.Attributes.BattlePower, HeroLineupRemotes.Attributes.CP } do
+	player:GetAttributeChangedSignal(attribute):Connect(function()
+		if isOpen and view == "lineup" then
+			cpValue.Text = `CP {formatNumber(teamPower())}`
+		end
+	end)
+end
 
 task.spawn(function()
 	local folder = ReplicatedStorage:WaitForChild(StoryEconomyNet.FOLDER_NAME, 30)
@@ -3034,6 +3131,7 @@ task.spawn(function()
 	end
 	economySync.OnClientEvent:Connect(function(economy: StoryEconomyNet.Snapshot)
 		storyCoins = economy.coins
+		storyGems = economy.gems
 		if isOpen then
 			walletLabel.Text = walletText()
 		end

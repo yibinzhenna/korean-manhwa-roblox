@@ -21,8 +21,9 @@ local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local STAGE_ATTRIBUTE = "BattleHighestStage"
--- Set by HeroLineupService whenever the deployed team changes; never by the client.
-local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.CP
+-- Set by AutoBattleService whenever the deployed team changes; never by the client. The same team power
+-- the arena HUD and the Heroes panel show.
+local POWER_ATTRIBUTE = HeroLineupRemotes.Attributes.BattlePower
 local FLUSH_SECONDS = 10
 -- Minimum seconds between two board requests from one player.
 local REQUEST_COOLDOWN = 1

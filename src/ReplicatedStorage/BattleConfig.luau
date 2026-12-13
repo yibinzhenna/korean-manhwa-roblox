@@ -68,9 +68,8 @@ export type StoryStage = {
 	intro: { DialogueLine },
 	victory: DialogueLine,
 	defeat: DialogueLine,
+	-- Coins, paid into the same purse every upgrade spends (StoryEconomyBridge.GrantCoins).
 	firstClearGold: number,
-	firstClearGems: number,
-	firstClearScrolls: number,
 	repeatGold: number,
 }
 
@@ -113,10 +112,9 @@ export type Battle = {
 	hooks: CombatHooks?,
 }
 
+-- `gold` is Coins: the one purse shown in the arena wallet and spent on every upgrade.
 export type Rewards = {
 	gold: number,
-	gems: number,
-	scrolls: number,
 	xp: number,
 }
 
@@ -125,6 +123,17 @@ local BattleConfig = {}
 BattleConfig.STORY_ROUND_CAP = 15
 BattleConfig.IDLE_ROUND_CAP = 20
 BattleConfig.WAVES_PER_STAGE = 5
+
+-- Coins for one idle wave, or for replaying a cleared stage. Sized against the idle chest, which fills at
+-- 2 + stage Coins a minute (StageConfig.coinsPerCycle): watching the arena adds to it, it does not replace it.
+function BattleConfig.waveCoins(stage: number): number
+	return 1 + math.floor(math.max(1, stage) / 6)
+end
+
+-- Coins for the first clear of a stage: half an hour of that stage's idle chest.
+function BattleConfig.stageClearCoins(stage: number): number
+	return 30 * (2 + math.max(1, math.floor(stage)))
+end
 BattleConfig.MAX_SQUAD = 5
 BattleConfig.ACTION_SECONDS = 0.45
 BattleConfig.ROUND_GAP_SECONDS = 0.25
@@ -504,10 +513,8 @@ function BattleConfig.getStoryStage(stage: number): StoryStage
 		},
 		victory = line(victorySpeaker, "ally", entry[9] :: string),
 		defeat = line(bossSpeaker, "enemy", entry[10] :: string),
-		firstClearGold = math.floor(400 * 1.28 ^ (index - 1)),
-		firstClearGems = 40 + 10 * index,
-		firstClearScrolls = if index % 5 == 0 then 3 else 1,
-		repeatGold = math.floor(90 * 1.2 ^ (index - 1)),
+		firstClearGold = BattleConfig.stageClearCoins(index),
+		repeatGold = BattleConfig.waveCoins(index),
 	}
 end
 
@@ -519,19 +526,12 @@ function BattleConfig.xpToNext(level: number): number
 	return math.floor(40 * 1.12 ^ (math.max(1, level) - 1))
 end
 
-function BattleConfig.idleWaveRewards(stage: number, wave: number): Rewards
-	local base = math.floor(24 * 1.16 ^ (stage - 1))
+function BattleConfig.idleWaveRewards(stage: number, _wave: number): Rewards
 	return {
-		gold = base + (wave - 1) * math.floor(base * 0.1),
-		gems = 0,
-		scrolls = 0,
+		gold = BattleConfig.waveCoins(stage),
 		xp = math.floor(12 * 1.16 ^ (stage - 1)),
 	}
 end
-
-BattleConfig.IDLE_SCROLL_CHANCE = 0.06
-BattleConfig.IDLE_GEM_CHANCE = 0.12
-BattleConfig.IDLE_GEM_AMOUNT = 3
 
 function BattleConfig.unitPower(unit: { hp: number, atk: number, def: number, spd: number }): number
 	return math.floor(unit.hp * 0.25 + unit.atk * 4 + unit.def * 3 + unit.spd * 1.5)
@@ -581,6 +581,19 @@ function BattleConfig.buildSquad(templates: { UnitTemplate }, level: number): { 
 		table.insert(squad, makeUnit(template, "ally", slot, scale, false))
 	end
 	return squad
+end
+
+-- Multipliers on a squad's stats for one fight. 1 leaves a stat as it is.
+export type Boost = { atk: number, hp: number, def: number }
+
+-- Scales a freshly built squad in place, before the battle starts. Results are whole numbers.
+function BattleConfig.boostSquad(squad: { Unit }, boost: Boost)
+	for _, unit in squad do
+		unit.atk = math.floor(unit.atk * boost.atk)
+		unit.def = math.floor(unit.def * boost.def)
+		unit.maxHp = math.floor(unit.maxHp * boost.hp)
+		unit.hp = unit.maxHp
+	end
 end
 
 function BattleConfig.idleWaveSize(wave: number): number
@@ -658,6 +671,22 @@ function BattleConfig.outcome(battle: Battle): ("victory" | "defeat")?
 		return "defeat"
 	end
 	return nil
+end
+
+-- 相剋 Sect counters: a unit deals COUNTER_BONUS more damage to the sect its own sect counters. Keys and
+-- values are battle factions (LineupBattleSquad maps Mount Hua, Wudang, Tang and Blood to them); foes of
+-- any other faction neither counter nor are countered.
+BattleConfig.COUNTER_BONUS = 0.15
+BattleConfig.COUNTERS = {
+	jade = "blood", -- Mount Hua's righteous sword purges the Blood Sect
+	blood = "azure", -- Blood arts corrode Wudang's soft inner force
+	azure = "crimson", -- Wudang's yielding turns aside the Tang Clan's hidden weapons
+	crimson = "jade", -- Tang poisons and needles outreach Mount Hua's blades
+} :: { [string]: string }
+
+-- Damage multiplier for an attacker of `attacker` faction striking a `target` faction unit.
+function BattleConfig.counterMultiplier(attacker: string, target: string): number
+	return if BattleConfig.COUNTERS[attacker] == target then 1 + BattleConfig.COUNTER_BONUS else 1
 end
 
 function BattleConfig.damage(atk: number, def: number, roll: number, crit: boolean): number
@@ -740,7 +769,9 @@ local function strike(battle: Battle, actor: Unit, target: Unit, random: () -> n
 		+ (if hooks and hooks.bonusCritRate then hooks.bonusCritRate(actor) else 0)
 	local crit = random() < critChance
 	local def = if hooks and hooks.modifyDef then hooks.modifyDef(actor, target, target.def) else target.def
-	local raw = BattleConfig.damage(actor.atk, def, random(), crit) * power
+	local raw = BattleConfig.damage(actor.atk, def, random(), crit)
+		* power
+		* BattleConfig.counterMultiplier(actor.faction, target.faction)
 	if crit and hooks and hooks.bonusCritDamage then
 		raw *= 1 + hooks.bonusCritDamage(actor)
 	end
@@ -779,7 +810,9 @@ local function cast(
 				result.stunTurns = nil
 				table.insert(hits, { target = target.uid, amount = 0, crit = false, hp = target.hp })
 			else
-				local raw = (result.damage :: number) * power
+				local raw = result.damage :: number
+					* power
+					* BattleConfig.counterMultiplier(actor.faction, target.faction)
 				if hooks and hooks.modifyDamage then
 					raw = hooks.modifyDamage(actor, target, raw, true)
 				end

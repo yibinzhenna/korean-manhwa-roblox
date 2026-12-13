@@ -19,6 +19,8 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local Economy = require(ReplicatedStorage.Shared.Economy)
+local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
@@ -759,15 +761,12 @@ local function jadeIcon(parent: Instance, z: number)
 	frame(gem, UDim2.fromOffset(6, 6), UDim2.fromOffset(4, 4), hex("#BFEBD3"), z + 1)
 end
 
-local function scrollIcon(parent: Instance, z: number)
-	local paper = frame(parent, UDim2.fromOffset(22, 26), UDim2.new(0, -8, 0.5, -13), C.Parchment, z)
-	stroke(paper, C.Espresso, 1.5)
-	for _, y in { -3, 23 } do
-		local rod = frame(paper, UDim2.fromOffset(28, 6), UDim2.fromOffset(-3, y), C.Wood, z + 1)
-		round(rod, 3)
-	end
-	frame(paper, UDim2.fromOffset(12, 2), UDim2.fromOffset(5, 9), C.Crimson, z + 1)
-	frame(paper, UDim2.fromOffset(12, 2), UDim2.fromOffset(5, 14), C.Crimson, z + 1)
+-- Spirit Iron: a grey ingot.
+local function ironIcon(parent: Instance, z: number)
+	local ingot = frame(parent, UDim2.fromOffset(28, 16), UDim2.new(0, -11, 0.5, -8), hex("#8FA0AA"), z)
+	round(ingot, 3)
+	stroke(ingot, C.Espresso, 2)
+	frame(ingot, UDim2.fromOffset(18, 3), UDim2.fromOffset(5, 3), hex("#D5DEE3"), z + 1)
 end
 
 local function currencyPill(order: number, icon: (Instance, number) -> ()): TextLabel
@@ -795,7 +794,7 @@ end
 
 local goldValue = currencyPill(1, coinIcon)
 local gemValue = currencyPill(2, jadeIcon)
-local scrollValue = currencyPill(3, scrollIcon)
+local ironValue = currencyPill(3, ironIcon)
 
 -- Stage panel (idle) / VS header (story)
 
@@ -1860,8 +1859,7 @@ local function refreshStageList()
 			entry.button.Active = true
 			entry.chips.Visible = true
 			entry.gold.Text = `+{formatNumber(story.firstClearGold)}`
-			entry.jadeChip.Visible = true
-			entry.jade.Text = `+{story.firstClearGems}`
+			entry.jadeChip.Visible = false
 			entry.status.Text = ""
 		else
 			entry.button.Text = "Locked"
@@ -1897,15 +1895,29 @@ local function animateValue(textLabel: TextLabel, value: number)
 	textLabel.Text = formatNumber(value)
 end
 
+-- The wallet shows the balances upgrades really spend: Coins and Gems from the purse (Shared/Economy
+-- attributes, set by StoryEconomyService) and Spirit Iron for gear (EconomyConfig.BALANCE_ATTRIBUTE).
+for attribute, textLabel in
+	{
+		[Economy.COINS_ATTRIBUTE] = goldValue,
+		[Economy.GEMS_ATTRIBUTE] = gemValue,
+		[EconomyConfig.BALANCE_ATTRIBUTE] = ironValue,
+	} :: { [string]: TextLabel }
+do
+	local function show()
+		local value = player:GetAttribute(attribute)
+		animateValue(textLabel, if typeof(value) == "number" then value else 0)
+	end
+	player:GetAttributeChangedSignal(attribute):Connect(show)
+	show()
+end
+
 local function onSync(payload: BattleRemotes.SyncPayload)
 	syncState = payload
 	speed = payload.speed
 	CombatVFX.setSpeed(payload.speed)
 	CombatFeelFX.setSpeed(payload.speed)
 	speedButton.Text = `{payload.speed}x`
-	animateValue(goldValue, payload.gold)
-	animateValue(gemValue, payload.gems)
-	animateValue(scrollValue, payload.scrolls)
 	cpValue.Text = formatNumber(payload.teamPower)
 	ribbonText.Text = `Lv {payload.level} · {rankTitle(payload.level)}`
 	tween(xpFill, 0.3, { Size = UDim2.fromScale(math.clamp(payload.xp / payload.xpNext, 0, 1), 1) })
@@ -2183,14 +2195,8 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 		if payload.result == "victory" and rewards then
 			AudioConfig.cue("boss_clear")
 			CombatFeelFX.stamp("stage")
-			local parts = { `+{formatNumber(rewards.gold)} gold` }
-			if rewards.gems > 0 then
-				table.insert(parts, `+{rewards.gems} jade`)
-			end
-			if rewards.scrolls > 0 then
-				table.insert(parts, `+{rewards.scrolls} scroll`)
-			end
-			toast(`{if payload.firstClear then "Stage cleared" else "Victory"}  {table.concat(parts, "  ")}`)
+			local coins = if rewards.gold > 0 then `  +{formatNumber(rewards.gold)} Coins` else ""
+			toast(`{if payload.firstClear then "Stage cleared" else "Victory"}{coins}`)
 		elseif payload.result == "timeout" then
 			toast("Round limit reached", C.Crimson)
 		elseif payload.result == "defeat" then
@@ -2198,9 +2204,8 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 		end
 	elseif payload.result == "victory" and rewards then
 		CombatFeelFX.stamp("wave")
-		walletFloat(`+{formatNumber(rewards.gold)}`)
-		if rewards.scrolls > 0 then
-			toast("Summon scroll found")
+		if rewards.gold > 0 then
+			walletFloat(`+{formatNumber(rewards.gold)}`)
 		end
 	end
 	if payload.levelUp then
@@ -2243,10 +2248,7 @@ local storylineButton: TextButton = make("TextButton", {
 	Size = UDim2.fromOffset(300, 40),
 	Position = UDim2.new(0.5, -150, 0, 36),
 	BackgroundColor3 = Color3.new(1, 1, 1),
-	Text = "Act I · Hidden Dragon",
-	TextColor3 = C.Cream,
-	TextSize = TextSize.Button,
-	FontFace = BOLD_FONT,
+	Text = "",
 	ZIndex = 67,
 }, modal)
 -- Carved wooden tab docked under the title, with an ink rule separating it from the stage map.
@@ -2256,6 +2258,18 @@ make("UIGradient", { Rotation = 90, Color = ColorSequence.new(hex("#6B3A22"), he
 local tabGroove = frame(storylineButton, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4), nil, 67)
 round(tabGroove, 4)
 stroke(tabGroove, C.Espresso, 1, 0.3)
+-- The name is a child label: the UIGradient above also tints the button's own text, which made it
+-- dark brown on dark brown.
+label(
+	storylineButton,
+	"Act I · Hidden Dragon",
+	UDim2.fromScale(1, 1),
+	UDim2.new(),
+	TextSize.Button,
+	C.Cream,
+	BOLD_FONT,
+	68
+)
 MurimFrame.inkDivider(modal, UDim2.new(0, 28, 0, 79), UDim2.new(1, -56, 0, 3), 66)
 Viewport.adapt(
 	storylineButton,

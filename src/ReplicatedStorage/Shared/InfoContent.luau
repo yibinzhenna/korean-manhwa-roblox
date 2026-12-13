@@ -13,9 +13,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
+local RealmConfig = require(script.Parent.RealmConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
 local FeatConfig = require(script.Parent.FeatConfig)
+local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local CharacterArt = require(script.Parent.CharacterArt)
@@ -425,13 +427,15 @@ define("Heroes", function(): Entry
 	local example = BondConfig.Bonds[1]
 	local low, high = example.tiers[1], example.tiers[#example.tiers]
 	local how = {
-		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first.`,
+		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first. Your {num(
+			HeroRoster.PASSING_MASTERS
+		)} highest heroes pass on power: every other hero fights at the level of the lowest of them.`,
+		`Sects counter each other for +{num(BattleConfig.COUNTER_BONUS * 100)}% damage: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
 		`Heroes of one sect or one fighting style wake a bond: sect bonds at {listing(steps.Faction)} heroes, style bonds at {listing(
 			steps.Trait
-		)}.`,
-		`{example.name}: {bonusText(low.bonus)} with {num(low.count)} heroes, or {bonusText(high.bonus)} with {num(
+		)}. {example.name} gives {bonusText(low.bonus)} at {num(low.count)}, {bonusText(high.bonus)} at {num(
 			high.count
-		)}. Only a bond's highest step counts, but different bonds add together.`,
+		)}.`,
 		`A hero at their level cap can Ascend for Coins, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
 			HeroUpgradeConfig.ASCEND_LEVEL_BONUS
 		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}.`,
@@ -548,6 +552,20 @@ define("BossRush", function(): Entry
 	}
 end)
 
+define("Realm", function(): Entry
+	return {
+		title = "Secret Realm",
+		what = `A run of {num(RealmConfig.FLOOR_COUNT)} floors guarded by story foes you have beaten, each stronger than the last.`,
+		how = {
+			`It opens once you clear story stage {num(RealmConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
+			`After each floor, pick one of {num(RealmConfig.OFFER_COUNT)} relics. Relics add ATK, HP or DEF to your team inside the realm.`,
+			"Relics last until the realm resets. A lost floor costs nothing: try again after a short rest.",
+			`Every {num(RealmConfig.PERIOD_DAYS)} days at midnight UTC the realm resets with a new run.`,
+		},
+		tip = "Floors 3, 6 and 9 pay Gems. The last floor also pays an Edict.",
+	}
+end)
+
 define("Duels", function(): Entry
 	return {
 		title = "Duels",
@@ -633,7 +651,7 @@ define("Agenda", function(): Entry
 		title = "Today",
 		what = "One list of what is left to do and to claim across the daily and weekly modes.",
 		how = {
-			"Each row is a mode: the Storyline, Daily Bounties, the Daily Deal, the Tower, Boss Rush, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
+			"Each row is a mode: the Storyline, Daily Bounties, the Daily Deal, the Tower, Boss Rush, the Secret Realm, Duels, Demon Raid, Weekly Tasks, Season and Feats.",
 			"A gold row has a reward to claim or fights left today (they come back at midnight UTC). Go opens that mode.",
 			`Expedition sends the heroes outside your team away for {hours(ExpeditionConfig.DURATION_SECONDS)}. They return with Coins and Gems; more heroes bring more.`,
 			`Play-time Gift pays Gems at {playtimeMarks()} minutes played each day. Daily Sign-in pays once a day, more each day of its {#SignInConfig.Rewards}-day cycle.`,

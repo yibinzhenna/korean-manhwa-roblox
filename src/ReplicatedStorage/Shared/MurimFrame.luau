@@ -702,11 +702,20 @@ local function watchDock()
 end
 
 -- Opens or folds the phone fan-out (no effect on tablet / desktop, where the dock is always shown).
+local dockListeners: { (open: boolean) -> () } = {}
 function MurimFrame.setDockOpen(open: boolean)
 	if dockOpen ~= open then
 		dockOpen = open
 		layoutDock()
+		for _, listener in dockListeners do
+			task.spawn(listener, open)
+		end
 	end
+end
+
+-- Calls `listener` whenever the phone fan-out opens or folds.
+function MurimFrame.onDockChanged(listener: (open: boolean) -> ())
+	table.insert(dockListeners, listener)
 end
 
 function MurimFrame.isDockOpen(): boolean

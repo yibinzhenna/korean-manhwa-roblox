@@ -1247,6 +1247,22 @@ function HeroRoster.getLevelCap(stars: number, ascension: number?): number
 	return HeroRoster.LEVEL_CAPS[index] + HeroUpgradeConfig.getLevelBonus(ascension)
 end
 
+-- 傳功 Passing on power: the five highest-level heroes pass their strength on, so every other owned hero
+-- fights as if at the level of the lowest of those five. Returns that level from the owned heroes' own
+-- levels; 0 (nothing passed on) with fewer than PASSING_MASTERS heroes. Level caps do not hold it back.
+HeroRoster.PASSING_MASTERS = 5
+
+function HeroRoster.getPassedLevel(levels: { number }): number
+	if #levels < HeroRoster.PASSING_MASTERS then
+		return 0
+	end
+	local sorted = table.clone(levels)
+	table.sort(sorted, function(a: number, b: number): boolean
+		return a > b
+	end)
+	return sorted[HeroRoster.PASSING_MASTERS]
+end
+
 -- Gold to go from `level` to `level + 1`.
 function HeroRoster.getLevelCost(level: number): number
 	return math.floor(15 + 6 * level + 0.08 * level * level)

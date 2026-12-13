@@ -493,6 +493,9 @@ local function playRarityReveal(
 	return 0.7
 end
 
+-- Height kept free at the bottom of the reveal for the Close button.
+local REVEAL_BUTTON_BAND = 64
+
 local function createRevealButton(name: string, parent: Instance, text: string, isPrimary: boolean): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
@@ -540,6 +543,30 @@ local function playSummonAnimation(highestRarity: string, entries: { DisplayEntr
 		animationClosedEvent:Fire(isTutorial)
 	end
 
+	-- The cards are laid out for a tall screen. On a short one (a phone in landscape) they are scaled to
+	-- fit above the band the Close button takes, so the button never covers the bottom row.
+	local total = #entries
+	local grid = if total == 1
+		then Vector2.new(350, 450)
+		else Vector2.new(5 * 140 + 4 * 10, math.ceil(total / 5) * 190 - 10)
+	local function fitCards()
+		local screen = overlay.AbsoluteSize
+		local room = Vector2.new(screen.X - 16, screen.Y - REVEAL_BUTTON_BAND - 16)
+		if room.X <= 0 or room.Y <= 0 then
+			return
+		end
+		local scale = math.min(1, room.X / grid.X, room.Y / grid.Y)
+		local fit = centerFrame:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+		fit.Scale = scale
+		fit.Parent = centerFrame
+		-- Centred in the room above the band once the cards would otherwise reach into it.
+		local reach = screen.Y / 2 + grid.Y * scale / 2
+		local lift = math.max(0, reach - (screen.Y - REVEAL_BUTTON_BAND))
+		centerFrame.Position = UDim2.new(0.5, 0, 0.5, -lift)
+	end
+	overlay:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitCards)
+	fitCards()
+
 	tween(overlay, OVERLAY_FADE_TIME, { BackgroundTransparency = OVERLAY_TRANSPARENCY })
 	task.wait(OVERLAY_FADE_TIME)
 
@@ -558,15 +585,9 @@ local function playSummonAnimation(highestRarity: string, entries: { DisplayEntr
 		end
 	end
 
-	local isMulti = #entries > 1
-	if isMulti then
-		local skipButton = createRevealButton("SkipButton", overlay, "Skip", false)
-		skipButton.Position = UDim2.new(0.5, -100, 1, -56)
-		skipButton.Activated:Connect(closeAnimation)
-	end
-
+	-- One button: by now every card is shown, so there is nothing left to skip.
 	local closeButton = createRevealButton("CloseButton", overlay, "Close", true)
-	closeButton.Position = UDim2.new(0.5, if isMulti then 100 else 0, 1, -56)
+	closeButton.Position = UDim2.new(0.5, 0, 1, -REVEAL_BUTTON_BAND / 2)
 	closeButton.Activated:Connect(closeAnimation)
 end
 

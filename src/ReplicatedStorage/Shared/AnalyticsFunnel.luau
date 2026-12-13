@@ -59,8 +59,14 @@ AnalyticsFunnel.Events = {
 	ExpeditionClaim = "ExpeditionClaim",
 	-- Shards of a max-star hero were exchanged for Coins. Value: the shards exchanged.
 	ShardExchange = "ShardExchange",
+	-- A 經脈 acupoint was opened. Value: acupoints open afterwards.
+	MeridianOpened = "MeridianOpened",
+	-- A 秘境 Secret Realm floor was won. Value: the floor.
+	RealmFloor = "RealmFloor",
 	-- The Train button levelled the deployed team. Value: the levels gained.
 	TeamTrain = "TeamTrain",
+	-- Refine all refined a hero's gear. Value: the refine levels bought.
+	GearRefineAll = "GearRefineAll",
 	-- Claim all on the Daily Bounties board. Value: the bounties and chests claimed.
 	BountyClaimAll = "BountyClaimAll",
 	-- A destined hero was named in the Summoning Hall.

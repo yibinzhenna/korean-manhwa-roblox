@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AlchemyConfig = require(ReplicatedStorage.Shared.AlchemyConfig)
 local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
 local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
+local RealmConfig = require(ReplicatedStorage.Shared.RealmConfig)
 local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
 local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
 local ExpeditionConfig = require(ReplicatedStorage.Shared.ExpeditionConfig)
@@ -86,6 +87,7 @@ export type Profile = {
 	-- 榜賞: the last week whose ranking prizes were paid.
 	rankPrizes: LeaderboardConfig.PrizeSave,
 	bossRush: BossRushConfig.SaveData,
+	secretRealm: RealmConfig.SaveData,
 	raid: RaidConfig.SaveData,
 	playtime: PlaytimeConfig.SaveData,
 	signIn: SignInConfig.SaveData,
@@ -155,6 +157,7 @@ function ProfileSchema.createDefault(): Profile
 		purchases = GemPackConfig.createDefault(),
 		rankPrizes = LeaderboardConfig.defaultPrizeSave(),
 		bossRush = BossRushConfig.defaultSave(),
+		secretRealm = RealmConfig.defaultSave(),
 		raid = RaidConfig.defaultSave(),
 		playtime = PlaytimeConfig.defaultSave(),
 		signIn = SignInConfig.defaultSave(),
@@ -308,6 +311,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		purchases = GemPackConfig.sanitize(data.purchases),
 		rankPrizes = LeaderboardConfig.sanitizePrizeSave(data.rankPrizes, os.time()),
 		bossRush = BossRushConfig.sanitize(data.bossRush, os.time()),
+		-- Optional Secret Realm key added without a version bump; missing data starts with no run.
+		secretRealm = RealmConfig.sanitize(data.secretRealm, os.time()),
 		raid = RaidConfig.sanitize(data.raid, os.time()),
 		-- Optional Play-time gifts key added without a version bump; missing data starts the day at 0.
 		playtime = PlaytimeConfig.sanitize(data.playtime, os.time()),

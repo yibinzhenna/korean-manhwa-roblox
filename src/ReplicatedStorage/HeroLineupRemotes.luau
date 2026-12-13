@@ -28,6 +28,8 @@ export type Snapshot = {
 	reserveGold: number,
 	reserveGems: number,
 	archiveClaimed: { boolean },
+	-- 經脈 acupoints opened (Shared/MeridianConfig).
+	meridians: number,
 }
 
 export type Notice = {
@@ -54,6 +56,7 @@ HeroLineupRemotes.Actions = {
 	Gear = "Gear", -- (heroId, gearSlotId)
 	StarUp = "StarUp", -- (heroId)
 	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
+	OpenMeridian = "OpenMeridian", -- () the next 經脈 acupoint, for Coins
 	Ascend = "Ascend", -- (heroId) needs the hero at its level cap
 	Unlock = "Unlock", -- (heroId)
 	Recruit = "Recruit", -- ("gold" | "gems")
@@ -62,6 +65,8 @@ HeroLineupRemotes.Actions = {
 
 HeroLineupRemotes.Attributes = {
 	CP = "MurimTeamCP",
+	-- Set by AutoBattleService: the deployed team's power as it fights. The figure players are shown.
+	BattlePower = "BattleTeamPower",
 	ATK = "MurimTeamATK",
 	HP = "MurimTeamHP",
 	DEF = "MurimTeamDEF",

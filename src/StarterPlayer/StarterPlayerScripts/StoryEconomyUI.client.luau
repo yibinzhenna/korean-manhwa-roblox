@@ -539,6 +539,11 @@ local function renderShop()
 		return
 	end
 
+	-- The purse the prices below are checked against, so the player need not look for it elsewhere.
+	if activePage == "Shop" then
+		headerSubtitle.Text = `You hold {formatNumber(state.gems)} Gems and {formatNumber(state.coins)} Coins.`
+	end
+
 	clearChildren(shopColumns)
 	if not shopColumns:FindFirstChildOfClass("UIListLayout") then
 		local l = listLayout(shopColumns, Enum.FillDirection.Horizontal, 10)
