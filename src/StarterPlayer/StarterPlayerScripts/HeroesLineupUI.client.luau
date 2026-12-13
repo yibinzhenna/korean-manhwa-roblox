@@ -17,6 +17,7 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local BeastConfig = require(ReplicatedStorage.Shared.BeastConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
@@ -2959,10 +2960,81 @@ local function renderMeridians()
 	end
 end
 
+-- 靈獸 Spirit beast: the beast that is out and its bond, a button that brings out the next beast the
+-- Storyline has opened, and a button that raises the bond for Coins.
+local BEAST_FEED_WIDTH = 240
+local BEAST_SWAP_WIDTH = 110
+local beastRow = frame(archiveInner, {
+	Name = "SpiritBeast",
+	Position = UDim2.new(0, 14, 1, -172),
+	Size = UDim2.new(1, -28, 0, 36),
+	BackgroundTransparency = 1,
+})
+local beastLabel = label(beastRow, "", {
+	Size = UDim2.new(1, -BEAST_FEED_WIDTH - BEAST_SWAP_WIDTH - 18, 1, 0),
+	TextSize = TS.Caption,
+	TextWrapped = true,
+}, "dark")
+local beastSwapButton = button(
+	beastRow,
+	"Change",
+	C.LacquerSoft,
+	UDim2.new(0, BEAST_SWAP_WIDTH, 1, 0),
+	UDim2.new(1, -BEAST_FEED_WIDTH - BEAST_SWAP_WIDTH - 8, 0, 0),
+	function()
+		local current = if snapshot then snapshot.beast else 0
+		local nextBeast = BeastConfig.nextUnlocked(current, player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE))
+		if nextBeast ~= 0 and nextBeast ~= current then
+			send(Actions.SetBeast, nextBeast)
+		end
+	end
+)
+local beastFeedButton = button(
+	beastRow,
+	"",
+	C.JadeButton,
+	UDim2.new(0, BEAST_FEED_WIDTH, 1, 0),
+	UDim2.new(1, -BEAST_FEED_WIDTH, 0, 0),
+	function()
+		send(Actions.FeedBeast)
+	end
+)
+
+local function renderBeast()
+	local index = if snapshot then snapshot.beast else 0
+	local level = if snapshot then snapshot.beastLevel else 0
+	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	local beast = BeastConfig.get(index)
+	local first = BeastConfig.Beasts[1]
+	local nextBeast = BeastConfig.nextUnlocked(index, cleared)
+	beastLabel.Text = if beast
+		then `靈獸 {beast.hanzi} {BeastConfig.describe(index, level)}`
+		else `靈獸 No spirit beast. Bond {level} / {BeastConfig.MAX_LEVEL}.`
+	beastSwapButton.Text = if nextBeast == 0
+		then `Stage {first.stage}`
+		elseif beast and nextBeast ~= index then "Change"
+		elseif beast then "Only one"
+		else "Bring out"
+	local cost = BeastConfig.cost(level + 1)
+	if not cost then
+		beastFeedButton.Text = "Bond complete"
+		return
+	end
+	local needed = BeastConfig.stageNeeded(level + 1)
+	if not beast then
+		beastFeedButton.Text = "Feed"
+	elseif needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
+		beastFeedButton.Text = `Opens after stage {needed}`
+	else
+		beastFeedButton.Text = `Feed · {formatNumber(cost)} Coins`
+	end
+end
+
 local function renderArchive()
 	clear(archiveGrid)
 	clear(archiveFooter)
 	renderMeridians()
+	renderBeast()
 	local owned = ownedCount()
 	local total = #HeroRoster.Heroes
 	archiveCounter.Text = `{owned} / {total}`
@@ -3164,11 +3236,15 @@ local function layoutPanel(): Vector2
 	local gridTop = if stacked then 116 else 60
 	-- The Meridians row sits between the grid and the footer.
 	local meridianHeight = if stacked then Viewport.TOUCH_MIN else 36
-	local gridHeight = if stacked then archiveGridHeight() else 380 - meridianHeight - 8
+	-- The Spirit Beast row sits above it, at the same height.
+	local rowsHeight = 2 * (meridianHeight + 8)
+	local gridHeight = if stacked then archiveGridHeight() else 380 - rowsHeight
 	local footerHeight = if stacked then 148 else 72
-	local archiveHeight = if stacked then gridTop + gridHeight + meridianHeight + 8 + footerHeight + 36 else 544
+	local archiveHeight = if stacked then gridTop + gridHeight + rowsHeight + footerHeight + 36 else 544
 	meridianRow.Position = UDim2.new(0, 14, 1, -footerHeight - 10 - meridianHeight - 4)
 	meridianRow.Size = UDim2.new(1, -28, 0, meridianHeight)
+	beastRow.Position = UDim2.new(0, 14, 1, -footerHeight - 10 - 2 * meridianHeight - 12)
+	beastRow.Size = UDim2.new(1, -28, 0, meridianHeight)
 	archiveFrame.Size = UDim2.fromOffset(archiveWidth, archiveHeight)
 	archiveTrack.Position = if stacked then UDim2.fromOffset(14, 77) else UDim2.fromOffset(486, 20)
 	archiveTrack.Size = UDim2.fromOffset(if stacked then 380 else 270, 14)
