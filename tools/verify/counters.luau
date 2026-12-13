@@ -162,6 +162,29 @@ for attacker, target in BattleConfig.COUNTERS do
 	)
 end
 
+-- The Storyline names the sect a boss is weak to, before the fight.
+for battle, name in BattleConfig.SECT_NAMES do
+	check(short[battle] == name, `SECT_NAMES.{battle} must be the sect's short name ({tostring(short[battle])})`)
+end
+for attacker, target in BattleConfig.COUNTERS do
+	check(BattleConfig.counteredBy(target) == attacker, `counteredBy({target}) must be {attacker}`)
+	check(
+		BattleConfig.counterHint(target) == `Weak: {short[attacker]}`,
+		`counterHint({target}) must name {short[attacker]}`
+	)
+end
+for _, junk in { "ink", "bandit", "", 5, false } :: { any } do
+	check(BattleConfig.counteredBy(junk) == nil, `nothing counters {tostring(junk)}`)
+	check(BattleConfig.counterHint(junk) == nil, `no hint for {tostring(junk)}`)
+end
+check(BattleConfig.counterHint(nil) == nil, "no hint for nil")
+local storyUI = fs.readFile("src/StarterPlayer/StarterPlayerScripts/StorylineUI.client.luau")
+check(
+	has(storyUI, "BattleConfig.counterHint(stage.boss.faction)"),
+	"the Story Stages rows must name the sect each boss is weak to"
+)
+check(has(storyUI, "Hard power {formatNumber(needed)}{row.weakness}"), "Hard rows must keep the weakness")
+
 print(`counters: {count} sects in one ring, +{BONUS * 100}% damage, {checks} checks`)
 if #failures > 0 then
 	for index = 1, math.min(#failures, 25) do

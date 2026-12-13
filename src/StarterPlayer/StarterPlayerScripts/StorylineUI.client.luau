@@ -15,6 +15,7 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
@@ -329,7 +330,14 @@ local notice = text(body, {
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
 
-type StageRow = { frame: Frame, button: TextButton, status: TextLabel, power: TextLabel, normalPower: string }
+type StageRow = {
+	frame: Frame,
+	button: TextButton,
+	status: TextLabel,
+	power: TextLabel,
+	normalPower: string,
+	weakness: string,
+}
 local rows: { [number]: StageRow } = {}
 local episodeHeaders: { [Frame]: number } = {}
 local onChallenge: (index: number) -> ()
@@ -378,7 +386,11 @@ for _, episode in StorylineConfig.Episodes do
 			FontFace = SERIF_BOLD,
 			TextSize = 18,
 		})
-		local normalPower = `{stage.boss.name} · Rec. power {formatNumber(StorylineConfig.recommendedPower(index))}`
+		-- 相剋 The sect whose heroes deal more to this boss, so the team can be chosen before the fight.
+		local hint = BattleConfig.counterHint(stage.boss.faction)
+		local weakness = if hint then ` · {hint}` else ""
+		local normalPower =
+			`{stage.boss.name} · Rec. power {formatNumber(StorylineConfig.recommendedPower(index))}{weakness}`
 		local power = text(row, {
 			Size = UDim2.new(1, -200, 0, 18),
 			Position = UDim2.fromOffset(68, 30),
@@ -404,7 +416,14 @@ for _, episode in StorylineConfig.Episodes do
 		button.Activated:Connect(function()
 			onChallenge(index)
 		end)
-		rows[index] = { frame = row, button = button, status = status, power = power, normalPower = normalPower }
+		rows[index] = {
+			frame = row,
+			button = button,
+			status = status,
+			power = power,
+			normalPower = normalPower,
+			weakness = weakness,
+		}
 	end
 end
 
@@ -467,7 +486,7 @@ render = function()
 				elseif index > highest then "Clear it on Normal first"
 				else `Hard clear: {rewardText(StorylineConfig.hardRewards(index))}`
 			row.status.TextColor3 = if cleared then C.Jade else C.Seal
-			row.power.Text = `{stage.boss.name} · Hard power {formatNumber(needed)}`
+			row.power.Text = `{stage.boss.name} · Hard power {formatNumber(needed)}{row.weakness}`
 			row.power.TextColor3 = if open and not cleared and teamPower < needed then C.Seal else C.InkSoft
 			continue
 		end

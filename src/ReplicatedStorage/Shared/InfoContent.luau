@@ -266,7 +266,7 @@ define("Storyline", function(): Entry
 			)} pays {pay(StorylineConfig.Stages[count])}.`,
 			`After stage {num(StorylineConfig.HARD_UNLOCK_STAGE)}, the Normal button switches to Hard: cleared stages return in order with stronger foes and pay a second, smaller reward, once.`,
 		},
-		tip = "Stuck on a boss? Level up your heroes or wake a new bond, then try again.",
+		tip = "Stuck on a boss? Field heroes of the sect its row names as its weakness, or level up your team.",
 	}
 end)
 
