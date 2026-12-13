@@ -3361,6 +3361,15 @@ for _, attribute in { HeroLineupRemotes.Attributes.BattlePower, HeroLineupRemote
 	end)
 end
 
+-- A Storyline win can open the next acupoint or bond level while the Archive is open: the buttons must show
+-- the price before a tap spends it.
+player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(function()
+	if isOpen then
+		renderMeridians()
+		renderBeast()
+	end
+end)
+
 task.spawn(function()
 	local folder = ReplicatedStorage:WaitForChild(StoryEconomyNet.FOLDER_NAME, 30)
 	if not folder then

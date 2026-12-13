@@ -297,6 +297,11 @@ check(has(ui, "send(Actions.FeedBeast)"), "the Hero Archive must have the Feed b
 check(has(ui, "send(Actions.SetBeast, nextBeast)"), "the Hero Archive must have the Change button")
 check(has(ui, "BeastConfig.describe(index, level)"), "the Hero Archive must show the bonus")
 check(not has(ui, "BeastConfig.applyToTeam"), "the client must not apply the bonus")
+check(
+	has(ui, "player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(function()")
+		and has(ui, "\t\trenderMeridians()\n\t\trenderBeast()\n"),
+	"the Feed and Open buttons must be redrawn when Storyline progress changes"
+)
 
 print(`beasts: {COUNT} beasts, {MAX} bond levels for {total} Coins, up to +{best * 100}% a stat, {checks} checks`)
 if #failures > 0 then
