@@ -16,6 +16,7 @@ local BossRushConfig = require(script.Parent.BossRushConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
 local FeatConfig = require(script.Parent.FeatConfig)
+local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local CharacterArt = require(script.Parent.CharacterArt)
@@ -426,12 +427,12 @@ define("Heroes", function(): Entry
 	local low, high = example.tiers[1], example.tiers[#example.tiers]
 	local how = {
 		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first.`,
+		`Sects counter each other for +{num(BattleConfig.COUNTER_BONUS * 100)}% damage: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
 		`Heroes of one sect or one fighting style wake a bond: sect bonds at {listing(steps.Faction)} heroes, style bonds at {listing(
 			steps.Trait
-		)}.`,
-		`{example.name}: {bonusText(low.bonus)} with {num(low.count)} heroes, or {bonusText(high.bonus)} with {num(
+		)}. {example.name} gives {bonusText(low.bonus)} at {num(low.count)}, {bonusText(high.bonus)} at {num(
 			high.count
-		)}. Only a bond's highest step counts, but different bonds add together.`,
+		)}.`,
 		`A hero at their level cap can Ascend for Coins, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
 			HeroUpgradeConfig.ASCEND_LEVEL_BONUS
 		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}.`,

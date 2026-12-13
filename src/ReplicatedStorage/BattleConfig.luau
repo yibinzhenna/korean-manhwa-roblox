@@ -660,6 +660,22 @@ function BattleConfig.outcome(battle: Battle): ("victory" | "defeat")?
 	return nil
 end
 
+-- 相剋 Sect counters: a unit deals COUNTER_BONUS more damage to the sect its own sect counters. Keys and
+-- values are battle factions (LineupBattleSquad maps Mount Hua, Wudang, Tang and Blood to them); foes of
+-- any other faction neither counter nor are countered.
+BattleConfig.COUNTER_BONUS = 0.15
+BattleConfig.COUNTERS = {
+	jade = "blood", -- Mount Hua's righteous sword purges the Blood Sect
+	blood = "azure", -- Blood arts corrode Wudang's soft inner force
+	azure = "crimson", -- Wudang's yielding turns aside the Tang Clan's hidden weapons
+	crimson = "jade", -- Tang poisons and needles outreach Mount Hua's blades
+} :: { [string]: string }
+
+-- Damage multiplier for an attacker of `attacker` faction striking a `target` faction unit.
+function BattleConfig.counterMultiplier(attacker: string, target: string): number
+	return if BattleConfig.COUNTERS[attacker] == target then 1 + BattleConfig.COUNTER_BONUS else 1
+end
+
 function BattleConfig.damage(atk: number, def: number, roll: number, crit: boolean): number
 	local base = atk * atk / (atk + def)
 	local variance = 0.92 + roll * 0.16
@@ -740,7 +756,9 @@ local function strike(battle: Battle, actor: Unit, target: Unit, random: () -> n
 		+ (if hooks and hooks.bonusCritRate then hooks.bonusCritRate(actor) else 0)
 	local crit = random() < critChance
 	local def = if hooks and hooks.modifyDef then hooks.modifyDef(actor, target, target.def) else target.def
-	local raw = BattleConfig.damage(actor.atk, def, random(), crit) * power
+	local raw = BattleConfig.damage(actor.atk, def, random(), crit)
+		* power
+		* BattleConfig.counterMultiplier(actor.faction, target.faction)
 	if crit and hooks and hooks.bonusCritDamage then
 		raw *= 1 + hooks.bonusCritDamage(actor)
 	end
@@ -779,7 +797,9 @@ local function cast(
 				result.stunTurns = nil
 				table.insert(hits, { target = target.uid, amount = 0, crit = false, hp = target.hp })
 			else
-				local raw = (result.damage :: number) * power
+				local raw = result.damage :: number
+					* power
+					* BattleConfig.counterMultiplier(actor.faction, target.faction)
 				if hooks and hooks.modifyDamage then
 					raw = hooks.modifyDamage(actor, target, raw, true)
 				end

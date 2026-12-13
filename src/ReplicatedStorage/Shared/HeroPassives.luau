@@ -700,7 +700,11 @@ function HeroPassives.afterAct(
 							-- Compute splash from actor ATK vs each foe's DEF (not the primary hit's overkill cap).
 							local splashDmg = math.max(
 								1,
-								math.floor(BattleConfig.damage(actor.atk, foe.def, 0.5, false) * aoeSkillPct)
+								math.floor(
+									BattleConfig.damage(actor.atk, foe.def, 0.5, false)
+										* aoeSkillPct
+										* BattleConfig.counterMultiplier(actor.faction, foe.faction)
+								)
 							)
 							local lost = BattleConfig.wound(battle, foe, splashDmg)
 							table.insert(action.hits, { target = foe.uid, amount = lost, crit = false, hp = foe.hp })
@@ -732,7 +736,12 @@ function HeroPassives.afterAct(
 						-- Poison scales through target DEF so it stays bounded across stages.
 						local dotDmg = math.max(
 							1,
-							math.floor(BattleConfig.damage(actor.atk, t.def, 0.5, false) * poisonPct * poisonAmp)
+							math.floor(
+								BattleConfig.damage(actor.atk, t.def, 0.5, false)
+									* poisonPct
+									* poisonAmp
+									* BattleConfig.counterMultiplier(actor.faction, t.faction)
+							)
 						)
 						local existing = pstate.poison[t.uid]
 						if not existing or dotDmg >= existing.dmg then
