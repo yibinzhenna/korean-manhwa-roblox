@@ -7,7 +7,6 @@
 -- a code that is unknown, expired or already used by this player, marks it used, and only then pays the
 -- reward through the existing currency services. One request per REQUEST_COOLDOWN seconds per player.
 
-local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -16,6 +15,10 @@ local RedeemConfig = require(ReplicatedStorage.Shared.RedeemConfig)
 local RedeemRemotes = require(ReplicatedStorage.Shared.RedeemRemotes)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
+local StudioStores = require(script.Parent.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 local SECTION_NAME = "redeem"
 local REQUEST_COOLDOWN = 1

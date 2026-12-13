@@ -18,7 +18,6 @@
 -- Milestones are counted in the player's own save (once per player per week whatever the alliance) and
 -- marked claimed before the Gems are granted, so a milestone is never paid twice.
 
-local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -29,6 +28,10 @@ local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
+local StudioStores = require(script.Parent.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 type Record = AllianceConfig.Record
 

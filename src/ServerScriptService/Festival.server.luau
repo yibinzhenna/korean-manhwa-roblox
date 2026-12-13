@@ -6,10 +6,13 @@
 -- a ReplicatedStorage attribute so their panels show the same festival. Read only: nothing is written to
 -- the store, no remote is created and nothing is saved. A failed read keeps the festival as it was.
 
-local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
+local StudioStores = require(script.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 local warned = false
 
