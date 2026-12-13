@@ -1750,13 +1750,23 @@ local function renderFactionPills()
 	end
 end
 
+-- The deployed team's power as the arena fights with it (passives, bonds and squad level included): the
+-- same figure as the arena HUD and the Storyline. Falls back to the roster sum until the arena reports.
+local function teamPower(): number
+	local power = player:GetAttribute(HeroLineupRemotes.Attributes.BattlePower)
+	if typeof(power) ~= "number" then
+		power = player:GetAttribute(HeroLineupRemotes.Attributes.CP)
+	end
+	return if typeof(power) == "number" then power else 0
+end
+
 local function renderLineup()
 	renderTeamTabs()
 	renderSlots()
 	renderActiveBonds()
 	renderFactionPills()
 	renderGrid()
-	cpValue.Text = `CP {formatNumber(player:GetAttribute(HeroLineupRemotes.Attributes.CP) or 0)}`
+	cpValue.Text = `CP {formatNumber(teamPower())}`
 	ownedLabel.Text = `Owned {goldNumber(`{ownedCount()} / {#HeroRoster.Heroes}`)}`
 end
 
@@ -3019,11 +3029,13 @@ GearPanel.onChanged(function()
 	end
 end)
 
-player:GetAttributeChangedSignal(HeroLineupRemotes.Attributes.CP):Connect(function()
-	if isOpen and view == "lineup" then
-		cpValue.Text = `CP {formatNumber(player:GetAttribute(HeroLineupRemotes.Attributes.CP) or 0)}`
-	end
-end)
+for _, attribute in { HeroLineupRemotes.Attributes.BattlePower, HeroLineupRemotes.Attributes.CP } do
+	player:GetAttributeChangedSignal(attribute):Connect(function()
+		if isOpen and view == "lineup" then
+			cpValue.Text = `CP {formatNumber(teamPower())}`
+		end
+	end)
+end
 
 task.spawn(function()
 	local folder = ReplicatedStorage:WaitForChild(StoryEconomyNet.FOLDER_NAME, 30)

@@ -203,6 +203,8 @@ CharacterArt.Profiles = {
 } :: { CharacterProfile }
 
 local DEFAULT_CARD_SIZE = UDim2.fromOffset(200, 300)
+-- Cards narrower than this show a shortened title.
+local COMPACT_CARD_WIDTH = 180
 local HOVER_INFO = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 function CharacterArt.GetProfile(characterId: string): CharacterProfile?
@@ -616,12 +618,23 @@ function CharacterArt.BuildPortraitCard(characterId: string, size: UDim2?): Text
 	nameLabel.TextColor3 = colors.Parchment
 	capTextSize(nameLabel, 22)
 
-	local titleLabel = newLabel("Title", body, 4, profile.title, CharacterArt.Fonts.Display)
+	-- A full title ("Strategist of the Jade Lotus Archives") cannot fit one line of a small card at a
+	-- readable size, so small cards carry its opening words ("Strategist") instead.
+	local cardWidth = root.Size.X.Offset
+	local compact = cardWidth > 0 and cardWidth < COMPACT_CARD_WIDTH
+	local titleText = profile.title
+	if compact then
+		titleText = string.match(titleText, "^(.-) of ") or titleText
+	end
+	local titleLabel = newLabel("Title", body, 4, titleText, CharacterArt.Fonts.Display)
 	titleLabel.Position = UDim2.fromScale(0.07, 0.745)
 	titleLabel.Size = UDim2.fromScale(0.86, 0.055)
 	titleLabel.TextColor3 = palette.accent
 	titleLabel.TextTransparency = 0.15
 	capTextSize(titleLabel, 14)
+	if compact then
+		titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	end
 
 	local divider = newFrame("Divider", body, 4)
 	divider.AnchorPoint = Vector2.new(0.5, 0)

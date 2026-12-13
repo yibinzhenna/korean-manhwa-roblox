@@ -62,6 +62,8 @@ HeroLineupRemotes.Actions = {
 
 HeroLineupRemotes.Attributes = {
 	CP = "MurimTeamCP",
+	-- Set by AutoBattleService: the deployed team's power as it fights. The figure players are shown.
+	BattlePower = "BattleTeamPower",
 	ATK = "MurimTeamATK",
 	HP = "MurimTeamHP",
 	DEF = "MurimTeamDEF",

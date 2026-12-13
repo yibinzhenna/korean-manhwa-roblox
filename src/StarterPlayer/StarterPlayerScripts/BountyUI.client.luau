@@ -386,12 +386,14 @@ for index, chest in BountyConfig.Chests do
 	card.Name = chest.id
 	corner(card, 6)
 	stroke(card, CRIMSON, 0.35)
-	label(card, `匣  {chest.title}`, {
+	local chestTitle = label(card, `匣  {chest.title}`, {
 		Position = UDim2.fromOffset(10, 6),
 		Size = UDim2.new(1, -90, 0, 22),
 		TextColor3 = CRIMSON_DEEP,
 		TextSize = 17,
 	})
+	-- On a phone the half-width card is too narrow for the seal and the name: the name alone, a size down.
+	Viewport.adapt(chestTitle, { Text = `匣  {chest.title}`, TextSize = 17 }, { Text = chest.title, TextSize = 15 })
 	local reward = label(card, BountyConfig.formatReward(chest.reward), {
 		Position = UDim2.fromOffset(10, 32),
 		Size = UDim2.new(1, -20, 0, 16),

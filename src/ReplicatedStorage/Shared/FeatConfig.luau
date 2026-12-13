@@ -32,6 +32,8 @@ export type Track = {
 	title: string,
 	-- "{n}" is replaced with the tier's threshold.
 	goal: string,
+	-- The goal when the threshold is 1, for tracks whose plural reads wrong there.
+	goalOne: string?,
 	thresholds: { number },
 }
 
@@ -125,12 +127,14 @@ local tracks: { Track } = {
 		id = "seals",
 		title = "Many Lives",
 		goal = "Earn {n} Dao Seals from Rebirths",
+		goalOne = "Earn 1 Dao Seal from Rebirths",
 		thresholds = { 1, 25, 75, 150, 250, 330 },
 	},
 	{
 		id = "duel",
 		title = "Sword Debate",
 		goal = "Win {n} Duels",
+		goalOne = "Win 1 Duel",
 		thresholds = { 1, 10, 30, 75, 150, 300 },
 	},
 	{
@@ -455,13 +459,17 @@ end
 
 function FeatConfig.formatReward(reward: Reward): string
 	if reward.edicts > 0 then
-		return `{reward.gems} Gems, {reward.edicts} Edicts`
+		return `{reward.gems} Gems, {reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`
 	end
 	return `{reward.gems} Gems`
 end
 
 function FeatConfig.goalText(track: Track, tier: number): string
-	return (string.gsub(track.goal, "{n}", tostring(track.thresholds[tier])))
+	local threshold = track.thresholds[tier]
+	if threshold == 1 and track.goalOne then
+		return track.goalOne
+	end
+	return (string.gsub(track.goal, "{n}", tostring(threshold)))
 end
 
 -- Raises the metric's best value. True when it rose.

@@ -301,6 +301,10 @@ do
 			equal(Feat.reached(track, threshold), tier, `{track.id}: reached at tier {tier}`)
 			equal(Feat.reached(track, threshold - 1), tier - 1, `{track.id}: reached just under tier {tier}`)
 			check(string.find(Feat.goalText(track, tier), tostring(threshold), 1, true) ~= nil, `{track.id}: goal text`)
+			if threshold == 1 then
+				-- "Win 1 Duels": a goal of one reads in the singular.
+				check(track.goalOne ~= nil, `{track.id}: a threshold of 1 needs goalOne`)
+			end
 		end
 		equal(Feat.reached(track, 0), 0, `{track.id}: reached at 0`)
 		equal(Feat.reached(track, Feat.MAX_VALUE), #track.thresholds, `{track.id}: reached at the cap`)

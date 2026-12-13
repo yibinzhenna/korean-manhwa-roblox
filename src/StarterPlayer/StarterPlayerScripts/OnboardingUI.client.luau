@@ -386,8 +386,15 @@ local function layoutPhone()
 	skipButton.Position = UDim2.new(1, 0, 1, -(touch + BUTTON_GAP))
 end
 
+-- The summon reveal covers the whole screen and draws above the guide; the guide waits for it to close
+-- so its card never opens unseen behind the reveal.
+local REVEAL_GUI = "SummonReveal"
+
 local function render()
 	local step = currentStep()
+	if step and playerGui:FindFirstChild(REVEAL_GUI) then
+		step = nil
+	end
 	gui.Enabled = step ~= nil
 	if not step then
 		focus.setTarget(nil)
@@ -530,6 +537,15 @@ RunService.Heartbeat:Connect(function(dt: number)
 		refreshTarget()
 	end
 end)
+
+local function onRevealChanged(child: Instance)
+	if child.Name == REVEAL_GUI then
+		-- Deferred: on removal the child is still in PlayerGui while this runs.
+		task.defer(render)
+	end
+end
+playerGui.ChildAdded:Connect(onRevealChanged)
+playerGui.ChildRemoved:Connect(onRevealChanged)
 
 -- Rotation, window resizes and safe-area changes re-flow the scroll.
 Viewport.onChanged(function()
