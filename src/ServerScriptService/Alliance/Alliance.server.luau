@@ -297,6 +297,15 @@ local function flushAll(deadline: number?)
 		end
 		local ok, record = flush(id)
 		if ok and not deadline then
+			-- 威望 A level the round's points reached strengthens the members here at once.
+			if record then
+				local level = AllianceConfig.level(record.renown)
+				for member, save in states do
+					if save.id == id and record.members[AllianceConfig.memberKey(member.UserId)] then
+						member:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)
+					end
+				end
+			end
 			relist(id, record)
 			writeRank(record)
 		end
@@ -344,12 +353,20 @@ local function sync(player: Player, notice: AllianceRemotes.Notice?)
 		local member = record.members[key]
 		mine = if member then member.points else 0
 	end
+	-- 威望 The level the Heroes service strengthens the team by. An alliance whose record could not be read
+	-- keeps the level last published.
+	local level = if record then AllianceConfig.level(record.renown) else 0
+	if record or save.id <= 0 then
+		player:SetAttribute(AllianceConfig.LEVEL_ATTRIBUTE, level)
+	end
 	local snapshot: AllianceRemotes.Snapshot = {
 		highestStage = highestStage(player),
 		id = save.id,
 		name = if record then AllianceConfig.name(record.first, record.last) else "",
 		points = if record then record.points else 0,
 		mine = mine,
+		renown = if record then record.renown else 0,
+		level = level,
 		claimed = save.claimed,
 		claimable = AllianceConfig.claimable(save, record, key),
 		members = members,

@@ -17,6 +17,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
+local AllianceConfig = require(ReplicatedStorage.Shared.AllianceConfig)
 local BeastConfig = require(ReplicatedStorage.Shared.BeastConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
@@ -414,6 +415,7 @@ local function publishTeam(player: Player, state: PlayerState)
 	MeridianConfig.applyToTeam(result, state.meridians)
 	FormationConfig.applyToTeam(result, state.formation, team)
 	BeastConfig.applyToTeam(result, state.beast, state.beastLevel)
+	AllianceConfig.applyToTeam(result, player:GetAttribute(AllianceConfig.LEVEL_ATTRIBUTE))
 	RebirthBonus.applyToTeam(player, result)
 
 	local lineup = {}
@@ -1107,6 +1109,12 @@ local function onPlayerAdded(player: Player)
 	end
 	states[player] = state
 	sync(player)
+	-- 威望 The Alliance service publishes the alliance's level; the team is strengthened as it changes.
+	player:GetAttributeChangedSignal(AllianceConfig.LEVEL_ATTRIBUTE):Connect(function()
+		if states[player] == state then
+			sync(player)
+		end
+	end)
 	-- The purse loads on its own schedule: keep trying until it has taken the old reserve.
 	for _ = 1, 30 do
 		if states[player] ~= state then
