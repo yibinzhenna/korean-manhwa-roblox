@@ -53,7 +53,8 @@ type Encounter = {
 	stage: number,
 	stageName: string,
 	enemies: { Unit },
-	-- Multipliers on the allies' stats for this fight only (秘境 relics); nil fights at normal strength.
+	-- Multipliers on the allies' stats for this fight only (秘境 relics, 門派試煉 sect trials); nil fights at
+	-- normal strength.
 	boost: BattleConfig.Boost?,
 	-- `damage` is the life the enemies lost over the fight.
 	done: (result: Result?, rounds: number, damage: number) -> (),
