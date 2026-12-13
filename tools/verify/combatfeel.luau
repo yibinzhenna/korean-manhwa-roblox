@@ -146,6 +146,34 @@ check(crit.punch > 1, "crit numbers punch in")
 equal(normal.punch, 1, "normal numbers do not punch")
 equal(Feel.numberStyle("hit", true, true).punch, 1, "no punch under ReduceMotion")
 equal(Feel.numberStyle("skill", true, false).color, "gold", "skill crits are gold")
+-- 相剋 countered hits carry a mark and, when not a crit, their own colour.
+equal(Feel.COUNTER_MARK, "!", "the counter mark")
+check(string.find(Feel.COUNTER_MARK, "^[\32-\126]+$") ~= nil, "the numeral font has no hanzi: the mark must be ASCII")
+equal(normal.suffix, "", "a plain hit has no mark")
+equal(crit.suffix, "", "a plain crit has no mark")
+for _, kind in { "hit", "skill" } do
+	local countered = Feel.numberStyle(kind, false, false, true)
+	equal(countered.suffix, Feel.COUNTER_MARK, `countered {kind} carries the mark`)
+	equal(countered.color, "ember", `countered {kind} is ember`)
+	equal(countered.size, normal.size, `countered {kind} keeps the normal size`)
+	local counteredCrit = Feel.numberStyle(kind, true, false, true)
+	equal(counteredCrit.suffix, Feel.COUNTER_MARK, `countered {kind} crit carries the mark`)
+	equal(counteredCrit.color, "gold", `countered {kind} crit stays gold`)
+end
+equal(Feel.numberStyle("heal", false, false, true).suffix, "", "a heal is never marked")
+equal(Feel.numberStyle("hit", false, false, false).color, "cream", "counter = false is a plain hit")
+do
+	local fx = fs.readFile("src/StarterPlayer/StarterPlayerScripts/CombatFeelFX.luau")
+	local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")
+	check(string.find(fx, "ember = rgb(", 1, true) ~= nil, "CombatFeelFX has no ember colour")
+	check(string.find(fx, ".. style.suffix", 1, true) ~= nil, "CombatFeelFX must draw the mark")
+	check(
+		string.find(arena, "BattleConfig.counterMultiplier(actor.snapshot.faction, view.snapshot.faction) > 1", 1, true)
+			~= nil,
+		"the arena must mark hits by the same counter ring the server uses"
+	)
+	check(string.find(arena, "hit.amount, hit.crit, countered)", 1, true) ~= nil, "the arena must pass the mark on")
+end
 for kind, size in Feel.NUMBER_SIZE do
 	check(size >= Feel.MIN_TEXT_PIXELS, `{kind} number is under {Feel.MIN_TEXT_PIXELS}px by design`)
 	for _, arena in { 1, 0.75, 0.5, 0.3, 0.26 } do

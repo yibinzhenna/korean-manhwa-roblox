@@ -69,6 +69,7 @@ local NUMBER_COLORS: { [string]: Color3 } = {
 	cream = Colors.HanziCream,
 	gold = rgb(255, 212, 77),
 	jade = rgb(143, 224, 164),
+	ember = rgb(255, 160, 84),
 }
 local FLASH_TINTS: { [string]: Color3 } = {
 	tint = rgb(255, 205, 196),
@@ -741,7 +742,15 @@ end
 
 -- Floating numeral over the unit standing at `at`. `key` (the unit's uid) groups a burst on one target so
 -- its numbers fan out instead of piling up. When every label is busy the oldest one is reused.
-function CombatFeelFX.number(key: string, at: UDim2, kind: "hit" | "heal" | "skill", amount: number, crit: boolean)
+-- `counter` marks a hit on the sect the attacker counters (相剋).
+function CombatFeelFX.number(
+	key: string,
+	at: UDim2,
+	kind: "hit" | "heal" | "skill",
+	amount: number,
+	crit: boolean,
+	counter: boolean?
+)
 	if not layer or not gateOpen() then
 		return
 	end
@@ -754,7 +763,7 @@ function CombatFeelFX.number(key: string, at: UDim2, kind: "hit" | "heal" | "ski
 		leaveStack(entry)
 	end
 	local still = reducedMotion()
-	local style = CombatFeel.numberStyle(kind, crit, still)
+	local style = CombatFeel.numberStyle(kind, crit, still, counter)
 	local index = stackNext[key] or 0
 	stackNext[key] = index + 1
 	stackLive[key] = (stackLive[key] or 0) + 1
@@ -765,7 +774,7 @@ function CombatFeelFX.number(key: string, at: UDim2, kind: "hit" | "heal" | "ski
 	local start = body(at) + UDim2.fromOffset(dx * scale, -figureHeight * 0.55 + dy * scale)
 	local duration = seconds(CombatFeel.NUMBER_SECONDS)
 	local text = entry.text
-	text.Text = style.prefix .. CombatFeel.formatAmount(amount)
+	text.Text = style.prefix .. CombatFeel.formatAmount(amount) .. style.suffix
 	text.TextSize = style.size
 	text.TextColor3 = NUMBER_COLORS[style.color]
 	text.TextTransparency = 0
