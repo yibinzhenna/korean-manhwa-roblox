@@ -17,8 +17,10 @@ export type SaveData = {
 local SignInConfig = {
 	SECONDS_PER_DAY = 86400,
 	MAX_COUNT = 1e6,
-	RETURN_DAYS = 3,
-	RETURN = { gems = 50, edicts = 1 } :: Reward,
+	-- A whole cycle of sign-ins is skipped for it, and that cycle pays more in Gems and no less in Edicts,
+	-- so staying away on purpose never pays (tools/verify/signin.luau).
+	RETURN_DAYS = 7,
+	RETURN = { gems = 100, edicts = 1 } :: Reward,
 	Rewards = {
 		{ gems = 10, edicts = 0 },
 		{ gems = 15, edicts = 0 },

@@ -192,11 +192,11 @@ do
 	check(Config.RETURN_DAYS >= 2 and Config.RETURN_DAYS % 1 == 0, "RETURN_DAYS")
 	check(Config.RETURN.gems > 0 and Config.RETURN.gems <= 100 and Config.RETURN.gems % 1 == 0, "RETURN Gems")
 	check(Config.RETURN.edicts >= 0 and Config.RETURN.edicts <= 2 and Config.RETURN.edicts % 1 == 0, "RETURN Edicts")
-	-- Coming back every RETURN_DAYS days must pay less than signing in daily over the same days.
-	check(
-		Config.RETURN.gems < (Config.RETURN_DAYS - 1) * totalGems / #Rewards + 30,
-		"the return gift pays more than the sign-ins it replaces"
-	)
+	-- Coming back every RETURN_DAYS days skips at least a whole cycle less one sign-in, which must pay more
+	-- Gems and no fewer Edicts than the return gift.
+	check(Config.RETURN_DAYS - 1 >= #Rewards - 1, "the return gift needs less than a cycle away")
+	check(Config.RETURN.gems < totalGems - Rewards[#Rewards].gems, "the return gift pays more Gems than a cycle")
+	check(Config.RETURN.edicts <= totalEdicts, "the return gift pays more Edicts than a cycle")
 	check(not Config.returning(Config.defaultSave(), NOW), "a first sign-in is a return")
 	for gap = 0, 12 do
 		local save = { dayId = TODAY - gap, count = 2 }
