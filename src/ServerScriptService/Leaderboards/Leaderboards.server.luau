@@ -4,7 +4,6 @@
 -- from the server-set BattleHighestStage and team power attributes, and from LeaderboardScores reports (Tower, Rebirth). The
 -- one remote lets a client ask to see a board; it carries no score.
 
-local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -19,6 +18,10 @@ local LeaderboardScores = require(script.Parent.LeaderboardScores)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
+local StudioStores = require(script.Parent.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 local STAGE_ATTRIBUTE = "BattleHighestStage"
 -- Set by AutoBattleService whenever the deployed team changes; never by the client. The same team power

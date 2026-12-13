@@ -9,11 +9,14 @@
 -- more than what this server fought itself. A failed call keeps the unsent raids for the next round.
 -- Raids still unsent when the week ends are dropped.
 
-local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
+local StudioStores = require(script.Parent.Persistence.StudioStores)
+
+-- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
+local DataStoreService = StudioStores.service()
 
 local RaidWorld = {}
 
