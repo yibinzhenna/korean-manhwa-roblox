@@ -2243,10 +2243,7 @@ local storylineButton: TextButton = make("TextButton", {
 	Size = UDim2.fromOffset(300, 40),
 	Position = UDim2.new(0.5, -150, 0, 36),
 	BackgroundColor3 = Color3.new(1, 1, 1),
-	Text = "Act I · Hidden Dragon",
-	TextColor3 = C.Cream,
-	TextSize = TextSize.Button,
-	FontFace = BOLD_FONT,
+	Text = "",
 	ZIndex = 67,
 }, modal)
 -- Carved wooden tab docked under the title, with an ink rule separating it from the stage map.
@@ -2256,6 +2253,18 @@ make("UIGradient", { Rotation = 90, Color = ColorSequence.new(hex("#6B3A22"), he
 local tabGroove = frame(storylineButton, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4), nil, 67)
 round(tabGroove, 4)
 stroke(tabGroove, C.Espresso, 1, 0.3)
+-- The name is a child label: the UIGradient above also tints the button's own text, which made it
+-- dark brown on dark brown.
+label(
+	storylineButton,
+	"Act I · Hidden Dragon",
+	UDim2.fromScale(1, 1),
+	UDim2.new(),
+	TextSize.Button,
+	C.Cream,
+	BOLD_FONT,
+	68
+)
 MurimFrame.inkDivider(modal, UDim2.new(0, 28, 0, 79), UDim2.new(1, -56, 0, 3), 66)
 Viewport.adapt(
 	storylineButton,
