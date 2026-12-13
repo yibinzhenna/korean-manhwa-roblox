@@ -108,6 +108,10 @@ local HeroRoster = {
 	RECRUIT_GOLD_COST = 800,
 	RECRUIT_GEM_COST = 80,
 	RECRUIT_SHARDS = 5,
+	-- 化魂 Shard exchange: Coins for each shard of a hero already at MAX_STARS, which nothing else can
+	-- spend. Every rate stays under RECRUIT_GOLD_COST / RECRUIT_SHARDS, so Recruit and exchange never
+	-- make a profit loop.
+	SHARD_EXCHANGE_COINS = { Rare = 40, Epic = 60, Legendary = 100, Mythic = 150 } :: { [string]: number },
 	STAT_ORDER = { "ATK", "HP", "DEF", "SPD" } :: { StatKey },
 	STARTERS = { "lin_mei", "elder_yun", "zhang_qing", "elder_shen", "tang_lian" },
 }
@@ -1270,6 +1274,16 @@ function HeroRoster.getStarUpCost(stars: number): (number?, number?)
 		return nil, nil
 	end
 	return HeroRoster.STAR_UP_SHARDS[stars], HeroRoster.STAR_UP_GOLD[stars]
+end
+
+-- Coins for exchanging `shards` shards of a hero at MAX_STARS; 0 for an unknown hero or no shards.
+function HeroRoster.getShardExchange(heroId: string, shards: number): number
+	local hero = heroesById[heroId]
+	local rate = if hero then HeroRoster.SHARD_EXCHANGE_COINS[hero.rarity] else nil
+	if not rate or shards ~= shards or shards < 1 then
+		return 0
+	end
+	return math.floor(shards) * rate
 end
 
 function HeroRoster.createGear(): GearLevels

@@ -471,7 +471,7 @@ define("SummoningHall", function(): Entry
 			`After {num(pity - 1)} summons with no {SummoningConfig.PITY_MIN_RARITY}, summon {num(pity)} is sure to be {SummoningConfig.PITY_MIN_RARITY} or better. Tap Destined hero to choose which {SummoningConfig.PITY_MIN_RARITY} that summon brings.`,
 			`A hero you already own becomes shards for Star Up: {num(SummoningConfig.getDuplicateShards(lowest))} to {num(
 				SummoningConfig.getDuplicateShards(highest)
-			)}, more for rarer heroes.`,
+			)}, more for rarer heroes. Shards of a {num(HeroRoster.MAX_STARS)}-star hero exchange for Coins in Heroes.`,
 		},
 		tip = `Edicts come back by themselves: 1 every {minutes(SummoningConfig.EDICT_INTERVAL)}, until you hold {num(
 			SummoningConfig.ACCRUAL_CAP

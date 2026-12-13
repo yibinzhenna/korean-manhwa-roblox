@@ -727,6 +727,61 @@ do
 	)
 end
 
+-- 化魂 Shard exchange: Coins for the shards of a max-star hero, never worth more than a Recruit costs.
+do
+	local recruitRate = HeroRoster.RECRUIT_GOLD_COST / HeroRoster.RECRUIT_SHARDS
+	local previous = 0
+	local order: { any } = {}
+	for _, rarity in HeroRoster.Rarities do
+		table.insert(order, rarity)
+	end
+	table.sort(order, function(a, b)
+		return a.order < b.order
+	end)
+	for _, rarity in order do
+		local rate = HeroRoster.SHARD_EXCHANGE_COINS[rarity.id]
+		check(type(rate) == "number" and rate == math.floor(rate) and rate > 0, `{rarity.id} has no exchange rate`)
+		check(rate > previous, `{rarity.id} shards must exchange for more than the rarity below`)
+		check(rate < recruitRate, `{rarity.id} shards exchange for {rate}, a Recruit shard costs {recruitRate}`)
+		previous = rate
+	end
+	for id in HeroRoster.SHARD_EXCHANGE_COINS do
+		check(HeroRoster.Rarities[id] ~= nil, `exchange rate for unknown rarity {id}`)
+	end
+	for _, hero in HeroRoster.Heroes do
+		local rate = HeroRoster.SHARD_EXCHANGE_COINS[hero.rarity]
+		equal(HeroRoster.getShardExchange(hero.id, 1), rate, `{hero.id} one shard`)
+		equal(HeroRoster.getShardExchange(hero.id, 37), 37 * rate, `{hero.id} 37 shards`)
+		equal(HeroRoster.getShardExchange(hero.id, 0), 0, `{hero.id} no shards`)
+		equal(HeroRoster.getShardExchange(hero.id, -5), 0, `{hero.id} negative shards`)
+		equal(HeroRoster.getShardExchange(hero.id, 0 / 0), 0, `{hero.id} NaN shards`)
+	end
+	equal(HeroRoster.getShardExchange("nobody", 10), 0, "unknown hero exchange")
+
+	local function has(source: string, text: string): boolean
+		return string.find(source, text, 1, true) ~= nil
+	end
+	local server = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
+	local from = string.find(server, "local function exchange(", 1, true)
+	local to = from and string.find(server, "\nend\n", from, true)
+	local body = if from and to then string.sub(server, from, to) else ""
+	check(body ~= "", "the server has no exchange action")
+	check(has(body, "if hero.stars < HeroRoster.MAX_STARS then"), "only a max-star hero's shards may be exchanged")
+	check(has(body, "state.shards[heroId] or 0"), "the server must count the shards itself")
+	local taken = string.find(body, "state.shards[heroId] = 0", 1, true)
+	local paid = string.find(body, "grantCoins(player, coins)", 1, true)
+	check(taken ~= nil and paid ~= nil and taken < paid, "the shards must be taken before the Coins are paid")
+	check(
+		has(body, "state.shards[heroId] = (state.shards[heroId] or 0) + owned"),
+		"a failed payment must give the shards back"
+	)
+	check(has(body, 'AnalyticsHook.record(player, "ShardExchange", owned)'), "an exchange is not recorded")
+	check(has(server, "[Actions.Exchange] = exchange,"), "the exchange action is not wired")
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
+	check(has(ui, "send(Actions.Exchange, hero.id)"), "the Heroes panel must offer the exchange")
+	check(has(ui, "HeroRoster.getShardExchange(hero.id, have)"), "the Heroes panel must show the Coins")
+end
+
 if #failures > 0 then
 	for index, message in failures do
 		if index <= 40 then
