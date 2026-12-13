@@ -28,6 +28,8 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
+local ExpeditionConfig = require(ReplicatedStorage.Shared.ExpeditionConfig)
+local ExpeditionRemotes = require(ReplicatedStorage.Shared.ExpeditionRemotes)
 local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
 local SignInRemotes = require(ReplicatedStorage.Shared.SignInRemotes)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
@@ -60,7 +62,8 @@ local INVITE_WIDTH = 84
 local COMPANION_TOP = ROWS_TOP + AgendaConfig.ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 6
 local PLAYTIME_TOP = COMPANION_TOP + ROW_HEIGHT + ROW_GAP
 local SIGN_IN_TOP = PLAYTIME_TOP + ROW_HEIGHT + ROW_GAP
-local BOARD_SIZE = Vector2.new(460, SIGN_IN_TOP + ROW_HEIGHT + 14)
+local EXPEDITION_TOP = SIGN_IN_TOP + ROW_HEIGHT + ROW_GAP
+local BOARD_SIZE = Vector2.new(460, EXPEDITION_TOP + ROW_HEIGHT + 14)
 
 local CREAM = UITheme.textOn("dark")
 local GOLD = UITheme.textOn("dark", "accent")
@@ -433,11 +436,78 @@ signInButton.Activated:Connect(function()
 	end
 end)
 
+-- 遠征 Expedition: the bench heroes leave for 8 hours and return with Coins and Gems (ExpeditionConfig).
+-- The server keeps the clock, counts the heroes and pays.
+local expeditionStrip =
+	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, EXPEDITION_TOP), Colors.LacquerLight)
+expeditionStrip.Name = "Expedition"
+corner(expeditionStrip, UITheme.Sizes.CornerRadiusSmall)
+stroke(expeditionStrip, Colors.GoldMuted, 0.6)
+label(expeditionStrip, "Expedition", {
+	Name = "Name",
+	Position = UDim2.fromOffset(12, 4),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextSize = TextSize.Small,
+})
+local expeditionText = label(expeditionStrip, AgendaConfig.WAITING, {
+	Name = "Text",
+	Position = UDim2.fromOffset(12, 24),
+	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+	TextColor3 = DIM,
+	TextSize = TextSize.Caption,
+})
+local expeditionButton = Instance.new("TextButton")
+expeditionButton.Name = "Act"
+expeditionButton.AutoButtonColor = false
+expeditionButton.AnchorPoint = Vector2.new(1, 0.5)
+expeditionButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
+expeditionButton.Position = UDim2.new(1, -2, 0.5, 0)
+expeditionButton.BackgroundColor3 = Colors.LacquerHover
+expeditionButton.FontFace = Faces.Button
+expeditionButton.TextSize = TextSize.Small
+expeditionButton.TextColor3 = DIM
+expeditionButton.Text = "Send"
+expeditionButton.Parent = expeditionStrip
+corner(expeditionButton, UITheme.Sizes.CornerRadiusSmall)
+
+local expedition: ExpeditionConfig.View? = nil
+-- What the button would do now: nil while the heroes are away or nobody is free.
+local expeditionAction: string? = nil
+local expeditionWaiting = false
+
+local function renderExpedition()
+	local view = expedition
+	if not view then
+		return
+	end
+	local now = Workspace:GetServerTimeNow()
+	local away = view.returnsAt > 0
+	local returned = away and now >= view.returnsAt
+	expeditionWaiting = returned
+	expeditionAction = if returned
+		then ExpeditionRemotes.Actions.Claim
+		elseif not away and view.heroes > 0 then ExpeditionRemotes.Actions.Send
+		else nil
+	expeditionText.Text = ExpeditionConfig.describe(view, now)
+	expeditionText.TextColor3 = if returned then GOLD else DIM
+	expeditionButton.Text = if away then "Claim" else "Send"
+	expeditionButton.BackgroundColor3 = if expeditionAction then Colors.Cinnabar else Colors.LacquerHover
+	expeditionButton.TextColor3 = if expeditionAction then CREAM else DIM
+end
+
+expeditionButton.Activated:Connect(function()
+	local action = expeditionAction
+	if action then
+		ExpeditionRemotes.getRemote(ExpeditionRemotes.ACTION):FireServer(action)
+	end
+end)
+
 -- Rendering --------------------------------------------------------------------------------------------
 
 local function render()
 	renderPlaytime()
 	renderSignIn()
+	renderExpedition()
 	local now = Workspace:GetServerTimeNow()
 	state.now = now
 	state.day = math.floor(now / SECONDS_PER_DAY)
@@ -447,6 +517,7 @@ local function render()
 	local alerts = AgendaConfig.alerts(items)
 		+ (if playtimeWaiting > 0 then 1 else 0)
 		+ (if signInWaiting then 1 else 0)
+		+ (if expeditionWaiting then 1 else 0)
 	player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)
 	for index, entry in items do
 		local view = rows[index]
@@ -473,6 +544,7 @@ local function refreshAll()
 	FeatRemotes.getRemote(FeatRemotes.ACTION):FireServer(FeatRemotes.Actions.Refresh)
 	PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Refresh)
 	SignInRemotes.getRemote(SignInRemotes.ACTION):FireServer(SignInRemotes.Actions.Refresh)
+	ExpeditionRemotes.getRemote(ExpeditionRemotes.ACTION):FireServer(ExpeditionRemotes.Actions.Refresh)
 end
 
 local function setOpen(open: boolean)
@@ -550,6 +622,26 @@ task.spawn(function()
 	end)
 end)
 
+task.spawn(function()
+	ExpeditionRemotes.getRemote(ExpeditionRemotes.SYNC).OnClientEvent:Connect(function(view: unknown)
+		if type(view) ~= "table" then
+			return
+		end
+		local raw = view :: any
+		local reward = raw.reward
+		if
+			type(raw.returnsAt) == "number"
+			and type(raw.heroes) == "number"
+			and type(reward) == "table"
+			and type(reward.coins) == "number"
+			and type(reward.gems) == "number"
+		then
+			expedition = raw
+			render()
+		end
+	end)
+end)
+
 -- A new UTC day brings the fights back and a story clear can unlock a mode: ask again so the list and the
 -- dot follow, open or not.
 player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(function()
@@ -565,6 +657,12 @@ RunService.Heartbeat:Connect(function(dt: number)
 	elapsed = 0
 	-- A gift coming due lights the dot, open or not.
 	if renderPlaytime() then
+		render()
+	end
+	-- The countdown ticks, and a returned expedition lights the dot.
+	local wasWaiting = expeditionWaiting
+	renderExpedition()
+	if expeditionWaiting ~= wasWaiting then
 		render()
 	end
 	local day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
