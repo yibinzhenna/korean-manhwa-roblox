@@ -65,6 +65,8 @@ AnalyticsFunnel.Events = {
 	RealmFloor = "RealmFloor",
 	-- A player joined or founded a 同盟 Alliance. Value: 1.
 	AllianceJoin = "AllianceJoin",
+	-- The day's 速戰 Swift Hunt was used. Value: the stage farmed.
+	SwiftHunt = "SwiftHunt",
 	-- A weekly 同盟 Alliance milestone was claimed. Value: the milestone.
 	AllianceClaim = "AllianceClaim",
 	-- The Train button levelled the deployed team. Value: the levels gained.
