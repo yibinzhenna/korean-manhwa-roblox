@@ -286,6 +286,21 @@ local function getHeroState(heroId: string): HeroLineupRemotes.HeroView?
 	return if snapshot then snapshot.heroes[heroId] else nil
 end
 
+-- 傳功 The level a hero fights at: their own, or the level passed on by the five highest heroes if higher.
+local function passedLevel(): number
+	local levels = {}
+	if snapshot then
+		for _, hero in snapshot.heroes do
+			table.insert(levels, hero.level)
+		end
+	end
+	return HeroRoster.getPassedLevel(levels)
+end
+
+local function fightLevel(state: HeroLineupRemotes.HeroView): number
+	return math.max(state.level, passedLevel())
+end
+
 local function getActiveTeam(): { string }
 	if not snapshot then
 		return {}
@@ -1253,7 +1268,9 @@ local function heroCP(heroId: string): number
 	if not state then
 		return 0
 	end
-	return HeroRoster.computeCP(HeroRoster.computeStats(heroId, state.level, state.stars, state.gear, state.ascension))
+	return HeroRoster.computeCP(
+		HeroRoster.computeStats(heroId, fightLevel(state), state.stars, state.gear, state.ascension)
+	)
 end
 
 -- "Sword / Assassin" -> "Sword".
@@ -1335,7 +1352,7 @@ local function renderSlots()
 				LayoutOrder = 1,
 				ZIndex = 5,
 			}, "dark")
-			label(plaque, `Lv {state.level}`, {
+			label(plaque, `Lv {fightLevel(state)}`, {
 				Size = UDim2.new(1, -8, 0, 17),
 				TextXAlignment = Enum.TextXAlignment.Center,
 				FontFace = NUMBERS,
@@ -1639,7 +1656,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		TextSize = TS.HeroName,
 		LayoutOrder = 1,
 	}, "dark")
-	label(rows, if state then `{goldNumber(`Lv {state.level}`)}  ·  {weaponOf(hero)}` else weaponOf(hero), {
+	label(rows, if state then `{goldNumber(`Lv {fightLevel(state)}`)}  ·  {weaponOf(hero)}` else weaponOf(hero), {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -2134,11 +2151,18 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 	local maxCost = HeroRoster.getLevelRangeCost(state.level, headroom)
 	label(
 		content,
-		if headroom > 0
-			then `Lv {state.level} → {state.level + 1} costs {formatNumber(nextCost)} Coins. Coins on hand: {formatNumber(
-				totalGold()
-			)}.`
-			else `{hero.name} is at the Lv {cap} cap. Ascend to raise it.`,
+		(
+			if headroom > 0
+				then `Lv {state.level} → {state.level + 1} costs {formatNumber(nextCost)} Coins. Coins on hand: {formatNumber(
+					totalGold()
+				)}.`
+				else `{hero.name} is at the Lv {cap} cap. Ascend to raise it.`
+		)
+			.. (
+				if fightLevel(state) > state.level
+					then ` Fights at Lv {fightLevel(state)}: power passed on by your five highest heroes.`
+					else ""
+			),
 		{
 			Position = UDim2.fromOffset(14, 10),
 			Size = UDim2.new(1, -28, 0, 40),
@@ -2246,7 +2270,7 @@ end
 
 local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
 	local shardCost, goldCost = HeroRoster.getStarUpCost(state.stars)
-	local current = HeroRoster.computeStats(hero.id, state.level, state.stars, state.gear, state.ascension)
+	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, state.ascension)
 	if not shardCost or not goldCost then
 		label(content, `{hero.name} has reached {HeroRoster.MAX_STARS} stars.`, {
 			Position = UDim2.fromOffset(14, 10),
@@ -2256,7 +2280,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 		})
 		return
 	end
-	local nextStats = HeroRoster.computeStats(hero.id, state.level, state.stars + 1, state.gear, state.ascension)
+	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars + 1, state.gear, state.ascension)
 	label(
 		content,
 		`{state.stars}★ → {state.stars + 1}★   ·   Level cap {HeroRoster.getLevelCap(
@@ -2325,8 +2349,8 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 	end
 
 	local cap = HeroRoster.getLevelCap(state.stars, tier)
-	local current = HeroRoster.computeStats(hero.id, state.level, state.stars, state.gear, tier)
-	local nextStats = HeroRoster.computeStats(hero.id, state.level, state.stars, state.gear, tier + 1)
+	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, tier)
+	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, tier + 1)
 	label(content, `Level cap {cap} → {HeroRoster.getLevelCap(state.stars, tier + 1)}`, {
 		Position = UDim2.fromOffset(14, 38),
 		Size = UDim2.fromOffset(200, 20),
@@ -2502,7 +2526,7 @@ local function renderDetail()
 	local stylePill = pill(info, style.name, C.LacquerSoft, 100, 24)
 	stylePill.Position = UDim2.fromOffset(198, 42)
 
-	local level = if state then state.level else 0
+	local level = if state then fightLevel(state) else 0
 	local stats = HeroRoster.computeStats(
 		hero.id,
 		math.max(level, 1),

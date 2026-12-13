@@ -318,8 +318,19 @@ local function toSave(state: PlayerState): LineupSaveData.SaveData
 	}
 end
 
-local function heroCP(heroId: string, hero: HeroState): number
-	return HeroRoster.computeCP(HeroRoster.computeStats(heroId, hero.level, hero.stars, hero.gear, hero.ascension))
+-- 傳功 The level every owned hero fights at, at least (HeroRoster.getPassedLevel).
+local function passedLevel(state: PlayerState): number
+	local levels = {}
+	for _, hero in state.heroes do
+		table.insert(levels, hero.level)
+	end
+	return HeroRoster.getPassedLevel(levels)
+end
+
+local function heroCP(heroId: string, hero: HeroState, passed: number): number
+	return HeroRoster.computeCP(
+		HeroRoster.computeStats(heroId, math.max(hero.level, passed), hero.stars, hero.gear, hero.ascension)
+	)
 end
 
 local function countOwned(state: PlayerState): number
@@ -355,12 +366,13 @@ end
 local function publishTeam(player: Player, state: PlayerState)
 	local team = state.teams[state.activeTeam]
 	local entries: { BondConfig.LineupEntry } = {}
+	local passed = passedLevel(state)
 	for _, heroId in team do
 		local hero = state.heroes[heroId]
 		if hero then
 			table.insert(entries, {
 				heroId = heroId,
-				level = hero.level,
+				level = math.max(hero.level, passed),
 				stars = hero.stars,
 				gear = hero.gear,
 				ascension = hero.ascension,
@@ -385,7 +397,7 @@ local function publishTeam(player: Player, state: PlayerState)
 				name = def.name,
 				faction = def.faction,
 				style = def.style,
-				level = hero.level,
+				level = math.max(hero.level, passed),
 				stars = hero.stars,
 				ATK = stats.ATK,
 				HP = stats.HP,
@@ -505,8 +517,9 @@ end
 
 local function autoDeploy(player: Player, state: PlayerState)
 	local ranked: { { id: string, cp: number } } = {}
+	local passed = passedLevel(state)
 	for heroId, hero in state.heroes do
-		table.insert(ranked, { id = heroId, cp = heroCP(heroId, hero) })
+		table.insert(ranked, { id = heroId, cp = heroCP(heroId, hero, passed) })
 	end
 	table.sort(ranked, function(a, b)
 		if a.cp == b.cp then
