@@ -1976,6 +1976,29 @@ local function checkLayout(where: string, panel: string?)
 			end
 			-- A phone sheet scrolls vertically only, so whatever it hosts must fit its width.
 			if state.class == "ScrollingFrame" and state.parent and S[state.parent].attrs.PhoneSheet == true then
+				-- A touch that starts on an Active container never drags the sheet's scroller.
+				local function dragBlockers(node: any)
+					for _, child in S[node].children do
+						local class = S[child].class
+						if classIsA(class, "GuiObject") then
+							if
+								child.Active == true
+								and not (
+									classIsA(class, "GuiButton")
+									or class == "TextBox"
+									or class == "ScrollingFrame"
+								)
+							then
+								fail(
+									where,
+									`{METHODS.GetFullName(child)} is Active inside a phone sheet: it blocks scrolling`
+								)
+							end
+							dragBlockers(child)
+						end
+					end
+				end
+				dragBlockers(inst)
 				local function hosted(node: any)
 					for _, child in S[node].children do
 						if classIsA(S[child].class, "GuiObject") and child.Visible ~= false then
