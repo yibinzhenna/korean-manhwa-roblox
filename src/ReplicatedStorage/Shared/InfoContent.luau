@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
 local RealmConfig = require(script.Parent.RealmConfig)
+local SectTrialConfig = require(script.Parent.SectTrialConfig)
 local AllianceConfig = require(script.Parent.AllianceConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
@@ -582,6 +583,24 @@ define("Realm", function(): Entry
 			`Every {num(RealmConfig.PERIOD_DAYS)} days at midnight UTC the realm resets with a new run.`,
 		},
 		tip = "Floors 3, 6 and 9 pay Gems. The last floor also pays an Edict.",
+	}
+end)
+
+define("SectTrials", function(): Entry
+	return {
+		title = "Sect Trials",
+		what = `Four climbs of {num(SectTrialConfig.FLOOR_COUNT)} floors, one for each sect: Mount Hua, Wudang, Tang and Blood.`,
+		how = {
+			`They open once you clear story stage {num(SectTrialConfig.UNLOCK_STAGE)}. Open them from the Tower board.`,
+			`In a trial, heroes of its sect fight as usual. Every other hero fights at {percent(
+				SectTrialConfig.OUTSIDER_SCALE
+			)} of their ATK, HP and DEF.`,
+			`Each trial can be won {num(SectTrialConfig.DAILY_WINS)} times a day (midnight UTC). A lost floor costs nothing.`,
+			"Floors are never reset: each pays its reward once.",
+		},
+		tip = `Every {num(SectTrialConfig.GEM_EVERY)}th floor pays {num(SectTrialConfig.GEMS)} Gems and every {num(
+			SectTrialConfig.EDICT_EVERY
+		)}th an Edict.`,
 	}
 end)
 

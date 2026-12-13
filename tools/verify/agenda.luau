@@ -313,6 +313,7 @@ do
 			or stage == Raid.UNLOCK_STAGE
 			or stage == Realm.UNLOCK_STAGE
 			or stage == Alliance.UNLOCK_STAGE
+			or stage == 25 -- SectTrialConfig.UNLOCK_STAGE (tools/verify/secttrials.luau)
 			or stage == Story.HARD_UNLOCK_STAGE
 		equal(line ~= nil, opens, `unlockNotice at stage {stage}`)
 		if line then

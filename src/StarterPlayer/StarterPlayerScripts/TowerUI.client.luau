@@ -430,7 +430,7 @@ PanelRouter.opener(realmButton, "Realm")
 local allianceButton = Instance.new("TextButton")
 allianceButton.Name = "Alliance"
 allianceButton.AutoButtonColor = false
-allianceButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+allianceButton.Size = UDim2.new(1 / 2, -20, 0, Viewport.TOUCH_MIN)
 allianceButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + 3 * (Viewport.TOUCH_MIN + 8))
 allianceButton.BackgroundColor3 = Colors.LacquerLight
 allianceButton.FontFace = Faces.Button
@@ -441,6 +441,22 @@ allianceButton.Parent = board
 corner(allianceButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(allianceButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(allianceButton, "Alliance")
+
+-- Opens the 門派試煉 Sect Trials panel (SectTrialUI), the four sect climbs.
+local trialButton = Instance.new("TextButton")
+trialButton.Name = "SectTrials"
+trialButton.AutoButtonColor = false
+trialButton.Size = UDim2.new(1 / 2, -20, 0, Viewport.TOUCH_MIN)
+trialButton.Position = UDim2.new(1 / 2, 4, 0, ATTEMPT_TOP + 3 * (Viewport.TOUCH_MIN + 8))
+trialButton.BackgroundColor3 = Colors.LacquerLight
+trialButton.FontFace = Faces.Button
+trialButton.TextSize = TextSize.Small
+trialButton.TextColor3 = CREAM
+trialButton.Text = "Sect Trials"
+trialButton.Parent = board
+corner(trialButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(trialButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(trialButton, "SectTrials")
 
 -- Opens the 日程 Today panel (AgendaUI): what is left to do and to claim across the modes. AgendaUI
 -- publishes how many of its rows are alerting; the count shows here and lights a dot on the Tower plaque.
