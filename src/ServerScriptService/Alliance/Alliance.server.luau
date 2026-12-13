@@ -369,6 +369,7 @@ local function sync(player: Player, notice: AllianceRemotes.Notice?)
 		level = level,
 		claimed = save.claimed,
 		claimable = AllianceConfig.claimable(save, record, key),
+		tribute = record ~= nil and record.members[key] ~= nil and AllianceConfig.canTribute(save, now),
 		members = members,
 		open = if save.id > 0 then {} else table.clone(openList),
 		ranking = table.clone(ranking),
@@ -696,6 +697,52 @@ local function refresh(player: Player, save: AllianceConfig.SaveData)
 	sync(player)
 end
 
+-- Points of a member for their alliance, sent with the next round.
+local function addPending(player: Player, save: AllianceConfig.SaveData, points: number)
+	enterWeek(os.time())
+	local unsent = pending[save.id]
+	if not unsent then
+		unsent = {}
+		pending[save.id] = unsent
+	end
+	local key = AllianceConfig.memberKey(player.UserId)
+	unsent[key] = math.min((unsent[key] or 0) + points, AllianceConfig.POINTS_MAX)
+end
+
+-- 進貢 Once a UTC day: Coins for the member and points for the alliance.
+local function tribute(player: Player, save: AllianceConfig.SaveData)
+	local id = save.id
+	local record = if id > 0 then view(id) else nil
+	if not record or not record.members[AllianceConfig.memberKey(player.UserId)] then
+		sync(player, { ok = false, message = "Join an alliance to pay tribute." })
+		return
+	end
+	local now = os.time()
+	if not AllianceConfig.canTribute(save, now) then
+		sync(player, { ok = false, message = "You have paid today's tribute. Come back after midnight UTC." })
+		return
+	end
+	-- The day is marked before the Coins are paid, so two taps never pay twice.
+	local before = save.tributeDay
+	save.tributeDay = AllianceConfig.dayId(now)
+	if not invokeEconomy(player, "GrantCoins", AllianceConfig.TRIBUTE_COINS) then
+		save.tributeDay = before
+		sync(player, { ok = false, message = "The reward could not be paid." })
+		return
+	end
+	if states[player] ~= save then
+		return
+	end
+	if save.id == id then
+		addPending(player, save, AllianceConfig.TRIBUTE_POINTS)
+	end
+	AnalyticsHook.record(player, "AllianceTribute", 1)
+	sync(player, {
+		ok = true,
+		message = `Tribute paid: {AllianceConfig.TRIBUTE_COINS} Coins, {AllianceConfig.TRIBUTE_POINTS} alliance points.`,
+	})
+end
+
 local handlers: { [string]: (Player, AllianceConfig.SaveData, unknown, unknown) -> () } = {
 	[Actions.Refresh] = refresh,
 	[Actions.Create] = create,
@@ -703,6 +750,7 @@ local handlers: { [string]: (Player, AllianceConfig.SaveData, unknown, unknown) 
 	[Actions.Leave] = leave,
 	[Actions.Claim] = claim,
 	[Actions.Dismiss] = dismiss,
+	[Actions.Tribute] = tribute,
 }
 
 local function onAction(player: Player, action: unknown, a: unknown, b: unknown)
@@ -739,14 +787,7 @@ local function onProgress(player: Player, metric: string, amount: number)
 	if not save or save.id <= 0 or not worth or type(amount) ~= "number" or amount ~= amount or amount <= 0 then
 		return
 	end
-	enterWeek(os.time())
-	local unsent = pending[save.id]
-	if not unsent then
-		unsent = {}
-		pending[save.id] = unsent
-	end
-	local key = AllianceConfig.memberKey(player.UserId)
-	unsent[key] = math.min((unsent[key] or 0) + worth * math.floor(amount), AllianceConfig.POINTS_MAX)
+	addPending(player, save, worth * math.floor(amount))
 end
 
 local function writeProfile(player: Player, profile: PlayerData.Profile)

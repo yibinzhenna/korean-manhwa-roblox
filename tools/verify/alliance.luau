@@ -1226,6 +1226,69 @@ do
 	check(not has(panel, "AllianceConfig.applyToTeam"), "the client must not apply the bonus")
 end
 
+-- 進貢 Tribute --------------------------------------------------------------------------------------------------
+do
+	check(Config.TRIBUTE_COINS > 0 and Config.TRIBUTE_POINTS > 0, "the tribute pays nothing")
+	check(Config.TRIBUTE_POINTS * 7 < Config.Milestones[1].points, "tribute alone reaches a milestone")
+	equal(Config.dayId(86400 * 3 + 5), 3, "dayId")
+	for _, junk in { -1, 0 / 0, "5", {} } :: { any } do
+		equal(Config.dayId(junk), 0, `dayId({tostring(junk)})`)
+	end
+	local today = Config.dayId(NOW)
+	local save = Config.defaultSave()
+	equal(save.tributeDay, 0, "a new save has paid no tribute")
+	equal(Config.canTribute(save, NOW), false, "no tribute without an alliance")
+	save.id = 3
+	equal(Config.canTribute(save, NOW), true, "a member can pay tribute")
+	save.tributeDay = today
+	equal(Config.canTribute(save, NOW), false, "one tribute a day")
+	equal(Config.canTribute(save, NOW + DAY), true, "the tribute returns the next day")
+	equal(Config.sanitize(save, NOW).tributeDay, today, "the day survives the save")
+	equal(Config.sanitize({ id = 3, tributeDay = today + 900 }, NOW).tributeDay, today + 1, "a far day is pulled back")
+	for _, junk in { -4, 0 / 0, "7", {} } :: { any } do
+		equal(Config.sanitize({ id = 3, tributeDay = junk }, NOW).tributeDay, 0, `tributeDay {tostring(junk)}`)
+	end
+	equal(Config.sanitize({ id = 3 }, NOW).tributeDay, 0, "an old save has paid no tribute")
+
+	-- The server: Coins once a day, points to the alliance, nothing without a seat.
+	local loner = A.join(950, "Loner", OPEN)
+	A.coins[loner] = 0
+	local notice = A.act(loner, Actions.Tribute)
+	equal(notice and notice.ok, false, "tribute without an alliance")
+	equal(A.coins[loner], 0, "tribute without an alliance pays Coins")
+	A.coins[loner] = Config.CREATE_COINS
+	A.act(loner, Actions.Create, 4, 4)
+	local snapshot = A.last(loner)
+	check(snapshot.id > 0, "the loner founded no alliance")
+	equal(snapshot.tribute, true, "a member is offered the tribute")
+	local before = snapshot.mine
+	notice = A.act(loner, Actions.Tribute)
+	equal(notice and notice.ok, true, "paying tribute")
+	equal(A.coins[loner], Config.TRIBUTE_COINS, "the tribute pays TRIBUTE_COINS")
+	equal(A.events[#A.events], "AllianceTribute:1", "the tribute is recorded")
+	snapshot = A.last(loner)
+	equal(snapshot.tribute, false, "the tribute is paid for the day")
+	equal(snapshot.mine, before + Config.TRIBUTE_POINTS, "the tribute earns the member points")
+	equal(snapshot.renown, Config.TRIBUTE_POINTS, "the tribute earns renown")
+	notice = A.act(loner, Actions.Tribute)
+	equal(notice and notice.ok, false, "a second tribute")
+	equal(A.coins[loner], Config.TRIBUTE_COINS, "a second tribute pays Coins")
+	-- Leaving and founding again earns no second tribute.
+	A.act(loner, Actions.Leave)
+
+	local source = fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau")
+	local markAt = string.find(source, "save.tributeDay = AllianceConfig.dayId(now)", 1, true)
+	local payAt = string.find(source, 'invokeEconomy(player, "GrantCoins", AllianceConfig.TRIBUTE_COINS)', 1, true)
+	check(markAt ~= nil and payAt ~= nil and markAt < payAt, "the day must be marked before the Coins are paid")
+	check(has(source, "[Actions.Tribute] = tribute"), "the tribute is not routed")
+	local funnel = fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau")
+	check(has(funnel, 'AllianceTribute = "AllianceTribute"'), "AllianceTribute is not an analytics event")
+	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AllianceUI.client.luau")
+	check(has(panel, "actionRemote:FireServer(Actions.Tribute)"), "panel: no Tribute button")
+	local agenda = fs.readFile("src/ReplicatedStorage/Shared/AgendaConfig.luau")
+	check(has(agenda, "snapshot.tribute == true"), "Today does not show a waiting tribute")
+end
+
 -- Wiring ----------------------------------------------------------------------------------------------------
 do
 	local source = fs.readFile("src/ServerScriptService/Alliance/Alliance.server.luau")

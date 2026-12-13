@@ -391,6 +391,10 @@ local rankButton = footButton(
 	UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN),
 	UDim2.fromOffset(16 + 2 * (THIRD + ROW_GAP), FOOT_TOP)
 )
+-- 進貢 With an alliance: today's tribute, beside the Ranking button.
+local HALF = (BOARD_SIZE.X - 32 - ROW_GAP) / 2
+local tributeButton =
+	footButton("Tribute", UDim2.fromOffset(HALF, Viewport.TOUCH_MIN), UDim2.fromOffset(16 + HALF + ROW_GAP, FOOT_TOP))
 -- Found an alliance, or leave the one the player is in.
 local mainButton = footButton(
 	"Main",
@@ -507,7 +511,14 @@ local function renderFoot()
 	firstButton.Visible = not member
 	lastButton.Visible = not member
 	rankButton.Text = if showRanking then (if member then "Members" else "Free seats") else "Ranking"
-	rankButton.Size = UDim2.fromOffset(if member then BOARD_SIZE.X - 32 else THIRD, Viewport.TOUCH_MIN)
+	rankButton.Size = UDim2.fromOffset(if member then HALF else THIRD, Viewport.TOUCH_MIN)
+	tributeButton.Visible = member
+	local canTribute = s ~= nil and s.tribute
+	tributeButton.Text = if canTribute
+		then `Pay tribute (+{formatNumber(AllianceConfig.TRIBUTE_COINS)} Coins)`
+		else "Tribute paid today"
+	tributeButton.BackgroundColor3 = if canTribute then Colors.Cinnabar else Colors.LacquerLight
+	tributeButton.TextColor3 = if canTribute then CREAM else DIM
 	rankButton.Position = UDim2.fromOffset(if member then 16 else 16 + 2 * (THIRD + ROW_GAP), FOOT_TOP)
 	firstButton.Text = AllianceConfig.NAME_FIRST[pickFirst]
 	lastButton.Text = AllianceConfig.NAME_LAST[pickLast]
@@ -632,6 +643,13 @@ claimButton.Activated:Connect(function()
 	local s = snapshot
 	if s and s.claimable > 0 then
 		actionRemote:FireServer(Actions.Claim)
+	end
+end)
+
+tributeButton.Activated:Connect(function()
+	local s = snapshot
+	if s and s.tribute then
+		actionRemote:FireServer(Actions.Tribute)
 	end
 end)
 
