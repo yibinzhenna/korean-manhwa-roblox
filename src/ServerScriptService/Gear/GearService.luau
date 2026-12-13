@@ -18,6 +18,7 @@ local GearConfig = require(ReplicatedStorage.GearConfig)
 local GearRemotes = require(ReplicatedStorage.GearRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 
+local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
@@ -228,11 +229,43 @@ local function upgrade(player: Player, armory: Armory, heroId: unknown, slotId: 
 	reply(player, true, `{heroName(heroId)}'s {item.name} refined to +{slot.refine}.`)
 end
 
+local function upgradeAll(player: Player, armory: Armory, heroId: unknown)
+	if typeof(heroId) ~= "string" or not isHeroOwned(player, heroId) then
+		return
+	end
+	local heroGear = armory.heroes[heroId]
+	local plan = GearConfig.planRefineAll(heroGear, armory.spiritIron)
+	if not heroGear or plan.levels == 0 then
+		local open = GearConfig.planRefineAll(heroGear, math.huge).levels > 0
+		reply(
+			player,
+			false,
+			if open
+				then `Not enough {EconomyConfig.CURRENCY_NAME} for another refine.`
+				else "Nothing equipped is left to refine."
+		)
+		return
+	end
+	armory.spiritIron -= plan.cost
+	for slotId, refine in plan.refine do
+		heroGear[slotId].refine = refine
+	end
+	BountyProgress.record(player, "forge", plan.levels)
+	AnalyticsHook.record(player, "GearRefineAll", plan.levels)
+	onEquipmentChanged(player)
+	reply(
+		player,
+		true,
+		`{heroName(heroId)}'s gear refined {plan.levels} {if plan.levels == 1 then "time" else "times"} for {plan.cost} {EconomyConfig.CURRENCY_NAME}.`
+	)
+end
+
 local handlers: { [string]: (Player, Armory, ...any) -> () } = {
 	[Actions.Forge] = forge,
 	[Actions.Equip] = equip,
 	[Actions.Unequip] = unequip,
 	[Actions.Upgrade] = upgrade,
+	[Actions.UpgradeAll] = upgradeAll,
 	[Actions.Sync] = function(player: Player)
 		sync(player)
 	end,
