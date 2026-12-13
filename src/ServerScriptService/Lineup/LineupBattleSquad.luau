@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 
 export type BattleEntry = {
 	id: string,
@@ -18,6 +19,8 @@ export type BattleEntry = {
 	atk: number,
 	def: number,
 	spd: number,
+	-- 參悟 Rank of the hero's technique.
+	mastery: number,
 }
 
 local LineupBattleSquad = {}
@@ -66,7 +69,12 @@ local function scaled(value: number, factor: number): number
 end
 
 -- `heroIds` is the team in slot order ("" for empty); `heroStats` holds bond-adjusted stats per hero.
-function LineupBattleSquad.build(heroIds: { string }, heroStats: { [string]: HeroRoster.Stats }): { BattleEntry }
+-- `mastery` holds each hero's technique rank (missing = 0).
+function LineupBattleSquad.build(
+	heroIds: { string },
+	heroStats: { [string]: HeroRoster.Stats },
+	mastery: { [string]: number }?
+): { BattleEntry }
 	local squad: { BattleEntry } = {}
 	for _, heroId in heroIds do
 		local hero = HeroRoster.getHero(heroId)
@@ -83,6 +91,7 @@ function LineupBattleSquad.build(heroIds: { string }, heroStats: { [string]: Her
 				atk = scaled(stats.ATK, scale.ATK),
 				def = scaled(stats.DEF, scale.DEF),
 				spd = scaled(stats.SPD, scale.SPD),
+				mastery = Techniques.sanitizeMastery(if mastery then mastery[heroId] else nil),
 			})
 		end
 	end

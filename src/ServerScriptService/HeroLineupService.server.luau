@@ -19,6 +19,7 @@ local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
@@ -281,8 +282,13 @@ end
 local function applySave(state: PlayerState, saved: LineupSaveData.SaveData)
 	state.heroes = {}
 	for heroId, hero in saved.heroes do
-		state.heroes[heroId] =
-			{ level = hero.level, stars = hero.stars, gear = table.clone(hero.gear), ascension = hero.ascension }
+		state.heroes[heroId] = {
+			level = hero.level,
+			stars = hero.stars,
+			gear = table.clone(hero.gear),
+			ascension = hero.ascension,
+			mastery = hero.mastery,
+		}
 	end
 	state.shards = table.clone(saved.shards)
 	for index, team in saved.teams do
@@ -304,6 +310,7 @@ local function toSave(state: PlayerState): LineupSaveData.SaveData
 			stars = hero.stars,
 			gear = table.clone(hero.gear),
 			ascension = hero.ascension or 0,
+			mastery = hero.mastery or 0,
 		}
 	end
 	local teams = {}
@@ -349,8 +356,13 @@ end
 local function buildSnapshot(state: PlayerState): Snapshot
 	local heroes = {}
 	for heroId, hero in state.heroes do
-		heroes[heroId] =
-			{ level = hero.level, stars = hero.stars, gear = table.clone(hero.gear), ascension = hero.ascension or 0 }
+		heroes[heroId] = {
+			level = hero.level,
+			stars = hero.stars,
+			gear = table.clone(hero.gear),
+			ascension = hero.ascension or 0,
+			mastery = hero.mastery or 0,
+		}
 	end
 	local teams = {}
 	for index, team in state.teams do
@@ -422,7 +434,14 @@ local function publishTeam(player: Player, state: PlayerState)
 	player:SetAttribute(Attributes.SPD, result.stats.SPD)
 	player:SetAttribute(Attributes.LineupJSON, HttpService:JSONEncode(lineup))
 	-- An empty team leaves the attribute unset so the arena falls back to its starter squad.
-	local squad = LineupBattleSquad.build(team, result.heroStats)
+	local mastery: { [string]: number } = {}
+	for _, heroId in team do
+		local hero = state.heroes[heroId]
+		if hero then
+			mastery[heroId] = hero.mastery or 0
+		end
+	end
+	local squad = LineupBattleSquad.build(team, result.heroStats, mastery)
 	player:SetAttribute(Attributes.BattleLineup, if #squad > 0 then HttpService:JSONEncode(squad) else nil)
 end
 
@@ -827,6 +846,40 @@ local function resetLevel(player: Player, state: PlayerState, heroId: unknown)
 	reply(player, true, `{heroName(heroId)} returned to Lv 1. {coins} Coins returned.`)
 end
 
+-- 參悟 Studies one more rank of the hero's technique for Coins. The hero's own trained level gates it.
+local function study(player: Player, state: PlayerState, heroId: unknown)
+	if typeof(heroId) ~= "string" then
+		return
+	end
+	local hero = state.heroes[heroId]
+	local technique = Techniques.get(heroId, false)
+	if not hero or not technique then
+		return
+	end
+	local rank = Techniques.sanitizeMastery(hero.mastery)
+	local cost = Techniques.masteryCost(rank)
+	local needLevel = Techniques.masteryLevel(rank)
+	if not cost or not needLevel then
+		reply(player, false, `{heroName(heroId)} has mastered {technique.english}.`)
+		return
+	end
+	if hero.level < needLevel then
+		reply(player, false, `Train {heroName(heroId)} to Lv {needLevel} to study rank {rank + 1}.`)
+		return
+	end
+	if not spendGold(player, state, cost) then
+		reply(player, false, `Not enough Coins. Rank {rank + 1} costs {cost} Coins.`)
+		return
+	end
+	hero.mastery = rank + 1
+	AnalyticsHook.record(player, "TechniqueStudied", rank + 1)
+	reply(
+		player,
+		true,
+		`{technique.english} rank {rank + 1}: +{math.floor((Techniques.masteryMultiplier(rank + 1) - 1) * 100 + 0.5)}% power.`
+	)
+end
+
 local function ascend(player: Player, state: PlayerState, heroId: unknown)
 	if typeof(heroId) ~= "string" then
 		return
@@ -947,6 +1000,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.Exchange] = exchange,
 	[Actions.ResetLevel] = resetLevel,
 	[Actions.OpenMeridian] = openMeridian,
+	[Actions.Study] = study,
 	[Actions.SetFormation] = setFormation,
 	[Actions.Ascend] = ascend,
 	[Actions.Unlock] = unlock,

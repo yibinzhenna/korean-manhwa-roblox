@@ -328,6 +328,53 @@ local function finite(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
 
+-- 參悟 Mastery: a hero studies their own technique, rank by rank, for Coins. Each rank adds MASTERY_POWER
+-- to the technique's damage, healing and shield. The rank is saved per hero (`heroes.heroes[id].mastery`),
+-- travels with the battle lineup and is applied by BattleConfig when the technique is cast. Bosses and
+-- foes have none.
+Techniques.MAX_MASTERY = 5
+Techniques.MASTERY_POWER = 0.1
+-- Index = the rank being studied: its Coin cost, and the hero's own trained level it needs.
+Techniques.MASTERY_COSTS = { 3000, 9000, 25000, 60000, 150000 }
+Techniques.MASTERY_LEVELS = { 20, 50, 90, 140, 200 }
+
+-- A rank inside 0..MAX_MASTERY, whatever is passed in.
+function Techniques.sanitizeMastery(value: unknown): number
+	if type(value) ~= "number" or value ~= value or value < 1 then
+		return 0
+	end
+	return math.min(math.floor(value), Techniques.MAX_MASTERY)
+end
+
+-- Multiplier on what a technique deals, heals and shields at `rank`.
+function Techniques.masteryMultiplier(rank: unknown): number
+	return 1 + Techniques.sanitizeMastery(rank) * Techniques.MASTERY_POWER
+end
+
+-- Coins to study the rank after `rank`; nil at the last rank.
+function Techniques.masteryCost(rank: unknown): number?
+	return Techniques.MASTERY_COSTS[Techniques.sanitizeMastery(rank) + 1]
+end
+
+-- Trained level the hero needs to study the rank after `rank`; nil at the last rank.
+function Techniques.masteryLevel(rank: unknown): number?
+	return Techniques.MASTERY_LEVELS[Techniques.sanitizeMastery(rank) + 1]
+end
+
+local KIND_TEXT: { [string]: string } = {
+	strike = "Strikes one foe",
+	sweep = "Strikes every foe",
+	heal = "Heals the team",
+	shield = "Shields the team",
+	stun = "Strikes and stuns one foe",
+	rage = "Strikes and enrages",
+}
+
+-- "Strikes every foe" for the hero detail card.
+function Techniques.describeKind(technique: Technique): string
+	return KIND_TEXT[technique.kind] or "Technique"
+end
+
 -- Meter after gaining `amount`, held inside 0..ENERGY_CAP.
 function Techniques.gain(energy: number, amount: number): number
 	local now = if finite(energy) then energy else 0

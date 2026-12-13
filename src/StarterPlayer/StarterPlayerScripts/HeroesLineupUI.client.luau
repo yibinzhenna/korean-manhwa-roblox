@@ -19,6 +19,7 @@ local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
@@ -1997,7 +1998,7 @@ local STAT_TEXT: { [string]: Color3 } = {}
 for stat, color in STAT_COLORS do
 	STAT_TEXT[stat] = color:Lerp(UITheme.Colors.HanziInk, 0.35)
 end
-local DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend" }
+local DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend", "Arts" }
 
 local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: number)
 	local faction = HeroRoster.Factions[hero.faction]
@@ -2472,6 +2473,89 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 		TS.Caption
 end
 
+-- 參悟 The hero's technique, its rank, and the button that studies the next rank for Coins.
+local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
+	local technique = Techniques.get(hero.id, false)
+	if not technique then
+		label(content, `{hero.name} has no signature technique.`, {
+			Position = UDim2.fromOffset(14, 10),
+			Size = UDim2.new(1, -28, 0, 40),
+			TextSize = 15,
+		})
+		return
+	end
+	local rank = Techniques.sanitizeMastery(state.mastery)
+	local percent = function(value: number): number
+		return math.floor((Techniques.masteryMultiplier(value) - 1) * 100 + 0.5)
+	end
+	local pips = frame(content, {
+		Position = UDim2.fromOffset(14, 10),
+		Size = UDim2.fromOffset(150, 22),
+		BackgroundTransparency = 1,
+	})
+	for index = 1, Techniques.MAX_MASTERY do
+		local pip = frame(pips, {
+			Position = UDim2.fromOffset((index - 1) * 26, 3),
+			Size = UDim2.fromOffset(16, 16),
+			Rotation = 45,
+			BackgroundColor3 = if index <= rank then C.Gold else C.TanDeep,
+		})
+		stroke(pip, C.Lacquer, 1.5, 0)
+	end
+	label(content, technique.english, {
+		Position = UDim2.fromOffset(170, 8),
+		Size = UDim2.new(1, -184, 0, 26),
+		FontFace = SERIF_BOLD,
+		TextSize = 16,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	label(
+		content,
+		`{Techniques.describeKind(technique)}. Rank {rank} / {Techniques.MAX_MASTERY}: +{percent(rank)}% power.`,
+		{
+			Position = UDim2.fromOffset(14, 40),
+			Size = UDim2.new(1, -28, 0, 40),
+			TextSize = 15,
+		}
+	)
+	local cost = Techniques.masteryCost(rank)
+	local needLevel = Techniques.masteryLevel(rank)
+	if not cost or not needLevel then
+		label(content, `{hero.name} has mastered this technique.`, {
+			Position = UDim2.fromOffset(14, 104),
+			Size = UDim2.new(1, -28, 0, 36),
+			TextSize = 15,
+			TextColor3 = C.JadeDeep,
+		})
+		return
+	end
+	local ready = state.level >= needLevel
+	label(
+		content,
+		if ready
+			then `Next rank: +{percent(rank + 1)}% power. Coins on hand: {formatNumber(totalGold())}.`
+			else `Train to Lv {needLevel} first (now Lv {state.level}).`,
+		{
+			Position = UDim2.fromOffset(14, 104),
+			Size = UDim2.fromOffset(250, 36),
+			TextSize = 15,
+			TextColor3 = if ready then C.JadeDeep else UITheme.textOn("parchment", "soft"),
+		}
+	)
+	button(
+		content,
+		`Study\n{formatNumber(cost)} Coins`,
+		if ready then C.Cinnabar else C.LacquerSoft,
+		UDim2.fromOffset(130, 52),
+		UDim2.fromOffset(276, 104),
+		function()
+			send(Actions.Study, hero.id)
+		end
+	).TextSize =
+		TS.Caption
+end
+
 local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineupRemotes.HeroView?)
 	local ascend = frame(parent, {
 		Position = UDim2.fromOffset(432, 336),
@@ -2668,11 +2752,11 @@ local function renderDetail()
 	if state then
 		for index, tabName in DETAIL_TABS do
 			local active = detailTab == tabName
-			local tab = plaqueTab(tabs, tabName, active, UDim2.fromOffset(99, touch(30)), function()
+			local tab = plaqueTab(tabs, tabName, active, UDim2.fromOffset(80, touch(30)), function()
 				detailTab = tabName
 				render()
 			end)
-			tab.Position = UDim2.fromOffset((index - 1) * 107, 0)
+			tab.Position = UDim2.fromOffset((index - 1) * 85, 0)
 		end
 		if detailTab == "Gear" then
 			renderGearTab(content, hero, state)
@@ -2680,6 +2764,8 @@ local function renderDetail()
 			renderStarTab(content, hero, state)
 		elseif detailTab == "Ascend" then
 			renderAscendTab(content, hero, state)
+		elseif detailTab == "Arts" then
+			renderArtsTab(content, hero, state)
 		else
 			renderUpgradeTab(content, hero, state)
 		end
