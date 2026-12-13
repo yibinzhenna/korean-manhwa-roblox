@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArchiveConfig = require(script.Parent.ArchiveConfig)
 local BossRushConfig = require(script.Parent.BossRushConfig)
+local RealmConfig = require(script.Parent.RealmConfig)
 local RaidConfig = require(script.Parent.RaidConfig)
 local DuelConfig = require(script.Parent.DuelConfig)
 local FeatConfig = require(script.Parent.FeatConfig)
@@ -536,6 +537,20 @@ define("BossRush", function(): Entry
 			"Every day at midnight UTC the rush starts over with new bosses.",
 		},
 		tip = "Lost to the last boss? The first two wins are still yours for the day.",
+	}
+end)
+
+define("Realm", function(): Entry
+	return {
+		title = "Secret Realm",
+		what = `A run of {num(RealmConfig.FLOOR_COUNT)} floors guarded by story foes you have beaten, each stronger than the last.`,
+		how = {
+			`It opens once you clear story stage {num(RealmConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
+			`After each floor, pick one of {num(RealmConfig.OFFER_COUNT)} relics. Relics add ATK, HP or DEF to your team inside the realm.`,
+			"Relics last until the realm resets. A lost floor costs nothing: try again after a short rest.",
+			`Every {num(RealmConfig.PERIOD_DAYS)} days at midnight UTC the realm resets with a new run.`,
+		},
+		tip = "Floors 3, 6 and 9 pay Gems. The last floor also pays an Edict.",
 	}
 end)
 

@@ -52,6 +52,8 @@ type Encounter = {
 	stage: number,
 	stageName: string,
 	enemies: { Unit },
+	-- Multipliers on the allies' stats for this fight only (秘境 relics); nil fights at normal strength.
+	boost: BattleConfig.Boost?,
 	-- `damage` is the life the enemies lost over the fight.
 	done: (result: Result?, rounds: number, damage: number) -> (),
 }
@@ -436,6 +438,9 @@ local function runBattle(
 ): (Result?, number)
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
 	local allies, pstate = buildAllies(player, state)
+	if encounter and encounter.boost then
+		BattleConfig.boostSquad(allies, encounter.boost)
+	end
 	local enemies: { Unit } = if encounter
 		then encounter.enemies
 		elseif mode == "story" then BattleConfig.buildStoryEnemies(stage)
@@ -784,7 +789,7 @@ StageService.bindBattle({
 	end,
 })
 
--- ServerStorage.ArenaBattleBridge.RunStoryline:Invoke(player, stage, stageName, enemies) -> (result?, rounds, damage)
+-- ServerStorage.ArenaBattleBridge.RunStoryline:Invoke(player, stage, stageName, enemies, boost?) -> (result?, rounds, damage)
 -- (server-only). Interrupts the idle wave, streams the Storyline stage to the player's arena and yields
 -- until it ends. Returns nil when it was not fought: the player is gone, an arena Story fight is running or
 -- queued, another Storyline stage is queued, or the fight did not start within STORYLINE_START_SECONDS
@@ -797,7 +802,8 @@ runStoryline.OnInvoke = function(
 	player: Player,
 	stage: number,
 	stageName: string,
-	enemies: { Unit }
+	enemies: { Unit },
+	boost: BattleConfig.Boost?
 ): (Result?, number, number)
 	local state = states[player]
 	if not state or state.encounter or state.inStory or state.pendingStage then
@@ -813,6 +819,7 @@ runStoryline.OnInvoke = function(
 		stage = stage,
 		stageName = stageName,
 		enemies = enemies,
+		boost = boost,
 		done = function(result: Result?, rounds: number, damage: number)
 			outcome, endedOn, dealt, finished = result, rounds, damage, true
 		end,

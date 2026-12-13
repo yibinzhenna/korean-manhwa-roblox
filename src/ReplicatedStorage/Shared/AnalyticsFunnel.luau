@@ -61,6 +61,8 @@ AnalyticsFunnel.Events = {
 	ShardExchange = "ShardExchange",
 	-- A 經脈 acupoint was opened. Value: acupoints open afterwards.
 	MeridianOpened = "MeridianOpened",
+	-- A 秘境 Secret Realm floor was won. Value: the floor.
+	RealmFloor = "RealmFloor",
 	-- The Train button levelled the deployed team. Value: the levels gained.
 	TeamTrain = "TeamTrain",
 	-- Refine all refined a hero's gear. Value: the refine levels bought.

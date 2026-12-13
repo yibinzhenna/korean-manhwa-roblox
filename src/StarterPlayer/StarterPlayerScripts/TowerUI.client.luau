@@ -397,7 +397,7 @@ PanelRouter.opener(featButton, "Feats")
 local raidButton = Instance.new("TextButton")
 raidButton.Name = "Raid"
 raidButton.AutoButtonColor = false
-raidButton.Size = UDim2.new(1 / 2, -20, 0, Viewport.TOUCH_MIN)
+raidButton.Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN)
 raidButton.Position = UDim2.fromOffset(16, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
 raidButton.BackgroundColor3 = Colors.LacquerLight
 raidButton.FontFace = Faces.Button
@@ -409,13 +409,29 @@ corner(raidButton, UITheme.Sizes.CornerRadiusSmall)
 stroke(raidButton, Colors.GoldMuted, 0.4)
 PanelRouter.opener(raidButton, "Raid")
 
+-- Opens the 秘境 Secret Realm panel (RealmUI), the relic run.
+local realmButton = Instance.new("TextButton")
+realmButton.Name = "Realm"
+realmButton.AutoButtonColor = false
+realmButton.Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN)
+realmButton.Position = UDim2.new(1 / 3, 8, 0, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
+realmButton.BackgroundColor3 = Colors.LacquerLight
+realmButton.FontFace = Faces.Button
+realmButton.TextSize = TextSize.Small
+realmButton.TextColor3 = CREAM
+realmButton.Text = "Secret Realm"
+realmButton.Parent = board
+corner(realmButton, UITheme.Sizes.CornerRadiusSmall)
+stroke(realmButton, Colors.GoldMuted, 0.4)
+PanelRouter.opener(realmButton, "Realm")
+
 -- Opens the 日程 Today panel (AgendaUI): what is left to do and to claim across the modes. AgendaUI
 -- publishes how many of its rows are alerting; the count shows here and lights a dot on the Tower plaque.
 local agendaButton = Instance.new("TextButton")
 agendaButton.Name = "Agenda"
 agendaButton.AutoButtonColor = false
-agendaButton.Size = UDim2.new(1 / 2, -20, 0, Viewport.TOUCH_MIN)
-agendaButton.Position = UDim2.new(1 / 2, 4, 0, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
+agendaButton.Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN)
+agendaButton.Position = UDim2.new(2 / 3, 0, 0, ATTEMPT_TOP + 2 * (Viewport.TOUCH_MIN + 8))
 agendaButton.BackgroundColor3 = Colors.LacquerLight
 agendaButton.FontFace = Faces.Button
 agendaButton.TextSize = TextSize.Small
