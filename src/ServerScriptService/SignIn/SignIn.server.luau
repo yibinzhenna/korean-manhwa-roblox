@@ -13,6 +13,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
 local SignInRemotes = require(ReplicatedStorage.Shared.SignInRemotes)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
+local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "signIn"
@@ -87,6 +88,7 @@ local function claim(player: Player, save: SignInConfig.SaveData)
 		grantEdicts(player, reward.edicts)
 	end
 	AnalyticsHook.record(player, "SignIn", SignInConfig.cycleDay(save.count))
+	FeatProgress.reach(player, "signin", save.count)
 end
 
 local function onAction(player: Player, action: unknown)

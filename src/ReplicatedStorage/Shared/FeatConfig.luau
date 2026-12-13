@@ -153,6 +153,14 @@ local tracks: { Track } = {
 		goal = "Summon {n} times",
 		thresholds = { 10, 50, 150, 300, 600, 1000 },
 	},
+	-- Follows `signIn.count`, which the SignIn service reports on each sign-in, so days signed in before
+	-- the track was added count from the player's next sign-in.
+	{
+		id = "signin",
+		title = "Steadfast Heart",
+		goal = "Sign in on {n} days",
+		thresholds = { 7, 30, 60, 100, 200, 365 },
+	},
 }
 
 local byId: { [string]: Track } = {}
