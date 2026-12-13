@@ -187,6 +187,118 @@ check(string.find(panel, "GearConfig.getSetTier(", 1, true) ~= nil, "GearPanel m
 check(string.find(panel, "GearConfig.getSetBonus(", 1, true) ~= nil, "GearPanel must read set shares from GearConfig")
 check(string.find(panel, "GearPanel.describeSet(heroId)", 1, true) ~= nil, "GearPanel must show the set line")
 
+-- 齊煉 Refine all ----------------------------------------------------------------------------------------
+
+local function refineCost(tier: number, from: number, to: number): number
+	local sum = 0
+	for level = from, to - 1 do
+		sum += GearConfig.getRefineCost(level, tier)
+	end
+	return sum
+end
+do
+	local plan = GearConfig.planRefineAll(nil, 1e9)
+	check(plan.levels == 0 and plan.cost == 0, "no gear plans nothing")
+	plan = GearConfig.planRefineAll(build({ 0, 0, 0 }, 0), 1e9)
+	check(plan.levels == 0 and plan.cost == 0 and next(plan.refine) == nil, "empty slots plan nothing")
+	plan = GearConfig.planRefineAll(build({ 1, 2, 3 }, GearConfig.MAX_REFINE), 1e9)
+	check(plan.levels == 0, "fully refined gear plans nothing")
+	for _, junk in { 0, -5, 0 / 0, -math.huge } do
+		check(GearConfig.planRefineAll(build({ 1, 1, 1 }, 0), junk).levels == 0, `{junk} Spirit Iron buys nothing`)
+	end
+
+	-- With enough Spirit Iron every equipped slot reaches the cap, for exactly the sum of the single prices.
+	local gear = build({ 1, 0, 4 }, 3)
+	plan = GearConfig.planRefineAll(gear, math.huge)
+	local full = refineCost(1, 3, GearConfig.MAX_REFINE) + refineCost(4, 3, GearConfig.MAX_REFINE)
+	check(plan.levels == 2 * (GearConfig.MAX_REFINE - 3), "enough Spirit Iron must max every equipped slot")
+	check(plan.cost == full, `maxing costs {plan.cost}, single refines cost {full}`)
+	check(plan.refine[SLOTS[1]] == GearConfig.MAX_REFINE and plan.refine[SLOTS[3]] == GearConfig.MAX_REFINE, "max")
+	check(plan.refine[SLOTS[2]] == nil, "an empty slot must not be refined")
+	check(gear[SLOTS[1]].refine == 3, "planning must not change the gear")
+
+	-- One short of a price buys nothing; the exact price buys one level in the cheapest slot.
+	local first = GearConfig.getRefineCost(0, 1)
+	check(GearConfig.planRefineAll(build({ 1, 2, 3 }, 0), first - 1).levels == 0, "one short buys nothing")
+	plan = GearConfig.planRefineAll(build({ 3, 2, 1 }, 0), first)
+	check(plan.levels == 1 and plan.cost == first and plan.refine[SLOTS[3]] == 1, "the cheapest slot goes first")
+	plan = GearConfig.planRefineAll(build({ 2, 2, 2 }, 0), GearConfig.getRefineCost(0, 2) * 2)
+	check(
+		plan.refine[SLOTS[1]] == 1 and plan.refine[SLOTS[2]] == 1 and plan.refine[SLOTS[3]] == nil,
+		"ties in slot order"
+	)
+
+	-- Every budget: never overspends, every bought level is paid at the single price, nothing affordable is
+	-- left, and no other way of spending the same Spirit Iron buys more levels (cheapest-first is optimal
+	-- because each slot's price only rises).
+	for _, tiers in { { 1, 1, 1 }, { 1, 2, 4 }, { 4, 0, 2 }, { 3, 3, 0 } } do
+		for _, start in { 0, 5, GearConfig.MAX_REFINE - 1 } do
+			local heroGear = build(tiers, start)
+			local prices = {}
+			for index in SLOTS do
+				if tiers[index] > 0 then
+					for level = start, GearConfig.MAX_REFINE - 1 do
+						table.insert(prices, GearConfig.getRefineCost(level, tiers[index]))
+					end
+				end
+			end
+			table.sort(prices)
+			local budget = 0
+			for count = 0, #prices do
+				budget += prices[count] or 0
+				for _, extra in { 0, 1 } do
+					local iron = budget + extra
+					local name = `tiers {table.concat(tiers, "/")} +{start} with {iron}`
+					plan = GearConfig.planRefineAll(heroGear, iron)
+					check(plan.cost <= iron, `{name}: spends {plan.cost}`)
+					local paid, levels = 0, 0
+					for index, slotId in SLOTS do
+						local to = plan.refine[slotId]
+						if to then
+							check(tiers[index] > 0 and to > start and to <= GearConfig.MAX_REFINE, `{name}: bad level`)
+							paid += refineCost(tiers[index], start, to)
+							levels += to - start
+						end
+					end
+					check(paid == plan.cost and levels == plan.levels, `{name}: cost or levels do not add up`)
+					local most = count
+					if extra == 1 and prices[count + 1] == 1 then
+						most += 1
+					end
+					check(plan.levels == most, `{name}: bought {plan.levels} levels, {most} are affordable`)
+				end
+			end
+		end
+	end
+end
+
+local remotes = fs.readFile("src/ReplicatedStorage/GearRemotes.luau")
+local has = function(text: string, needle: string): boolean
+	return string.find(text, needle, 1, true) ~= nil
+end
+check(has(remotes, 'UpgradeAll = "UpgradeAll"'), "GearRemotes has no UpgradeAll action")
+check(has(service, "[Actions.UpgradeAll] = upgradeAll"), "GearService does not handle UpgradeAll")
+check(
+	has(service, "GearConfig.planRefineAll(heroGear, armory.spiritIron)"),
+	"the server must plan from its own balance"
+)
+check(has(service, "armory.spiritIron -= plan.cost"), "Refine all must charge the planned cost")
+check(
+	has(service, 'BountyProgress.record(player, "forge", plan.levels)'),
+	"Refine all must count toward the forge bounty"
+)
+check(has(service, 'AnalyticsHook.record(player, "GearRefineAll", plan.levels)'), "Refine all is not recorded")
+check(
+	has(fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau"), 'GearRefineAll = "GearRefineAll"'),
+	"GearRefineAll is not a named analytics event"
+)
+check(has(panel, "send(Actions.UpgradeAll, heroId)"), "GearPanel has no Refine all button")
+do
+	local body = string.match(service, "local function upgradeAll%(.-\nend\n") or ""
+	check(has(body, "isHeroOwned(player, heroId)"), "Refine all must check the hero is owned")
+	check(not has(body, "slotId: unknown"), "Refine all takes no slot from the client")
+end
+
 local shares = {}
 for tier, share in GearConfig.SET_BONUS do
 	table.insert(shares, `{GearConfig.TIER_NAMES[tier]} +{math.floor(share * 100 + 0.5)}%`)

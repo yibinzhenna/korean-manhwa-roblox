@@ -26,6 +26,7 @@ GearRemotes.Actions = {
 	Equip = "Equip", -- (heroId, itemId) the previous item in that slot returns to the armory
 	Unequip = "Unequip", -- (heroId, slotId)
 	Upgrade = "Upgrade", -- (heroId, slotId) refine the hero's slot by one level
+	UpgradeAll = "UpgradeAll", -- (heroId) refine the hero's equipped slots, cheapest level first, while Spirit Iron lasts
 }
 
 function GearRemotes.getRemote(name: string): RemoteEvent

@@ -170,6 +170,40 @@ function GearConfig.getRefineCost(refine: number, tier: number): number?
 	return math.floor(25 * (refine + 1) * tier ^ 1.3)
 end
 
+export type RefinePlan = { levels: number, cost: number, refine: { [string]: number } }
+
+-- 齊煉 Refine all: what `spiritIron` buys across a hero's equipped slots, one level at a time at the normal
+-- prices, always the cheapest next level (slot order breaks ties), so it buys the most levels the Spirit
+-- Iron allows. `refine` holds the new level of every slot that gained one. Does not change `heroGear`.
+function GearConfig.planRefineAll(heroGear: HeroGear?, spiritIron: number): RefinePlan
+	local plan: RefinePlan = { levels = 0, cost = 0, refine = {} }
+	if not heroGear or spiritIron ~= spiritIron then
+		return plan
+	end
+	local left = spiritIron
+	while true do
+		local bestSlot: string? = nil
+		local bestCost = math.huge
+		for _, slotId in GearConfig.SLOT_IDS do
+			local slot = heroGear[slotId]
+			local item = if slot then itemsById[slot.item] else nil
+			if slot and item then
+				local cost = GearConfig.getRefineCost(plan.refine[slotId] or slot.refine, item.tier)
+				if cost and cost < bestCost then
+					bestSlot, bestCost = slotId, cost
+				end
+			end
+		end
+		if not bestSlot or bestCost > left then
+			return plan
+		end
+		left -= bestCost
+		plan.cost += bestCost
+		plan.levels += 1
+		plan.refine[bestSlot] = (plan.refine[bestSlot] or heroGear[bestSlot].refine) + 1
+	end
+end
+
 -- Flat stats an equipped item gives at a refine level.
 function GearConfig.getItemStats(itemId: string, refine: number): { [string]: number }
 	local result: { [string]: number } = { ATK = 0, HP = 0, DEF = 0, SPD = 0 }

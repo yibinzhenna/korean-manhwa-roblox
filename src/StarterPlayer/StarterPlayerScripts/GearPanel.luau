@@ -355,9 +355,26 @@ local function render()
 		end
 	end
 
+	-- 齊煉 Refine all, for every equipped slot of this hero. Shown while any slot can still be refined.
+	local heroGear = if snapshot then snapshot.heroes[heroId] else nil
+	local refineAll = GearConfig.planRefineAll(heroGear, math.huge).levels > 0
+	if refineAll then
+		local affordable = GearConfig.planRefineAll(heroGear, balance).levels > 0
+		button(
+			body,
+			"Refine all",
+			if affordable then C.JadeButton else C.TanDeep,
+			PANEL_SIZE.X - 12 - 96,
+			PANEL_SIZE.Y - 44 - 40,
+			function()
+				send(Actions.UpgradeAll, heroId)
+			end
+		)
+	end
+
 	label(body, noticeText, {
 		Position = UDim2.new(0, 14, 1, -34),
-		Size = UDim2.new(1, -28, 0, 28),
+		Size = UDim2.new(1, if refineAll then -28 - 104 else -28, 0, 28),
 		TextSize = 15,
 		TextColor3 = C.InkSoft,
 	})
