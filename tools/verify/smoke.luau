@@ -4292,6 +4292,7 @@ do
 	if not (sync and gui and base) then
 		fail(where, "no Onboarding ScreenGui or StateSync to drive it")
 	else
+		mutedRemotes[sync] = true
 		local ready = copyAcrossBoundary(base)
 		ready.prologueCompleted, ready.tutorialSummonClaimed = true, true
 		METHODS.SetAttribute(player, "OnboardingStep", 0)
@@ -4428,6 +4429,7 @@ do
 		if gui.Enabled or (ring and ring.Visible) then
 			fail(where, "the scroll or its focus glow stayed on screen after onboarding finished")
 		end
+		mutedRemotes[sync] = nil
 	end
 end
 

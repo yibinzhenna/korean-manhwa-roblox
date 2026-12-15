@@ -1538,8 +1538,12 @@ local function layoutChrome()
 		entry.button.Position = if entry == hallNav
 			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom)
 			else UDim2.fromOffset(x, 0)
-		entry.button.NextSelectionLeft = if index > 1 then order[index - 1].button else nil
-		entry.button.NextSelectionRight = if index < navCount then order[index + 1].button else nil
+		if index > 1 then
+			entry.button.NextSelectionLeft = order[index - 1].button
+		end
+		if index < navCount then
+			entry.button.NextSelectionRight = order[index + 1].button
+		end
 	end
 
 	if phone then
