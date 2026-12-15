@@ -125,6 +125,8 @@ Techniques.ByHero = {
 	mei_lan = define("玉瓣護心", "Jade Petals Guard the Heart", "heal", 0.8, 100, 0.5),
 	ah_yu = define("據實", "As It Is", "stun", 1.15, 90),
 	wuchen = define("還蓮掌", "Lotus Returned", "strike", 2.05, 100),
+	luo_jing = define("八門解印", "Eight Gates Unsealed", "sweep", 0.65, 100),
+	qiao_ren = define("橫江護陣", "River Holds the Line", "shield", 1.05, 100),
 	-- Starter squad heroes outside the roster
 	iron_monk = define("金鐘罩", "Golden Bell Guard", "shield", 1.1, 90),
 	jade_archer = define("穿雲箭", "Cloud-Piercing Arrow", "strike", 2, 100),

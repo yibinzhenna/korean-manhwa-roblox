@@ -34,6 +34,7 @@ local gear = fs.readFile("src/ServerScriptService/Gear/GearService.luau")
 local config = fs.readFile("src/ReplicatedStorage/BattleConfig.luau")
 local remotes = fs.readFile("src/ReplicatedStorage/BattleRemotes.luau")
 local economy = fs.readFile("src/ReplicatedStorage/Shared/Economy.luau")
+local storyEconomyNet = fs.readFile("src/ReplicatedStorage/Shared/StoryEconomyNet.luau")
 local ui = fs.readFile(SCRIPTS .. "MurimArenaUI.client.luau")
 local guide = fs.readFile(SCRIPTS .. "OnboardingUI.client.luau")
 local heroes = fs.readFile(SCRIPTS .. "HeroesLineupUI.client.luau")
@@ -73,6 +74,17 @@ local story = string.match(arena, "local function applyStoryRewards%(.-\nend\n")
 has(story, "rewards.gold = payCoins(player, state, rewards.gold)", "stage clears do not pay into the purse")
 
 -- The purse and Spirit Iron publish their balances ------------------------------------------------------
+
+has(storyEconomyNet, 'ClearEpisode = "ClearEpisode"', "the legacy remote name changed")
+local storyRemoteNames = string.match(storyEconomyNet, "StoryEconomyNet%.RemoteNames = {.-\n}") or ""
+has(storyRemoteNames, "StoryEconomyNet.ClearEpisode,", "the legacy remote is no longer provisioned")
+local _, legacyReferences = string.gsub(purse, "ClearEpisode", "")
+check(legacyReferences == 1, "the legacy remote must only be referenced by its discard handler")
+has(
+	purse,
+	"remotes[StoryEconomyNet.ClearEpisode].OnServerEvent:Connect(function()\n\t\treturn\n\tend)",
+	"the legacy request must be ignored without touching the wallet or progress"
+)
 
 has(economy, 'COINS_ATTRIBUTE = "MurimCoins"', "Economy.COINS_ATTRIBUTE")
 has(economy, 'GEMS_ATTRIBUTE = "MurimGems"', "Economy.GEMS_ATTRIBUTE")

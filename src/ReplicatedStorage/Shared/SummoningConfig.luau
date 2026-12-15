@@ -74,7 +74,7 @@ local SummoningConfig = {
 	LIMITED_FEATURED_SHARE = 0.75,
 	-- nil uses the standard pool. An explicit list restricts the limited base pool by HeroRoster id.
 	LIMITED_HERO_IDS = nil :: { string }?,
-	-- Add limited-only HeroRoster ids here; these join the limited pool and rotate in its favoured slot.
+	-- Limited-only HeroRoster ids featured in the weekly rotation.
 	LIMITED_EXCLUSIVE_HERO_IDS = { "luo_jing", "qiao_ren" },
 }
 
@@ -96,11 +96,9 @@ SummoningConfig.DuplicateShards = {
 
 local heroesByRarity: Pool = {}
 local limitedPool: Pool = {}
-local exclusiveHeroes: { [string]: boolean } = {}
 local limitedFeaturedHeroes: { string } = {}
 for _, id in SummoningConfig.LIMITED_EXCLUSIVE_HERO_IDS do
-	exclusiveHeroes[id] = true
-	if HeroRoster.isHero(id) then
+	if HeroRoster.isLimitedExclusive(id) then
 		table.insert(limitedFeaturedHeroes, id)
 	end
 end
@@ -115,7 +113,7 @@ local function addToPool(pool: Pool, rarity: string, heroId: string)
 end
 
 for _, hero in HeroRoster.Heroes do
-	local exclusive = exclusiveHeroes[hero.id]
+	local exclusive = HeroRoster.isLimitedExclusive(hero.id)
 	local limitedIds = SummoningConfig.LIMITED_HERO_IDS
 	if exclusive or not limitedIds or table.find(limitedIds, hero.id) then
 		addToPool(limitedPool, hero.rarity, hero.id)
@@ -126,7 +124,7 @@ for _, hero in HeroRoster.Heroes do
 end
 
 function SummoningConfig.isStandardHero(heroId: string): boolean
-	return HeroRoster.isHero(heroId) and not exclusiveHeroes[heroId]
+	return HeroRoster.isHero(heroId) and not HeroRoster.isLimitedExclusive(heroId)
 end
 
 local featuredHeroes: { string } = {}
@@ -191,7 +189,7 @@ function SummoningConfig.resolveBanner(id: unknown, now: number): (boolean, Limi
 	return false, nil
 end
 
--- The heroes a player may name as destined: every PITY_MIN_RARITY hero, in roster order.
+-- The heroes a player may name as destined: standard PITY_MIN_RARITY heroes, in roster order.
 function SummoningConfig.wishPool(): { string }
 	return table.clone(heroesByRarity[SummoningConfig.PITY_MIN_RARITY] or {})
 end

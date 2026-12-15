@@ -518,7 +518,7 @@ local function pickWeightedHero(filter: (string) -> boolean): string?
 	local total = 0
 	local pool: { { id: string, weight: number } } = {}
 	for _, def in HeroRoster.Heroes do
-		if filter(def.id) then
+		if not HeroRoster.isLimitedExclusive(def.id) and filter(def.id) then
 			local weight = HeroRoster.Rarities[def.rarity].recruitWeight
 			total += weight
 			table.insert(pool, { id = def.id, weight = weight })

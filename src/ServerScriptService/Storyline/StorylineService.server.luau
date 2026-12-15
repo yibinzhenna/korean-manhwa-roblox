@@ -203,6 +203,7 @@ local function fight(
 		return nil, 0
 	end
 	local ok, outcome, rounds = pcall(function(): (unknown, unknown)
+		AnalyticsHook.record(player, "FirstStorylineAttempt", if hard then 0 else stageIndex)
 		return run:Invoke(player, stageIndex, stageName, buildEnemies(stageIndex, hard))
 	end)
 	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") and type(rounds) == "number" then

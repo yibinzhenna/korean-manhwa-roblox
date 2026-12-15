@@ -118,6 +118,7 @@ local function refreshDay(save: SaveData): boolean
 end
 
 local function recordProgress(player: Player, kind: unknown, amount: unknown)
+	AnalyticsHook.recordBountyProgress(player, kind)
 	local save = states[player]
 	if not save or not BountyConfig.isKind(kind) then
 		return

@@ -1,14 +1,6 @@
 --!strict
 
--- Reports the new-player funnel and a few custom events to Roblox Analytics. Server only: it reads the loaded
--- profile and two server-set player attributes, takes no client input, has no remotes and saves nothing.
---
---   * Funnels (Shared/AnalyticsFunnel): onboarding (Joined -> each guide step) and story stage milestones.
---   * Custom events (AnalyticsFunnel.Events): TutorialSkipped, Summon (value = pulls), Rebirth (value =
---     rebirth count), and mode use (duel wins, Tower floors, raids, Boss Rush wins, Hard clears, story
---     losses, gift codes, return gifts, shop purchases, play-time gifts, ranking prizes), sent by other services through Analytics/AnalyticsHook.
---
--- Every AnalyticsService call is wrapped: a throttled or failed log must never reach gameplay.
+-- Reports server-observed progress and grants to Roblox Analytics; failed logs never reach gameplay.
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
@@ -16,15 +8,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AnalyticsFunnel = require(ReplicatedStorage.Shared.AnalyticsFunnel)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 local AnalyticsHook = require(script.Parent.AnalyticsHook)
 
 local STAGE_ATTRIBUTE = "BattleHighestStage"
+local COHORT_FIELD = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
+local Events = AnalyticsFunnel.Events
+
+-- ProfileSchema carries optional top-level keys. Analytics owns and sanitizes this key.
+type AnalyticsProfile = PlayerData.Profile & { firstSessionAnalytics: AnalyticsFunnel.Milestones? }
 
 type State = {
 	facts: AnalyticsFunnel.Facts,
 	logged: { [string]: boolean },
+	milestones: AnalyticsFunnel.Milestones,
+	isNew: boolean,
+	joinedAt: number,
 }
 
 local states: { [Player]: State } = {}
@@ -39,9 +40,7 @@ local function logStep(player: Player, state: State, step: AnalyticsFunnel.Step)
 		if step.funnel == "onboarding" then
 			AnalyticsService:LogOnboardingFunnelStepEvent(player, step.step, step.name)
 		else
-			-- One funnel session per player: story progress is a one-time funnel.
-			local session = tostring(player.UserId)
-			AnalyticsService:LogFunnelStepEvent(player, AnalyticsFunnel.STORY_FUNNEL, session, step.step, step.name)
+			AnalyticsService:LogFunnelStepEvent(player, AnalyticsFunnel.STORY_FUNNEL, nil, step.step, step.name)
 		end
 		return true
 	end)
@@ -50,17 +49,25 @@ local function logStep(player: Player, state: State, step: AnalyticsFunnel.Step)
 	end
 end
 
-local function logCustom(player: Player, eventName: string, value: number)
+local function logCustom(player: Player, eventName: string, value: number, fields: { [string]: string }?)
 	if player.Parent ~= Players then
 		return
 	end
 	local ok, err = pcall(function(): boolean
-		AnalyticsService:LogCustomEvent(player, eventName, value)
+		AnalyticsService:LogCustomEvent(player, eventName, value, fields)
 		return true
 	end)
 	if not ok then
 		warn(`[Analytics] custom event {eventName} failed: {err}`)
 	end
+end
+
+local function logMilestone(player: Player, state: State, eventName: string, value: number)
+	if state.milestones[eventName] or player.Parent ~= Players then
+		return
+	end
+	state.milestones[eventName] = true
+	logCustom(player, eventName, value, { [COHORT_FIELD] = if state.isNew then "New" else "Returning" })
 end
 
 local function readFacts(player: Player, fallback: AnalyticsFunnel.Facts): AnalyticsFunnel.Facts
@@ -78,13 +85,23 @@ local function evaluate(player: Player)
 		return
 	end
 	local after = readFacts(player, state.facts)
-	local crossed, skipped = AnalyticsFunnel.diff(state.facts, after)
+	local wasDone = OnboardingConfig.isDone(state.facts.onboardingStep)
+	local crossed, skipped =
+		AnalyticsFunnel.diff(state.facts, after, player:GetAttribute(AnalyticsFunnel.TUTORIAL_SKIP_ATTRIBUTE) == true)
 	state.facts = after
+	if not wasDone and type(player:GetAttribute(OnboardingConfig.ATTRIBUTE)) == "number" then
+		logMilestone(player, state, Events.TutorialStarted, 1)
+	end
 	for _, step in crossed do
 		logStep(player, state, step)
 	end
-	if skipped then
-		logCustom(player, AnalyticsFunnel.Events.TutorialSkipped, 1)
+	if not wasDone and OnboardingConfig.isDone(after.onboardingStep) then
+		logMilestone(player, state, if skipped then Events.TutorialSkipped else Events.TutorialCompleted, 1)
+	end
+	local storylineStage = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+	if type(storylineStage) == "number" and storylineStage > 0 then
+		logMilestone(player, state, Events.FirstStorylineAttempt, storylineStage)
+		logMilestone(player, state, Events.FirstStorylineClear, math.max(0, os.clock() - state.joinedAt))
 	end
 end
 
@@ -94,27 +111,80 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	local highestStage = profile.stages.highestCleared
+	local facts = {
+		onboardingStep = OnboardingConfig.sanitize(profile.onboardingStep, highestStage),
+		highestStage = highestStage,
+	}
+	local analyticsProfile = profile :: AnalyticsProfile
+	local milestones = AnalyticsFunnel.loadMilestones(analyticsProfile.firstSessionAnalytics)
+	analyticsProfile.firstSessionAnalytics = milestones
+	-- Do not backfill old activity from profiles that already prove it happened.
+	local hasPulled = profile.summoning.totalPulls > 0
+	local hasCleared = profile.storyline.highestStage > 0
+	if hasPulled then
+		milestones[Events.FirstHallPull] = true
+	end
+	if hasCleared then
+		milestones[Events.FirstStorylineAttempt] = true
+		milestones[Events.FirstStorylineClear] = true
+	end
+	if facts.onboardingStep ~= 0 then
+		milestones[Events.TutorialStarted] = true
+	end
 	local state: State = {
-		facts = {
-			onboardingStep = OnboardingConfig.sanitize(profile.onboardingStep, highestStage),
-			highestStage = highestStage,
-		},
+		facts = facts,
 		logged = {},
+		milestones = milestones,
+		isNew = AnalyticsFunnel.isNewPlayer(facts, profile.lastSeen) and not hasPulled and not hasCleared,
+		joinedAt = os.clock(),
 	}
 	states[player] = state
-	if AnalyticsFunnel.isNewPlayer(state.facts) then
+	if state.isNew then
 		logStep(player, state, AnalyticsFunnel.JOINED)
 	end
+	logMilestone(player, state, if state.isNew then Events.FirstSessionJoined else Events.FirstReturnJoined, 1)
 	player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE):Connect(function()
 		evaluate(player)
 	end)
 	player:GetAttributeChangedSignal(STAGE_ATTRIBUTE):Connect(function()
 		evaluate(player)
 	end)
+	player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(function()
+		evaluate(player)
+	end)
 	evaluate(player)
 end
 
-AnalyticsHook.bind(logCustom)
+AnalyticsHook.bind(function(player: Player, eventName: string, value: number)
+	if
+		eventName == Events.Summon
+		or eventName == Events.FirstStorylineAttempt
+		or eventName == Events.FirstIdleSpoilsClaim
+	then
+		if not states[player] then
+			onPlayerAdded(player)
+		end
+		local state = states[player]
+		if state then
+			if eventName == Events.Summon then
+				logMilestone(player, state, Events.FirstHallPull, value)
+			elseif eventName == Events.FirstStorylineAttempt then
+				if value > 0 then
+					logMilestone(player, state, Events.FirstStorylineAttempt, value)
+				end
+			else
+				logMilestone(player, state, Events.FirstIdleSpoilsClaim, value)
+				if not state.isNew then
+					logMilestone(player, state, Events.FirstReturnSpoilsClaim, value)
+				end
+			end
+		end
+		if eventName ~= Events.Summon then
+			return
+		end
+	end
+	logCustom(player, eventName, value)
+end)
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(function(player: Player)
 	states[player] = nil

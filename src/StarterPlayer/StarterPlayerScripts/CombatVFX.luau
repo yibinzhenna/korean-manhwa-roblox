@@ -19,9 +19,13 @@ local TweenService = game:GetService("TweenService")
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
+local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
 local MurimVFX = require(ReplicatedStorage.Shared.MurimVFX)
+script.Parent:WaitForChild("SignatureCastStyles")
+local SignatureCastStyles = require(script.Parent.SignatureCastStyles)
 
 type Style = CombatVFXConfig.Style
+export type SignatureStyle = SignatureCastStyles.Style
 
 export type HitInfo = {
 	at: UDim2,
@@ -36,6 +40,7 @@ export type StrikeInfo = {
 	hits: { HitInfo },
 	crit: boolean,
 	ultimate: boolean,
+	signature: boolean?,
 }
 
 local P = CombatVFXConfig.Palette
@@ -43,11 +48,14 @@ local T = CombatVFXConfig.Timing
 local TITLE_FONT = UITheme.Faces.Title
 
 local CombatVFX = {}
+CombatVFX.resolveSignature = SignatureCastStyles.resolve
 
 local layer: Frame? = nil
 local figureHeight = 150
 local speed = 1
 local active: { [Instance]: boolean } = {}
+local signatureTweens: { [Instance]: Tween } = {}
+local signatureGeneration = 0
 local activeCount = 0
 local lastTechniqueTag = -math.huge
 
@@ -95,11 +103,17 @@ local function make(className: string, props: { [string]: any }, parent: Instanc
 end
 
 local function release(instance: Instance)
+	local running = signatureTweens[instance]
+	if running then
+		signatureTweens[instance] = nil
+		running:Cancel()
+		running:Destroy()
+	end
 	if active[instance] then
 		active[instance] = nil
 		activeCount -= 1
+		instance:Destroy()
 	end
-	instance:Destroy()
 end
 
 -- Parents a transient effect to the layer and destroys it after `lifetime` seconds.
@@ -493,11 +507,10 @@ function CombatVFX.setSpeed(value: number)
 end
 
 function CombatVFX.clear()
+	signatureGeneration += 1
 	for instance in active do
-		instance:Destroy()
+		release(instance)
 	end
-	table.clear(active)
-	activeCount = 0
 	-- Fighters of the previous battle are gone: drop their tweens and any hit-stop over them.
 	for t in fighterTweens do
 		t:Cancel()
@@ -505,6 +518,181 @@ function CombatVFX.clear()
 	table.clear(fighterTweens)
 	freezeToken += 1
 	frozenUntil = 0
+end
+
+local function castPiece(
+	holder: CanvasGroup,
+	size: Vector2,
+	offset: Vector2,
+	color: Color3,
+	angle: number,
+	round: boolean?
+): Frame
+	local piece = blank(UDim2.fromOffset(size.X, size.Y), UDim2.new(0.5, offset.X, 0.5, offset.Y), holder.ZIndex)
+	piece.BackgroundColor3 = color
+	piece.BackgroundTransparency = 0
+	piece.Rotation = angle
+	if round then
+		corner(piece)
+	end
+	piece.Parent = holder
+	return piece
+end
+
+type CastPhase = "anticipation" | "release" | "impact"
+
+local function drawSignature(
+	style: SignatureStyle,
+	phase: CastPhase,
+	center: UDim2,
+	goal: UDim2,
+	facing: number,
+	lifetime: number,
+	move: boolean
+)
+	local player = Players.LocalPlayer
+	if not layer or not hasRoom() or not player or not IntroGate.isOpen(player) then
+		return
+	end
+	local ink, light = Color3.fromHex(style.ink), Color3.fromHex(style.light)
+	local holder: CanvasGroup = make("CanvasGroup", {
+		Name = style.motif .. "_" .. phase,
+		Size = UDim2.fromOffset(126, 94),
+		Position = center,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		GroupTransparency = 0.05,
+		ZIndex = 5,
+	})
+	local turn: number
+	if style.motif == "plum" then
+		if phase ~= "impact" then
+			local length = if phase == "release" then 86 else 48
+			castPiece(holder, Vector2.new(length, 10), Vector2.zero, ink, -28 * facing, true)
+			castPiece(holder, Vector2.new(length - 8, 4), Vector2.zero, light, -28 * facing, true)
+		else
+			castPiece(holder, Vector2.new(15, 15), Vector2.zero, ink, 0, true)
+		end
+		local radius = if phase == "impact" then 24 else 14
+		for index = 1, 5 do
+			local angle = index * 2 * math.pi / 5
+			local x = math.cos(angle) * radius
+			local y = math.sin(angle) * radius
+			castPiece(
+				holder,
+				Vector2.new(13, 7),
+				Vector2.new(x, y),
+				if phase == "impact" then light else ink,
+				math.deg(angle),
+				true
+			)
+		end
+		turn = 24 * facing
+	elseif style.motif == "taiji" then
+		local diameter = if phase == "release" then 64 elseif phase == "impact" then 46 else 40
+		local disc = castPiece(holder, Vector2.new(diameter, diameter), Vector2.zero, Color3.new(1, 1, 1), 0, true)
+		make("UIStroke", { Color = light, Thickness = 2 }, disc)
+		make("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, ink),
+				ColorSequenceKeypoint.new(0.49, ink),
+				ColorSequenceKeypoint.new(0.51, light),
+				ColorSequenceKeypoint.new(1, light),
+			}),
+		}, disc)
+		local half = diameter * 0.5
+		castPiece(holder, Vector2.new(half, half), Vector2.new(0, -half * 0.5), light, 0, true)
+		castPiece(holder, Vector2.new(half, half), Vector2.new(0, half * 0.5), ink, 0, true)
+		castPiece(holder, Vector2.new(8, 8), Vector2.new(0, -half * 0.5), ink, 0, true)
+		castPiece(holder, Vector2.new(8, 8), Vector2.new(0, half * 0.5), light, 0, true)
+		turn = if phase == "release" then 105 else 45
+	else
+		local range = if phase == "impact" then 1 else 2
+		for index = -range, range do
+			local x = index * (if phase == "release" then 21 else 13)
+			local y = math.abs(index) * 8
+			local angle = (60 - index * 9) * facing
+			local offset = Vector2.new(x, y)
+			local length = if phase == "release" then 35 else 21
+			castPiece(holder, Vector2.new(length, 6), offset, ink, angle, true)
+			castPiece(holder, Vector2.new(length - 8, 2), offset, light, angle, true)
+		end
+		turn = -14 * facing
+	end
+	track(holder, lifetime)
+	local goals: { [string]: any } = {}
+	if move then
+		goals.Position = goal
+		goals.Rotation = turn
+	end
+	if phase == "impact" then
+		goals.GroupTransparency = 1
+	end
+	if next(goals) then
+		signatureTweens[holder] = tween(holder, lifetime, goals, Enum.EasingStyle.Sine)
+	end
+end
+
+function CombatVFX.playSignature(
+	style: SignatureStyle,
+	caster: GuiObject,
+	from: UDim2,
+	facing: number,
+	targets: { UDim2 },
+	onImpact: () -> ()
+)
+	local timing = SignatureCastStyles.timing(style, speed, reducedMotion())
+	local token = signatureGeneration
+	local center = body(from)
+	local target = targets[1]
+	local destination = if target then body(target) else center
+	if style.motif == "pear" and #targets > 1 then
+		for index = 2, #targets do
+			destination = destination:Lerp(body(targets[index]), 1 / index)
+		end
+	end
+	drawSignature(style, "anticipation", center, center, facing, timing.anticipation, timing.move)
+	local player = Players.LocalPlayer
+	local canLunge = timing.move and style.motif == "plum" and player ~= nil and IntroGate.isOpen(player)
+	local recovery = 0.12 / speed
+	task.delay(timing.anticipation, function()
+		if token ~= signatureGeneration then
+			return
+		end
+		local launch = center
+		local landing = destination
+		if style.motif == "taiji" then
+			landing = center
+		elseif style.motif == "pear" then
+			launch = destination + UDim2.fromOffset(0, -36)
+		end
+		drawSignature(
+			style,
+			"release",
+			if timing.move then launch else landing,
+			landing,
+			facing,
+			timing.release,
+			timing.move
+		)
+		local foe = target
+		if canLunge and foe and caster.Parent then
+			CombatVFX.fighterTween(caster, timing.release, { Position = from:Lerp(foe, 0.2) }, Enum.EasingStyle.Quart)
+		end
+	end)
+	task.delay(timing.anticipation + timing.release, function()
+		if token ~= signatureGeneration then
+			return
+		end
+		for index = 1, math.min(#targets, CombatVFXConfig.MAX_ARCS_PER_ACTION) do
+			local at = body(targets[index])
+			drawSignature(style, "impact", at, at, facing, timing.impact, timing.move)
+		end
+		onImpact()
+		if canLunge and caster.Parent then
+			CombatVFX.fighterTween(caster, recovery, { Position = from }, Enum.EasingStyle.Sine)
+		end
+	end)
 end
 
 -- Qi drawing into the caster as a signature technique begins. A still ring under ReduceMotion.
@@ -538,6 +726,9 @@ function CombatVFX.strike(info: StrikeInfo)
 		if info.crit then
 			AudioConfig.cue("crit_impact")
 		end
+	end
+	if info.signature then
+		return
 	end
 	for index, hit in info.hits do
 		local center = body(hit.at)
