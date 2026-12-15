@@ -15,14 +15,13 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
-local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
-local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
+script.Parent:WaitForChild("SummonReveal")
+local SummonReveal = require(script.Parent.SummonReveal)
 
 type Snapshot = SummoningRemotes.Snapshot
-type Pull = SummoningRemotes.Pull
 type Result = SummoningRemotes.Result
 type Notice = SummoningRemotes.Notice
 
@@ -58,17 +57,12 @@ local SANS_BOLD = UITheme.Faces.Button
 local PANEL_SIZE = Vector2.new(920, 600)
 local HEADER_HEIGHT = 54
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-local CARD_FADE = TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-local RARE_GLOW = TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-local CARD_STAGGER = 0.14
-local REVEAL_PAUSE = 0.35
 
 local snapshot: Snapshot? = nil
 local isOpen = false
 local pending = false
 local revealing = false
 local skipAnimation = false
-local revealToken = 0
 local noticeToken = 0
 local nextEdictAt: number? = nil
 local lastResultCount = SummoningConfig.SINGLE_COUNT
@@ -640,364 +634,26 @@ end
 
 -- Results ----------------------------------------------------------------------------------------
 
-local results = frame(body, {
-	Name = "Results",
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = C.Parchment,
-	Visible = false,
-	ZIndex = 30,
-})
-gradient(results, C.Parchment, C.ParchmentDeep)
-local resultsTitle = label(results, "The Edict Is Answered", {
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
-	FontFace = SERIF_BOLD,
-	TextSize = 26,
-	TextColor3 = C.Lacquer,
-	TextXAlignment = Enum.TextXAlignment.Center,
-	ZIndex = 31,
-})
-local resultsSubtitle = label(results, "", {
-	Position = UDim2.fromOffset(0, 46),
-	Size = UDim2.new(1, 0, 0, 22),
-	FontFace = SERIF,
-	TextSize = 16,
-	TextColor3 = C.InkSoft,
-	TextXAlignment = Enum.TextXAlignment.Center,
-	ZIndex = 31,
-})
-local CARD_CELL = Vector2.new(156, 188)
-local CARD_GAP = Vector2.new(12, 14)
-local grid = frame(results, {
-	Name = "Grid",
-	Position = UDim2.fromOffset(30, 80),
-	Size = UDim2.new(1, -60, 0, 392),
-	BackgroundTransparency = 1,
-	ZIndex = 31,
-})
-local gridLayout: UIGridLayout = new("UIGridLayout", {
-	CellSize = UDim2.fromOffset(CARD_CELL.X, CARD_CELL.Y),
-	CellPadding = UDim2.fromOffset(CARD_GAP.X, CARD_GAP.Y),
-	FillDirectionMaxCells = 5,
-	HorizontalAlignment = Enum.HorizontalAlignment.Center,
-	VerticalAlignment = Enum.VerticalAlignment.Center,
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, grid)
-
-local function resultsButton(text: string, position: UDim2, onClick: () -> ()): TextButton
-	local b = lacquerButton(results, UDim2.fromOffset(200, 44), position, onClick)
-	b.AnchorPoint = Vector2.new(0.5, 0)
-	b.ZIndex = 32
-	local caption = label(b, text, {
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = SERIF_BOLD,
-		TextSize = 17,
-		TextColor3 = C.GoldPale,
-		ZIndex = 33,
-	})
-	outline(caption, 1.5)
-	return b
-end
-
-type CardReveal = { group: CanvasGroup, scale: UIScale, glow: UIStroke?, delay: number }
-local cardReveals: { CardReveal } = {}
-
-local function clearGrid()
-	for _, child in grid:GetChildren() do
-		if not child:IsA("UIGridLayout") then
-			child:Destroy()
-		end
-	end
-	table.clear(cardReveals)
-end
-
-local function buildCard(pull: Pull, index: number): CardReveal?
-	local hero = HeroRoster.getHero(pull.heroId)
-	local rarity = HeroRoster.Rarities[pull.rarity]
-	if not hero or not rarity then
-		return nil
-	end
-	local faction = HeroRoster.Factions[hero.faction]
-	local isFine = SummoningConfig.isPityRarity(pull.rarity)
-
-	local group = new("CanvasGroup", {
-		Name = `Card{index}`,
-		LayoutOrder = index,
-		BackgroundColor3 = C.LacquerDeep,
-		GroupTransparency = 1,
-		ZIndex = 32,
-	}, grid)
-	corner(group, 5)
-	local scale = new("UIScale", { Scale = 0.94 }, group)
-	local glow: UIStroke? = nil
-	if isFine then
-		glow = border(group, C.Gold, 3, 1)
-	end
-
-	local sheet = frame(group, {
-		Position = UDim2.fromOffset(5, 5),
-		Size = UDim2.new(1, -10, 1, -10),
-		BackgroundColor3 = C.ParchmentDeep,
-		ZIndex = 33,
-	})
-	corner(sheet, 3)
-	gradient(sheet, C.Parchment, C.ParchmentDeep)
-	border(sheet, C.Gold, 1, 0.3)
-
-	local band = frame(sheet, { Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = rarity.color, ZIndex = 34 })
-	corner(band, 3)
-	local bandText = label(band, string.upper(rarity.label), {
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = SANS_BOLD,
-		TextSize = 15,
-		TextColor3 = C.Cream,
-		ZIndex = 35,
-	})
-	outline(bandText, 1.2)
-
-	if faction then
-		label(sheet, faction.hanzi, {
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -2, 0, 22),
-			Size = UDim2.fromOffset(92, 92),
-			FontFace = UITheme.Faces.Hanzi,
-			TextSize = 84,
-			TextColor3 = faction.color,
-			TextTransparency = 0.82,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			ZIndex = 34,
-		})
-	end
-	label(sheet, verticalText(hero.chineseName), {
-		Position = UDim2.fromOffset(6, 28),
-		Size = UDim2.fromOffset(30, 92),
-		FontFace = SERIF_BOLD,
-		TextSize = 22,
-		TextColor3 = C.Lacquer,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		LineHeight = 0.95,
-		ZIndex = 35,
-	})
-	local sprite = HeroSpriteAssets.CreateHeroFigure(hero.id, hero.faction, {
-		anchorPoint = Vector2.new(0.5, 0),
-		position = UDim2.new(0.5, 17, 0, 24),
-		size = UDim2.fromOffset(64, 64),
-		zIndex = 35,
-		parent = sheet,
-	})
-	local textTop = if sprite then 86 else 30
-	label(sheet, hero.name, {
-		Position = UDim2.fromOffset(40, textTop),
-		Size = UDim2.new(1, -46, 0, if sprite then 18 else 40),
-		FontFace = SERIF_BOLD,
-		TextSize = if sprite then 14 else 15,
-		TextColor3 = C.Ink,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextTruncate = if sprite then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None,
-		ZIndex = 35,
-	})
-	label(sheet, hero.title, {
-		Position = UDim2.fromOffset(40, if sprite then 103 else 72),
-		Size = UDim2.new(1, -46, 0, if sprite then 13 else 34),
-		FontFace = SERIF,
-		TextSize = if sprite then 11 else 13,
-		TextColor3 = C.InkSoft,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextTruncate = if sprite then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None,
-		ZIndex = 35,
-	})
-	if faction then
-		label(sheet, faction.short, {
-			Position = UDim2.fromOffset(40, if sprite then 115 else 106),
-			Size = UDim2.new(1, -46, 0, if sprite then 12 else 16),
-			FontFace = SANS_BOLD,
-			TextSize = if sprite then 10 else 11,
-			TextColor3 = faction.color:Lerp(C.Ink, 0.35),
-			ZIndex = 35,
-		})
-	end
-
-	frame(sheet, {
-		Position = UDim2.fromOffset(8, 128),
-		Size = UDim2.new(1, -16, 0, 1),
-		BackgroundColor3 = C.Lacquer,
-		BackgroundTransparency = 0.6,
-		ZIndex = 35,
-	})
-
-	if pull.isNew then
-		local stamp = frame(sheet, {
-			Position = UDim2.fromOffset(10, 136),
-			Size = UDim2.fromOffset(40, 40),
-			BackgroundColor3 = C.Seal,
-			Rotation = -6,
-			ZIndex = 35,
-		})
-		corner(stamp, 3)
-		border(stamp, C.LacquerDeep, 1)
-		local stampGlyph = label(stamp, "新", {
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = SERIF_BOLD,
-			TextSize = 26,
-			TextColor3 = C.Cream,
-			ZIndex = 36,
-		})
-		UITheme.applyHanzi(stampGlyph, 26)
-		label(sheet, "New hero", {
-			Position = UDim2.fromOffset(58, 141),
-			Size = UDim2.new(1, -64, 0, 30),
-			FontFace = SERIF_BOLD,
-			TextSize = 15,
-			TextColor3 = C.Seal,
-			ZIndex = 35,
-		})
-	else
-		local shardCost = HeroRoster.getStarUpCost(pull.stars)
-		label(sheet, `+{pull.shardsGained} shards`, {
-			Position = UDim2.fromOffset(10, 132),
-			Size = UDim2.new(1, -20, 0, 18),
-			FontFace = SANS_BOLD,
-			TextSize = 15,
-			TextColor3 = C.Ink,
-			ZIndex = 35,
-		})
-		local track = frame(sheet, {
-			Position = UDim2.fromOffset(10, 152),
-			Size = UDim2.new(1, -20, 0, 8),
-			BackgroundColor3 = C.LacquerDeep,
-			ZIndex = 35,
-		})
-		round(track)
-		local ratio = if shardCost then math.clamp(pull.shardsOwned / shardCost, 0, 1) else 1
-		local fill = frame(track, { Size = UDim2.fromScale(ratio, 1), BackgroundColor3 = C.Gold, ZIndex = 36 })
-		round(fill)
-		local status = if not shardCost
-			then `{HeroRoster.MAX_STARS}★ max`
-			elseif pull.shardsOwned >= shardCost then `{pull.shardsOwned}/{shardCost} · Star Up ready`
-			else `{pull.shardsOwned}/{shardCost} to {pull.stars + 1}★`
-		label(sheet, status, {
-			Position = UDim2.fromOffset(10, 160),
-			Size = UDim2.new(1, -20, 0, 16),
-			FontFace = SANS,
-			TextSize = 15,
-			TextColor3 = C.InkSoft,
-			ZIndex = 35,
-		})
-	end
-
-	if pull.pity then
-		local fateTag = frame(group, {
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -8, 1, -4),
-			Size = UDim2.fromOffset(46, 16),
-			BackgroundColor3 = C.Lacquer,
-			ZIndex = 37,
-		})
-		corner(fateTag, 3)
-		border(fateTag, C.Gold, 1)
-		local fateText = label(fateTag, "FATE", {
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = SANS_BOLD,
-			TextSize = 15,
-			TextColor3 = C.GoldPale,
-			ZIndex = 38,
-		})
-		outline(fateText, 1)
-	end
-
-	return { group = group, scale = scale, glow = glow, delay = REVEAL_PAUSE + (index - 1) * CARD_STAGGER }
-end
-
+local refreshResults: () -> ()
 local render: () -> ()
-
-local function finishReveal()
-	revealToken += 1
-	for _, card in cardReveals do
-		card.group.GroupTransparency = 0
-		card.scale.Scale = 1
-		local glow = card.glow
-		if glow then
-			glow.Transparency = 0
-		end
-	end
-	revealing = false
+local reveal = SummonReveal.mount(body, function(playing)
+	revealing = playing
 	render()
-end
-
-local function playReveal()
-	revealToken += 1
-	local token = revealToken
-	revealing = true
-	resultsTitle.TextTransparency = 1
-	TweenService:Create(resultsTitle, FADE, { TextTransparency = 0 }):Play()
-	local finalDelay = 0
-	for _, card in cardReveals do
-		finalDelay = math.max(finalDelay, card.delay)
-		task.delay(card.delay, function()
-			if token ~= revealToken then
-				return
-			end
-			TweenService:Create(card.group, CARD_FADE, { GroupTransparency = 0 }):Play()
-			TweenService:Create(card.scale, CARD_FADE, { Scale = 1 }):Play()
-			local glow = card.glow
-			if glow then
-				TweenService:Create(glow, RARE_GLOW, { Transparency = 0 }):Play()
-			end
-		end)
-	end
-	task.delay(finalDelay + CARD_FADE.Time, function()
-		if token == revealToken then
-			revealing = false
-			render()
-		end
-	end)
-end
-
-local function showResult(result: Result)
-	clearGrid()
-	lastResultCount = result.count
-	local newCount, fine = 0, 0
-	for index, pull in result.pulls do
-		local card = buildCard(pull, index)
-		if card then
-			table.insert(cardReveals, card)
-		end
-		if pull.isNew then
-			newCount += 1
-		end
-		if SummoningConfig.isPityRarity(pull.rarity) then
-			fine += 1
-		end
-	end
-	resultsSubtitle.Text =
-		`{#result.pulls} answered · {newCount} new · {fine} {SummoningConfig.PITY_MIN_RARITY} or finer`
-	results.Visible = true
-	AudioConfig.cue("summon_reveal")
-	if skipAnimation then
-		finishReveal()
-	else
-		playReveal()
-	end
-end
-
-local againButton: TextButton
-local returnButton = resultsButton("Return to Hall", UDim2.new(0.5, -110, 1, -62), function()
-	if revealing then
-		finishReveal()
-		return
-	end
-	results.Visible = false
-	clearGrid()
-end)
-againButton = resultsButton("Summon Again", UDim2.new(0.5, 110, 1, -62), function()
-	if revealing then
-		finishReveal()
-		return
-	end
+end, function()
 	requestSummon(lastResultCount)
 end)
-local againCaption = againButton:FindFirstChildOfClass("TextLabel") :: TextLabel
+
+local function showResult(result: Result)
+	lastResultCount = result.count
+	reveal.present(result, skipAnimation)
+	if refreshResults then
+		refreshResults()
+	end
+	local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if window then
+		window.CanvasPosition = Vector2.zero
+	end
+end
 
 -- Rendering --------------------------------------------------------------------------------------
 
@@ -1036,9 +692,8 @@ render = function()
 	local idle = state ~= nil and not pending and not revealing
 	setButtonEnabled(singleButton, idle and edicts >= singleCost)
 	setButtonEnabled(multiButton, idle and edicts >= multiCost)
-	setButtonEnabled(returnButton, not pending)
-	setButtonEnabled(againButton, revealing or (idle and edicts >= SummoningConfig.getCost(lastResultCount)))
-	againCaption.Text = if revealing then "Reveal All" else `Summon ×{lastResultCount} Again`
+	local resultCost = SummoningConfig.getCost(lastResultCount)
+	reveal.setActions(not pending, idle and edicts >= resultCost, resultCost)
 	skipCheck.Visible = skipAnimation
 end
 
@@ -1093,17 +748,15 @@ local function setOpen(open: boolean)
 		TweenService:Create(panel, FADE, { GroupTransparency = 0 }):Play()
 		send(Actions.Sync)
 	else
-		if revealing then
-			finishReveal()
-		end
+		reveal.finish()
 		TweenService:Create(panel, FADE, { GroupTransparency = 1 }):Play()
 	end
 end
 
 skipRow.Activated:Connect(function()
 	skipAnimation = not skipAnimation
-	if skipAnimation and revealing then
-		finishReveal()
+	if skipAnimation then
+		reveal.finish()
 	end
 	render()
 end)
@@ -1118,7 +771,7 @@ syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot, notice: Notice
 	nextEdictAt = if nextSnapshot.nextEdictIn then os.clock() + nextSnapshot.nextEdictIn else nil
 	if notice then
 		pending = false
-		if isOpen and (not notice.ok or not results.Visible) then
+		if isOpen and (not notice.ok or not reveal.view.Visible) then
 			showNotice(notice)
 		end
 	end
@@ -1151,15 +804,12 @@ task.spawn(function()
 	end
 end)
 
--- Phone layout: the 920px hall becomes one 580px column inside the sheet, which only scrolls vertically.
--- The altar (edicts, fate, the two summon plaques) sits on top with the decree scroll under it; an answered
--- edict shows three cards to a row and the panel is exactly as tall as that page.
+-- On phones the altar sits above the decree scroll, and the reveal fits the sheet's available width.
 local PHONE_WIDTH = 580
 local PHONE_COLUMN_HEIGHT = 500
-local PHONE_RESULT_COLUMNS = 3
 local PHONE_GAP = 12
 
-local function layoutPanel(): Vector2
+local function layoutPanel(room: Vector2): Vector2
 	local phone = Viewport.isPhone()
 	local size = PANEL_SIZE
 	column.Position = UDim2.fromOffset(if phone then 30 else RIGHT_X, 18)
@@ -1168,19 +818,15 @@ local function layoutPanel(): Vector2
 		then UDim2.fromOffset((PHONE_WIDTH - SCROLL_WIDTH) / 2, 18 + PHONE_COLUMN_HEIGHT + PHONE_GAP)
 		else UDim2.fromOffset(34, 22)
 	skipRow.Size = UDim2.fromOffset(220, if phone then Viewport.TOUCH_MIN else 30)
-	gridLayout.FillDirectionMaxCells = if phone then PHONE_RESULT_COLUMNS else 5
-	local gridHeight = 392
+	local resultWidth = if phone then math.min(PHONE_WIDTH, room.X) else PANEL_SIZE.X
+	local resultHeight = reveal.layout(resultWidth, phone)
 	if phone then
-		local rows = math.max(1, math.ceil(lastResultCount / PHONE_RESULT_COLUMNS))
-		gridHeight = rows * (CARD_CELL.Y + CARD_GAP.Y) - CARD_GAP.Y
 		local height = 18 + PHONE_COLUMN_HEIGHT + PHONE_GAP + scroll.Size.Y.Offset + 22
-		if results.Visible then
-			-- Title and subtitle above the cards, the two 44px plaques under them.
-			height = 80 + gridHeight + 86
+		if reveal.view.Visible then
+			height = resultHeight
 		end
-		size = Vector2.new(PHONE_WIDTH, HEADER_HEIGHT + height)
+		size = Vector2.new(if reveal.view.Visible then resultWidth else PHONE_WIDTH, HEADER_HEIGHT + height)
 	end
-	grid.Size = UDim2.new(1, -60, 0, gridHeight)
 	panel.Size = UDim2.fromOffset(size.X, size.Y)
 	return size
 end
@@ -1191,15 +837,23 @@ local sheet = PhoneSheet.attach({
 	title = "Summoning Hall",
 	scale = panelScale,
 	hide = closeButton,
-	measure = function(): Vector2
-		return layoutPanel()
-	end,
+	measure = layoutPanel,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
 	end,
 })
 -- The results page and the hall are different heights on a phone.
-results:GetPropertyChangedSignal("Visible"):Connect(sheet.refresh)
+refreshResults = function()
+	column.Visible = not reveal.view.Visible
+	scroll.Visible = not reveal.view.Visible
+	if sheet.hosted() then
+		sheet.refresh()
+	else
+		layoutPanel(PANEL_SIZE)
+	end
+end
+reveal.view:GetPropertyChangedSignal("Visible"):Connect(refreshResults)
+refreshResults()
 send(Actions.Sync)
 PanelRouter.register(PANEL_NAME, {
 	roots = { backdrop, panel },
