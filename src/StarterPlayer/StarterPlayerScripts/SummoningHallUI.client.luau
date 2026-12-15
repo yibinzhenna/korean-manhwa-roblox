@@ -1087,9 +1087,7 @@ render = function()
 		TweenService:Create(pityFill, FADE, { Size = UDim2.fromScale(math.clamp(banner.pity / threshold, 0, 1), 1) })
 			:Play()
 		singleCaption.Text = `{cost} Edict`
-		multiCaption.Text = `{cost * SummoningConfig.MULTI_COUNT} Edicts · {if banner.firstMultiSpread
-			then banner.pityRarity
-			else banner.multiFloorRarity}+ assured`
+		multiCaption.Text = `{cost * SummoningConfig.MULTI_COUNT} Edicts · {banner.multiFloorRarity}+ assured`
 	elseif state then
 		edictText.Text = "No limited rotation is available."
 		pityHeadline.Text = "Limited Banner unavailable"

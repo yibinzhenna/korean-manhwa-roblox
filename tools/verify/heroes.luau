@@ -957,6 +957,16 @@ do
 	check(has(ui, "send(Actions.TrainTeam)"), "the Heroes panel must offer Train")
 end
 
+-- First Standard 10x floor odds ------------------------------------------------------------------
+do
+	local first = SummoningConfig.getOdds(nil, false, true)
+	local later = SummoningConfig.getOdds(nil, false, false)
+	for _, rarity in HeroRoster.RarityOrder do
+		equal(first.multiFloor[rarity], first.pity[rarity], `first standard 10x floor: {rarity}`)
+	end
+	check(later.multiFloor.Epic > 0, "later standard 10x floor still includes Epic")
+end
+
 -- Limited weekly banners -------------------------------------------------------------------------
 do
 	local now = 1_800_000_000

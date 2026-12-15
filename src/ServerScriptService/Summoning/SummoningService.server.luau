@@ -82,12 +82,12 @@ local function bannerSnapshot(
 		startsAt = if limited then limited.startsAt else nil,
 		endsAt = if limited then limited.endsAt else nil,
 		featuredHeroId = featured,
-		odds = SummoningConfig.getOdds(featured, limited ~= nil),
+		odds = SummoningConfig.getOdds(featured, limited ~= nil, firstMulti),
 		costPerPull = SummoningConfig.getCost(1),
 		pity = pity,
 		pityThreshold = SummoningConfig.PITY_THRESHOLD,
 		pityRarity = SummoningConfig.PITY_MIN_RARITY,
-		multiFloorRarity = SummoningConfig.MULTI_FLOOR_RARITY,
+		multiFloorRarity = if firstMulti then SummoningConfig.PITY_MIN_RARITY else SummoningConfig.MULTI_FLOOR_RARITY,
 		firstMultiSpread = firstMulti,
 	}
 end

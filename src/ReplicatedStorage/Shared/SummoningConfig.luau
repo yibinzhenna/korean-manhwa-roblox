@@ -513,7 +513,7 @@ function SummoningConfig.rollLimited(
 	)
 end
 
-function SummoningConfig.getOdds(featuredHeroId: string?, limited: boolean): Odds
+function SummoningConfig.getOdds(featuredHeroId: string?, limited: boolean, firstMulti: boolean?): Odds
 	local pool = if limited then limitedPool else heroesByRarity
 	local function percentages(minOrder: number): { [string]: number }
 		local total = totalRate(pool, minOrder)
@@ -528,7 +528,9 @@ function SummoningConfig.getOdds(featuredHeroId: string?, limited: boolean): Odd
 	local share = if limited then SummoningConfig.LIMITED_FEATURED_SHARE else SummoningConfig.FEATURED_SHARE
 	return {
 		base = percentages(0),
-		multiFloor = percentages(rarityOrder(SummoningConfig.MULTI_FLOOR_RARITY)),
+		multiFloor = percentages(
+			rarityOrder(if firstMulti then SummoningConfig.PITY_MIN_RARITY else SummoningConfig.MULTI_FLOOR_RARITY)
+		),
 		pity = percentages(rarityOrder(SummoningConfig.PITY_MIN_RARITY)),
 		featuredShare = if tier and #tier == 1 then 1 else share,
 		featuredTierSize = if tier then #tier else nil,
