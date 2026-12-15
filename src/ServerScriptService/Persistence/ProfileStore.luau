@@ -126,11 +126,20 @@ local function modifyLock(
 	release: boolean
 ): (boolean, boolean)
 	local lostLock = false
+	local proposedRenewal = false
 	local ok = withRetry(if profile then `save {userId}` else `release {userId}`, function()
+		local retryingRenewal = proposedRenewal
 		update(store, userId, function(stored: any): any
 			local lock = lockFor(stored)
-			lostLock = isNewer(stored) or not lock or lock.id ~= sessionToken or lock.revision ~= expectedRevision
+			lostLock = isNewer(stored) or not lock or lock.id ~= sessionToken
 			if lostLock then
+				return nil
+			end
+			if retryingRenewal and lock.revision == expectedRevision + 1 then
+				return nil
+			end
+			if lock.revision ~= expectedRevision then
+				lostLock = true
 				return nil
 			end
 			local result: any = table.clone(if profile then profile else stored)
@@ -138,6 +147,7 @@ local function modifyLock(
 			if not release then
 				result._sessionLock.id = sessionToken
 				result._sessionLock.expiresAt = os.time() + LOCK_TTL
+				proposedRenewal = true
 			end
 			return result
 		end)

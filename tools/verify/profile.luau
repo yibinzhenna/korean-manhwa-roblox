@@ -690,6 +690,42 @@ do
 end
 
 do
+	local db = fakeDatabase({ coins = 65 })
+	local server = bootPersistence(db)
+	local data = server.playerData()
+	local player = server.join()
+	local profile = data.waitForProfile(player)
+	local lock = db.value._sessionLock
+	local calls = db.calls
+	local committed: any
+	db.afterCommit = function()
+		db.afterCommit = nil
+		committed = db.value
+		error("DataStore response timed out after committing")
+	end
+	local save = server.store.save
+	local ok, revision, lostLock
+	server.store.save = function(...: any)
+		ok, revision, lostLock = save(...)
+		return ok, revision, lostLock
+	end
+	profile.coins = 85
+	server.advance(62)
+	equal(db.calls, calls + 2, "the unacknowledged autosave retries once")
+	equal(db.value, committed, "the retry acknowledges the committed snapshot without rewriting it")
+	equal(ok, true, "the retry reports success")
+	equal(revision, lock.revision + 1, "the retry reports the committed revision")
+	equal(lostLock, false, "the retry does not report lock loss")
+
+	local stale, _, lost = save(42, profile, lock.id, lock.revision)
+	check(not stale and lost, "a separate stale save cannot claim the committed revision")
+	profile.coins = 95
+	server.advance(60)
+	equal(db.value.coins, 95, "PlayerData keeps saving after the late acknowledgment")
+	equal(db.value._sessionLock.revision, lock.revision + 2, "the next autosave advances the committed revision")
+end
+
+do
 	local db = fakeDatabase({ coins = 75, lastSeen = clock - 60, futureFlag = true })
 	local server = bootPersistence(db)
 	local data = server.playerData()
