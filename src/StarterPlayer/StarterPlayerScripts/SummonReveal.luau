@@ -25,6 +25,7 @@ local GAP = 10
 local CARD_HEIGHT = 204
 local SOLO_HEIGHT = 336
 local EDGE = 12
+local SEAL_HOLD = 0.22
 
 local function make(class: string, parent: Instance, properties: { [string]: any }): any
 	local object = Instance.new(class) :: any
@@ -346,8 +347,9 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 		updateControls()
 		onPlaying(true)
 		local elapsed = 0
+		local sealSoundPlayed = false
 		local function draw()
-			local progress = math.clamp((elapsed / plan.sealTime - 0.22) / 0.78, 0, 1)
+			local progress = math.clamp((elapsed / plan.sealTime - SEAL_HOLD) / (1 - SEAL_HOLD), 0, 1)
 			stamp.Visible = progress < 1
 			left.Position = UDim2.new(0.5, -56 - 31 * progress, 0, 0)
 			right.Position = UDim2.new(0.5, 31 * progress, 0, 0)
@@ -366,7 +368,15 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 		draw()
 		clock = RunService.Heartbeat:Connect(function(delta: number)
 			elapsed += delta
-			if elapsed >= plan.duration or reducedMotion() then
+			if reducedMotion() then
+				finish()
+				return
+			end
+			if not sealSoundPlayed and elapsed >= plan.sealTime * SEAL_HOLD then
+				sealSoundPlayed = true
+				AudioConfig.cue(if AudioConfig.Cues.seal_stamp then "seal_stamp" else "summon_reveal")
+			end
+			if elapsed >= plan.duration then
 				finish()
 			else
 				draw()
@@ -385,8 +395,10 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 
 	show.Activated:Connect(function()
 		if playing then
+			AudioConfig.cue("ui_confirm")
 			finish()
 		elseif view.Visible and canReturn and not reducedMotion() then
+			AudioConfig.cue("ui_confirm")
 			play(false)
 		end
 	end)
@@ -416,7 +428,9 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 				return pull.isNew, pull.shardsGained
 			end)
 			view.Visible = true
-			AudioConfig.cue("summon_reveal")
+			if skip or reducedMotion() then
+				AudioConfig.cue("summon_reveal")
+			end
 			play(skip)
 		end,
 		finish = function()
