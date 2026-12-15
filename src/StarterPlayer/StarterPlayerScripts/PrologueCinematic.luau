@@ -4,8 +4,10 @@
 -- betrayal, the painting tears onto a crimson sky, a jade light carries one stubborn heartbeat down, and
 -- 江湖傳說 slams in before the screen hands over to Elder Shen.
 --
--- Everything is drawn from Frames, UIGradients, UIStrokes and tweens inside one ScreenGui; there are no
--- image assets. The beats, timings, subtitles and sound hooks live in Shared/PrologueTimeline; this module
+-- It plays as four ink paintings on silk (palace, throne hall, crimson sky, rebirth), each with a red seal
+-- and a vertical verse, its scenery in three planes that drift apart a few pixels for restrained
+-- parallax. Everything is drawn from Frames, UIGradients, UIStrokes and tweens inside one ScreenGui; a
+-- panel only shows an image when Shared/PrologueArt names an approved backdrop for it. The beats, timings, subtitles and sound hooks live in Shared/PrologueTimeline; this module
 -- only draws what that state machine reports. Presentation only: it reads no remotes and grants nothing.
 --
 -- PrologueCinematic.play(options) yields until the cinematic ends and returns true when it was skipped.
@@ -19,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local MurimVFX = require(ReplicatedStorage.Shared.MurimVFX)
+local PrologueArt = require(ReplicatedStorage.Shared.PrologueArt)
 local PrologueTimeline = require(ReplicatedStorage.Shared.PrologueTimeline)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
@@ -67,15 +70,26 @@ local SUBTITLE_FOOT = 62
 local SUBTITLE_SIZE = 24
 local SHOUT_SIZE = 46
 local SPEAKER_SIZE = TextSize.PlayerName
+local SUBTITLE_BACKING = 0.5
 -- The overlay is scaled down to fit a phone (about 0.7), so the subtitle and speaker are drawn larger there:
 -- neither may land under this many pixels on screen.
 local MIN_RENDERED = TextSize.Caption
 
 local BLACK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
-local NIGHT_TOP = Color3.fromRGB(12, 14, 26)
-local NIGHT_BOTTOM = Color3.fromRGB(38, 32, 48)
 local INK_WASH = Color3.fromRGB(70, 76, 96)
+local INK_WASH_PALE = Color3.fromRGB(128, 132, 150)
+local SILK_FIBRE = Color3.fromRGB(236, 222, 196)
+local PALACE_SILK_TOP = Color3.fromRGB(30, 32, 44)
+local PALACE_SILK_BOTTOM = Color3.fromRGB(48, 42, 50)
+local HALL_SILK_TOP = Color3.fromRGB(58, 26, 18)
+local REBIRTH_SILK_TOP = Color3.fromRGB(10, 26, 22)
+local REBIRTH_SILK_BOTTOM = Color3.fromRGB(2, 6, 6)
+local TITLE_SILK_TOP = Color3.fromRGB(30, 12, 10)
+local TITLE_SILK_BOTTOM = Color3.fromRGB(5, 2, 2)
+local SEAL_RED = Color3.fromRGB(176, 34, 28)
+local SEAL_TEXT = Color3.fromRGB(250, 232, 206)
+local VERSE_TEXT = Color3.fromRGB(236, 222, 196)
 local SILHOUETTE = Color3.fromRGB(10, 8, 12)
 local LANTERN = Color3.fromRGB(240, 156, 72)
 local LANTERN_PALE = Color3.fromRGB(252, 208, 128)
@@ -102,7 +116,7 @@ type Scene = {
 	stageScale: UIScale,
 	overlayScale: UIScale,
 	palace: CanvasGroup,
-	palaceArt: Frame,
+	planes: { [string]: Planes },
 	lanterns: { Frame },
 	throne: CanvasGroup,
 	prince: Frame,
@@ -128,6 +142,7 @@ type Scene = {
 	titleTagline: TextLabel,
 	titleRule: Frame,
 	subtitle: Frame,
+	subtitleBacking: Frame,
 	speaker: TextLabel,
 	line: TextLabel,
 	lineScale: UIScale,
@@ -206,17 +221,254 @@ local function layer(parent: Instance, name: string, zIndex: number): CanvasGrou
 	}, parent)
 end
 
--- Ink-wash peak: a square on its corner, sunk below the horizon.
-local function peak(parent: Instance, x: number, y: number, size: number, color: Color3, alpha: number)
-	make("Frame", {
+-- Ink painting kit ---------------------------------------------------------------------------------------
+-- Every panel is painted the same way: a silk ground with fibres and a darkened edge, soft ink-wash
+-- peaks, tapered brush strokes, a red seal and a vertical verse. Panels hold their scenery in three
+-- planes (Far, Mid, Near) that drift apart a few pixels over their beat; an optional illustrated
+-- backdrop from PrologueArt sits between the scenery and the actors.
+
+type Planes = { Far: Frame, Mid: Frame, Near: Frame }
+
+local PLANE_Z = { Far = 1, Mid = 2, Near = 4 }
+local ART_Z = 3
+local MARKS_Z = 5
+-- Effects drawn into a panel during its beat (shards, the blade, ash, rings) sit above every plane.
+local EFFECT_Z = 6
+
+-- Soft ink-wash peak: a tall rounded stroke, densest at its crown and fading into the mist below it.
+local function washPeak(
+	parent: Instance,
+	x: number,
+	baseY: number,
+	width: number,
+	height: number,
+	color: Color3,
+	alpha: number
+): Frame
+	local stroke: Frame = make("Frame", {
+		Name = "Peak",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = px(x, baseY),
+		Size = px(width, height),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+	}, parent)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, stroke)
+	make("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, alpha),
+			NumberSequenceKeypoint.new(0.45, math.min(1, alpha + 0.12)),
+			NumberSequenceKeypoint.new(0.85, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, stroke)
+	return stroke
+end
+
+-- A range of overlapping peaks, so a mountain reads as layered washes rather than one shape.
+local function range(parent: Instance, x: number, baseY: number, height: number, color: Color3, alpha: number)
+	washPeak(parent, x, baseY, height * 0.55, height, color, alpha)
+	washPeak(parent, x - height * 0.32, baseY, height * 0.5, height * 0.72, color, math.min(1, alpha + 0.08))
+	washPeak(parent, x + height * 0.3, baseY, height * 0.42, height * 0.6, color, math.min(1, alpha + 0.12))
+end
+
+-- Tapered brush stroke from (x, y): heavy where the brush lands, dry and broken where it lifts.
+local function brush(
+	parent: Instance,
+	x: number,
+	y: number,
+	length: number,
+	thickness: number,
+	rotation: number,
+	color: Color3,
+	alpha: number
+): Frame
+	local stroke: Frame = make("Frame", {
+		Name = "Brush",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = px(x, y),
+		Size = px(length, thickness),
+		Rotation = rotation,
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+	}, parent)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, stroke)
+	make("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, math.min(1, alpha + 0.25)),
+			NumberSequenceKeypoint.new(0.1, alpha),
+			NumberSequenceKeypoint.new(0.65, math.min(1, alpha + 0.1)),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, stroke)
+	return stroke
+end
+
+-- Flattened ink blot: pine needles, cloud, mist.
+local function inkBlot(
+	parent: Instance,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	color: Color3,
+	alpha: number
+): Frame
+	local shape: Frame = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = px(x, y),
-		Size = px(size, size),
-		Rotation = 45,
+		Size = px(w, h),
 		BackgroundColor3 = color,
 		BackgroundTransparency = alpha,
 		BorderSizePixel = 0,
 	}, parent)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, shape)
+	return shape
+end
+
+-- A pine leaning in from the edge of the frame: the classic foreground of a shan shui scroll.
+local function pine(parent: Instance, x: number, y: number, scale: number, color: Color3)
+	brush(parent, x, y, 260 * scale, 16 * scale, -64, color, 0.05)
+	local tipX = x + math.cos(math.rad(-64)) * 230 * scale
+	local tipY = y + math.sin(math.rad(-64)) * 230 * scale
+	for index, branch in { { 0.35, 140, -8 }, { 0.6, 110, 10 }, { 0.85, 90, -14 } } do
+		local bx = x + (tipX - x) * branch[1]
+		local by = y + (tipY - y) * branch[1]
+		brush(parent, bx, by, branch[2] * scale, 7 * scale, branch[3], color, 0.1)
+		local reach = branch[2] * scale * 0.75
+		inkBlot(parent, bx + reach, by - 6 * scale, 120 * scale, 30 * scale, color, 0.12 + index * 0.04)
+		inkBlot(parent, bx + reach * 0.55, by - 14 * scale, 90 * scale, 24 * scale, color, 0.2 + index * 0.04)
+	end
+end
+
+-- Silk ground: tone, fibres and a darkened edge, shared by every panel so they read as one scroll.
+local function silk(scene: CanvasGroup, top: Color3, bottom: Color3, seed: number)
+	local ground = block(scene, 0, 0, STAGE.X, STAGE.Y, WHITE)
+	ground.Name = "Silk"
+	vertical(ground, top, bottom)
+	local rng = Random.new(seed)
+	for _ = 1, 26 do
+		local fibre = block(scene, 0, rng:NextInteger(0, STAGE.Y), STAGE.X, 1, SILK_FIBRE, rng:NextNumber(0.9, 0.97))
+		fibre.Name = "Fibre"
+		fibre.ZIndex = MARKS_Z
+	end
+	for _ = 1, 12 do
+		local fibre = block(scene, rng:NextInteger(0, STAGE.X), 0, 1, STAGE.Y, SILK_FIBRE, rng:NextNumber(0.94, 0.98))
+		fibre.Name = "Fibre"
+		fibre.ZIndex = MARKS_Z
+	end
+	-- Aged edges: the scroll darkens toward its border.
+	for _, edge in { { 0, 0, STAGE.X, 160, 90 }, { 0, STAGE.Y - 160, STAGE.X, 160, -90 } } do
+		local shade = block(scene, edge[1], edge[2], edge[3], edge[4], BLACK)
+		shade.Name = "Edge"
+		shade.ZIndex = MARKS_Z
+		make("UIGradient", { Rotation = edge[5], Transparency = NumberSequence.new(0.45, 1) }, shade)
+	end
+	for _, edge in { { 0, 0 }, { STAGE.X - 220, 180 } } do
+		local shade = block(scene, edge[1], 0, 220, STAGE.Y, BLACK)
+		shade.Name = "Edge"
+		shade.ZIndex = MARKS_Z
+		make("UIGradient", { Rotation = edge[2], Transparency = NumberSequence.new(0.4, 1) }, shade)
+	end
+end
+
+local function planes(scene: CanvasGroup): Planes
+	local made = {}
+	for name, zIndex in PLANE_Z do
+		made[name] = make("Frame", {
+			Name = name,
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = zIndex,
+		}, scene)
+	end
+	return made :: any
+end
+
+-- One character per line: hanzi set as a vertical column.
+local function stacked(text: string): string
+	local chars = {}
+	for _, code in utf8.codes(text) do
+		table.insert(chars, utf8.char(code))
+	end
+	return table.concat(chars, "\n")
+end
+
+-- The panel's seal (top right) and verse (down the left edge), placed inside the area every screen
+-- shape keeps after the stage is cropped and letterboxed.
+local function marks(scene: CanvasGroup, panel: PrologueArt.Panel)
+	local holder: Frame = make("Frame", {
+		Name = "Marks",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = MARKS_Z,
+	}, scene)
+	local seal: Frame = make("Frame", {
+		Name = "Seal",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = px(1060, 168),
+		Size = px(64, 64),
+		Rotation = -4,
+		BackgroundColor3 = SEAL_RED,
+		BackgroundTransparency = 0.1,
+		BorderSizePixel = 0,
+	}, holder)
+	make("UICorner", { CornerRadius = UDim.new(0, 5) }, seal)
+	make("UIStroke", { Color = SEAL_RED, Thickness = 2, Transparency = 0.35 }, seal)
+	local glyphs: TextLabel = make("TextLabel", {
+		Name = "Glyphs",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = stacked(panel.seal),
+	}, seal)
+	UITheme.applyHanzi(glyphs, 26)
+	glyphs.LineHeight = 0.9
+	glyphs.TextColor3 = SEAL_TEXT
+
+	local verse: TextLabel = make("TextLabel", {
+		Name = "Verse",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = px(214, 140),
+		Size = px(40, 160),
+		BackgroundTransparency = 1,
+		Text = stacked(panel.verse),
+	}, holder)
+	UITheme.applyHanzi(verse, 28)
+	verse.LineHeight = 1
+	verse.TextYAlignment = Enum.TextYAlignment.Top
+	verse.TextColor3 = VERSE_TEXT
+	verse.TextTransparency = 0.45
+end
+
+-- The approved illustrated backdrop, when PrologueArt names one, laid over the painted scenery.
+local function backdrop(scene: CanvasGroup, panel: PrologueArt.Panel)
+	local image = PrologueArt.imageFor(panel)
+	if not image then
+		return
+	end
+	make("ImageLabel", {
+		Name = "Art",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = image,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = ART_Z,
+	}, scene)
+end
+
+-- One painted panel: silk, three planes, its backdrop and marks.
+local function paint(scene: CanvasGroup, top: Color3, bottom: Color3, seed: number): Planes
+	silk(scene, top, bottom, seed)
+	local made = planes(scene)
+	local panel = PrologueArt.panel(scene.Name)
+	if panel then
+		backdrop(scene, panel)
+		marks(scene, panel)
+	end
+	return made
 end
 
 -- One palace tier: a hall with lit windows under a wide roof with upturned eaves.
@@ -232,46 +484,55 @@ local function tier(parent: Instance, centerX: number, baseY: number, width: num
 	make("UICorner", { CornerRadius = UDim.new(0, 9) }, roof)
 	block(parent, centerX - (width + 30) / 2, baseY - height - 30, width + 30, 16, SILHOUETTE)
 	for _, side in { -1, 1 } do
-		make("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = px(centerX + side * (roofWidth / 2 - 4), baseY - height - 14),
-			Size = px(22, 22),
-			Rotation = 45 + side * 14,
-			BackgroundColor3 = SILHOUETTE,
-			BorderSizePixel = 0,
-		}, parent)
+		-- Upturned eave: a short brush flick rising off each end of the roof.
+		brush(
+			parent,
+			centerX + side * (roofWidth / 2 - 18),
+			baseY - height - 10,
+			34,
+			9,
+			if side > 0 then -28 else 208,
+			SILHOUETTE,
+			0
+		)
 	end
 end
 
-local function buildPalace(scene: CanvasGroup): (Frame, { Frame })
-	local art: Frame = make("Frame", {
-		Name = "Painting",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = WHITE,
-		BorderSizePixel = 0,
-	}, scene)
-	vertical(art, NIGHT_TOP, NIGHT_BOTTOM)
+-- Panel 1: the Azure Dragon palace on its cliff, a moon in mist, lanterns waking below.
+local function buildPalace(scene: CanvasGroup): (Planes, { Frame })
+	local layers = paint(scene, PALACE_SILK_TOP, PALACE_SILK_BOTTOM, 907)
+	local far, mid, near = layers.Far, layers.Mid, layers.Near
 
-	disc(art, 990, 150, 340, Colors.Parchment, 0.93)
-	disc(art, 990, 150, 150, Colors.Parchment, 0.12)
+	inkBlot(far, 990, 160, 360, 360, Colors.Parchment, 0.94)
+	inkBlot(far, 990, 160, 150, 150, Colors.Parchment, 0.14)
+	brush(far, 820, 190, 380, 14, -2, INK_WASH_PALE, 0.55)
+	range(far, 180, 600, 420, INK_WASH_PALE, 0.5)
+	range(far, 1120, 610, 460, INK_WASH_PALE, 0.45)
+	range(far, 470, 620, 300, INK_WASH_PALE, 0.62)
 
-	peak(art, 170, 700, 560, INK_WASH, 0.62)
-	peak(art, 470, 760, 520, INK_WASH, 0.74)
-	peak(art, 1130, 730, 620, INK_WASH, 0.58)
-
-	-- Outer wall, gate towers and the three-tiered hall.
-	block(art, 0, 560, STAGE.X, 160, SILHOUETTE)
+	-- The palace on its cliff: outer wall, gate towers and the three-tiered hall.
+	range(mid, 640, 720, 300, INK_WASH, 0.2)
+	block(mid, 0, 560, STAGE.X, 160, SILHOUETTE)
 	for x = 30, STAGE.X, 64 do
-		block(art, x, 546, 34, 16, SILHOUETTE)
+		block(mid, x, 546, 34, 16, SILHOUETTE)
 	end
-	tier(art, 250, 560, 150, 70)
-	tier(art, 1040, 560, 150, 70)
-	block(art, 400, 520, 480, 40, SILHOUETTE)
-	tier(art, 640, 520, 420, 96)
-	tier(art, 640, 394, 300, 80)
-	tier(art, 640, 284, 180, 64)
-	block(art, 636, 170, 8, 34, SILHOUETTE)
-	disc(art, 640, 166, 14, LANTERN_PALE, 0.2)
+	tier(mid, 250, 560, 150, 70)
+	tier(mid, 1040, 560, 150, 70)
+	block(mid, 400, 520, 480, 40, SILHOUETTE)
+	tier(mid, 640, 520, 420, 96)
+	tier(mid, 640, 394, 300, 80)
+	tier(mid, 640, 284, 180, 64)
+	block(mid, 636, 170, 8, 34, SILHOUETTE)
+	disc(mid, 640, 166, 14, LANTERN_PALE, 0.2)
+	local mist = block(mid, 0, 440, STAGE.X, 280, INK_WASH_PALE)
+	make("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.6, 0.8),
+			NumberSequenceKeypoint.new(1, 0.55),
+		}),
+	}, mist)
 
 	-- Lantern bokeh: soft warm discs, hidden until the "lanterns" cue.
 	local rng = Random.new(907)
@@ -279,7 +540,7 @@ local function buildPalace(scene: CanvasGroup): (Frame, { Frame })
 	for index = 1, 22 do
 		local size = rng:NextInteger(14, 64)
 		local lantern = disc(
-			art,
+			near,
 			rng:NextInteger(40, 1240),
 			rng:NextInteger(330, 690),
 			size,
@@ -291,17 +552,9 @@ local function buildPalace(scene: CanvasGroup): (Frame, { Frame })
 		make("UIStroke", { Color = LANTERN_PALE, Thickness = 1, Transparency = 1 }, lantern)
 		table.insert(lanterns, lantern)
 	end
-
-	local mist = block(art, 0, 470, STAGE.X, 250, INK_WASH)
-	make("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.7, 0.72),
-			NumberSequenceKeypoint.new(1, 0.45),
-		}),
-	}, mist)
-	return art, lanterns
+	pine(near, 20, 330, 1.1, SILHOUETTE)
+	range(near, 1240, 780, 260, SILHOUETTE, 0.05)
+	return layers, lanterns
 end
 
 -- A robed silhouette standing on (x, baseY). Returns the holder so the whole figure can move and tilt.
@@ -322,54 +575,63 @@ local function figure(parent: Instance, name: string, x: number, baseY: number, 
 	block(holder, width * 0.14, head + height * 0.2, width * 0.72, height * 0.45, SILHOUETTE)
 	local hem = block(holder, 0, height * 0.72, width, height * 0.28, SILHOUETTE)
 	make("UICorner", { CornerRadius = UDim.new(0, math.floor(width * 0.12)) }, hem)
+	-- Sleeves: two loose brush strokes falling from the shoulders.
+	brush(holder, width * 0.12, head * 1.3, height * 0.46, width * 0.2, 104, SILHOUETTE, 0)
+	brush(holder, width * 0.88, head * 1.3, height * 0.46, width * 0.2, 76, SILHOUETTE, 0)
 	return holder
 end
 
-local function buildThrone(scene: CanvasGroup): (Frame, Frame, Frame)
-	local hall = block(scene, 0, 0, STAGE.X, STAGE.Y, WHITE)
-	vertical(hall, Color3.fromRGB(44, 16, 14), HALL_DARK)
+-- Panel 2: the coming-of-age banquet in the throne hall, painted in lamp-lit sepia.
+local function buildThrone(scene: CanvasGroup): (Planes, Frame, Frame, Frame)
+	local layers = paint(scene, HALL_SILK_TOP, HALL_DARK, 41)
+	local far, mid, near = layers.Far, layers.Mid, layers.Near
 
 	-- Lit lattice screen behind the dais: what the silhouettes are read against.
-	local screen = block(scene, 290, 90, 700, 470, HALL_GLOW, 0.2)
+	local screen = block(far, 290, 90, 700, 470, HALL_GLOW, 0.2)
 	make("UIGradient", {
 		Rotation = 90,
 		Color = ColorSequence.new(LANTERN, HALL_GLOW),
 		Transparency = NumberSequence.new(0.1, 0.75),
 	}, screen)
 	for x = 330, 950, 62 do
-		block(scene, x, 90, 5, 470, HALL_DARK, 0.35)
+		block(far, x, 90, 5, 470, HALL_DARK, 0.35)
 	end
 	for y = 150, 520, 74 do
-		block(scene, 290, y, 700, 4, HALL_DARK, 0.45)
+		block(far, 290, y, 700, 4, HALL_DARK, 0.45)
+	end
+	-- A coiled dragon brushed onto the screen in dry ink.
+	for index, stroke in { { 380, 200, 260, -12 }, { 610, 150, 240, 18 }, { 520, 330, 300, -6 }, { 760, 290, 200, 24 } } do
+		brush(far, stroke[1], stroke[2], stroke[3], 10 - index, stroke[4], HALL_DARK, 0.45)
 	end
 
 	-- Dais, dragon throne and pillars.
-	block(scene, 220, 560, 840, 26, SILHOUETTE)
-	block(scene, 140, 586, 1000, 30, SILHOUETTE)
-	block(scene, 0, 616, STAGE.X, 104, SILHOUETTE)
-	local back = block(scene, 545, 250, 190, 310, SILHOUETTE)
+	block(mid, 220, 560, 840, 26, SILHOUETTE)
+	block(mid, 140, 586, 1000, 30, SILHOUETTE)
+	block(mid, 0, 616, STAGE.X, 104, SILHOUETTE)
+	brush(mid, 220, 561, 840, 2, 0, Colors.Gold, 0.55)
+	local back = block(mid, 545, 250, 190, 310, SILHOUETTE)
 	make("UICorner", { CornerRadius = UDim.new(0, 26) }, back)
-	block(scene, 505, 400, 270, 160, SILHOUETTE)
-	disc(scene, 545, 250, 54, SILHOUETTE)
-	disc(scene, 735, 250, 54, SILHOUETTE)
-	disc(scene, 640, 232, 70, SILHOUETTE)
-	for _, x in { 96, 250, 970, 1124 } do
-		block(scene, x, 0, 60, STAGE.Y, SILHOUETTE)
-		block(scene, x - 12, 0, 84, 30, SILHOUETTE)
+	block(mid, 505, 400, 270, 160, SILHOUETTE)
+	disc(mid, 545, 250, 54, SILHOUETTE)
+	disc(mid, 735, 250, 54, SILHOUETTE)
+	disc(mid, 640, 232, 70, SILHOUETTE)
+	for _, x in { 250, 970 } do
+		block(mid, x, 0, 60, STAGE.Y, SILHOUETTE)
+		block(mid, x - 12, 0, 84, 30, SILHOUETTE)
 	end
 
 	-- The Regent (tall court hat) and the half-brother flank the prince.
-	local regent = figure(scene, "Regent", 452, 586, 250)
+	local regent = figure(near, "Regent", 452, 586, 250)
 	block(regent, regent.Size.X.Offset / 2 - 13, -26, 26, 34, SILHOUETTE)
-	figure(scene, "HalfBrother", 838, 586, 226)
+	figure(near, "HalfBrother", 838, 586, 226)
 
-	local prince = figure(scene, "Prince", 640, 586, 236)
+	local prince = figure(near, "Prince", 640, 586, 236)
 	local princeWidth = prince.Size.X.Offset
 	block(prince, princeWidth / 2 - 16, -8, 32, 7, Colors.Gold)
 	block(prince, princeWidth / 2 - 3, -18, 6, 12, Colors.Gold)
 
 	-- Mei Lan waits in the shadow of the last pillar, sword at her side.
-	local guard = figure(scene, "MeiLan", 1052, 586, 216)
+	local guard = figure(near, "MeiLan", 1052, 586, 216)
 	local guardWidth = guard.Size.X.Offset
 	make("Frame", {
 		Name = "Sword",
@@ -382,6 +644,14 @@ local function buildThrone(scene: CanvasGroup): (Frame, Frame, Frame)
 		BorderSizePixel = 0,
 	}, guard)
 
+	-- Foreground pillars and a hanging silk banner frame the scene closest to the viewer.
+	for _, x in { 96, 1124 } do
+		block(near, x, 0, 60, STAGE.Y, SILHOUETTE)
+		block(near, x - 12, 0, 84, 30, SILHOUETTE)
+	end
+	local banner = block(near, 170, 0, 54, 300, CRIMSON_DEEP, 0.1)
+	make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0, 0.6) }, banner)
+
 	local cup: Frame = make("Frame", {
 		Name = "Cup",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -390,31 +660,50 @@ local function buildThrone(scene: CanvasGroup): (Frame, Frame, Frame)
 		BackgroundColor3 = Colors.Gold,
 		BorderSizePixel = 0,
 		ZIndex = 3,
-	}, scene)
+	}, near)
 	make("UICorner", { CornerRadius = UDim.new(0, 5) }, cup)
-	return prince, guard, cup
+	return layers, prince, guard, cup
 end
 
-local function buildCrimson(scene: CanvasGroup): Frame
-	local sky = block(scene, 0, 0, STAGE.X, STAGE.Y, WHITE)
-	vertical(sky, CRIMSON, CRIMSON_DEEP)
-	disc(scene, 640, 250, 560, CRIMSON, 0.7)
-	local sun = disc(scene, 640, 250, 300, HALL_DARK, 0)
+-- Panel 3: behind the torn painting, a crimson sky over black ink mountains and a dead branch.
+local function buildCrimson(scene: CanvasGroup): (Planes, Frame)
+	local layers = paint(scene, CRIMSON, CRIMSON_DEEP, 23)
+	local far, mid, near = layers.Far, layers.Mid, layers.Near
+
+	inkBlot(far, 640, 250, 560, 560, CRIMSON, 0.7)
+	local sun = inkBlot(far, 640, 250, 300, 300, HALL_DARK, 0)
 	make("UIStroke", { Color = LANTERN, Thickness = 3, Transparency = 0.2 }, sun)
-	peak(scene, 150, 780, 600, SILHOUETTE, 0)
-	peak(scene, 640, 880, 700, SILHOUETTE, 0)
-	peak(scene, 1150, 800, 640, SILHOUETTE, 0)
+	brush(far, 300, 300, 700, 16, -3, HALL_DARK, 0.5)
+	brush(far, 520, 340, 520, 10, 2, HALL_DARK, 0.6)
+
+	range(mid, 180, 720, 420, SILHOUETTE, 0.15)
+	range(mid, 1120, 720, 460, SILHOUETTE, 0.1)
+	range(mid, 640, 760, 320, SILHOUETTE, 0)
+
+	-- A dead branch reaching in from the right, its twigs dry-brushed.
+	brush(near, 1300, 120, 420, 18, 168, SILHOUETTE, 0)
+	brush(near, 1060, 170, 160, 8, 214, SILHOUETTE, 0.05)
+	brush(near, 980, 186, 120, 6, 150, SILHOUETTE, 0.1)
+	brush(near, 1150, 150, 120, 6, 120, SILHOUETTE, 0.1)
+
 	-- Brightens when the "crimsonSky" cue lands.
 	local blaze = block(scene, 0, 0, STAGE.X, STAGE.Y, CRIMSON, 1)
 	blaze.Name = "Blaze"
-	blaze.ZIndex = 2
+	blaze.ZIndex = ART_Z + 1
 	make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0, 1) }, blaze)
-	return blaze
+	return layers, blaze
 end
 
-local function buildRebirth(scene: CanvasGroup): (Frame, Frame)
-	local dark = block(scene, 0, 0, STAGE.X, STAGE.Y, WHITE)
-	vertical(dark, Color3.fromRGB(8, 22, 18), Color3.fromRGB(2, 5, 5))
+-- Panel 4: darkness, faint jade peaks, and the light that carries him to a new life.
+local function buildRebirth(scene: CanvasGroup): (Planes, Frame, Frame)
+	local layers = paint(scene, REBIRTH_SILK_TOP, REBIRTH_SILK_BOTTOM, 61)
+	local far, mid, near = layers.Far, layers.Mid, layers.Near
+
+	range(far, 260, 640, 380, JADE_LIGHT, 0.9)
+	range(far, 1030, 650, 420, JADE_LIGHT, 0.88)
+	for index, cloud in { { 300, 220, 420 }, { 980, 260, 360 }, { 640, 140, 500 } } do
+		brush(mid, cloud[1] - cloud[3] / 2, cloud[2], cloud[3], 18 - index * 3, 0, JADE_LIGHT, 0.82)
+	end
 
 	local beam: Frame = make("Frame", {
 		Name = "JadeLight",
@@ -424,7 +713,7 @@ local function buildRebirth(scene: CanvasGroup): (Frame, Frame)
 		BackgroundColor3 = JADE_LIGHT,
 		BorderSizePixel = 0,
 		ZIndex = 2,
-	}, scene)
+	}, near)
 	make("UIGradient", {
 		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
@@ -435,27 +724,26 @@ local function buildRebirth(scene: CanvasGroup): (Frame, Frame)
 		}),
 	}, beam)
 
-	disc(scene, 640, 500, 300, JADE_LIGHT, 0.93)
-	disc(scene, 640, 500, 130, JADE_LIGHT, 0.82)
-	local orb = disc(scene, 640, 500, 44, JADE_LIGHT, 1)
+	disc(near, 640, 500, 300, JADE_LIGHT, 0.93)
+	disc(near, 640, 500, 130, JADE_LIGHT, 0.82)
+	local orb = disc(near, 640, 500, 44, JADE_LIGHT, 1)
 	orb.Name = "Heart"
 	orb.ZIndex = 3
-	return beam, orb
+	return layers, beam, orb
 end
 
 local function buildTitleBackdrop(scene: CanvasGroup): Frame
-	local backdrop = block(scene, 0, 0, STAGE.X, STAGE.Y, WHITE)
-	vertical(backdrop, Color3.fromRGB(30, 12, 10), Color3.fromRGB(5, 2, 2))
-	disc(scene, 640, 330, 900, Colors.Cinnabar, 0.9)
-	peak(scene, 200, 860, 620, SILHOUETTE, 0.2)
-	peak(scene, 1090, 880, 700, SILHOUETTE, 0.2)
+	silk(scene, TITLE_SILK_TOP, TITLE_SILK_BOTTOM, 83)
+	inkBlot(scene, 640, 330, 900, 900, Colors.Cinnabar, 0.9)
+	range(scene, 200, 720, 420, SILHOUETTE, 0.2)
+	range(scene, 1090, 720, 460, SILHOUETTE, 0.2)
 
 	local embers: Frame = make("Frame", {
 		Name = "Embers",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ZIndex = 4,
+		ZIndex = EFFECT_Z,
 	}, scene)
 	return embers
 end
@@ -607,6 +895,25 @@ local function buildOverlay(scene: Scene, overlay: Frame)
 		BorderSizePixel = 0,
 		ZIndex = 2,
 	}, overlay)
+	-- A soft band of ink behind the words, so a line stays readable over the brightest panel.
+	scene.subtitleBacking = make("Frame", {
+		Name = "Backing",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, 80, 1, 16),
+		BackgroundColor3 = BLACK,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 0,
+	}, scene.subtitle)
+	make("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.2, 0),
+			NumberSequenceKeypoint.new(0.8, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, scene.subtitleBacking)
 	scene.speaker = label(scene.subtitle, "Speaker", {
 		Size = UDim2.new(1, 0, 0, 26),
 		FontFace = Faces.Title,
@@ -684,13 +991,13 @@ local function build(playerGui: Instance): Scene
 	local stageScale: UIScale = make("UIScale", {}, stage)
 
 	local palace = layer(stage, "Palace", 1)
-	local palaceArt, lanterns = buildPalace(palace)
+	local palacePlanes, lanterns = buildPalace(palace)
 	local throne = layer(stage, "ThroneRoom", 2)
-	local prince, guard, cup = buildThrone(throne)
+	local thronePlanes, prince, guard, cup = buildThrone(throne)
 	local crimson = layer(stage, "CrimsonSky", 1)
-	local blaze = buildCrimson(crimson)
+	local crimsonPlanes, blaze = buildCrimson(crimson)
 	local rebirth = layer(stage, "Rebirth", 3)
-	local beam, orb = buildRebirth(rebirth)
+	local rebirthPlanes, beam, orb = buildRebirth(rebirth)
 	local title = layer(stage, "TitleCard", 4)
 	local embers = buildTitleBackdrop(title)
 
@@ -745,7 +1052,12 @@ local function build(playerGui: Instance): Scene
 		stageScale = stageScale,
 		overlayScale = overlayScale,
 		palace = palace,
-		palaceArt = palaceArt,
+		planes = {
+			Palace = palacePlanes,
+			ThroneRoom = thronePlanes,
+			CrimsonSky = crimsonPlanes,
+			Rebirth = rebirthPlanes,
+		},
 		lanterns = lanterns,
 		throne = throne,
 		prince = prince,
@@ -830,6 +1142,7 @@ local function clearSubtitle(run: Run, seconds: number)
 	local token = run.subtitleToken
 	fadeText(scene.speaker, seconds, false)
 	fadeText(scene.line, seconds, false)
+	tween(scene.subtitleBacking, seconds, { BackgroundTransparency = 1 })
 	later(run, seconds, function()
 		if run.subtitleToken == token then
 			scene.speaker.Text = ""
@@ -854,6 +1167,7 @@ local function showSubtitle(run: Run, cue: PrologueTimeline.Cue)
 	end
 	fadeText(scene.speaker, 0.25, true)
 	fadeText(scene.line, 0.25, true)
+	tween(scene.subtitleBacking, 0.25, { BackgroundTransparency = SUBTITLE_BACKING })
 	later(run, cue.hold or 2, function()
 		if run.subtitleToken == token then
 			clearSubtitle(run, PrologueTimeline.SUBTITLE_FADE)
@@ -932,7 +1246,7 @@ local function shatterCup(run: Run)
 				Rotation = rng:NextInteger(0, 90),
 				BackgroundColor3 = if index % 3 == 0 then CRIMSON else Colors.GoldPale,
 				BorderSizePixel = 0,
-				ZIndex = 3,
+				ZIndex = EFFECT_Z,
 			}, scene.throne)
 			local angle = math.rad(rng:NextInteger(200, 340))
 			local reach = rng:NextInteger(50, 170)
@@ -965,7 +1279,7 @@ local function crimsonFlash(run: Run)
 		Rotation = -32,
 		BackgroundColor3 = Colors.GoldPale,
 		BorderSizePixel = 0,
-		ZIndex = 4,
+		ZIndex = EFFECT_Z,
 	}, scene.throne)
 	tween(blade, 0.12, { Size = px(420, 5) }, Enum.EasingStyle.Quint)
 	later(run, 0.12, function()
@@ -1068,7 +1382,7 @@ local function crimsonSky(run: Run)
 	for _ = 1, if run.still then 6 else 18 do
 		local x = rng:NextInteger(0, STAGE.X)
 		local ash = disc(run.scene.crimson, x, rng:NextInteger(-80, 200), rng:NextInteger(3, 7), HALL_DARK, 0.2)
-		ash.ZIndex = 3
+		ash.ZIndex = EFFECT_Z
 		tween(ash, rng:NextNumber(2.4, 3.6), {
 			Position = px(x - rng:NextInteger(30, 120), STAGE.Y + 40),
 		}, Enum.EasingStyle.Linear)
@@ -1096,7 +1410,7 @@ local function heartbeat(run: Run)
 	orb.Size = px(swell + 18, swell + 18)
 	tween(orb, 0.5, { Size = px(swell, swell) }, Enum.EasingStyle.Quad)
 	local ring = disc(scene.rebirth, 640, 500, 60, JADE_LIGHT, 1)
-	ring.ZIndex = 3
+	ring.ZIndex = EFFECT_Z
 	local rim: UIStroke = make("UIStroke", { Color = JADE_LIGHT, Thickness = 3, Transparency = 0.15 }, ring)
 	local reach = 260 + run.heartbeats * 90
 	tween(ring, 0.8, { Size = px(reach, reach) }, Enum.EasingStyle.Quint)
@@ -1217,6 +1531,29 @@ local BEAT_LAYERS: { [string]: { string } } = {
 	handoff = { "TitleCard" },
 }
 
+local function beatSeconds(id: string): number
+	for _, beat in PrologueTimeline.Beats do
+		if beat.id == id then
+			return beat.duration
+		end
+	end
+	return 0
+end
+
+-- Restrained parallax: the panel's planes slide apart a few pixels over its beat, far slowest.
+local function drift(run: Run, beat: string)
+	local panel = PrologueArt.panelForBeat(beat)
+	local layers = if panel then run.scene.planes[panel.layer] else nil
+	if run.still or not layers then
+		return
+	end
+	local seconds = beatSeconds(beat) + 1
+	for name, plane in layers :: { [string]: Frame } do
+		local reach = PrologueArt.DRIFT[string.lower(name)] or 0
+		tween(plane, seconds, { Position = px(-reach, 0) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	end
+end
+
 local function enterBeat(run: Run, beat: string)
 	local scene = run.scene
 	scene.gui:SetAttribute("Beat", beat)
@@ -1231,6 +1568,7 @@ local function enterBeat(run: Run, beat: string)
 	for _, canvas in { scene.palace, scene.throne, scene.crimson, scene.rebirth, scene.title } do
 		canvas.Visible = table.find(wanted, canvas.Name) ~= nil
 	end
+	drift(run, beat)
 end
 
 local function runCue(run: Run, cue: PrologueTimeline.Cue, inkDrops: number): number
