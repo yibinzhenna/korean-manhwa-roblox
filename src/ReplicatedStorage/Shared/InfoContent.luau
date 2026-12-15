@@ -41,6 +41,7 @@ local RebirthPreview = require(ReplicatedStorage.RebirthPreview)
 local SectConfig = require(script.Parent.SectConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
+local StarterDraftConfig = require(script.Parent.StarterDraftConfig)
 local SummoningConfig = require(script.Parent.SummoningConfig)
 local Summons = require(script.Parent.Summons)
 local TowerConfig = require(script.Parent.TowerConfig)
@@ -458,6 +459,22 @@ define("Heroes", function(): Entry
 		tip = `Press Bonds for formations and bonds. A hero's Arts tab studies their technique: +{num(
 			Techniques.MASTERY_POWER * 100
 		)}% power a rank, up to {num(Techniques.MAX_MASTERY)} ranks.`,
+	}
+end)
+
+define("StarterDraft", function(): Entry
+	local maxRerolls = StarterDraftConfig.MAX_REROLLS
+	local epicRate = num(StarterDraftConfig.Rates.Epic or 0)
+	local legendaryRate = num(StarterDraftConfig.Rates.Legendary or 0)
+	return {
+		title = "Starter Draft",
+		what = "A one-time free recruit draft to welcome a standard hero to your sect.",
+		how = {
+			`You get up to {num(maxRerolls)} free rerolls ({epicRate}% Epic, {legendaryRate}% Legendary) and keep one hero.`,
+			"Press Bank Alternate to save your current roll as a backup while you reroll.",
+			"Free rerolls spend no Recruitment Edicts and do not touch Summoning Hall pity.",
+		},
+		tip = "Bank a hero you like before rerolling so you can always recruit either your current roll or your saved alternate.",
 	}
 end)
 

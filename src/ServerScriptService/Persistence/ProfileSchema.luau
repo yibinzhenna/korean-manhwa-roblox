@@ -34,6 +34,7 @@ local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local RedeemConfig = require(ReplicatedStorage.Shared.RedeemConfig)
 local SectConfig = require(ReplicatedStorage.Shared.SectConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
+local StarterDraftConfig = require(ReplicatedStorage.Shared.StarterDraftConfig)
 local StoryActs = require(ReplicatedStorage.Shared.StoryActs)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
@@ -96,6 +97,7 @@ export type Profile = {
 	duels: DuelConfig.SaveData,
 	feats: FeatConfig.SaveData,
 	onboardingStep: number,
+	starterDraft: StarterDraftConfig.SaveData,
 }
 
 local ProfileSchema = {
@@ -167,6 +169,7 @@ function ProfileSchema.createDefault(): Profile
 		duels = DuelConfig.defaultSave(),
 		feats = FeatConfig.defaultSave(),
 		onboardingStep = 0,
+		starterDraft = StarterDraftConfig.createDefault(),
 	}
 end
 
@@ -327,6 +330,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		duels = DuelConfig.sanitize(data.duels, os.time()),
 		feats = FeatConfig.sanitize(data.feats),
 		onboardingStep = 0,
+		starterDraft = StarterDraftConfig.createDefault(),
 	}
 	-- Optional key added without a version bump; missing or invalid data falls back to an empty sect.
 	profile.sect = SectConfig.sanitize(data.sect, profile.characters, profile.realm)
@@ -335,6 +339,11 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	-- Optional onboarding key added without a version bump; missing data starts the guide unless the player
 	-- already cleared Stage 1, who skips it.
 	profile.onboardingStep = OnboardingConfig.sanitize(data.onboardingStep, profile.stages.highestCleared)
+	-- Optional one-time starter recruit draft key; existing saves without it are marked skipped.
+	local isExistingPlayer = profile.stages.highestCleared >= 1
+		or profile.onboardingStep >= OnboardingConfig.DONE
+		or profile.summoning.totalPulls > 0
+	profile.starterDraft = StarterDraftConfig.sanitize(data.starterDraft, isExistingPlayer)
 
 	-- Shop Spirit Stones not yet repaid as Edicts. Marked repaid here and saved with the Edicts, so a load
 	-- that is never saved repays again from the same stored numbers rather than twice.

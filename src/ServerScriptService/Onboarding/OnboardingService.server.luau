@@ -81,6 +81,14 @@ local function grantCoins(player: Player, amount: number)
 	end
 end
 
+local function notifyStarterDraft(eventName: string, player: Player)
+	local bridge = ServerStorage:FindFirstChild("StarterDraftBridge")
+	local event = bridge and bridge:FindFirstChild(eventName)
+	if event and event:IsA("BindableEvent") then
+		event:Fire(player)
+	end
+end
+
 local function finish(player: Player, state: State)
 	local step = OnboardingConfig.getStep(state.step)
 	if not step then
@@ -90,6 +98,9 @@ local function finish(player: Player, state: State)
 		grantCoins(player, step.rewardCoins)
 	end
 	state.step = OnboardingConfig.advance(state.step)
+	if step.id == "welcome" then
+		notifyStarterDraft("OfferDraft", player)
+	end
 end
 
 -- Finishes every server-checked step the player has already satisfied, then publishes.
@@ -128,6 +139,7 @@ local function onAction(player: Player, action: unknown, stepId: unknown)
 	if action == OnboardingConfig.Actions.Skip then
 		state.step = OnboardingConfig.DONE
 		publish(player, state)
+		notifyStarterDraft("SkipDraft", player)
 	elseif action == OnboardingConfig.Actions.Complete then
 		if OnboardingConfig.acceptsReport(state.step, stepId) then
 			finish(player, state)
