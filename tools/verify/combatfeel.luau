@@ -15,6 +15,11 @@ local luau = require("@lune/luau")
 local process = require("@lune/process")
 
 local Feel = luau.load(fs.readFile("src/ReplicatedStorage/Shared/CombatFeel.luau"), { debugName = "CombatFeel" })()
+local Techniques =
+	luau.load(fs.readFile("src/ReplicatedStorage/Shared/Techniques.luau"), { debugName = "Techniques" })()
+local CastStyles = luau.load(fs.readFile("src/StarterPlayer/StarterPlayerScripts/SignatureCastStyles.luau"), {
+	debugName = "SignatureCastStyles",
+})()
 
 local failures: { string } = {}
 local checks = 0
@@ -38,6 +43,51 @@ end
 local PLAY = { reduceMotion = false, gateOpen = true, speed = 1 }
 local STILL = { reduceMotion = true, gateOpen = true, speed = 1 }
 local GATED = { reduceMotion = false, gateOpen = false, speed = 1 }
+
+-- Signature art is selected by the authoritative actor id, technique id and kind.
+local signatures = {
+	lin_mei = { motif = "plum", kind = "strike" },
+	elder_shen = { motif = "taiji", kind = "heal" },
+	tang_lian = { motif = "pear", kind = "sweep" },
+}
+for id, technique in Techniques.ByHero do
+	local style = CastStyles.resolve(id, id, technique.kind, false)
+	local expected = signatures[id]
+	if expected then
+		equal(style and style.motif, expected.motif, `{id} signature motif`)
+		equal(style and style.kind, expected.kind, `{id} signature matches the server technique`)
+		equal(CastStyles.resolve(id, "other", technique.kind, false), nil, `{id} with a different technique id`)
+		equal(CastStyles.resolve(id, id, "stun", false), nil, `{id} with a different kind`)
+		equal(CastStyles.resolve(id, id, technique.kind, true), nil, `{id} as a boss uses the fallback`)
+		if style then
+			local normal = CastStyles.timing(style, 1, false)
+			local fast = CastStyles.timing(style, 3, false)
+			for _, rate in { 1, 3 } do
+				for _, reduceMotion in { false, true } do
+					local timing = CastStyles.timing(style, rate, reduceMotion)
+					check(timing.anticipation >= 0.045 and timing.release >= 0.045, `{id} tells last at {rate}x`)
+					check(timing.anticipation + timing.release < 0.45 / rate, `{id} lands before the next action`)
+					check(timing.impact >= 0.12, `{id} impact stays visible at {rate}x`)
+					equal(timing.move, not reduceMotion, `{id} movement at {rate}x, ReduceMotion={reduceMotion}`)
+					local moving = CastStyles.timing(style, rate, false)
+					equal(
+						timing.anticipation + timing.release,
+						moving.anticipation + moving.release,
+						`{id} impact beat`
+					)
+				end
+			end
+			check(fast.anticipation < normal.anticipation and fast.release < normal.release, `{id} speeds up at 3x`)
+		end
+	else
+		equal(style, nil, `{id} keeps the generic cast`)
+	end
+end
+for id in signatures do
+	check(Techniques.ByHero[id] ~= nil, `{id} has an authoritative technique`)
+end
+equal(CastStyles.resolve(nil, "lin_mei", "strike", false), nil, "missing actor id keeps the generic cast")
+equal(CastStyles.resolve("lin_mei", nil, "strike", false), nil, "missing technique id keeps the generic cast")
 
 -- Tier selection: share of max HP, lifted by crit / skill / kill.
 equal(Feel.tier(blow()), 1, "graze (1% of max HP)")

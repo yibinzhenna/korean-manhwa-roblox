@@ -2061,9 +2061,9 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 	-- Blows are drawn with the feel of a skill when they come from a signature technique.
 	local feelKind: "hit" | "heal" | "skill" = if cast then "skill" elseif action.kind == "heal" then "heal" else "hit"
 	local results: { Techniques.Result } = {}
+	local signature: CombatVFX.SignatureStyle? = nil
+	local signatureTargets: { UDim2 } = {}
 	if cast then
-		-- Qi draws into the caster before the lunge lands. Display only.
-		CombatVFX.qiGathering(actor.home, style)
 		-- A signature technique (a hero's, or a boss unleashing), cast by the server. The event is display
 		-- only: an unknown technique shows nothing, and the results are clamped before anything is drawn.
 		local technique = Techniques.get(action.techniqueId, actor.snapshot.isBoss)
@@ -2093,11 +2093,29 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		end
 		if technique then
 			CombatFeelFX.skill(banner, technique.hanzi, technique.english, style.glyph, facing)
+			signature = CombatVFX.resolveSignature(
+				if fx then fx.heroId else nil,
+				action.techniqueId,
+				technique.kind,
+				actor.snapshot.isBoss
+			)
+			if signature then
+				if signature.kind == "heal" then
+					signatureTargets = marked.heal
+				else
+					for _, hit in action.hits do
+						local view = views[hit.target]
+						if view and view.alive then
+							table.insert(signatureTargets, view.home)
+						end
+					end
+				end
+			end
 			if #marked.interrupt > 0 then
 				-- The stun staggered a boss gathering force: its seal shatters (it will gather again).
 				CombatFeelFX.flourish("interrupt", marked.interrupt, facing)
 				CombatFeelFX.stamp("broken")
-			else
+			elseif not signature then
 				CombatFeelFX.flourish(technique.kind, marked[technique.kind] or {}, facing)
 				if resisted then
 					-- Steadfast (抗): the stun did not take.
@@ -2105,9 +2123,11 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 				end
 			end
 		end
+		if not signature then
+			CombatVFX.qiGathering(actor.home, style)
+		end
 	end
-	local target = if action.kind == "heal" then nil else firstTarget
-	lunge(actor, target, function(): number
+	local function land(): number
 		local hold = 0
 		local crit = if fx then fx.crit else false
 		if action.kind ~= "heal" and #action.hits > 0 then
@@ -2126,6 +2146,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 				hits = hits,
 				crit = crit,
 				ultimate = feelKind == "skill",
+				signature = signature ~= nil,
 			})
 		end
 		-- Which of these hits fell a unit, and whether that ends the fight (a boss, or the last of a side).
@@ -2175,7 +2196,14 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		applyMeters()
 		refreshBars()
 		return hold
-	end)
+	end
+	if signature then
+		CombatVFX.playSignature(signature, actor.container, actor.home, facing, signatureTargets, function()
+			land()
+		end)
+	else
+		lunge(actor, if action.kind == "heal" then nil else firstTarget, land)
+	end
 end
 
 local function onEnd(payload: BattleRemotes.EndPayload)
