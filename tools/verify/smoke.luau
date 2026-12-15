@@ -2178,6 +2178,173 @@ for path, panel in expect.buttonOpens do
 end
 checkPanels("after panel buttons", nil)
 
+phase("arena navigation")
+do
+	local where = "arena navigation"
+	local arena = childPath(playerGui, "MurimArena/Root")
+	local nav = arena and childPath(arena, "BottomNav")
+	local more = nav and childPath(nav, "More")
+	local tutorialStages = nav and childPath(nav, "Story")
+	local nextStep = nav and childPath(nav, "Storyline/NextStep")
+	local dock = findGui("MurimDock")
+	local board = dock and childPath(dock, "Board")
+	local stages = board and childPath(board, "StagesButton")
+	local dismiss = dock and childPath(dock, "Backdrop")
+	if not (more and tutorialStages and nextStep and board and stages and dismiss) then
+		fail(where, "missing the primary rail, next step, tutorial shortcut, or More menu")
+	else
+		local previousStep = player:GetAttribute("OnboardingStep")
+		local function setStep(step: number?)
+			asClient(function()
+				METHODS.SetAttribute(player, "OnboardingStep", step)
+			end)
+			ltask.wait(SETTLE)
+		end
+
+		local function checkRail(buttons: { any })
+			for index, button in buttons do
+				local box = layoutOf(button)
+				if
+					box.x < SAFE_SIDE - 0.5
+					or box.x + box.w > VIEW_W - SAFE_SIDE + 0.5
+					or box.y < 0
+					or box.y + box.h > VIEW_H - SAFE_BOTTOM + 0.5
+					or (VIEW_W <= 1024 and classIsA(S[button].class, "GuiButton") and (box.w < 43.9 or box.h < 43.9))
+				then
+					fail(where, `{button.Name} does not fit the safe navigation rail`)
+				end
+				for otherIndex = index + 1, #buttons do
+					local other = layoutOf(buttons[otherIndex])
+					if
+						box.x < other.x + other.w - 0.5
+						and other.x < box.x + box.w - 0.5
+						and box.y < other.y + other.h - 0.5
+						and other.y < box.y + box.h - 0.5
+					then
+						fail(where, `{button.Name} overlaps {buttons[otherIndex].Name}`)
+					end
+				end
+			end
+		end
+
+		setStep(999)
+		if not isShown(nextStep) or isShown(board) or isShown(tutorialStages) then
+			fail(
+				where,
+				"returning players should see only the Storyline recommendation, not the tutorial shortcut or dock"
+			)
+		end
+		local buttons = { more }
+		for _, route in
+			{
+				{ "BottomNav/Storyline", "Storyline" },
+				{ "BottomNav/Heroes", "Heroes" },
+				{ "Summon", "SummoningHall" },
+				{ "BottomNav/Today", "Agenda" },
+			}
+		do
+			local button = childPath(arena, route[1])
+			if not button or not isShown(button) then
+				fail(where, `missing visible button for {route[2]}`)
+				continue
+			end
+			table.insert(buttons, button)
+			press(button)
+			checkPanels(where, route[2])
+			if isShown(nextStep) then
+				fail(where, "recommendation remains visible under a panel")
+			end
+			press(button)
+			checkPanels(where, nil)
+		end
+
+		local guiService = game:GetService("GuiService")
+		asClient(function()
+			guiService.SelectedObject = more
+		end)
+		press(more)
+		if not isShown(board) or not isShown(stages) or isShown(nextStep) or guiService.SelectedObject ~= stages then
+			fail(where, "opening More did not reveal its routes and move focus off the primary rail")
+		end
+		checkPanels(where, nil)
+		press(dismiss)
+		if isShown(board) or guiService.SelectedObject ~= more then
+			fail(where, "closing More did not restore focus")
+		end
+		press(more)
+		press(stages)
+		checkPanels(where, "Story")
+		if isShown(board) then
+			fail(where, "More remained visible after opening Farm Stages")
+		end
+		asClient(function()
+			guiService.SelectedObject = nil
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
+		checkPanels(where, nil)
+
+		setStep(5) -- open_story
+		if isShown(nextStep) or not isShown(tutorialStages) then
+			fail(where, "the stage tutorial should replace the Storyline recommendation with its existing focus target")
+		end
+		if LAYOUT then
+			table.insert(buttons, tutorialStages)
+			table.insert(buttons, childPath(arena, "Controls"))
+			table.insert(buttons, childPath(arena, "AudioToggle"))
+			checkRail(buttons)
+		end
+		press(tutorialStages)
+		checkPanels(where, "Story")
+		press(tutorialStages)
+		checkPanels(where, nil)
+		setStep(previousStep)
+
+		if LAYOUT then
+			local wallet = childPath(arena, "Wallet")
+			local walletBox = layoutOf(wallet)
+			local challenge = layoutOf(childPath(arena, "StagePanel/ChallengeBoss"))
+			local nearChallenge = walletBox.x < challenge.x + challenge.w - 0.5
+				and walletBox.y < challenge.y + challenge.h - 0.5
+				and challenge.y < walletBox.y + walletBox.h - 0.5
+			if nearChallenge or walletBox.x + walletBox.w > VIEW_W - SAFE_SIDE + 0.5 then
+				fail(where, "wallet overlaps the boss challenge or extends beyond the safe edge")
+			end
+			local value: any = nil
+			for _, pill in METHODS.GetChildren(wallet) do
+				if S[pill].class == "Frame" and pill.LayoutOrder == 3 then
+					value = childPath(pill, "Value")
+					break
+				end
+			end
+			if not value then
+				fail(where, "Spirit Iron has no balance label")
+			else
+				local abbreviated = false
+				local previous = player:GetAttribute("MurimSpiritIron")
+				local watch = value:GetPropertyChangedSignal("Text"):Connect(function()
+					abbreviated = abbreviated or value.Text == "1.0T"
+				end)
+				asClient(function()
+					METHODS.SetAttribute(player, "MurimSpiritIron", 1e12)
+				end)
+				waitUntil(SETTLE, function()
+					return abbreviated
+				end)
+				watch:Disconnect()
+				if not abbreviated or layoutOf(value).w < 50 then
+					fail(where, `Spirit Iron never fit the trillion balance in its {layoutOf(value).w}px label`)
+				end
+				asClient(function()
+					if player:GetAttribute("MurimSpiritIron") == 1e12 then
+						METHODS.SetAttribute(player, "MurimSpiritIron", previous)
+					end
+				end)
+			end
+		end
+	end
+end
+
 phase("buttons")
 local pressed = 0
 for _ = 1, 3 do
