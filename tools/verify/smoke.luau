@@ -2335,6 +2335,13 @@ do
 			if PHONE and window and window.CanvasPosition.Y ~= 0 then
 				fail(where, "new results kept a phone scroll offset that can hide Skip Reveal")
 			end
+			if PHONE then
+				local duplicate = METHODS.FindFirstChild(grid, "Card3")
+				local progress = duplicate and METHODS.FindFirstChild(duplicate, "ShardProgress", true)
+				if not progress or progress.AbsoluteSize.Y < renderedText(progress) or renderedText(progress) < 15 then
+					fail(where, "duplicate shard progress has no room for a readable line")
+				end
+			end
 			checkLayout(where, "SummoningHall", gui)
 			local normal = visibleCards()
 			local normalSummary = summary.Text

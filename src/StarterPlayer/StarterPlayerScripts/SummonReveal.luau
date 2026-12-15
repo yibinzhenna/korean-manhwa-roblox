@@ -22,8 +22,8 @@ local Colors = UITheme.Colors
 local Faces = UITheme.Faces
 local TextSize = UITheme.TextSize
 local GAP = 10
-local CARD_HEIGHT = 196
-local SOLO_HEIGHT = 328
+local CARD_HEIGHT = 204
+local SOLO_HEIGHT = 336
 local EDGE = 12
 
 local function make(class: string, parent: Instance, properties: { [string]: any }): any
@@ -130,7 +130,7 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 
 	local window = panel(sheet, if high then tint:Lerp(Colors.Ink, 0.40) else Colors.ParchmentDeep, {
 		Position = UDim2.fromOffset(3, 25),
-		Size = UDim2.new(1, -6, 1, if solo then -130 else -115),
+		Size = UDim2.new(1, -6, 1, if solo then -138 else -123),
 		ClipsDescendants = true,
 	})
 	if high then
@@ -193,7 +193,7 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		})
 	end
 
-	local footer = if solo then 102 else 87
+	local footer = if solo then 110 else 95
 	label(sheet, if hero then hero.name else pull.heroId, {
 		Name = "HeroName",
 		Position = UDim2.new(0, 3, 1, -footer),
@@ -208,10 +208,10 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		TextSize = TextSize.Caption,
 		TextColor3 = Colors.InkSoft,
 	})
-	panel(sheet, tint, { Position = UDim2.new(0.08, 0, 1, -29), Size = UDim2.new(0.84, 0, 0, 1) })
+	panel(sheet, tint, { Position = UDim2.new(0.08, 0, 1, -37), Size = UDim2.new(0.84, 0, 0, 1) })
 	label(sheet, if pull.isNew then "New recruit" else `+{pull.shardsGained} shards`, {
-		Position = UDim2.new(0, 3, 1, -27),
-		Size = UDim2.new(1, -6, 0, if pull.isNew then 24 else 16),
+		Position = UDim2.new(0, 3, 1, -36),
+		Size = UDim2.new(1, -6, 0, if pull.isNew then 36 else 18),
 		FontFace = Faces.Button,
 		TextSize = TextSize.Caption,
 		TextColor3 = if pull.isNew then Colors.Cinnabar else Colors.Ink,
@@ -222,8 +222,9 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 			sheet,
 			if cost then `{pull.shardsOwned}/{cost} to {pull.stars + 1}★` else `{HeroRoster.MAX_STARS}★ max`,
 			{
-				Position = UDim2.new(0, 3, 1, -12),
-				Size = UDim2.new(1, -6, 0, 12),
+				Name = "ShardProgress",
+				Position = UDim2.new(0, 3, 1, -18),
+				Size = UDim2.new(1, -6, 0, 18),
 				TextColor3 = Colors.InkSoft,
 				TextSize = TextSize.Caption,
 			}
