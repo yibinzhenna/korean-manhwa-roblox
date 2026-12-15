@@ -442,6 +442,7 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 
 		modifyDamage = function(actor: Unit, target: Unit, amount: number, isSkill: boolean): number
 			local mult = 1.0
+			local wardDamage = 0
 
 			if actor.side == "ally" then
 				local owned = pstate.byOwner[actor.uid]
@@ -457,6 +458,8 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 							-- Techniques.resolve already used target.def; scale by the ignore-DEF ratio.
 							local reducedDef = target.def * (1 - p.value)
 							mult *= (actor.atk + target.def) / math.max(1, actor.atk + reducedDef)
+						elseif p.effect == "ward_damage" and p.value then
+							wardDamage = math.max(wardDamage, p.value)
 						elseif p.effect == "execute_below" and p.value then
 							local hpRatio = target.hp / math.max(1, target.maxHp)
 							if hpRatio < p.value then
@@ -472,6 +475,7 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 			end
 
 			local adjusted = amount * mult
+			adjusted += math.min(target.shield, math.floor(adjusted * wardDamage))
 
 			if target.side == "ally" then
 				local reduce = 0

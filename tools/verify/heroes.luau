@@ -5,10 +5,10 @@
 	  lune run tools/verify/heroes.luau          checks
 	  lune run tools/verify/heroes.luau --odds   also print the summon chance of every hero
 
-	Roster: 21 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
+	Roster: 23 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
 	Each hero has a technique (names match), a sprite (uploaded, or drawn by Shared/HeroPixelSprites) and
 	bond traits that a bond actually counts. Summoning: the tier rates are unchanged and sum to 100, every
-	hero is in its own tier's pool with an equal share, and a long run of summons lands on those shares.
+	standard hero is in its own tier's pool with an equal share, and a long run of summons lands on those shares.
 	Arc IV: Mei Lan (Legendary, heal + ward), Ah Yu (Epic, stun, cannot be stunned), Bai Wuchen (Epic, strike),
 	the Witness and Keeper bond, and no hero id written into ProfileSchema.
 ]]
@@ -73,7 +73,7 @@ local function equal(actual: any, expected: any, what: string)
 end
 
 -- Roster ------------------------------------------------------------------------------------------
-local ROSTER_SIZE = 21
+local ROSTER_SIZE = 23
 local POOLS = { Rare = 5, Epic = 7, Legendary = 5, Mythic = 4 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
@@ -106,8 +106,10 @@ for _, hero in HeroRoster.Heroes do
 	check(HEADGEAR[hero.visual.headgear] ~= nil, `{id}: unknown headgear {hero.visual.headgear}`)
 	local stats = HeroRoster.computeStats(id, 1, 1)
 	check(stats.ATK > 0 and stats.HP > 0 and HeroRoster.computeCP(stats) > 0, `{id}: stats at Lv 1`)
-	pools[hero.rarity] = pools[hero.rarity] or {}
-	table.insert(pools[hero.rarity], id)
+	if not HeroRoster.isLimitedExclusive(id) then
+		pools[hero.rarity] = pools[hero.rarity] or {}
+		table.insert(pools[hero.rarity], id)
+	end
 
 	-- Technique: one per hero, same names as the roster shows.
 	local technique = Techniques.get(id)
@@ -183,10 +185,45 @@ for key, sprite in HeroPixelSprites.Sprites do
 	check(runs <= 700, `{key}: {runs} runs to draw`)
 	check(sprite.aura ~= nil, `{key}: no aura colour`)
 end
-equal(pixelSprites, 3, "pixel sprites")
+equal(pixelSprites, 5, "pixel sprites")
 check(not HeroPixelSprites.has("Mei Lan") and not HeroPixelSprites.has(nil), "pixel sprites answer to a display name")
 for _, path in { `{ROOT}/Shared/HeroPixelSprites.luau`, `{ROOT}/HeroRoster.luau`, `{ROOT}/BondConfig.luau` } do
 	check(string.find(fs.readFile(path), "rbxassetid", 1, true) == nil, `{path} names an asset id`)
+end
+
+-- Limited heroes ----------------------------------------------------------------------------------
+do
+	local expected = { luo_jing = "ward_damage", qiao_ren = "guard_backline" }
+	equal(#HeroRoster.EXCLUSIVE_IDS, 2, "exclusive hero count")
+	check(not HeroRoster.isLimitedExclusive(nil), "nil is not a limited hero")
+	check(not HeroRoster.isLimitedExclusive("missing"), "unknown id is not a limited hero")
+	check(not HeroRoster.isLimitedExclusive("lin_mei"), "standard hero is not limited")
+
+	local low, high = math.huge, 0
+	for _, id in pools.Legendary do
+		local cp = HeroRoster.computeCP(HeroRoster.computeStats(id, 1, 1))
+		low, high = math.min(low, cp), math.max(high, cp)
+	end
+	for id, effect in expected do
+		local hero = HeroRoster.getHero(id)
+		check(hero and hero.availability == "limited" and hero.rarity == "Legendary", `{id}: limited Legendary`)
+		check(hero and hero.passives[1].effect == effect, `{id}: tactical passive`)
+		check(HeroRoster.isLimitedExclusive(id) and table.find(HeroRoster.EXCLUSIVE_IDS, id), `{id}: exclusive id`)
+		check(HeroPixelSprites.has(id), `{id}: own pixel sprite`)
+		local cp = HeroRoster.computeCP(HeroRoster.computeStats(id, 1, 1))
+		check(cp >= low and cp <= high, `{id}: CP {cp} outside Legendary peer range {low}..{high}`)
+		check(not table.find(HeroRoster.STARTERS, id), `{id}: not a starter`)
+		check(not table.find(SummoningConfig.wishPool(), id), `{id}: omitted from Wish pool`)
+		check(not SummoningConfig.isValidWish(id), `{id}: cannot be set as a Wish`)
+		equal(SummoningConfig.sanitize({ wish = id }, 0).wish, "", `{id}: saved exclusive Wish is dropped`)
+	end
+
+	local server = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
+	local picker = string.match(server, "local function pickWeightedHero(.-)local function isSlot") or ""
+	check(
+		string.find(picker, "not HeroRoster.isLimitedExclusive(def.id) and filter(def.id)", 1, true) ~= nil,
+		"shared recruit and archive picker excludes limited heroes"
+	)
 end
 
 -- Arc IV heroes ---------------------------------------------------------------------------------------
@@ -396,6 +433,7 @@ do
 	local seenInCycle: { [string]: number } = {}
 	for weekId = 3000, 3000 + eligible - 1 do
 		local id = SummoningConfig.featuredFor(weekId) :: string
+		check(not HeroRoster.isLimitedExclusive(id), `week {weekId} favours an exclusive hero`)
 		local hero = HeroRoster.getHero(id)
 		check(
 			hero ~= nil and table.find(SummoningConfig.FEATURED_RARITIES, hero.rarity) ~= nil,
@@ -521,6 +559,9 @@ do
 		byRarity[roll.rarity] = (byRarity[roll.rarity] or 0) + 1
 	end
 	local odds = table.find(process.args, "--odds") ~= nil
+	for _, id in HeroRoster.EXCLUSIVE_IDS do
+		check(byHero[id] == nil, `{id} appeared in standard summons`)
+	end
 	for _, rarityId in HeroRoster.RarityOrder do
 		local rate = RATES[rarityId] / 100
 		local measured = (byRarity[rarityId] or 0) / ROLLS

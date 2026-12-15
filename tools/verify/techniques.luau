@@ -74,7 +74,7 @@ do
 		check(technique.english == english, `{id}: english name differs from HeroRoster "{english}"`)
 	end
 end
-check(heroCount == 21, `only {heroCount} heroes were read from HeroRoster`)
+check(heroCount == 23, `only {heroCount} heroes were read from HeroRoster`)
 for _, template in BattleConfig.StarterSquad do
 	check(Techniques.get(template.id) ~= nil, `starter {template.id} has no technique`)
 end
@@ -180,6 +180,22 @@ for id, technique in Techniques.ByHero do
 		end
 	end
 	check(#Techniques.resolve(technique, allies[1], {}, {}, seeded(1)) == 0, `{id}: results with nobody on the field`)
+end
+
+do
+	local allies, enemies = party()
+	local sweep = Techniques.ByHero.luo_jing
+	local ward = Techniques.ByHero.qiao_ren
+	check(sweep.kind == "sweep" and sweep.power == 0.65, "Eight Gates Unsealed is a low-power sweep")
+	local results = Techniques.resolve(ward, allies[1], allies, enemies, seeded(7))
+	check(ward.kind == "shield" and #results == 2, "River Holds the Line wards every living ally")
+	for index, target in { allies[1], allies[3] } do
+		local result = results[index]
+		check(
+			result and result.targetId == target.uid and result.shield == math.floor(allies[1].atk * 1.05),
+			`River Holds the Line gives {target.uid} a ward worth 105% of caster ATK`
+		)
+	end
 end
 
 -- Client-side sanitiser: clamps, drops junk, never throws.

@@ -3509,16 +3509,19 @@ do
 	local where = "arc iv heroes"
 	local ARC_IV = { "mei_lan", "ah_yu", "wuchen" }
 	local assetsModule = findPath(game, "ReplicatedStorage/HeroSpriteAssets")
+	local rosterModule = findPath(game, "ReplicatedStorage/HeroRoster")
 	local bridge = findPath(game, "ServerStorage/HeroLineupBridge/GrantSummons")
 	if SKIP_SERVER.HeroLineupService then
 		-- The hero server is down in this run: there is no roster to grant into or draw.
-	elseif not (assetsModule and bridge) then
-		fail(where, "HeroSpriteAssets or HeroLineupBridge.GrantSummons is missing")
+	elseif not (assetsModule and rosterModule and bridge) then
+		fail(where, "HeroSpriteAssets, HeroRoster, or HeroLineupBridge.GrantSummons is missing")
 	else
 		local assets: any = nil
+		local rosterSize = 0
 		local built: { [string]: any } = {}
 		asClient(function()
 			assets = requireModule(assetsModule)
+			rosterSize = #requireModule(rosterModule).Heroes
 			for _, id in ARC_IV do
 				built[id] = assets.CreateHeroFigure(id, "MountHua", { zIndex = 4 })
 				built[id .. ":locked"] = assets.CreateHeroFigure(id, "MountHua", { locked = true })
@@ -3600,7 +3603,7 @@ do
 			fail(where, "GrantSummons accepted a boss id as a hero")
 		end
 
-		-- The Heroes panel draws all three (owned or as silhouettes) and counts 21.
+		-- The Heroes panel draws all three (owned or as silhouettes) and counts the full roster.
 		METHODS.SetAttribute(player, "ActivePanel", "Heroes")
 		ltask.wait(0.3)
 		-- An earlier phase may have left a sect filter on: press "All" so every card is on the grid.
@@ -3627,7 +3630,7 @@ do
 			if
 				S[inst].class == "TextLabel"
 				and string.find(inst.Text, "Owned", 1, true)
-				and string.find(inst.Text, "/ 21", 1, true)
+				and string.find(inst.Text, `/ {rosterSize}`, 1, true)
 			then
 				ownedOfAll = true
 			end
@@ -3638,7 +3641,7 @@ do
 			end
 		end
 		if not ownedOfAll then
-			fail(where, "the Heroes panel does not count the roster as 21")
+			fail(where, `the Heroes panel does not count the roster as {rosterSize}`)
 		end
 		METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		ltask.wait(0.1)
