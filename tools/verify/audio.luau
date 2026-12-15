@@ -131,6 +131,66 @@ check(hit.minInterval >= 0.1 and hit.maxVoices <= 2, "sword_hit needs a cooldown
 local crit = AudioConfig.Cues.crit_hit
 check(crit.pitch < hit.pitch and crit.volume > hit.volume, "crit_hit must be lower and louder than sword_hit")
 
+local FOLEY = {
+	"ui_click",
+	"scroll_open",
+	"ui_confirm",
+	"loot_collect",
+	"seal_stamp",
+	"prologue_ink_drop",
+	"prologue_cup_shatter",
+	"prologue_blade",
+	"prologue_paper_tear",
+	"prologue_heartbeat",
+	"prologue_title_slam",
+	"thunder",
+}
+local foleyIds: { [string]: boolean } = {}
+for _, name in FOLEY do
+	local settings = AudioConfig.Cues[name]
+	local id = if settings then AudioConfig.normalizeId(settings.id) else nil
+	check(id ~= nil and not foleyIds[id], `{name} needs its own default sample in the foley pack`)
+	if id then
+		foleyIds[id] = true
+		check(settings.arena == (name == "thunder"), `{name} has the wrong intro gate behavior`)
+		check(settings.minInterval > 0, `{name} needs a cooldown`)
+		if name ~= "ui_click" then
+			check(settings.maxVoices == 1, `{name} must not overlap itself`)
+		end
+	end
+end
+
+local clickId = AudioConfig.Cues.ui_click.id
+local scrollId = AudioConfig.Cues.scroll_open.id
+local overrideId = "rbxasset://sounds/unsheath.wav"
+local function scrollOverride(name: string): string?
+	return if name == "scroll_open" then overrideId else nil
+end
+local _, overridden = AudioConfig.resolve("scroll_open", scrollOverride, function(id)
+	return id == overrideId
+end)
+check(#overridden == 1 and overridden[1] == overrideId, "a loaded override should win")
+local _, defaultIds = AudioConfig.resolve("scroll_open", scrollOverride, function(id)
+	return id == scrollId
+end)
+check(#defaultIds == 1 and defaultIds[1] == scrollId, "an unavailable override should use the loaded default")
+local loot, fallbackIds = AudioConfig.resolve("loot_collect", nil, function(id)
+	return id == clickId
+end)
+check(
+	#fallbackIds == 1 and fallbackIds[1] == clickId,
+	"a failed loot sample and confirmation ping should fall back to click"
+)
+check(loot == AudioConfig.Cues.loot_collect, "fallback must keep the asking cue's mix and limits")
+local thunder, silent = AudioConfig.resolve("thunder", nil, function()
+	return false
+end)
+check(thunder.arena and #silent == 0, "unavailable thunder should stay silent and gated")
+local _, loadedHits = AudioConfig.resolve("sword_hit", nil, function(id)
+	return id == hitIds[2]
+end)
+check(#loadedHits == 1 and loadedHits[1] == hitIds[2], "a loaded variant should play when the primary is unavailable")
+
 local bgm = AudioConfig.BGM
 check(bgm.volume >= 0.3 and bgm.volume <= 0.4, "BGM volume must sit at 0.3-0.4")
 check(bgm.fadeSeconds == 2, "BGM must crossfade in over 2s")

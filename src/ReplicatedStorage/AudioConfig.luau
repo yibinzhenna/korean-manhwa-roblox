@@ -5,9 +5,9 @@
 	AudioManager.client. Any client script can request a cue with `AudioConfig.cue("sword_hit")`, which
 	fires the local BindableEvent ReplicatedStorage.MurimAudioCue; unknown names are ignored.
 
-	Asset ids: `id` accepts "rbxassetid://123", "rbxasset://sounds/x.wav" or a bare number; an empty or
-	malformed id falls back along `fallback` (or stays silent). To swap in uploaded sounds without code,
-	put a Sound named after a cue (or "bgm") in SoundService.MurimAudio; its SoundId and Volume win.
+	Asset ids: `id` accepts "rbxassetid://123", "rbxasset://sounds/x.wav" or a bare number; a missing or
+	unavailable id falls back along `fallback` (or stays silent). To swap in uploaded sounds without code,
+	put a Sound named after a cue (or "bgm") in SoundService.MurimAudio; a loaded override takes precedence.
 	AudioManager preloads every id once and silently disables any that fail to load.
 
 	Background music: BGM.id loops softly in the Music SoundGroup. If it is empty or fails to load,
@@ -128,6 +128,26 @@ AudioConfig.Library = {
 		creator = "ProSoundEffects",
 	},
 	Gong = { id = 9114630450, name = "Gong Hit Resonant Trail 3 (SFX)", creator = "ProSoundEffects" },
+	WaterDrop = { id = 9120519525, name = "Water Drip Into Wood Bowl Light Blip 6 (SFX)", creator = "ProSoundEffects" },
+	GlassShard = { id = 9114032006, name = "Debris Glass 3 (SFX)", creator = "ProSoundEffects" },
+	PaperRip = {
+		id = 9125724621,
+		name = "Paper Tear Fast Harsh Rip Rustling Movement  (SFX)",
+		creator = "ProSoundEffects",
+	},
+	LowThump = { id = 9119872797, name = "Synth Whomps 8 (SFX)", creator = "ProSoundEffects" },
+	ThunderCrack = {
+		id = 9126082854,
+		name = "Synth Thunder Cracks Individual Explosion Bo (SFX)",
+		creator = "ProSoundEffects",
+	},
+	ScrollUnroll = { id = 9117231544, name = "Paper Scroll Unroll Handle 3 (SFX)", creator = "ProSoundEffects" },
+	CoinDrop = {
+		id = 9125445376,
+		name = "Coins Drop 3 Inch Medallions Metal Hits To W (SFX)",
+		creator = "ProSoundEffects",
+	},
+	SealStamp = { id = 9119907907, name = "Table Hit Hand Smacks On Wood Table 1 (SFX)", creator = "ProSoundEffects" },
 	-- "Simple and atmospheric plucked guzheng track (single instrument)", 88s, instrumental.
 	Guzheng = { id = 1837116223, name = "Guzheng", creator = "APMOfficial" },
 } :: { [string]: Asset }
@@ -192,7 +212,13 @@ end
 
 AudioConfig.Cues = {
 	ui_click = cue("rbxasset://sounds/clickfast.wav", 0.22, 0.06, 2),
-	scroll_open = cue("", 0.2, 0.25, 1, { fallback = "ui_click", pitch = 0.82 }),
+	scroll_open = cue(asset("ScrollUnroll"), 0.16, 0.35, 1, { fallback = "ui_click", pitch = 1.2, jitter = false }),
+	ui_confirm = cue("rbxasset://sounds/electronicpingshort.wav", 0.16, 0.25, 1, {
+		fallback = "ui_click",
+		pitch = 0.9,
+		jitter = false,
+	}),
+	seal_stamp = cue(asset("SealStamp"), 0.22, 0.35, 1, { fallback = "ui_click", pitch = 0.88, jitter = false }),
 	-- Steel on steel: three takes, pitch 0.92-1.08. At most two ring at once and one starts per 0.12s, so
 	-- a full squad landing together reads as a clash, not a wall of noise.
 	sword_hit = cue(asset("SaberClashA"), 0.3, 0.12, 2, {
@@ -209,22 +235,17 @@ AudioConfig.Cues = {
 	}),
 	boss_clear = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.88, jitter = false, arena = true }),
 	summon_reveal = cue("rbxasset://sounds/unsheath.wav", 0.26, 0.15, 2),
-	loot_collect = cue("", 0.24, 0.4, 1, { fallback = "ui_click", pitch = 1.18 }),
+	loot_collect = cue(asset("CoinDrop"), 0.22, 0.4, 1, { fallback = "ui_confirm", pitch = 1.12, jitter = false }),
 	breakthrough = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.8, jitter = false, arena = true }),
 	gong = cue(asset("Gong"), 0.34, 1.5, 1, { jitter = false, arena = true }),
 	crit_impact = cue(asset("ShieldClang"), 0.2, 0.25, 1, { pitch = 0.9, arena = true }),
-	-- TODO(audio): no verified fit yet (library thunder has 0.4-1.5s of lead-in before the crack, which
-	-- lags the lightning flash). Id 0 is silent (normalizeId rejects it) and has no fallback; paste a
-	-- short "thunder crack" id here or author a Sound named "thunder" in SoundService.MurimAudio.
-	thunder = cue("0", 0.3, 0.35, 2, { pitch = 0.92, arena = true }),
-	-- TODO(audio): prologue cinematic hooks (see Shared/PrologueTimeline.Sfx). Id 0 = silent until a real
-	-- asset id is pasted here or a Sound of the same name is authored in SoundService.MurimAudio.
-	prologue_ink_drop = cue("0", 0.22, 0.2, 1, { jitter = false }), -- TODO: one water/ink drop
-	prologue_cup_shatter = cue("0", 0.3, 0.5, 1, { jitter = false }), -- TODO: porcelain cup shattering
-	prologue_blade = cue("0", 0.3, 0.5, 1, { jitter = false }), -- TODO: single blade strike / stab
-	prologue_paper_tear = cue("0", 0.3, 0.5, 1, { jitter = false }), -- TODO: long paper tear
-	prologue_heartbeat = cue("0", 0.28, 0.3, 1, { jitter = false }), -- TODO: one low heartbeat thump
-	prologue_title_slam = cue("0", 0.34, 1, 1, { jitter = false }), -- TODO: taiko / gong hit for the title
+	thunder = cue(asset("ThunderCrack"), 0.24, 1.2, 1, { pitch = 1.15, jitter = false, arena = true }),
+	prologue_ink_drop = cue(asset("WaterDrop"), 0.32, 0.2, 1, { jitter = false }),
+	prologue_cup_shatter = cue(asset("GlassShard"), 0.24, 0.5, 1, { jitter = false }),
+	prologue_blade = cue(asset("SaberClashA"), 0.3, 0.5, 1, { fallback = "summon_reveal", jitter = false }),
+	prologue_paper_tear = cue(asset("PaperRip"), 0.24, 0.5, 1, { fallback = "scroll_open", jitter = false }),
+	prologue_heartbeat = cue(asset("LowThump"), 0.26, 0.3, 1, { jitter = false, pitch = 0.85 }),
+	prologue_title_slam = cue(asset("Gong"), 0.32, 1, 1, { fallback = "seal_stamp", jitter = false }),
 } :: { [string]: Cue }
 
 function AudioConfig.normalizeId(value: unknown): string?
@@ -254,9 +275,13 @@ function AudioConfig.clampVolume(value: unknown): number
 	return math.clamp(value, 0, AudioConfig.MAX_VOLUME)
 end
 
--- Follows the fallback chain until a step with a usable id is found. Returns the asking cue's own
--- settings and every id of that step (its `id`, then its `variants`); an override replaces them all.
-function AudioConfig.resolve(name: string, override: ((string) -> string?)?): (Cue?, { string })
+-- Returns the asking cue's settings and the first available set of ids. A loaded override wins
+-- at each step; unavailable ids are skipped without changing the asking cue's mix or limits.
+function AudioConfig.resolve(
+	name: string,
+	override: ((string) -> string?)?,
+	isAvailable: ((string) -> boolean)?
+): (Cue?, { string })
 	local settings = AudioConfig.Cues[name]
 	if not settings then
 		return nil, {}
@@ -273,14 +298,14 @@ function AudioConfig.resolve(name: string, override: ((string) -> string?)?): (C
 		if not entry then
 			break
 		end
-		local overridden = if override then override(step) else nil
-		if overridden then
+		local overridden = if override then AudioConfig.normalizeId(override(step)) else nil
+		if overridden and (not isAvailable or isAvailable(overridden)) then
 			return settings, { overridden }
 		end
 		local ids: { string } = {}
 		for _, value in { entry.id, table.unpack(entry.variants) } do
 			local id = AudioConfig.normalizeId(value)
-			if id then
+			if id and (not isAvailable or isAvailable(id)) then
 				table.insert(ids, id)
 			end
 		end
