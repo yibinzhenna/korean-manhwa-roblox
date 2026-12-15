@@ -6,7 +6,6 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
-local StoryActs = require(ReplicatedStorage.Shared.StoryActs)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
@@ -33,7 +32,6 @@ type StoryEconomyState = {
 local STATE_VERSION = 1
 
 local RATE_LIMITS = {
-	[StoryEconomyNet.ClearEpisode] = 1.0,
 	[StoryEconomyNet.UpgradeGear] = 0.2,
 	[StoryEconomyNet.BuyShopItem] = 0.4,
 	[StoryEconomyNet.StoryEconomySync] = 1.0,
@@ -222,60 +220,6 @@ local function passRateLimit(player: Player, action: string): boolean
 	end
 	times[action] = now
 	return true
-end
-
-local function onClearEpisode(player: Player, episodeId: unknown)
-	local state = playerStates[player]
-	if not state or typeof(episodeId) ~= "string" then
-		return
-	end
-	if not passRateLimit(player, StoryEconomyNet.ClearEpisode) then
-		return
-	end
-
-	local episode = StoryActs.getEpisode(episodeId)
-	if not episode then
-		return
-	end
-	if not StoryActs.isUnlocked(state.clearedEpisodes, episode.id) then
-		notify(player, "error", "Sealed Path", "Clear the previous episode first.")
-		return
-	end
-
-	local label = `Act {episode.actNumber} · Episode {episode.episodeNumber}`
-	if state.powerRating < episode.recommendedPower then
-		notify(
-			player,
-			"defeat",
-			"Defeated",
-			`{label} requires {episode.recommendedPower} power (you have {state.powerRating}). Refine your gear.`
-		)
-		return
-	end
-
-	local priorClears = state.clearedEpisodes[episode.id] or 0
-	state.clearedEpisodes[episode.id] = priorClears + 1
-
-	if priorClears == 0 then
-		state.coins += episode.firstClearCoins
-		state.gems += episode.firstClearGems
-		local rewardText = `+{episode.firstClearCoins} Coins, +{episode.firstClearGems} Gems`
-
-		local actKey = `act{episode.actNumber}`
-		local act = StoryActs.getAct(episode.actNumber)
-		if act and not state.clearedActs[actKey] and StoryActs.isActCleared(state.clearedEpisodes, act.actNumber) then
-			state.clearedActs[actKey] = true
-			state.gems += act.actClearGems
-			rewardText ..= ` · Act complete: +{act.actClearGems} Gems`
-		end
-
-		notify(player, "victory", "Victory", `{label} first clear. {rewardText}`)
-	else
-		state.coins += episode.repeatCoins
-		notify(player, "victory", "Victory", `{label} replayed. +{episode.repeatCoins} Coins`)
-	end
-
-	sync(player)
 end
 
 local function onUpgradeGear(player: Player, characterId: unknown, slotId: unknown, useScroll: unknown)
@@ -468,7 +412,9 @@ local function initialize()
 	createBridge()
 	PlayerData.registerSection("storyEconomy", writeProfile)
 
-	remotes[StoryEconomyNet.ClearEpisode].OnServerEvent:Connect(onClearEpisode)
+	remotes[StoryEconomyNet.ClearEpisode].OnServerEvent:Connect(function()
+		return
+	end)
 	remotes[StoryEconomyNet.UpgradeGear].OnServerEvent:Connect(onUpgradeGear)
 	remotes[StoryEconomyNet.BuyShopItem].OnServerEvent:Connect(onBuyShopItem)
 	remotes[StoryEconomyNet.StoryEconomySync].OnServerEvent:Connect(onSyncRequest)
