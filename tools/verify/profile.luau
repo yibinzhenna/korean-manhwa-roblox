@@ -435,6 +435,27 @@ do
 	check(rich.summoning.edicts <= 1e6, "repaid Edicts stay under the Edict ceiling")
 end
 
+-- Limited pity remains independent of the standard save and survives migration and cloning.
+do
+	local old = Schema.migrate({ summoning = { edicts = 7, pity = 17, totalPulls = 24 } })
+	equal(old.limitedSummoning, nil, "old saves have no limited progress")
+	equal(old.summoning.edicts, 7, "old Edicts are unchanged")
+	equal(old.summoning.pity, 17, "old standard pity is unchanged")
+	equal(Schema.createDefault().limitedSummoning, nil, "new saves start without a limited ledger")
+	local limited = Schema.migrate({
+		summoning = old.summoning,
+		limitedSummoning = { pity = 28, totalPulls = 59 },
+	})
+	local roundTrip = Schema.migrate(Schema.clone(limited))
+	equal(roundTrip.limitedSummoning.pity, 28, "limited pity carries forward")
+	equal(roundTrip.limitedSummoning.totalPulls, 59, "limited history survives save and load")
+	equal(roundTrip.summoning.pity, 17, "limited pity does not overwrite standard pity")
+	equal(roundTrip.summoning.totalPulls, 24, "limited pulls do not consume standard first-multi eligibility")
+	local malformed = Schema.migrate({ limitedSummoning = { pity = 100, totalPulls = -1 } })
+	equal(malformed.limitedSummoning.pity, 29, "limited pity stays below threshold")
+	equal(malformed.limitedSummoning.totalPulls, 0, "negative limited history is clamped")
+end
+
 if #failures > 0 then
 	for index, failure in failures do
 		if index > 40 then

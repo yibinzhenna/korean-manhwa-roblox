@@ -74,6 +74,7 @@ export type Profile = {
 	sect: SectConfig.Sect,
 	alchemy: AlchemyConfig.Alchemy,
 	summoning: SummoningConfig.Summoning,
+	limitedSummoning: SummoningConfig.LimitedSave?,
 	heroes: LineupSaveData.SaveData?,
 	heroGear: GearConfig.Armory,
 	stages: StageConfig.SaveData,
@@ -105,7 +106,7 @@ local ProfileSchema = {
 }
 
 -- Profile keys this build owns that `createDefault` leaves nil.
-local NIL_BY_DEFAULT: { [string]: boolean } = { heroes = true }
+local NIL_BY_DEFAULT: { [string]: boolean } = { heroes = true, limitedSummoning = true }
 
 local MAX_AMOUNT = 1e15
 local MAX_COUNT = 1e6
@@ -293,6 +294,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		alchemy = AlchemyConfig.sanitize(data.alchemy, os.time()),
 		-- Optional key added without a version bump; missing data gets the starter Edict grant.
 		summoning = SummoningConfig.sanitize(data.summoning, os.time()),
+		limitedSummoning = SummoningConfig.sanitizeLimited(data.limitedSummoning),
 		-- Optional hero gear key; missing data starts an empty armory.
 		heroGear = GearConfig.sanitize(data.heroGear),
 		-- Optional Story Stage / idle spoils key; missing data starts at stage 1 with an empty pot.

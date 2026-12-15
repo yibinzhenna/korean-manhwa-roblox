@@ -482,7 +482,7 @@ do
 	check(string.find(service, "featuredHeroId = featuredHero()", 1, true) ~= nil, "the snapshot must name the hero")
 	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/SummoningHallUI.client.luau")
 	check(string.find(ui, "state.featuredHeroId", 1, true) ~= nil, "the Hall must show the server's favoured hero")
-	check(string.find(ui, "SummoningConfig.FEATURED_SHARE", 1, true) ~= nil, "the Hall must state the share")
+	check(string.find(ui, "banner.odds.featuredShare", 1, true) ~= nil, "the Hall must state the server's share")
 	check(string.find(ui, "featuredFor", 1, true) == nil, "the Hall must not pick the favoured hero itself")
 end
 
@@ -955,6 +955,93 @@ do
 	check(has(server, "[Actions.TrainTeam] = trainTeam,"), "the Train action is not wired")
 	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
 	check(has(ui, "send(Actions.TrainTeam)"), "the Heroes panel must offer Train")
+end
+
+-- Limited weekly banners -------------------------------------------------------------------------
+do
+	local now = 1_800_000_000
+	local banner = assert(SummoningConfig.limitedBanner(now))
+	local nextBanner = assert(SummoningConfig.limitedBanner(banner.endsAt))
+	for _, id in { "luo_jing", "qiao_ren" } do
+		check(table.find(SummoningConfig.LIMITED_EXCLUSIVE_HERO_IDS, id) ~= nil, id .. " is configured for limited")
+		check(not SummoningConfig.isStandardHero(id), id .. " is never in Standard")
+		check(not SummoningConfig.isValidWish(id), id .. " is never a Standard Wish")
+		local featured = banner.featuredHeroId == id or nextBanner.featuredHeroId == id
+		equal(featured, HeroRoster.isHero(id), id .. " is featured only if present in this build's roster")
+	end
+	local enabled, selected = SummoningConfig.resolveBanner(banner.id, banner.startsAt)
+	check(enabled and selected.id == banner.id, "rotation start is inclusive")
+	check(SummoningConfig.resolveBanner(banner.id, banner.endsAt - 1), "last second is available")
+	check(not SummoningConfig.resolveBanner(banner.id, banner.endsAt), "rotation end is exclusive")
+	check(not SummoningConfig.resolveBanner(banner.id, banner.startsAt - 1), "future rotation rejected")
+	check(not SummoningConfig.resolveBanner({}, now), "client-defined pools rejected")
+	check(not SummoningConfig.resolveBanner("unknown", now), "unknown id rejected without standard fallback")
+	SummoningConfig.LIMITED_ENABLED = false
+	check(not SummoningConfig.resolveBanner(banner.id, now), "disabled rotation rejected")
+	local standard, limited = SummoningConfig.resolveBanner(nil, now)
+	check(standard and limited == nil, "omitted banner still selects standard when disabled")
+	SummoningConfig.LIMITED_ENABLED = true
+
+	local odds = SummoningConfig.getOdds(banner.featuredHeroId, true)
+	equal(odds.base.Rare, 70, "limited base odds")
+	equal(odds.multiFloor.Rare, 0, "10x floor odds exclude Rare")
+	equal(odds.pity.Epic, 0, "pity odds exclude Epic")
+	equal(odds.pity.Legendary, 81.25, "conditional Legendary pity odds")
+	equal(odds.featuredShare, 0.75, "limited featured tier share")
+	local function fixed()
+		return 0
+	end
+	local rolls, pity = SummoningConfig.rollLimited(fixed, 0, 10, banner)
+	equal(rolls[10].rarity, "Epic", "limited 10x has a floor, not a first-multi spread")
+	equal(pity, 10, "Epic floor advances limited pity")
+	rolls, pity = SummoningConfig.rollLimited(fixed, 20, 10, banner)
+	check(rolls[10].rarity == "Legendary" and rolls[10].pity, "pity takes precedence over the last-slot floor")
+	equal(pity, 0, "limited Legendary resets limited pity")
+end
+
+-- Atomic Hall settlement -------------------------------------------------------------------------
+do
+	local transaction = luau.load(fs.readFile("src/ServerScriptService/Summoning/SummonTransaction.luau"))()
+	local session = transaction.newSession()
+	local mode = "unavailable"
+	local amount, heroes, staged = 10, 0, 0
+	local requests = { { heroId = "lin_mei", shards = 5 }, { heroId = "lin_mei", shards = 5 } }
+	local function settle()
+		amount -= #requests
+		return true
+	end
+	equal(transaction.execute(session, {}, 0, requests, settle), nil, "missing adapter does not debit")
+	transaction.registerGrant(function()
+		staged += 1
+		local commit = function()
+			heroes += #requests
+		end
+		if mode == "error" then
+			error("staging failed before completing")
+		elseif mode == "partial" then
+			return commit, { {} }
+		elseif mode == "leave" then
+			transaction.close(session)
+		elseif mode == "reenter" then
+			equal(transaction.execute(session, {}, 0, requests, settle), nil, "in-flight replay rejected")
+		end
+		return commit, { {}, {} }
+	end)
+	for _, failure in { "error", "partial", "leave" } do
+		mode = failure
+		equal(transaction.execute(session, {}, 0, requests, settle), nil, failure .. " aborts the grant")
+		equal(amount, 10, failure .. " costs no Edicts")
+		equal(heroes, 0, failure .. " grants no heroes")
+		equal(session.revision, 0, failure .. " does not advance the revision")
+	end
+	equal(transaction.execute(session, {}, 0, requests, settle), nil, "closed session cannot replay")
+	session = transaction.newSession()
+	mode = "reenter"
+	check(transaction.execute(session, {}, 0, requests, settle) ~= nil, "valid retry commits")
+	equal(transaction.execute(session, {}, 0, requests, settle), nil, "committed revision cannot replay")
+	equal(amount, 8, "debit exactly once")
+	equal(heroes, 2, "whole grant commits exactly once")
+	equal(staged, 4, "replays do not even stage another grant")
 end
 
 if #failures > 0 then

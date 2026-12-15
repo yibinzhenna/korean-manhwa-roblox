@@ -33,6 +33,7 @@ local RebirthBonus = require(ServerScriptService.Rebirth.RebirthBonus)
 local LineupBattleSquad = require(ServerScriptService.Lineup.LineupBattleSquad)
 local LineupSaveData = require(ServerScriptService.Lineup.LineupSaveData)
 local PlayerData = require(ServerScriptService.Persistence.PlayerData)
+local SummonTransaction = require(ServerScriptService.Summoning.SummonTransaction)
 
 type Snapshot = HeroLineupRemotes.Snapshot
 type HeroState = HeroLineupRemotes.HeroView
@@ -94,11 +95,8 @@ export type SummonGrant = { heroId: string, isNew: boolean, shardsGained: number
 
 local sync: (Player, HeroLineupRemotes.Notice?) -> ()
 
--- Server-only: GrantSummons:Invoke(player, { { heroId: string, shards: number } }) -> { SummonGrant }?
--- Unowned heroes join the roster; owned heroes gain `shards`. All-or-nothing: nil if anything is invalid.
-local function onGrantSummons(player: Player, requests: unknown): { SummonGrant }?
-	local state = states[player]
-	if not state or typeof(requests) ~= "table" then
+local function validatedGrants(requests: unknown): { SummonTransaction.Request }?
+	if typeof(requests) ~= "table" then
 		return nil
 	end
 	local list = requests :: { any }
@@ -119,25 +117,64 @@ local function onGrantSummons(player: Player, requests: unknown): { SummonGrant 
 			return nil
 		end
 	end
+	return list
+end
+
+local function applyGrants(
+	heroes: { [string]: HeroState },
+	shards: { [string]: number },
+	list: { SummonTransaction.Request }
+): { SummonGrant }
 	local grants: { SummonGrant } = {}
 	for _, request in list do
-		local heroId = request.heroId :: string
-		local isNew = state.heroes[heroId] == nil
+		local heroId = request.heroId
+		local isNew = heroes[heroId] == nil
 		if isNew then
-			state.heroes[heroId] = { level = 1, stars = 1, gear = HeroRoster.createGear(), ascension = 0 }
+			heroes[heroId] = { level = 1, stars = 1, gear = HeroRoster.createGear(), ascension = 0 }
 		else
-			state.shards[heroId] = (state.shards[heroId] or 0) + request.shards
+			shards[heroId] = (shards[heroId] or 0) + request.shards
 		end
 		table.insert(grants, {
 			heroId = heroId,
 			isNew = isNew,
 			shardsGained = if isNew then 0 else request.shards,
-			shardsOwned = state.shards[heroId] or 0,
-			stars = state.heroes[heroId].stars,
+			shardsOwned = shards[heroId] or 0,
+			stars = heroes[heroId].stars,
 		})
 	end
+	return grants
+end
+
+-- Server-only: GrantSummons:Invoke(player, { { heroId: string, shards: number } }) -> { SummonGrant }?
+-- Unowned heroes join the roster; owned heroes gain `shards`. All-or-nothing: nil if anything is invalid.
+local function onGrantSummons(player: Player, requests: unknown): { SummonGrant }?
+	local state = states[player]
+	local list = if state then validatedGrants(requests) else nil
+	if not state or not list then
+		return nil
+	end
+	local grants = applyGrants(state.heroes, state.shards, list)
 	sync(player)
 	return grants
+end
+
+local function prepareHallGrant(
+	player: Player,
+	requests: { SummonTransaction.Request }
+): ((() -> ())?, { SummonGrant }?)
+	local state = states[player]
+	local list = if state then validatedGrants(requests) else nil
+	if not state or not list then
+		return nil, nil
+	end
+	local heroes = table.clone(state.heroes)
+	local shards = table.clone(state.shards)
+	local grants = applyGrants(heroes, shards, list)
+	return function()
+		state.heroes = heroes
+		state.shards = shards
+		task.defer(sync, player)
+	end, grants
 end
 
 -- Server-only, read-only: GetHeroLevels:Invoke(player) -> { [heroId]: level }? (nil until the roster loads).
@@ -1145,6 +1182,7 @@ PlayerData.registerSection(SAVE_SECTION, function(player: Player, profile: Playe
 end)
 createRemotes()
 createBridge()
+SummonTransaction.registerGrant(prepareHallGrant)
 GearService.bindHeroes(function(player: Player, heroId: string): boolean
 	local state = states[player]
 	return state ~= nil and state.heroes[heroId] ~= nil
