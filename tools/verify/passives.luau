@@ -1187,14 +1187,19 @@ do
 end
 
 do
-	local function incomingHit(level: number, alive: boolean, backLine: boolean): (number, number)
+	local function incomingHit(
+		level: number,
+		alive: boolean,
+		backLine: boolean,
+		zhangLevel: number?
+	): (number, number, number)
 		local allies = BattleConfig.buildSquad({
+			heroTemplate("zhang_qing", 500, 10, 10, 50, "guardian"),
 			heroTemplate("qiao_ren", 1000, 100, 10, 90, "guardian"),
-			heroTemplate("dummy_front", 500, 10, 10, 50),
 			heroTemplate("dummy_back", 400, 10, 10, 50),
 		}, 1)
 		local enemy = dummyEnemy(2000, 100, 30, 50, "ranged")
-		local guard, front, back = allies[1], allies[2], allies[3]
+		local front, guard, back = allies[1], allies[2], allies[3]
 		if not alive then
 			guard.hp = 0
 		end
@@ -1202,15 +1207,15 @@ do
 			front.hp = 300
 		end
 		local target = if backLine then back else front
-		local guardHp, targetHp = guard.hp, target.hp
-		local pstate = HeroPassives.applyToSquad(allies, { qiao_ren = level }, 1)
+		local guardHp, targetHp, frontHp = guard.hp, target.hp, front.hp
+		local pstate = HeroPassives.applyToSquad(allies, { qiao_ren = level, zhang_qing = zhangLevel or 1 }, 1)
 		local battle = BattleConfig.newBattle(allies, { enemy })
 		HeroPassives.attach(battle, pstate)
 		local action = BattleConfig.act(battle, enemy, function()
 			return 0.5
 		end)
 		check(action and action.hits[1] and action.hits[1].target == target.uid, "enemy aimed at the right ally")
-		return guardHp - guard.hp, targetHp - target.hp
+		return guardHp - guard.hp, targetHp - target.hp, frontHp - front.hp
 	end
 
 	local locked, base = incomingHit(24, true, true)
@@ -1221,6 +1226,16 @@ do
 	check(fallen == 0 and unguarded == base, "a fallen Qiao Ren cannot intercept")
 	local frontShare, frontHit = incomingHit(25, true, false)
 	check(frontShare == 0 and frontHit == base, "Qiao Ren does not intercept for the front line")
+	local stronger, protected, weaker = incomingHit(25, true, true, 100)
+	check(
+		stronger == share and protected == remaining and weaker == 0,
+		"Qiao Ren's 12% redirect wins over an earlier Zhang Qing's 3%, without stacking"
+	)
+	local fallenGuard, fallbackHit, fallbackShare = incomingHit(25, false, true, 100)
+	check(
+		fallenGuard == 0 and fallbackShare == math.floor(base * 0.03) and fallbackHit == base - fallbackShare,
+		"Zhang Qing's 3% redirect applies when the stronger guard has fallen"
+	)
 end
 
 if #failures > 0 then
