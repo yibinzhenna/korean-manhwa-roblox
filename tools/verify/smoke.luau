@@ -4391,6 +4391,23 @@ do
 				fail(where, "the brush pointer is shown for a button inside the scroll, where it would cover text")
 			end
 		end
+		local more = childPath(playerGui, "MurimArena/Root/BottomNav/More")
+		local dock = findGui("MurimDock")
+		local board = dock and childPath(dock, "Board")
+		local dockClose = board and childPath(board, "Close")
+		local stages = board and childPath(board, "StagesButton")
+		if more and dockClose and stages then
+			press(more)
+			if not isShown(scroll) or not isShown(stages) or dock.DisplayOrder <= gui.DisplayOrder then
+				fail(where, "More must draw above the expanded tutorial so its first row remains accessible")
+			end
+			press(dockClose)
+			if not isShown(scroll) or isShown(stages) then
+				fail(where, "closing More did not return to the expanded tutorial")
+			end
+		else
+			fail(where, "More and its close and Stages buttons are missing")
+		end
 		-- Skipping the tutorial takes the glow away with the scroll.
 		METHODS.SetAttribute(player, "OnboardingStep", 999)
 		ltask.wait(0.05)

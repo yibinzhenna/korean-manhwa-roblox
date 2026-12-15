@@ -672,7 +672,7 @@ local function ensureDockBoard(playerGui: Instance): Frame
 		Name = "MurimDock",
 		ResetOnSpawn = false,
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
-		DisplayOrder = 3,
+		DisplayOrder = 13,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, playerGui)
 	local backdrop: TextButton = make("TextButton", {
