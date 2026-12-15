@@ -239,7 +239,7 @@ AudioConfig.Cues = {
 	breakthrough = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.8, jitter = false, arena = true }),
 	gong = cue(asset("Gong"), 0.34, 1.5, 1, { jitter = false, arena = true }),
 	crit_impact = cue(asset("ShieldClang"), 0.2, 0.25, 1, { pitch = 0.9, arena = true }),
-	thunder = cue(asset("ThunderCrack"), 0.24, 1.2, 1, { pitch = 1.15, jitter = false, arena = true }),
+	thunder = cue(asset("ThunderCrack"), 0.24, 0.35, 2, { pitch = 1.15, jitter = false, arena = true }),
 	prologue_ink_drop = cue(asset("WaterDrop"), 0.32, 0.2, 1, { jitter = false }),
 	prologue_cup_shatter = cue(asset("GlassShard"), 0.24, 0.5, 1, { jitter = false }),
 	prologue_blade = cue(asset("SaberClashA"), 0.3, 0.5, 1, { fallback = "summon_reveal", jitter = false }),

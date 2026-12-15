@@ -154,7 +154,12 @@ for _, name in FOLEY do
 		foleyIds[id] = true
 		check(settings.arena == (name == "thunder"), `{name} has the wrong intro gate behavior`)
 		check(settings.minInterval > 0, `{name} needs a cooldown`)
-		if name ~= "ui_click" then
+		if name == "thunder" then
+			check(
+				settings.minInterval == 0.35 and settings.maxVoices == 2,
+				"thunder needs two voices for rapid strikes"
+			)
+		elseif name ~= "ui_click" then
 			check(settings.maxVoices == 1, `{name} must not overlap itself`)
 		end
 	end
