@@ -98,13 +98,20 @@ end
 check(meiLanCry, "Mei Lan's cry is missing from the betrayal beat")
 check(shakes >= 2, "expected camera shakes on the betrayal and the title")
 
--- Every sound hook has an AudioConfig cue, and the prologue ones are silent placeholders (id "0").
-local audioSource = fs.readFile("src/ReplicatedStorage/AudioConfig.luau")
+-- Every sound hook resolves to a default sample and can play before the arena gate opens.
+local AudioConfig = luau.load(fs.readFile("src/ReplicatedStorage/AudioConfig.luau"), {
+	debugName = "AudioConfig",
+	environment = {
+		game = {
+			GetService = function()
+				return {}
+			end,
+		},
+	},
+})()
 for name in sfxNames do
-	check(
-		string.find(audioSource, name .. ' = cue%("0"') ~= nil,
-		`AudioConfig.Cues.{name} must exist with the silent placeholder id "0"`
-	)
+	local cue, ids = AudioConfig.resolve(name)
+	check(cue and not cue.arena and #ids > 0, `AudioConfig.Cues.{name} must have an ungated default sample`)
 end
 
 -- Every effect the timeline names is drawn by the client module.
