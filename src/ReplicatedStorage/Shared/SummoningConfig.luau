@@ -78,6 +78,9 @@ SummoningConfig.DuplicateShards = {
 
 local heroesByRarity: { [string]: { string } } = {}
 for _, hero in HeroRoster.Heroes do
+	if HeroRoster.isLimitedExclusive(hero.id) then
+		continue
+	end
 	local list = heroesByRarity[hero.rarity]
 	if not list then
 		list = {}
@@ -104,7 +107,7 @@ function SummoningConfig.featuredFor(weekId: unknown): string?
 	return featuredHeroes[math.floor(math.abs(weekId)) % #featuredHeroes + 1]
 end
 
--- The heroes a player may name as destined: every PITY_MIN_RARITY hero, in roster order.
+-- The heroes a player may name as destined: standard PITY_MIN_RARITY heroes, in roster order.
 function SummoningConfig.wishPool(): { string }
 	return table.clone(heroesByRarity[SummoningConfig.PITY_MIN_RARITY] or {})
 end

@@ -74,6 +74,7 @@ export type Hero = {
 	title: string,
 	faction: string,
 	rarity: string,
+	availability: ("standard" | "limited")?,
 	roles: string,
 	style: string,
 	base: Stats,
@@ -1227,12 +1228,116 @@ HeroRoster.Heroes = {
 			headgear = "LongHair",
 		},
 	},
+	{
+		id = "luo_jing",
+		name = "Luo Jing",
+		chineseName = "羅鏡",
+		techniqueName = "Eight Gates Unsealed",
+		techniqueHanzi = "八門解印",
+		title = "Keeper of Broken Seals",
+		faction = "Tang",
+		rarity = "Legendary",
+		availability = "limited",
+		roles = "Fan / Wardbreaker",
+		style = "Command",
+		base = { ATK = 114, HP = 880, DEF = 49, SPD = 104 },
+		active = {
+			name = "Eight Gates Unsealed",
+			description = "Sweeps all enemies for 65% of a strike.",
+		},
+		passives = passives({
+			unlockLevel = 25,
+			name = "Find the Seam",
+			description = "Attacks and techniques deal 30% extra damage to wards, up to the ward's remaining strength.",
+			effect = "ward_damage",
+			value = 0.30,
+		}, {
+			unlockLevel = 100,
+			name = "Trace the Fault",
+			description = "Hits reduce enemy DEF by 8% for 2 turns.",
+			effect = "hit_shred_def",
+			value = 0.08,
+			turns = 2,
+		}, {
+			unlockLevel = 200,
+			name = "Read the Array",
+			description = "Starts with 15% of his technique's Inner Energy.",
+			effect = "start_energy",
+			value = 0.15,
+		}),
+		visual = {
+			robe = rgb(109, 62, 133),
+			trim = rgb(235, 199, 120),
+			sash = rgb(65, 31, 78),
+			skin = rgb(226, 179, 146),
+			hair = rgb(36, 25, 43),
+			aura = rgb(220, 149, 236),
+			ribbon = rgb(184, 111, 192),
+			weapon = "Fan",
+			weaponColor = rgb(235, 199, 120),
+			headgear = "BambooHat",
+		},
+	},
+	{
+		id = "qiao_ren",
+		name = "Qiao Ren",
+		chineseName = "喬仁",
+		techniqueName = "River Holds the Line",
+		techniqueHanzi = "橫江護陣",
+		title = "Shield of the Ferry Crossing",
+		faction = "Wudang",
+		rarity = "Legendary",
+		availability = "limited",
+		roles = "Staff / Protector",
+		style = "Bastion",
+		base = { ATK = 98, HP = 1100, DEF = 66, SPD = 84 },
+		active = {
+			name = "River Holds the Line",
+			description = "Wards all living allies for 105% of her ATK.",
+		},
+		passives = passives({
+			unlockLevel = 25,
+			name = "Hold the Crossing",
+			description = "Takes 12% of damage aimed at other back-line allies while she is alive.",
+			effect = "guard_backline",
+			value = 0.12,
+		}, {
+			unlockLevel = 100,
+			name = "Feet in the Riverbed",
+			description = "+5% DEF.",
+			stat = "def",
+			pct = 0.05,
+		}, {
+			unlockLevel = 200,
+			name = "Steady Breath",
+			description = "Recovers 2% of max HP at the start of her turn.",
+			effect = "turn_regen",
+			value = 0.02,
+		}),
+		visual = {
+			robe = rgb(36, 113, 127),
+			trim = rgb(172, 226, 216),
+			sash = rgb(180, 103, 53),
+			skin = rgb(196, 148, 116),
+			hair = rgb(27, 40, 49),
+			aura = rgb(107, 217, 215),
+			ribbon = rgb(172, 226, 216),
+			weapon = "Staff",
+			weaponColor = rgb(180, 103, 53),
+			headgear = "Helm",
+		},
+	},
 } :: { Hero }
 
 local heroesById: { [string]: Hero } = {}
+local exclusiveIds: { string } = {}
 for _, hero in HeroRoster.Heroes do
 	heroesById[hero.id] = hero
+	if hero.availability == "limited" then
+		table.insert(exclusiveIds, hero.id)
+	end
 end
+HeroRoster.EXCLUSIVE_IDS = table.freeze(exclusiveIds)
 
 function HeroRoster.getHero(heroId: string): Hero?
 	return heroesById[heroId]
@@ -1240,6 +1345,11 @@ end
 
 function HeroRoster.isHero(heroId: unknown): boolean
 	return typeof(heroId) == "string" and heroesById[heroId] ~= nil
+end
+
+function HeroRoster.isLimitedExclusive(heroId: unknown): boolean
+	local hero = if typeof(heroId) == "string" then heroesById[heroId] else nil
+	return hero ~= nil and hero.availability == "limited"
 end
 
 function HeroRoster.getLevelCap(stars: number, ascension: number?): number

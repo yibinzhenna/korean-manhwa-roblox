@@ -442,6 +442,7 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 
 		modifyDamage = function(actor: Unit, target: Unit, amount: number, isSkill: boolean): number
 			local mult = 1.0
+			local wardDamage = 0
 
 			if actor.side == "ally" then
 				local owned = pstate.byOwner[actor.uid]
@@ -457,6 +458,8 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 							-- Techniques.resolve already used target.def; scale by the ignore-DEF ratio.
 							local reducedDef = target.def * (1 - p.value)
 							mult *= (actor.atk + target.def) / math.max(1, actor.atk + reducedDef)
+						elseif p.effect == "ward_damage" and p.value then
+							wardDamage = math.max(wardDamage, p.value)
 						elseif p.effect == "execute_below" and p.value then
 							local hpRatio = target.hp / math.max(1, target.maxHp)
 							if hpRatio < p.value then
@@ -472,6 +475,7 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 			end
 
 			local adjusted = amount * mult
+			adjusted += math.min(target.shield, math.floor(adjusted * wardDamage))
 
 			if target.side == "ally" then
 				local reduce = 0
@@ -487,21 +491,24 @@ function HeroPassives.attach(battle: Battle, pstate: PassiveState)
 					adjusted *= (1 - reduce)
 				end
 
-				-- Backline guard redirects a share of damage aimed at back-line allies through BattleConfig.wound.
+				-- Only the strongest eligible backline guard redirects damage.
 				if target.slot > 2 then
+					local bestGuard: Unit? = nil
+					local bestPct = 0
 					for _, entry in pstate.all do
 						local p = entry.def
-						if p.effect == "guard_backline" and p.value and isAllyAlive(battle, entry.ownerUid) then
+						if p.effect == "guard_backline" and p.value and p.value > bestPct then
 							local guard = battle.byUid[entry.ownerUid]
-							if guard and guard.uid ~= target.uid then
-								local share = math.floor(adjusted * p.value)
-								if share > 0 then
-									BattleConfig.wound(battle, guard, share, true)
-									adjusted -= share
-								end
-								break
+							if guard and guard.hp > 0 and guard.uid ~= target.uid then
+								bestGuard = guard
+								bestPct = p.value
 							end
 						end
+					end
+					local share = math.floor(adjusted * bestPct)
+					if bestGuard and share > 0 then
+						BattleConfig.wound(battle, bestGuard, share, true)
+						adjusted -= share
 					end
 				end
 			end

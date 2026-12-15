@@ -72,6 +72,7 @@ local KNOWN_EFFECTS: { [string]: boolean } = {
 	stun_immune = true,
 	survive_fatal = true,
 	turn_regen = true,
+	ward_damage = true,
 }
 
 -- Pure-data module loader ---------------------------------------------------------------------------
@@ -1151,6 +1152,90 @@ do
 	HeroPassives.afterAct(battle, pstate, allies[1], act2, { a1 = allies[1].hp, e1 = enemy.hp })
 	shred = pstate.defShred[enemy.uid]
 	check(shred ~= nil and shred.pct == 0.06, `a 6% shred should replace a 3% one (pct={shred and shred.pct})`)
+end
+
+-- Limited hero jobs use the normal damage and shield path for basic hits and techniques.
+do
+	local function wardHit(level: number, shield: number, cast: boolean): (number, number)
+		local allies = BattleConfig.buildSquad({ heroTemplate("luo_jing", 1000, 100, 10, 90) }, 1)
+		local enemy = dummyEnemy(2000, 10, 30, 50)
+		enemy.shield = shield
+		local pstate = HeroPassives.applyToSquad(allies, { luo_jing = level }, 1)
+		local battle = BattleConfig.newBattle(allies, { enemy })
+		HeroPassives.attach(battle, pstate)
+		if cast then
+			allies[1].energy = 100
+		end
+		local action = BattleConfig.act(battle, allies[1], function()
+			return 0.5
+		end)
+		check(action and action.kind == (if cast then "technique" else "hit"), "Luo Jing uses the requested move")
+		return shield - enemy.shield, 2000 - enemy.hp
+	end
+
+	for _, cast in { false, true } do
+		local base, hp = wardHit(24, 500, cast)
+		local broken, boostedHp = wardHit(25, 500, cast)
+		check(base > 0 and broken == base + math.floor(base * 0.30), "Luo Jing adds 30% damage to a strong ward")
+		check(hp == 0 and boostedHp == 0, "a strong ward absorbs the whole hit")
+		local _, bare = wardHit(25, 0, cast)
+		local _, unboostedBare = wardHit(24, 0, cast)
+		check(bare == unboostedBare, "Luo Jing does not gain damage against an unwarded target")
+		local thinBroken, thinHp = wardHit(25, 1, cast)
+		check(thinBroken == 1 and thinHp == bare, "Luo Jing's bonus is capped at the strength of a thin ward")
+	end
+end
+
+do
+	local function incomingHit(
+		level: number,
+		alive: boolean,
+		backLine: boolean,
+		zhangLevel: number?
+	): (number, number, number)
+		local allies = BattleConfig.buildSquad({
+			heroTemplate("zhang_qing", 500, 10, 10, 50, "guardian"),
+			heroTemplate("qiao_ren", 1000, 100, 10, 90, "guardian"),
+			heroTemplate("dummy_back", 400, 10, 10, 50),
+		}, 1)
+		local enemy = dummyEnemy(2000, 100, 30, 50, "ranged")
+		local front, guard, back = allies[1], allies[2], allies[3]
+		if not alive then
+			guard.hp = 0
+		end
+		if not backLine then
+			front.hp = 300
+		end
+		local target = if backLine then back else front
+		local guardHp, targetHp, frontHp = guard.hp, target.hp, front.hp
+		local pstate = HeroPassives.applyToSquad(allies, { qiao_ren = level, zhang_qing = zhangLevel or 1 }, 1)
+		local battle = BattleConfig.newBattle(allies, { enemy })
+		HeroPassives.attach(battle, pstate)
+		local action = BattleConfig.act(battle, enemy, function()
+			return 0.5
+		end)
+		check(action and action.hits[1] and action.hits[1].target == target.uid, "enemy aimed at the right ally")
+		return guardHp - guard.hp, targetHp - target.hp, frontHp - front.hp
+	end
+
+	local locked, base = incomingHit(24, true, true)
+	local share, remaining = incomingHit(25, true, true)
+	check(locked == 0 and base > 0, "Qiao Ren does not intercept before Lv 25")
+	check(share > 0 and share == math.floor(base * 0.12) and remaining == base - share, "Qiao Ren redirects 12%")
+	local fallen, unguarded = incomingHit(25, false, true)
+	check(fallen == 0 and unguarded == base, "a fallen Qiao Ren cannot intercept")
+	local frontShare, frontHit = incomingHit(25, true, false)
+	check(frontShare == 0 and frontHit == base, "Qiao Ren does not intercept for the front line")
+	local stronger, protected, weaker = incomingHit(25, true, true, 100)
+	check(
+		stronger == share and protected == remaining and weaker == 0,
+		"Qiao Ren's 12% redirect wins over an earlier Zhang Qing's 3%, without stacking"
+	)
+	local fallenGuard, fallbackHit, fallbackShare = incomingHit(25, false, true, 100)
+	check(
+		fallenGuard == 0 and fallbackShare == math.floor(base * 0.03) and fallbackHit == base - fallbackShare,
+		"Zhang Qing's 3% redirect applies when the stronger guard has fallen"
+	)
 end
 
 if #failures > 0 then
