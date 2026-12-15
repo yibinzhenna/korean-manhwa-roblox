@@ -116,6 +116,7 @@ end
 
 local function handleBank(player: Player, state: SaveData)
 	if busy[player] or state.status ~= "pending" then
+		sync(player)
 		return
 	end
 	if state.current == "" then
@@ -131,6 +132,7 @@ end
 
 local function handleReroll(player: Player, state: SaveData)
 	if busy[player] or state.status ~= "pending" then
+		sync(player)
 		return
 	end
 	if state.current == "" then
@@ -150,9 +152,11 @@ end
 
 local function handleClaim(player: Player, state: SaveData, slot: unknown)
 	if busy[player] or state.status ~= "pending" then
+		sync(player)
 		return
 	end
 	if not StarterDraftConfig.isValidSlot(slot) then
+		sync(player)
 		return
 	end
 	local heroId = StarterDraftConfig.heroForSlot(state, slot)
@@ -203,6 +207,7 @@ end
 
 local function handleSkip(player: Player, state: SaveData)
 	if busy[player] or state.status ~= "pending" then
+		sync(player)
 		return
 	end
 	state.status = "skipped"
@@ -231,6 +236,7 @@ local function onAction(player: Player, action: unknown, ...: unknown)
 	end
 	local now = os.clock()
 	if now - (lastAction[player] or 0) < ACTION_COOLDOWN then
+		sync(player)
 		return
 	end
 	lastAction[player] = now
