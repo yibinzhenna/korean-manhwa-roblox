@@ -494,6 +494,16 @@ do
 	equal(tampered.starterDraft.banked, "", "ineligible mythic cleared from banked")
 	equal(tampered.starterDraft.rerollsUsed, 0, "negative rerollsUsed clamped to 0")
 	equal(tampered.starterDraft.claimedHeroId, "", "pending clears claimedHeroId")
+
+	-- Returning player who saved during the prologue (before clearing stage 1) before starterDraft existed
+	-- is still treated as an existing player and skipped.
+	local prologueSave = Schema.migrate({
+		version = 1,
+		lastSeen = 1700000000,
+		stages = { highestCleared = 0 },
+		onboardingStep = 0,
+	})
+	equal(prologueSave.starterDraft.status, "skipped", "pre-draft prologue save skips starter draft")
 end
 
 if #failures > 0 then

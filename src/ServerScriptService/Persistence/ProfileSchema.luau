@@ -340,9 +340,14 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	-- already cleared Stage 1, who skips it.
 	profile.onboardingStep = OnboardingConfig.sanitize(data.onboardingStep, profile.stages.highestCleared)
 	-- Optional one-time starter recruit draft key; existing saves without it are marked skipped.
-	local isExistingPlayer = profile.stages.highestCleared >= 1
-		or profile.onboardingStep >= OnboardingConfig.DONE
-		or profile.summoning.totalPulls > 0
+	local isExistingPlayer = next(data) ~= nil
+		and (
+			data.version ~= nil
+			or profile.lastSeen > 0
+			or profile.stages.highestCleared >= 1
+			or profile.onboardingStep >= OnboardingConfig.DONE
+			or profile.summoning.totalPulls > 0
+		)
 	profile.starterDraft = StarterDraftConfig.sanitize(data.starterDraft, isExistingPlayer)
 
 	-- Shop Spirit Stones not yet repaid as Edicts. Marked repaid here and saved with the Edicts, so a load
