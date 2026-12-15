@@ -579,9 +579,9 @@ local function layoutPhone(room: Vector2): Vector2
 	local innerW = width - pad * 2
 	local cardHeight = 328
 
-	header.Visible = false
-	body.Position = UDim2.fromOffset(0, 0)
-	body.Size = UDim2.fromScale(1, 1)
+	header.Visible = true
+	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
+	body.Size = UDim2.new(1, 0, 1, -HEADER_HEIGHT)
 
 	introLabel.Position = UDim2.fromOffset(pad, 8)
 	introLabel.Size = UDim2.fromOffset(innerW, 40)
@@ -614,7 +614,7 @@ local function layoutPhone(room: Vector2): Vector2
 	skipButton.Position = UDim2.fromScale(1, 1)
 	skipButton.Size = UDim2.fromOffset(halfW, touch)
 
-	local totalH = y + footerH + 12
+	local totalH = HEADER_HEIGHT + y + footerH + 12
 	panel.Size = UDim2.fromOffset(width, totalH)
 	return Vector2.new(width, totalH)
 end
