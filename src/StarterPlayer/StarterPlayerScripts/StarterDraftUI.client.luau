@@ -361,11 +361,12 @@ local function buildCard(name: string, tagText: string, includeBank: boolean, sl
 
 	local bankButton: TextButton? = nil
 	if includeBank then
-		bankButton = makeButton(root, "Bank Alternate", C.Lacquer, function()
+		local btn = makeButton(root, "Bank Alternate", C.Lacquer, function()
 			send(Actions.Bank)
 		end)
-		bankButton.Name = "BankButton"
-		bankButton.ZIndex = 6
+		btn.Name = "BankButton"
+		btn.ZIndex = 6
+		bankButton = btn
 	end
 
 	local claimLabel = if slot == "current" then "Recruit Hero" else "Recruit Saved"
@@ -465,7 +466,7 @@ local function populateCard(card: CardRefs, heroId: string, canClaim: boolean, c
 			position = UDim2.fromScale(0.5, 0.96),
 			anchorPoint = Vector2.new(0.5, 1),
 			zIndex = 6,
-			parent = card.portraitBox,
+			parent = card.portraitBox :: Instance,
 		})
 	else
 		card.accent.Color = C.Gold
