@@ -2315,6 +2315,14 @@ do
 			end
 			checkLayout(where, "SummoningHall", gui)
 
+			local window = METHODS.FindFirstAncestorWhichIsA(results, "ScrollingFrame")
+			if PHONE then
+				if window then
+					window.CanvasPosition = roblox.Vector2.new(0, 200)
+				else
+					fail(where, "phone reveal has no scroll host")
+				end
+			end
 			toClient(resultRemote, multi)
 			local expected = "Lin Mei|Hua Xian|Lin Mei|Mei Lan|Ah Yu|Hua Xian|Ah Yu|Lin Mei|Mei Lan|Lin Mei"
 			if
@@ -2323,6 +2331,9 @@ do
 				end) or summary.Text ~= "4 new · 6 duplicates · +30 shards"
 			then
 				fail(where, "normal 10x reveal lost pull order or the shard total")
+			end
+			if PHONE and window and window.CanvasPosition.Y ~= 0 then
+				fail(where, "new results kept a phone scroll offset that can hide Skip Reveal")
 			end
 			checkLayout(where, "SummoningHall", gui)
 			local normal = visibleCards()

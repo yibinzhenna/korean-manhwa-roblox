@@ -649,6 +649,10 @@ local function showResult(result: Result)
 	if refreshResults then
 		refreshResults()
 	end
+	local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if window then
+		window.CanvasPosition = Vector2.zero
+	end
 end
 
 -- Rendering --------------------------------------------------------------------------------------
