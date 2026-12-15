@@ -1428,9 +1428,9 @@ local function layoutChrome()
 
 	-- Name board
 	avatarRing.Visible = not compact
-	ribbon.Visible = not compact
+	ribbon.Visible = not phone
 	if compact then
-		playerBadge.Size = UDim2.fromOffset(184, 58)
+		playerBadge.Size = if phone then UDim2.fromOffset(184, 58) else UDim2.fromOffset(280, 96)
 		nameLabel.Position = UDim2.fromOffset(6, 0)
 		nameLabel.Size = UDim2.fromOffset(172, 24)
 		cpBar.Position = UDim2.fromOffset(14, 28)

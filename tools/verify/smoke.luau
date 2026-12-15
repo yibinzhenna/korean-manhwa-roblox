@@ -2310,6 +2310,20 @@ do
 			if nearChallenge or walletBox.x + walletBox.w > VIEW_W - SAFE_SIDE + 0.5 then
 				fail(where, "wallet overlaps the boss challenge or extends beyond the safe edge")
 			end
+			if not PHONE and VIEW_W < 1200 then
+				local badge = childPath(arena, "PlayerBadge")
+				local ribbon = badge and childPath(badge, "Ribbon")
+				local level = ribbon and childOfClass(ribbon, "TextLabel")
+				local xp = ribbon and childOfClass(ribbon, "Frame")
+				if not (level and xp and isShown(level) and isShown(xp)) then
+					fail(where, "the tablet HUD does not show squad level and XP")
+				else
+					local box, parent = layoutOf(ribbon), layoutOf(badge)
+					if box.x + box.w > parent.x + parent.w + 0.5 or box.y + box.h > parent.y + parent.h + 0.5 then
+						fail(where, "the tablet squad progress ribbon extends beyond the badge")
+					end
+				end
+			end
 			local value: any = nil
 			for _, pill in METHODS.GetChildren(wallet) do
 				if S[pill].class == "Frame" and pill.LayoutOrder == 3 then
