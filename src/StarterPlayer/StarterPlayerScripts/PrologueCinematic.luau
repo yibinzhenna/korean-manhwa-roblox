@@ -71,6 +71,7 @@ local SUBTITLE_SIZE = 24
 local SHOUT_SIZE = 46
 local SPEAKER_SIZE = TextSize.PlayerName
 local SUBTITLE_BACKING = 0.5
+local LETTERBOX = 0.09 -- height of each letterbox bar, as a share of the screen
 -- The overlay is scaled down to fit a phone (about 0.7), so the subtitle and speaker are drawn larger there:
 -- neither may land under this many pixels on screen.
 local MIN_RENDERED = TextSize.Caption
@@ -396,8 +397,8 @@ local function stacked(text: string): string
 	return table.concat(chars, "\n")
 end
 
--- The panel's seal (top right) and verse (down the left edge), placed inside the area every screen
--- shape keeps after the stage is cropped and letterboxed.
+-- The panel's seal (top right) and verse (down the left edge). The holder is kept on the part of the
+-- stage the screen actually shows by fit(), so neither is cropped off on any window shape.
 local function marks(scene: CanvasGroup, panel: PrologueArt.Panel)
 	local holder: Frame = make("Frame", {
 		Name = "Marks",
@@ -409,7 +410,7 @@ local function marks(scene: CanvasGroup, panel: PrologueArt.Panel)
 	local seal: Frame = make("Frame", {
 		Name = "Seal",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = px(1060, 168),
+		Position = UDim2.new(1, -150, LETTERBOX, 80),
 		Size = px(64, 64),
 		Rotation = -4,
 		BackgroundColor3 = SEAL_RED,
@@ -431,7 +432,7 @@ local function marks(scene: CanvasGroup, panel: PrologueArt.Panel)
 	local verse: TextLabel = make("TextLabel", {
 		Name = "Verse",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = px(214, 140),
+		Position = UDim2.new(0, 150, LETTERBOX, 50),
 		Size = px(40, 160),
 		BackgroundTransparency = 1,
 		Text = stacked(panel.verse),
@@ -950,6 +951,18 @@ local function fit(scene: Scene)
 	local cover = math.max(viewport.X / STAGE.X, viewport.Y / STAGE.Y) * STAGE_OVERSCAN
 	local contain = math.min(safe.X / OVERLAY.X, safe.Y / OVERLAY.Y)
 	scene.stageScale.Scale = math.max(cover, 0.1)
+	-- The slice of the stage left on screen once it is scaled to cover; the panel marks live inside it.
+	local shown = Vector2.new(
+		math.min(STAGE.X, viewport.X / scene.stageScale.Scale),
+		math.min(STAGE.Y, viewport.Y / scene.stageScale.Scale)
+	)
+	for _, canvas in { scene.palace, scene.throne, scene.crimson, scene.rebirth } do
+		local held = canvas:FindFirstChild("Marks")
+		if held and held:IsA("GuiObject") then
+			held.Position = px((STAGE.X - shown.X) / 2, (STAGE.Y - shown.Y) / 2)
+			held.Size = px(shown.X, shown.Y)
+		end
+	end
 	scene.overlayScale.Scale = math.clamp(contain, 0.3, 2)
 	scene.speaker.TextSize = readable(scene, SPEAKER_SIZE)
 	if scene.line.TextSize < SHOUT_SIZE then
@@ -1016,7 +1029,7 @@ local function build(playerGui: Instance): Scene
 			Name = name,
 			AnchorPoint = Vector2.new(0, anchorY),
 			Position = UDim2.fromScale(0, anchorY),
-			Size = UDim2.fromScale(1, 0.09),
+			Size = UDim2.fromScale(1, LETTERBOX),
 			BackgroundColor3 = BLACK,
 			BorderSizePixel = 0,
 			ZIndex = 6,
