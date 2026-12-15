@@ -1937,7 +1937,7 @@ local function isBackdrop(inst: any): boolean
 	return name == "Backdrop" or name == "Shade" or S[inst].attrs.FullBleed == true
 end
 
-local function checkLayout(where: string, panel: string?)
+local function checkLayout(where: string, panel: string?, root: any?)
 	if not LAYOUT then
 		return
 	end
@@ -2036,7 +2036,7 @@ local function checkLayout(where: string, panel: string?)
 			visit(child, inPanel)
 		end
 	end
-	visit(playerGui, false)
+	visit(root or playerGui, false)
 end
 
 -- Records where an open panel's phone sheet sits and how large the panel it hosts is.
@@ -2222,6 +2222,145 @@ local function findPath(rootInst: any, path: string): any
 		node = node and METHODS.FindFirstChild(node, part)
 	end
 	return node
+end
+
+do
+	local where = "Hall reveal"
+	local resultRemote = remoteNamed("SummoningResult")
+	local actionRemote = remoteNamed("SummoningAction")
+	local gui = METHODS.FindFirstChild(playerGui, "SummoningHallUI")
+	local results: any = nil
+	if gui then
+		for _, object in METHODS.GetDescendants(gui) do
+			if S[object].name == "Results" then
+				results = object
+				break
+			end
+		end
+	end
+	if not (resultRemote and actionRemote and results) then
+		fail(where, "Hall reveal or remotes missing")
+	else
+		local grid = METHODS.FindFirstChild(results, "Grid")
+		local seal = METHODS.FindFirstChild(results, "InkSeal")
+		local summary = METHODS.FindFirstChild(results, "Summary")
+		local control: any = nil
+		for _, object in METHODS.GetDescendants(results) do
+			if S[object].name == "RevealControl" then
+				control = object
+				break
+			end
+		end
+		if not (grid and seal and summary and control) then
+			fail(where, "reveal anatomy missing")
+		else
+			local function pull(id: string, rarity: string, new: boolean)
+				return {
+					heroId = id,
+					rarity = rarity,
+					isNew = new,
+					pity = rarity == "Legendary",
+					shardsGained = if new then 0 else 5,
+					shardsOwned = if new then 0 else 5,
+					stars = 1,
+				}
+			end
+			local solo = { count = 1, pulls = { pull("mei_lan", "Legendary", true) } }
+			local multi = {
+				count = 10,
+				pulls = {
+					pull("lin_mei", "Epic", true),
+					pull("hua_xian", "Mythic", true),
+					pull("lin_mei", "Epic", false),
+					pull("mei_lan", "Legendary", true),
+					pull("ah_yu", "Epic", true),
+					pull("hua_xian", "Mythic", false),
+					pull("ah_yu", "Epic", false),
+					pull("lin_mei", "Epic", false),
+					pull("mei_lan", "Legendary", false),
+					pull("lin_mei", "Epic", false),
+				},
+			}
+			local requests = 0
+			signalOf(actionRemote, "OnServerEvent"):Connect(function(_, action)
+				if action == "Summon" then
+					requests += 1
+				end
+			end)
+			local function visibleCards(): string
+				local order = {}
+				for _, card in METHODS.GetChildren(grid) do
+					local face = METHODS.FindFirstChild(card, "PortraitCard")
+					if face and face.GroupTransparency == 0 then
+						local name = METHODS.FindFirstChild(face, "HeroName", true)
+						order[card.LayoutOrder] = name and name.Text or "?"
+					end
+				end
+				return table.concat(order, "|")
+			end
+
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "SummoningHall")
+			end)
+			ltask.wait(SETTLE)
+			toClient(resultRemote, solo)
+			if
+				not waitUntil(1, function()
+					return visibleCards() == "Mei Lan" and not seal.Visible
+				end)
+				or not results.Visible
+				or summary.Text ~= "1 new · 0 duplicates · +0 shards"
+			then
+				fail(where, "normal solo reveal did not settle")
+			end
+			checkLayout(where, "SummoningHall", gui)
+
+			toClient(resultRemote, multi)
+			local expected = "Lin Mei|Hua Xian|Lin Mei|Mei Lan|Ah Yu|Hua Xian|Ah Yu|Lin Mei|Mei Lan|Lin Mei"
+			if
+				not waitUntil(1, function()
+					return visibleCards() == expected and control.Text == "Replay Reveal"
+				end) or summary.Text ~= "4 new · 6 duplicates · +30 shards"
+			then
+				fail(where, "normal 10x reveal lost pull order or the shard total")
+			end
+			checkLayout(where, "SummoningHall", gui)
+			local normal = visibleCards()
+			local normalSummary = summary.Text
+			asClient(function()
+				fireIfExists(control, "Activated", nil, 1)
+			end)
+			if waitUntil(1, function()
+				return control.Text == "Skip Reveal"
+			end) then
+				asClient(function()
+					fireIfExists(control, "Activated", nil, 1)
+				end)
+			else
+				fail(where, "replay did not start playing the reveal")
+			end
+			ltask.wait(SETTLE)
+			if visibleCards() ~= normal or summary.Text ~= normalSummary or seal.Visible then
+				fail(where, "skipped replay did not leave the same cards and summary")
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", true)
+			end)
+			toClient(resultRemote, multi)
+			ltask.wait(SETTLE)
+			if seal.Visible or control.Interactable ~= false or visibleCards() ~= normal then
+				fail(where, "reduced motion did not show a static result in pull order")
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", nil)
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			end)
+			ltask.wait(SETTLE)
+			if requests ~= 0 then
+				fail(where, "reveal controls issued another summon")
+			end
+		end
+	end
 end
 
 local battleStart, battleAction = remoteNamed("BattleStart"), remoteNamed("BattleAction")

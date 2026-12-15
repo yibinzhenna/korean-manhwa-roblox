@@ -486,6 +486,48 @@ do
 	check(string.find(ui, "featuredFor", 1, true) == nil, "the Hall must not pick the favoured hero itself")
 end
 
+-- Hall reveal presentation ------------------------------------------------------------------------
+do
+	local Timeline = load("src/StarterPlayer/StarterPlayerScripts/SummonRevealTimeline")
+	local single = Timeline.plan(1, false)
+	check(single.sealTime > 0, "the ink seal opens before revealing the recruit")
+	equal(single.starts[1], single.sealTime, "the first card follows the seal")
+	equal(Timeline.cardProgress(single, 1, single.sealTime / 2), 0, "the card is hidden behind the seal")
+	check(Timeline.cardProgress(single, 1, (single.sealTime + single.duration) / 2) > 0, "the card fades in")
+	equal(Timeline.cardProgress(single, 1, single.duration), 1, "the solo card settles at full visibility")
+
+	for _, count in { 1, 10 } do
+		local normal = Timeline.plan(count, false)
+		check(normal.duration < 1.5, `{count}x reveal must stay brisk`)
+		local instant = Timeline.plan(count, true)
+		equal(instant.duration, 0, "skip and reduced motion have no animation")
+		equal(instant.sealTime, 0, "skip and reduced motion have no opening seal")
+		for index, startsAt in normal.starts do
+			check(index == 1 or startsAt > normal.starts[index - 1], `{count}x card {index} must stay in pull order`)
+			equal(Timeline.cardProgress(normal, index, startsAt), 0, "card waits for its turn")
+			equal(Timeline.cardProgress(normal, index, normal.duration), 1, "card fully shown when timeline ends")
+			equal(Timeline.cardProgress(instant, index, 0), 1, "skip shows every card immediately")
+		end
+	end
+	local function reward(pull: { isNew: boolean, shardsGained: number }): (boolean, number)
+		return pull.isNew, pull.shardsGained
+	end
+	equal(
+		Timeline.summary({ { isNew = false, shardsGained = 1 } }, reward),
+		"0 new · 1 duplicate · +1 shard",
+		"single duplicate summary"
+	)
+	equal(
+		Timeline.summary({
+			{ isNew = true, shardsGained = 0 },
+			{ isNew = false, shardsGained = 4 },
+			{ isNew = false, shardsGained = 6 },
+		}, reward),
+		"1 new · 2 duplicates · +10 shards",
+		"mixed duplicate summary"
+	)
+end
+
 -- Summoning ---------------------------------------------------------------------------------------
 local firstMultiBatches = 0
 local firstMultiMythicShare = 0
