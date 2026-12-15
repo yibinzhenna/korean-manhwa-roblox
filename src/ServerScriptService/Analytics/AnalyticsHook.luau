@@ -20,4 +20,10 @@ function AnalyticsHook.record(player: Player, eventName: string, value: number?)
 	end
 end
 
+function AnalyticsHook.recordBountyProgress(player: Player, kind: unknown)
+	if kind == "spoils" then
+		AnalyticsHook.record(player, "FirstIdleSpoilsClaim", 1)
+	end
+end
+
 return AnalyticsHook

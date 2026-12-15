@@ -10,9 +10,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
+local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
@@ -786,9 +789,11 @@ local function currencyPill(order: number, icon: (Instance, number) -> ()): Text
 		}),
 	}, pill)
 	icon(pill, 32)
-	local value =
-		label(pill, "0", UDim2.new(1, -36, 1, 0), UDim2.fromOffset(24, 0), TextSize.Currency, C.Cream, NUMBER_FONT, 32)
+	local value = label(pill, "0", UDim2.new(1, -26, 1, 0), UDim2.fromOffset(20, 0), 18, C.Cream, NUMBER_FONT, 32)
+	value.Name = "Value"
 	value.TextXAlignment = Enum.TextXAlignment.Right
+	value.TextScaled = true
+	make("UITextSizeConstraint", { MinTextSize = TextSize.Caption, MaxTextSize = 18 }, value)
 	return value
 end
 
@@ -1280,7 +1285,7 @@ end
 
 dialogueButton.Activated:Connect(advanceDialogue)
 
--- Skip / speed controls (bottom-left strip below the field, beside Summon) ------------------------
+-- Skip / speed controls (bottom-left strip below the field) ---------------------------------------
 
 local controls = frame(root, UDim2.fromOffset(170, 36), UDim2.new(0, 124, 1, -58))
 chrome(controls)
@@ -1320,172 +1325,85 @@ end)
 
 -- Bottom navigation ---------------------------------------------------------------------------------
 
-local nav = frame(root, UDim2.fromOffset(354, 116), UDim2.new(0.5, 0, 1, -6))
+local NAV_PLAQUE_HEIGHT = 52
+local PLAQUE_REST, PLAQUE_LIT = UITheme.Colors.LacquerHover, UITheme.Colors.Cinnabar
+
+local nav = frame(root, UDim2.new(), UDim2.new())
 chrome(nav)
 nav.AnchorPoint = Vector2.new(0.5, 1)
 nav.Name = "BottomNav"
 nav.ZIndex = 45
 
--- Phone face of a bottom-bar button: the dock's lacquer plaque (sheen, brass rim, carved inner line, dark
--- bottom bevel) with the seal glyph over its caption, at least 44px in both directions.
-local PHONE_NAV_HEIGHT = 52
-local PLAQUE_REST, PLAQUE_LIT = UITheme.Colors.LacquerHover, UITheme.Colors.Cinnabar
-local function phonePlaque(button: TextButton, glyph: string, caption: string): Frame
+type NavPlaque = { button: TextButton, face: Frame }
+local function navPlaque(parent: Instance, props: { [string]: any }, glyph: string, caption: string): NavPlaque
+	props.BackgroundTransparency = 1
+	props.Text = ""
+	props.ZIndex = 46
+	local button: TextButton = make("TextButton", props, parent)
 	local face = frame(button, UDim2.fromScale(1, 1), UDim2.new(), PLAQUE_REST, 47)
-	face.Name = "PhoneFace"
-	face.Visible = false
 	MurimFrame.plaque(face, PLAQUE_REST)
-	local bevel = frame(
-		face,
-		UDim2.new(1, -2, 0, MurimFrame.BEVEL_HEIGHT),
-		UDim2.new(0, 1, 1, -MurimFrame.BEVEL_HEIGHT),
-		Color3.new(0, 0, 0),
-		47
-	)
-	bevel.Name = "BevelEdge"
-	bevel.BackgroundTransparency = 0.55
 	local seal = label(face, glyph, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 1), TextSize.HanziMin, C.Cream, nil, 48)
 	UITheme.applyHanzi(seal, TextSize.HanziMin)
-	local name =
+	local captionLabel =
 		label(face, caption, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -22), TextSize.Caption, C.Cream, BOLD_FONT, 48)
-	MurimFrame.inkStroke(name)
-	return face
+	captionLabel.Name = "Caption"
+	MurimFrame.inkStroke(captionLabel)
+	return { button = button, face = face }
 end
 
-type NavButton = {
-	button: TextButton,
-	face: Frame,
-	phoneFace: Frame,
-	plate: Frame,
-	caption: TextLabel,
-	scale: UIScale,
-	glow: Frame,
-	glowStroke: UIStroke,
-}
-local navButtons: { [string]: NavButton } = {}
-
-local function medallion(name: string, glyph: string, index: number): TextButton
-	local button: TextButton = make("TextButton", {
-		Name = name,
-		Size = UDim2.fromOffset(104, 116),
-		Position = UDim2.fromOffset((index - 1) * 125, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		ZIndex = 46,
-	}, nav)
-	local scale: UIScale = make("UIScale", {}, button)
-	local phoneFace = phonePlaque(button, glyph, name)
-	-- Everything below is the desktop medallion; a phone shows the plaque instead.
-	local face = frame(button, UDim2.fromOffset(104, 116), UDim2.new())
-	face.Name = "Medallion"
-	local glow = frame(face, UDim2.fromOffset(96, 96), UDim2.new(0.5, -48, 0, -6), hex("#E0452C"), 46)
-	glow.Name = "CinnabarGlow"
-	glow.BackgroundTransparency = 1
-	round(glow)
-	local glowStroke = stroke(glow, hex("#FF6A3D"), 3)
-	glowStroke.Transparency = 1
-	local ring = frame(face, UDim2.fromOffset(84, 84), UDim2.new(0.5, -42, 0, 0), Color3.new(1, 1, 1), 47)
-	round(ring)
-	stroke(ring, C.Espresso, 2)
-	-- Cast bronze: bright rim at the top, dark patina at the foot.
-	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(hex("#E2B866"), hex("#7A5524")) }, ring)
-	local inner = frame(ring, UDim2.fromOffset(74, 74), UDim2.fromOffset(5, 5), C.Espresso, 48)
-	round(inner)
-	local core = frame(inner, UDim2.fromOffset(64, 64), UDim2.fromOffset(5, 5), C.Crimson, 49)
-	round(core)
-	stroke(core, C.Trim, 1)
-	local glyphText =
-		label(core, glyph, UDim2.fromScale(1, 1), UDim2.new(), TextSize.HanziSeal, C.Cream, TITLE_FONT, 50)
-	UITheme.applyHanzi(glyphText, TextSize.HanziSeal)
-	-- Cloth tab hanging from the medallion on two cords.
-	for _, x in { -30, 30 } do
-		frame(face, UDim2.fromOffset(2, 10), UDim2.new(0.5, x - 1, 0, 80), C.Trim, 46)
-	end
-	local plate = frame(face, UDim2.fromOffset(100, 28), UDim2.new(0.5, -50, 0, 87), C.Parchment, 50)
-	round(plate, 3)
-	stroke(plate, C.Espresso, 1.5)
-	frame(plate, UDim2.new(1, -8, 0, 2), UDim2.fromOffset(4, 3), C.Trim, 51).BackgroundTransparency = 0.3
-	local caption = label(plate, name, UDim2.fromScale(1, 1), UDim2.new(), TextSize.NavLabel, C.Espresso, BOLD_FONT, 51)
-	navButtons[name] = {
-		button = button,
-		face = face,
-		phoneFace = phoneFace,
-		plate = plate,
-		caption = caption,
-		scale = scale,
-		glow = glow,
-		glowStroke = glowStroke,
-	}
-	return button
-end
-
-local battleNav = medallion("Battle", "戰", 1)
-local heroesNav = medallion("Heroes", "將", 2)
-local storyNav = medallion("Story", "卷", 3)
-
-local function highlightNav(active: string)
-	for name, entry in navButtons do
-		local on = name == active
-		tween(entry.scale, 0.15, { Scale = if on then 1.08 else 1 })
-		tween(entry.glow, 0.2, { BackgroundTransparency = if on then 0.55 else 1 })
-		tween(entry.glowStroke, 0.2, { Transparency = if on then 0 else 1 })
-		entry.phoneFace.BackgroundColor3 = if on then PLAQUE_LIT else PLAQUE_REST
-		entry.plate.BackgroundColor3 = if on then C.Crimson else C.Parchment
-		entry.caption.TextColor3 = if on then C.Cream else C.Espresso
-	end
-end
-
--- Phone only: the eight dock plaques fold away behind this button and fan out above the bar when it is tapped.
-local moreNav: TextButton = make("TextButton", {
-	Name = "More",
-	Size = UDim2.fromOffset(84, PHONE_NAV_HEIGHT),
-	BackgroundTransparency = 1,
-	Text = "",
-	Visible = false,
-	ZIndex = 46,
-}, nav)
-local moreFace = phonePlaque(moreNav, "更多", "More")
-moreFace.Visible = true
-
-local summonButton: TextButton = make("TextButton", {
+local storylineNav = navPlaque(nav, { Name = "Storyline" }, "傳", "Storyline")
+local heroesNav = navPlaque(nav, { Name = "Heroes" }, "將", "Heroes")
+-- The onboarding focus resolves the existing Summon and Story instance names.
+local hallNav = navPlaque(root, {
 	Name = "Summon",
-	Size = UDim2.fromOffset(96, 102),
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 16, 1, -12),
-	BackgroundTransparency = 1,
-	Text = "",
-	ZIndex = 45,
-}, root)
+}, "召", "Hall")
+local summonButton = hallNav.button
 chrome(summonButton)
-local summonPhoneFace = phonePlaque(summonButton, "召", "Summon")
-local summonFrame = frame(summonButton, UDim2.fromOffset(70, 70), UDim2.fromOffset(13, 0), C.Parchment, 46)
-round(summonFrame, 6)
-stroke(summonFrame, C.Espresso, 3)
-local summonTrim = frame(summonFrame, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), nil, 47)
-round(summonTrim, 6)
-stroke(summonTrim, C.Trim, 1.5)
--- Horn: a curved brass bell with a crimson cord.
-local horn = frame(summonFrame, UDim2.fromOffset(40, 16), UDim2.fromOffset(14, 30), C.Coin, 48)
-horn.Rotation = -18
-round(horn, 6)
-stroke(horn, C.Espresso, 2)
-local bell = frame(summonFrame, UDim2.fromOffset(16, 28), UDim2.fromOffset(46, 16), C.Coin, 48)
-bell.Rotation = -18
-round(bell, 6)
-stroke(bell, C.Espresso, 2)
-local cord = frame(summonFrame, UDim2.fromOffset(28, 4), UDim2.fromOffset(18, 50), C.Crimson, 48)
-cord.Rotation = -18
-round(cord, 2)
-local summonPlate = frame(summonButton, UDim2.fromOffset(96, 28), UDim2.fromOffset(0, 74), C.Crimson, 48)
-round(summonPlate)
-stroke(summonPlate, C.Trim, 1.5)
-label(summonPlate, "Summon", UDim2.fromScale(1, 1), UDim2.new(), TextSize.NavLabel, C.Cream, BOLD_FONT, 49)
+local todayNav = navPlaque(nav, { Name = "Today" }, "曆", "Today")
+local tutorialStagesNav = navPlaque(nav, { Name = "Story" }, "關", "Stages")
+local moreNav = navPlaque(nav, { Name = "More" }, "…", "More")
+
+local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "關", "Stages")
+local primaryNav = {
+	{ plaque = storylineNav, panel = "Storyline" },
+	{ plaque = heroesNav, panel = "Heroes" },
+	{ plaque = hallNav, panel = "SummoningHall" },
+	{ plaque = todayNav, panel = AgendaConfig.PANEL_NAME },
+}
+
+local nextStep = label(
+	storylineNav.button,
+	"NEXT STEP",
+	UDim2.new(1, 0, 0, 18),
+	UDim2.fromOffset(0, -22),
+	TextSize.Caption,
+	C.Espresso,
+	BOLD_FONT,
+	49
+)
+nextStep.Name = "NextStep"
+nextStep.BackgroundColor3 = C.Parchment
+nextStep.BackgroundTransparency = 0
+round(nextStep, 4)
+
+local function onboardingStep(): OnboardingConfig.Step?
+	local index = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
+	return if type(index) == "number" then OnboardingConfig.getStep(index) else nil
+end
+
+local function refreshNav()
+	local activePanel = PanelRouter.current()
+	local dockOpen = MurimFrame.isDockOpen()
+	for _, entry in primaryNav do
+		entry.plaque.face.BackgroundColor3 = if activePanel == entry.panel then PLAQUE_LIT else PLAQUE_REST
+	end
+	tutorialStagesNav.face.BackgroundColor3 = if activePanel == "Story" then PLAQUE_LIT else PLAQUE_REST
+	moreNav.face.BackgroundColor3 = if dockOpen then PLAQUE_LIT else PLAQUE_REST
+	nextStep.Visible = activePanel == PanelRouter.NONE and not dockOpen and onboardingStep() == nil
+end
 
 -- Responsive HUD layout -------------------------------------------------------------------------------
--- Desktop and tablet keep the 1280x720 composition, pushed in by the device safe insets. A phone gets the
--- same pieces at their design text size, re-arranged: the stage banner (shortened) on the top row between
--- Roblox's buttons, the name board and the wallet on a second row, and one bottom bar holding Skip / Speed,
--- the five nav plaques (Summon, Battle, Heroes, Story, More) and the sound toggles.
 
 local PHONE_CONTROL = Vector2.new(56, Viewport.TOUCH_MIN)
 local audioScale: UIScale? = nil
@@ -1493,9 +1411,10 @@ local audioScale: UIScale? = nil
 local function layoutChrome()
 	local scale = rootScale.Scale
 	local phone = Viewport.isPhone()
-	-- One rendered pixel in arena units, and the factor that undoes the arena scale on phone chrome.
+	local compact = Viewport.class() ~= "desktop"
+	-- One rendered pixel in arena units, and the factor that undoes the scale on compact HUD chrome.
 	local unit = 1 / scale
-	local k = if phone then unit else 1
+	local k = if compact then unit else 1
 	local insets = Viewport.insets()
 	local left, top, right, bottom = insets.left * unit, insets.top * unit, insets.right * unit, insets.bottom * unit
 	local topbar = Viewport.topbar()
@@ -1503,16 +1422,15 @@ local function layoutChrome()
 		chromeScale.Scale = k
 	end
 	local gap = Viewport.GAP_MIN
-	-- Phones under 800px wide (667x375) get slimmer wallet plaques and a narrower Challenge button so the
-	-- second row never reaches under the stage banner.
+	-- Narrow screens leave extra room between the second row and the boss challenge.
 	local narrow = Viewport.size().X < 800
-	local pillWidth = if narrow then 80 else 88
+	local pillWidth = if not phone then 100 elseif narrow then 80 else 88
 
 	-- Name board
-	avatarRing.Visible = not phone
+	avatarRing.Visible = not compact
 	ribbon.Visible = not phone
-	if phone then
-		playerBadge.Size = UDim2.fromOffset(184, 58)
+	if compact then
+		playerBadge.Size = if phone then UDim2.fromOffset(184, 58) else UDim2.fromOffset(280, 96)
 		nameLabel.Position = UDim2.fromOffset(6, 0)
 		nameLabel.Size = UDim2.fromOffset(172, 24)
 		cpBar.Position = UDim2.fromOffset(14, 28)
@@ -1524,9 +1442,9 @@ local function layoutChrome()
 		cpBar.Position = UDim2.fromOffset(74, 28)
 		cpBar.Size = UDim2.fromOffset(190, 30)
 	end
-	-- Second row on a phone: under Roblox's top bar, name board left and wallet right.
+	-- On compact screens: under Roblox's top bar, name board left and wallet right.
 	local rowTwo = insets.top + math.max(Viewport.SHEET_HEADER, topbar.Height) + gap
-	if phone then
+	if compact then
 		playerBadge.Position = UDim2.fromOffset(left + (gap + 8) * unit, rowTwo * unit)
 	else
 		-- Keep the badge right of Roblox's top-left menu buttons (TopbarInset is in screen pixels).
@@ -1535,10 +1453,10 @@ local function layoutChrome()
 
 	-- Wallet: three icon + number plaques
 	for _, pill in walletPills do
-		pill.Size = UDim2.fromOffset(if phone then pillWidth else 132, 36)
+		pill.Size = UDim2.fromOffset(if compact then pillWidth else 132, 36)
 	end
-	walletList.Padding = UDim.new(0, if phone then 10 else 14)
-	if phone then
+	walletList.Padding = UDim.new(0, if compact then 10 else 14)
+	if compact then
 		wallet.Size = UDim2.fromOffset(pillWidth * 3 + 20, 40)
 		wallet.Position = UDim2.new(1, -(right + gap * unit), 0, rowTwo * unit)
 	else
@@ -1548,10 +1466,10 @@ local function layoutChrome()
 
 	-- Stage banner
 	for _, extra in stageExtras do
-		extra.Visible = not phone
+		extra.Visible = not compact
 	end
-	stagePanel.Position = UDim2.new(0.5, 0, 0, top + (if phone then 4 * unit else 8))
-	if phone then
+	stagePanel.Position = UDim2.new(0.5, 0, 0, top + (if compact then 4 * unit else 8))
+	if compact then
 		stagePanel.Size = UDim2.fromOffset(400, 128)
 		waveBar.Position = UDim2.new(0.5, -119, 0, 48)
 		local challengeWidth = if narrow then 130 else 160
@@ -1564,7 +1482,15 @@ local function layoutChrome()
 		challengeButton.Position = UDim2.new(0.5, -95, 0, 138)
 	end
 
-	-- Bottom bar
+	-- Center the primary row in the safe space between the arena controls and audio toggles.
+	local step = onboardingStep()
+	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story"
+	local order = { storylineNav, heroesNav, hallNav, todayNav }
+	if tutorialStagesNav.button.Visible then
+		table.insert(order, tutorialStagesNav)
+	end
+	table.insert(order, moreNav)
+
 	local audioNode = root:FindFirstChild("AudioToggle")
 	local audio: Frame? = if audioNode and audioNode:IsA("Frame") then audioNode else nil
 	if audio then
@@ -1572,80 +1498,78 @@ local function layoutChrome()
 		audioScale = held
 		held.Scale = k
 	end
-	for name, entry in navButtons do
-		entry.face.Visible = not phone
-		entry.phoneFace.Visible = phone
-		local index = if name == "Battle" then 1 elseif name == "Heroes" then 2 else 3
-		if not phone then
-			entry.button.Size = UDim2.fromOffset(104, 116)
-			entry.button.Position = UDim2.fromOffset((index - 1) * 125, 0)
-		end
-	end
-	moreNav.Visible = phone
-	summonPhoneFace.Visible = phone
-	summonFrame.Visible = not phone
-	summonPlate.Visible = not phone
+
+	local controlWidth = if compact then PHONE_CONTROL.X else 76
+	local controlHeight = if compact then PHONE_CONTROL.Y else 36
 	for _, button in { skipButton, speedButton } do
-		button.Size = if phone then UDim2.fromOffset(PHONE_CONTROL.X, PHONE_CONTROL.Y) else UDim2.fromOffset(76, 36)
+		button.Size = UDim2.fromOffset(controlWidth, controlHeight)
+	end
+	local controlsWidth = (controlWidth * 2 + gap) * k
+	local audioWidth = if audio then (48 * 2 + gap) * k else 0
+	local from = left + gap * unit
+	local to = root.Size.X.Offset - right - gap * unit
+	local available = to - from
+	local gapWidth = gap * k
+	local navCount = #order
+	local sideWidth = controlsWidth + audioWidth + gapWidth * (if audio then 2 else 1)
+	local minNavWidth = (navCount * 72 + (navCount - 1) * gap) * k
+	local split = sideWidth + minNavWidth > available
+	local navFrom = if split then from else from + controlsWidth + gapWidth
+	local navTo = if split then to else to - audioWidth - (if audio then gapWidth else 0)
+	local width =
+		math.clamp(math.floor(((navTo - navFrom) / k - (navCount - 1) * gap) / navCount), Viewport.TOUCH_MIN, 100)
+	local navWidth = width * navCount + gap * (navCount - 1)
+	local navCenter = (navFrom + navTo) / 2
+	local barBottom = bottom + 6 * unit
+	local controlBottom = barBottom + (if split then (NAV_PLAQUE_HEIGHT + gap) * k else 4 * unit)
+	controls.Size = UDim2.fromOffset(controlWidth * 2 + gap, controlHeight)
+	controls.Position = UDim2.new(0, from, 1, -controlBottom)
+	if audio then
+		audio.AnchorPoint = Vector2.new(1, 1)
+		audio.Size = UDim2.fromOffset(48 * 2 + gap, if phone then Viewport.TOUCH_MIN else 30)
+		audio.Position = UDim2.new(1, -right - gap * unit, 1, -controlBottom)
+	end
+
+	nav.Size = UDim2.fromOffset(navWidth, NAV_PLAQUE_HEIGHT)
+	nav.Position = UDim2.new(0, navCenter, 1, -barBottom)
+	for index, entry in order do
+		local x = (index - 1) * (width + gap)
+		entry.button.Size = UDim2.fromOffset(width, NAV_PLAQUE_HEIGHT)
+		entry.button.Position = if entry == hallNav
+			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom)
+			else UDim2.fromOffset(x, 0)
+		if index > 1 then
+			entry.button.NextSelectionLeft = order[index - 1].button
+		end
+		if index < navCount then
+			entry.button.NextSelectionRight = order[index + 1].button
+		end
 	end
 
 	if phone then
-		local viewport = Viewport.size()
-		local barBottom = (insets.bottom + 6) * unit
-		local controlsWidth = PHONE_CONTROL.X * 2 + gap
-		local audioWidth = if audio then 48 * 2 + gap else 0
-		local x0 = insets.left + gap
-		local x1 = viewport.X - insets.right - gap
-		controls.Size = UDim2.fromOffset(controlsWidth, PHONE_CONTROL.Y)
-		controls.Position = UDim2.new(0, x0 * unit, 1, -barBottom - 4 * unit)
-		if audio then
-			audio.AnchorPoint = Vector2.new(1, 1)
-			audio.Size = UDim2.fromOffset(audioWidth, Viewport.TOUCH_MIN)
-			audio.Position = UDim2.new(1, -(insets.right + gap) * unit, 1, -barBottom - 4 * unit)
-		end
-		-- Five plaques share what is left between the two control groups.
-		local from = x0 + controlsWidth + gap * 2
-		local to = x1 - audioWidth - (if audio then gap * 2 else 0)
-		local plaqueWidth = math.clamp(math.floor((to - from - gap * 4) / 5), Viewport.TOUCH_MIN, 92)
-		local cluster = plaqueWidth * 5 + gap * 4
-		local start = math.max(from, (from + to - cluster) / 2)
-		summonButton.Size = UDim2.fromOffset(plaqueWidth, PHONE_NAV_HEIGHT)
-		summonButton.Position = UDim2.new(0, start * unit, 1, -barBottom)
-		local order = { "Battle", "Heroes", "Story" }
-		for index, name in order do
-			local entry = navButtons[name]
-			entry.button.Size = UDim2.fromOffset(plaqueWidth, PHONE_NAV_HEIGHT)
-			entry.button.Position = UDim2.fromOffset((index - 1) * (plaqueWidth + gap), 0)
-		end
-		moreNav.Size = UDim2.fromOffset(plaqueWidth, PHONE_NAV_HEIGHT)
-		moreNav.Position = UDim2.fromOffset(3 * (plaqueWidth + gap), 0)
-		local navWidth = plaqueWidth * 4 + gap * 3
-		nav.Size = UDim2.fromOffset(navWidth, PHONE_NAV_HEIGHT)
-		nav.Position = UDim2.new(0, (start + plaqueWidth + gap + navWidth / 2) * unit, 1, -barBottom)
-		-- In-arena dialogue sits just above the bar, as wide as the safe area allows.
-		dialogueScale.Scale = k * math.min(1, (x1 - x0) / 760)
-		dialogue.Position = UDim2.new(0.5, 0, 1, -barBottom - (PHONE_NAV_HEIGHT + gap) * unit)
+		dialogueScale.Scale = k * math.min(1, available * scale / 760)
+		local clearance = if split then NAV_PLAQUE_HEIGHT + controlHeight + gap * 2 else NAV_PLAQUE_HEIGHT + gap
+		dialogue.Position = UDim2.new(0.5, 0, 1, -barBottom - clearance * unit)
 	else
-		controls.Size = UDim2.fromOffset(170, 36)
-		controls.Position = UDim2.new(0, 124 + left, 1, -58 - bottom)
-		if audio then
-			audio.AnchorPoint = Vector2.new(0, 1)
-			audio.Size = UDim2.fromOffset(104, 30)
-			audio.Position = UDim2.new(0, 296 + left, 1, -58 - bottom)
-		end
-		summonButton.Size = UDim2.fromOffset(96, 102)
-		summonButton.Position = UDim2.new(0, 16 + left, 1, -12 - bottom)
-		nav.Size = UDim2.fromOffset(354, 116)
-		nav.Position = UDim2.new(0.5, 0, 1, -6 - bottom)
 		dialogueScale.Scale = 1
 		dialogue.Position = UDim2.new(0.5, 0, 1, -NAV_HEIGHT - 8 - bottom)
-		MurimFrame.setDockOpen(false)
 	end
 end
 
-moreNav.Activated:Connect(function()
-	MurimFrame.setDockOpen(not MurimFrame.isDockOpen())
-	moreFace.BackgroundColor3 = if MurimFrame.isDockOpen() then PLAQUE_LIT else PLAQUE_REST
+moreNav.button.Activated:Connect(function()
+	if PanelRouter.current() == PanelRouter.NONE then
+		MurimFrame.setDockOpen(not MurimFrame.isDockOpen())
+	end
+end)
+UserInputService.InputBegan:Connect(function(input: InputObject)
+	if input.KeyCode == Enum.KeyCode.ButtonB and MurimFrame.isDockOpen() then
+		MurimFrame.setDockOpen(false)
+	end
+end)
+MurimFrame.onDockChanged(refreshNav)
+player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE):Connect(function()
+	layoutChrome()
+	refreshNav()
 end)
 root.ChildAdded:Connect(function(child: Instance)
 	if child.Name == "AudioToggle" then
@@ -1678,7 +1602,7 @@ local modalTitle = frame(modal, UDim2.fromOffset(280, 46), UDim2.new(0.5, -140, 
 round(modalTitle)
 stroke(modalTitle, C.Trim, 2)
 local modalTitleText =
-	label(modalTitle, "Story Stages", UDim2.fromScale(1, 1), UDim2.new(), TextSize.ModalTitle, C.Cream, TITLE_FONT, 67)
+	label(modalTitle, "Farm Stages", UDim2.fromScale(1, 1), UDim2.new(), TextSize.ModalTitle, C.Cream, TITLE_FONT, 67)
 outline(modalTitleText, C.CrimsonDeep)
 
 local closeModal: TextButton = make("TextButton", {
@@ -1696,8 +1620,8 @@ round(closeModal)
 stroke(closeModal, C.Trim, 1.5)
 
 local stageList: ScrollingFrame = make("ScrollingFrame", {
-	Size = UDim2.new(1, -36, 1, -94),
-	Position = UDim2.fromOffset(18, 80),
+	Size = UDim2.new(1, -36, 1, -50),
+	Position = UDim2.fromOffset(18, 36),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 5,
@@ -1891,8 +1815,13 @@ PanelRouter.register("Story", {
 
 -- Sync rendering ------------------------------------------------------------------------------------
 
-local function animateValue(textLabel: TextLabel, value: number)
-	textLabel.Text = formatNumber(value)
+local function formatBalance(value: number): string
+	if value >= 1e12 then
+		return string.format("%.1fT", value / 1e12)
+	elseif value >= 1e9 then
+		return string.format("%.1fB", value / 1e9)
+	end
+	return formatNumber(value)
 end
 
 -- The wallet shows the balances upgrades really spend: Coins and Gems from the purse (Shared/Economy
@@ -1906,7 +1835,7 @@ for attribute, textLabel in
 do
 	local function show()
 		local value = player:GetAttribute(attribute)
-		animateValue(textLabel, if typeof(value) == "number" then value else 0)
+		textLabel.Text = formatBalance(if typeof(value) == "number" then value else 0)
 	end
 	player:GetAttributeChangedSignal(attribute):Connect(show)
 	show()
@@ -2061,9 +1990,9 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 	-- Blows are drawn with the feel of a skill when they come from a signature technique.
 	local feelKind: "hit" | "heal" | "skill" = if cast then "skill" elseif action.kind == "heal" then "heal" else "hit"
 	local results: { Techniques.Result } = {}
+	local signature: CombatVFX.SignatureStyle? = nil
+	local signatureTargets: { UDim2 } = {}
 	if cast then
-		-- Qi draws into the caster before the lunge lands. Display only.
-		CombatVFX.qiGathering(actor.home, style)
 		-- A signature technique (a hero's, or a boss unleashing), cast by the server. The event is display
 		-- only: an unknown technique shows nothing, and the results are clamped before anything is drawn.
 		local technique = Techniques.get(action.techniqueId, actor.snapshot.isBoss)
@@ -2093,11 +2022,29 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		end
 		if technique then
 			CombatFeelFX.skill(banner, technique.hanzi, technique.english, style.glyph, facing)
+			signature = CombatVFX.resolveSignature(
+				if fx then fx.heroId else nil,
+				action.techniqueId,
+				technique.kind,
+				actor.snapshot.isBoss
+			)
+			if signature then
+				if signature.kind == "heal" then
+					signatureTargets = marked.heal
+				else
+					for _, hit in action.hits do
+						local view = views[hit.target]
+						if view and view.alive then
+							table.insert(signatureTargets, view.home)
+						end
+					end
+				end
+			end
 			if #marked.interrupt > 0 then
 				-- The stun staggered a boss gathering force: its seal shatters (it will gather again).
 				CombatFeelFX.flourish("interrupt", marked.interrupt, facing)
 				CombatFeelFX.stamp("broken")
-			else
+			elseif not signature then
 				CombatFeelFX.flourish(technique.kind, marked[technique.kind] or {}, facing)
 				if resisted then
 					-- Steadfast (抗): the stun did not take.
@@ -2105,9 +2052,11 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 				end
 			end
 		end
+		if not signature then
+			CombatVFX.qiGathering(actor.home, style)
+		end
 	end
-	local target = if action.kind == "heal" then nil else firstTarget
-	lunge(actor, target, function(): number
+	local function land(): number
 		local hold = 0
 		local crit = if fx then fx.crit else false
 		if action.kind ~= "heal" and #action.hits > 0 then
@@ -2126,6 +2075,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 				hits = hits,
 				crit = crit,
 				ultimate = feelKind == "skill",
+				signature = signature ~= nil,
 			})
 		end
 		-- Which of these hits fell a unit, and whether that ends the fight (a boss, or the last of a side).
@@ -2175,7 +2125,14 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		applyMeters()
 		refreshBars()
 		return hold
-	end)
+	end
+	if signature then
+		CombatVFX.playSignature(signature, actor.container, actor.home, facing, signatureTargets, function()
+			land()
+		end)
+	else
+		lunge(actor, if action.kind == "heal" then nil else firstTarget, land)
+	end
 end
 
 local function onEnd(payload: BattleRemotes.EndPayload)
@@ -2241,66 +2198,26 @@ challengeButton.Activated:Connect(function()
 	end
 end)
 
-battleNav.Activated:Connect(function()
-	PanelRouter.close()
-end)
-PanelRouter.opener(heroesNav, "Heroes")
-
-local storylineButton: TextButton = make("TextButton", {
-	Name = "ActTab",
-	Size = UDim2.fromOffset(300, 40),
-	Position = UDim2.new(0.5, -150, 0, 36),
-	BackgroundColor3 = Color3.new(1, 1, 1),
-	Text = "",
-	ZIndex = 67,
-}, modal)
--- Carved wooden tab docked under the title, with an ink rule separating it from the stage map.
-round(storylineButton, 6)
-stroke(storylineButton, C.Trim, 1.5)
-make("UIGradient", { Rotation = 90, Color = ColorSequence.new(hex("#6B3A22"), hex("#3E2014")) }, storylineButton)
-local tabGroove = frame(storylineButton, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4), nil, 67)
-round(tabGroove, 4)
-stroke(tabGroove, C.Espresso, 1, 0.3)
--- The name is a child label: the UIGradient above also tints the button's own text, which made it
--- dark brown on dark brown.
-label(
-	storylineButton,
-	"Act I · Hidden Dragon",
-	UDim2.fromScale(1, 1),
-	UDim2.new(),
-	TextSize.Button,
-	C.Cream,
-	BOLD_FONT,
-	68
-)
-MurimFrame.inkDivider(modal, UDim2.new(0, 28, 0, 79), UDim2.new(1, -56, 0, 3), 66)
-Viewport.adapt(
-	storylineButton,
-	{ Size = UDim2.fromOffset(300, 40), Position = UDim2.new(0.5, -150, 0, 36) },
-	{ Size = UDim2.fromOffset(300, Viewport.TOUCH_MIN), Position = UDim2.new(0.5, -150, 0, 32) }
-)
-storylineButton.Activated:Connect(function()
-	PanelRouter.toggle("Storyline")
-end)
-
+PanelRouter.opener(storylineNav.button, "Storyline")
+PanelRouter.opener(heroesNav.button, "Heroes")
 PanelRouter.opener(summonButton, "SummoningHall")
+PanelRouter.opener(todayNav.button, AgendaConfig.PANEL_NAME)
+PanelRouter.opener(tutorialStagesNav.button, "Story")
 
-PanelRouter.onChanged(function(panel: string)
-	highlightNav(if navButtons[panel] then panel else "Battle")
-	-- A plaque was chosen (or the panel closed): fold the phone fan-out away again.
+PanelRouter.onChanged(function()
 	MurimFrame.setDockOpen(false)
-	moreFace.BackgroundColor3 = PLAQUE_REST
+	refreshNav()
 end)
-highlightNav("Battle")
+refreshNav()
 
 -- Render the courtyard first; BattleRemotes.get waits on the server's remotes folder.
 gui.Parent = playerGui
 
--- On a phone the Story Stages scroll opens as a near-fullscreen sheet under the unscaled ScreenGui.
+-- On a phone the farm stages open in a near-fullscreen sheet under the unscaled ScreenGui.
 PhoneSheet.attach({
 	panel = modal,
 	designSize = Vector2.new(700, 540),
-	title = "Story Stages",
+	title = "Farm Stages",
 	visibleFrom = modalShade,
 	host = gui,
 	onClose = function()

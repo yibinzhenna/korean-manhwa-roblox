@@ -137,6 +137,7 @@ local function onAction(player: Player, action: unknown, stepId: unknown)
 	end
 	state.lastReport = now
 	if action == OnboardingConfig.Actions.Skip then
+		player:SetAttribute("OnboardingSkipped", true)
 		state.step = OnboardingConfig.DONE
 		publish(player, state)
 		notifyStarterDraft("SkipDraft", player)

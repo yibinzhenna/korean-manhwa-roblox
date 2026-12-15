@@ -99,6 +99,13 @@ local function overrideId(name: string): string?
 	return if sound then AudioConfig.normalizeId(sound.SoundId) else nil
 end
 
+local function isAvailable(id: string): boolean
+	if status[id] == nil then
+		preload(id)
+	end
+	return status[id] == "ok"
+end
+
 -- SFX pool ------------------------------------------------------------------------------------------
 
 type Voice = { sound: Sound, cue: string, startedAt: number }
@@ -119,23 +126,10 @@ local function playCue(name: string)
 	if player:GetAttribute(SFX_MUTED) == true then
 		return
 	end
-	local settings, ids = AudioConfig.resolve(name, overrideId)
+	local settings = AudioConfig.Cues[name]
 	if not settings or (settings.arena and not IntroGate.isOpen(player)) then
 		return
 	end
-	local loaded: { string } = {}
-	for _, candidate in ids do
-		local state = status[candidate]
-		if state == nil then
-			preload(candidate)
-		elseif state == "ok" then
-			table.insert(loaded, candidate)
-		end
-	end
-	if #loaded == 0 then
-		return
-	end
-	local id = loaded[rng:NextInteger(1, #loaded)]
 
 	local now = os.clock()
 	if now - (lastPlayed[name] or -math.huge) < settings.minInterval then
@@ -147,6 +141,11 @@ local function playCue(name: string)
 	if #recent >= AudioConfig.MAX_SFX_PER_SECOND then
 		return
 	end
+	local _, loaded = AudioConfig.resolve(name, overrideId, isAvailable)
+	if #loaded == 0 then
+		return
+	end
+	local id = loaded[rng:NextInteger(1, #loaded)]
 
 	local sameCue = 0
 	local free: Voice? = nil
@@ -180,7 +179,9 @@ local function playCue(name: string)
 		sound.SoundId = id
 	end
 	local override = overrideSound(name)
-	sound.Volume = AudioConfig.clampVolume(if override then override.Volume else settings.volume)
+	sound.Volume = AudioConfig.clampVolume(
+		if override and AudioConfig.normalizeId(override.SoundId) == id then override.Volume else settings.volume
+	)
 	local pitch = settings.pitch
 	if settings.jitter then
 		pitch *= rng:NextNumber(1 - settings.jitterSpread, 1 + settings.jitterSpread)
@@ -505,6 +506,13 @@ player:GetAttributeChangedSignal("ActivePanel"):Connect(function()
 end)
 
 player:GetAttributeChangedSignal(BGM_MUTED):Connect(refreshBgm)
+player:GetAttributeChangedSignal(SFX_MUTED):Connect(function()
+	if player:GetAttribute(SFX_MUTED) == true then
+		for _, voice in voices do
+			voice.sound:Stop()
+		end
+	end
+end)
 
 -- Intro gate ----------------------------------------------------------------------------------------
 
@@ -648,7 +656,11 @@ end
 -- Startup -------------------------------------------------------------------------------------------
 
 for name in AudioConfig.Cues do
-	local _, ids = AudioConfig.resolve(name, overrideId)
+	local override = overrideId(name)
+	if override then
+		preload(override)
+	end
+	local _, ids = AudioConfig.resolve(name)
 	for _, id in ids do
 		preload(id)
 	end

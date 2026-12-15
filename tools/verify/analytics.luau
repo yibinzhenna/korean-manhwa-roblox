@@ -8,10 +8,11 @@
 
 	  * both funnels are numbered 1..N without gaps, names are unique, Joined is onboarding step 1;
 	  * stage milestones go to the separate story funnel, so a guide skip never looks like a finished guide;
-	  * a new profile logs Joined once; a returning profile logs nothing on join;
+	  * a new profile logs onboarding Joined once; returning profiles don't re-enter onboarding;
 	  * finishing guide steps and clearing stage milestones logs exactly the steps crossed, once each;
 	  * skipping the guide logs TutorialSkipped and no guide steps; a stage drop (rebirth) logs nothing;
 	  * Summon / Rebirth hooks become custom events, and a failing AnalyticsService never throws.
+	  * first-session and return milestones keep their names, order, and saved deduplication.
 ]]
 
 local fs = require("@lune/fs")
@@ -111,6 +112,7 @@ end
 check(Funnel.isNewPlayer(facts(0, 0)), "0/0 is a new player")
 check(not Funnel.isNewPlayer(facts(1, 0)), "guide step 1 is not a new player")
 check(not Funnel.isNewPlayer(facts(DONE, 3)), "a finished guide is not a new player")
+check(not Funnel.isNewPlayer(facts(0, 0), 123), "a previous visit with no progress is returning")
 
 equal((crossedNames(facts(0, 0), facts(0, 0))), "", "no change")
 equal((crossedNames(facts(0, 0), facts(1, 0))), `Guide: {OnboardingConfig.Steps[1].id}`, "first guide step")
@@ -150,6 +152,8 @@ type FakePlayer = {
 
 local function runServer(failing: boolean)
 	local log: { string } = {}
+	local milestones: { string } = {}
+	local clock = 0
 	local playersService: any = { list = {} }
 	local added: { (any) -> () } = {}
 	local removing: { (any) -> () } = {}
@@ -178,20 +182,32 @@ local function runServer(failing: boolean)
 		_self: any,
 		player: any,
 		funnel: string,
-		session: string,
+		session: string?,
 		step: number,
 		name: string
 	)
 		if failing then
 			error("throttled")
 		end
-		table.insert(log, `{player.UserId}:{funnel}@{session}:{step}:{name}`)
+		equal(session, nil, "story funnel uses only Roblox's player context")
+		table.insert(log, `{player.UserId}:{funnel}:{step}:{name}`)
 	end
-	function analytics.LogCustomEvent(_self: any, player: any, name: string, value: number)
+	function analytics.LogCustomEvent(
+		_self: any,
+		player: any,
+		name: string,
+		value: number,
+		fields: { [string]: string }?
+	)
 		if failing then
 			error("throttled")
 		end
-		table.insert(log, `{player.UserId}:custom:{name}:{value}`)
+		if fields then
+			table.insert(milestones, `{name}:{value}:{fields.CustomField01}`)
+		end
+		if not fields or name == "TutorialSkipped" then
+			table.insert(log, `{player.UserId}:custom:{name}:{value}`)
+		end
 	end
 
 	local profiles: { [any]: any } = {}
@@ -212,11 +228,22 @@ local function runServer(failing: boolean)
 		},
 	})()
 
-	local replicated = { Shared = { AnalyticsFunnel = "AnalyticsFunnel", OnboardingConfig = "OnboardingConfig" } }
+	local replicated = {
+		Shared = {
+			AnalyticsFunnel = "AnalyticsFunnel",
+			OnboardingConfig = "OnboardingConfig",
+			StorylineConfig = "StorylineConfig",
+		},
+	}
 	local analyticsFolder =
 		{ AnalyticsHook = "AnalyticsHook", Parent = { Persistence = { PlayerData = "PlayerData" } } }
-	local modules =
-		{ AnalyticsFunnel = Funnel, OnboardingConfig = OnboardingConfig, PlayerData = PlayerData, AnalyticsHook = Hook }
+	local modules = {
+		AnalyticsFunnel = Funnel,
+		OnboardingConfig = OnboardingConfig,
+		StorylineConfig = { STAGE_ATTRIBUTE = "StorylineHighestStage" },
+		PlayerData = PlayerData,
+		AnalyticsHook = Hook,
+	}
 	local services = { AnalyticsService = analytics, Players = playersService, ReplicatedStorage = replicated }
 	local warnings = 0
 	luau.load(fs.readFile(SERVER .. "Analytics/Analytics.server.luau"), {
@@ -225,6 +252,12 @@ local function runServer(failing: boolean)
 			game = {
 				GetService = function(_self: any, name: string): any
 					return services[name]
+				end,
+			},
+			Enum = { AnalyticsCustomFieldKeys = { CustomField01 = { Name = "CustomField01" } } },
+			os = {
+				clock = function(): number
+					return clock
 				end,
 			},
 			script = { Parent = analyticsFolder },
@@ -242,7 +275,7 @@ local function runServer(failing: boolean)
 		},
 	})()
 
-	local function join(userId: number, onboardingStep: number?, highestCleared: number): any
+	local function join(userId: number, onboardingStep: number?, highestCleared: number, saved: any?): any
 		local player = { Parent = playersService, UserId = userId, attributes = {}, listeners = {} } :: FakePlayer
 		function player.GetAttribute(self: FakePlayer, name: string): any
 			return self.attributes[name]
@@ -264,7 +297,14 @@ local function runServer(failing: boolean)
 				end,
 			}
 		end
-		profiles[player] = { onboardingStep = onboardingStep, stages = { highestCleared = highestCleared } }
+		profiles[player] = saved
+			or {
+				onboardingStep = onboardingStep,
+				stages = { highestCleared = highestCleared },
+				storyline = { highestStage = 0 },
+				summoning = { totalPulls = 0 },
+				lastSeen = 0,
+			}
 		table.insert(playersService.list, player)
 		for _, callback in added do
 			callback(player)
@@ -276,10 +316,21 @@ local function runServer(failing: boolean)
 			callback(player)
 		end
 		player.Parent = nil
+		local saved = table.clone(profiles[player])
+		saved.lastSeen = 123
+		return saved
 	end
-	return log, join, leave, Hook, function(): number
-		return warnings
-	end
+	return log,
+		join,
+		leave,
+		Hook,
+		function(): number
+			return warnings
+		end,
+		milestones,
+		function(time: number)
+			clock = time
+		end
 end
 
 do
@@ -293,11 +344,12 @@ do
 	equal(#log, 1, "first attribute publish logs nothing new")
 	fresh:SetAttribute(STEP, 1)
 	equal(log[2], `1:funnel:2:Guide: {OnboardingConfig.Steps[1].id}`, "guide step 1 logged")
+	fresh:SetAttribute(Funnel.TUTORIAL_SKIP_ATTRIBUTE, true)
 	fresh:SetAttribute(STEP, DONE)
 	equal(log[3], "1:custom:TutorialSkipped:1", "skip logged as a custom event")
 	equal(#log, 3, "skip logs no guide steps")
 	fresh:SetAttribute(STAGE, 5)
-	equal(log[4], "1:StoryProgress@1:1:Stage 5 cleared", "stage 5 goes to the story funnel, not onboarding")
+	equal(log[4], "1:StoryProgress:1:Stage 5 cleared", "stage 5 goes to the story funnel, not onboarding")
 	fresh:SetAttribute(STAGE, 0)
 	fresh:SetAttribute(STAGE, 5)
 	equal(#log, 4, "a milestone is logged once per session, even after a rebirth")
@@ -309,9 +361,9 @@ do
 	local veteran = join(2, nil, 57)
 	veteran:SetAttribute(STEP, DONE)
 	veteran:SetAttribute(STAGE, 57)
-	equal(#log, 6, "a returning player logs nothing on join")
+	equal(#log, 6, "a returning player logs nothing to legacy funnels on join")
 	veteran:SetAttribute(STAGE, 60)
-	equal(log[7], "2:StoryProgress@2:6:Stage 60 cleared", "veteran reaches stage 60")
+	equal(log[7], "2:StoryProgress:6:Stage 60 cleared", "veteran reaches stage 60")
 
 	leave(fresh)
 	fresh.attributes[STAGE] = 30
@@ -320,6 +372,92 @@ do
 	end
 	Hook.record(fresh, "Summon", 1)
 	equal(#log, 7, "nothing is logged for a player who left")
+end
+
+do
+	local _, join, leave, Hook, _, milestones, setClock = runServer(false)
+	local STEP, STORY = OnboardingConfig.ATTRIBUTE, "StorylineHighestStage"
+	local fresh = join(10, 0, 0)
+	fresh:SetAttribute(STEP, 0)
+	fresh:SetAttribute(STEP, guideCount - 1)
+	fresh:SetAttribute(STEP, DONE)
+	Hook.record(fresh, "Summon", 10)
+	Hook.record(fresh, "Summon", 1)
+	Hook.record(fresh, "FirstStorylineAttempt", 0)
+	Hook.record(fresh, "FirstStorylineAttempt", 1)
+	Hook.record(fresh, "FirstStorylineAttempt", 1)
+	fresh:SetAttribute("BattleHighestStage", 5)
+	equal(#milestones, 5, "arena progression does not count as a Storyline clear")
+	setClock(42)
+	fresh:SetAttribute(STORY, 1)
+	fresh:SetAttribute(STORY, 2)
+	Hook.recordBountyProgress(fresh, "boss")
+	Hook.recordBountyProgress(fresh, "spoils")
+	Hook.recordBountyProgress(fresh, "spoils")
+	equal(
+		table.concat(milestones, "|"),
+		table.concat({
+			"FirstSessionJoined:1:New",
+			"TutorialStarted:1:New",
+			"TutorialCompleted:1:New",
+			"FirstHallPull:10:New",
+			"FirstStorylineAttempt:1:New",
+			"FirstStorylineClear:42:New",
+			"FirstIdleSpoilsClaim:1:New",
+		}, "|"),
+		"ordered new-player milestones, once each"
+	)
+
+	local returning = join(10, nil, 0, leave(fresh))
+	returning:SetAttribute(STEP, 0)
+	Hook.record(returning, "Summon", 1)
+	Hook.record(returning, "FirstStorylineAttempt", 1)
+	returning:SetAttribute(STORY, 1)
+	Hook.recordBountyProgress(returning, "spoils")
+	Hook.recordBountyProgress(returning, "spoils")
+	equal(milestones[8], "FirstReturnJoined:1:Returning", "saved visit classified as returning")
+	equal(milestones[9], "FirstReturnSpoilsClaim:1:Returning", "returning chest is distinct from first chest")
+	local again = join(10, nil, 0, leave(returning))
+	Hook.recordBountyProgress(again, "spoils")
+	equal(#milestones, 9, "saved milestone flags dedupe all repeated events")
+end
+
+do
+	local log, join, leave, _, _, milestones = runServer(false)
+	local STEP, SKIP = OnboardingConfig.ATTRIBUTE, Funnel.TUTORIAL_SKIP_ATTRIBUTE
+	local fresh = join(11, 0, 0)
+	fresh:SetAttribute(STEP, guideCount - 1)
+	fresh:SetAttribute(SKIP, true)
+	fresh:SetAttribute(STEP, DONE)
+	fresh:SetAttribute(STEP, DONE)
+	equal(milestones[2], "TutorialStarted:1:New", "tutorial start precedes skip")
+	equal(milestones[3], "TutorialSkipped:1:New", "skip on the last step is not a completion")
+	equal(log[#log], "11:custom:TutorialSkipped:1", "no final guide funnel step on last-step skip")
+	local saved = leave(fresh)
+	saved.onboardingStep = DONE
+	local returning = join(11, nil, 0, saved)
+	returning:SetAttribute(STEP, DONE)
+	equal(#milestones, 4, "return doesn't report another tutorial outcome")
+end
+
+do
+	local _, join, _, Hook, _, milestones = runServer(false)
+	local returning = join(12, nil, 0, {
+		onboardingStep = DONE,
+		stages = { highestCleared = 0 },
+		storyline = { highestStage = 7 },
+		summoning = { totalPulls = 3 },
+		lastSeen = 123,
+		firstSessionAnalytics = { FirstIdleSpoilsClaim = "invalid", UnknownKey = true },
+	})
+	returning:SetAttribute("StorylineHighestStage", 7)
+	Hook.record(returning, "Summon", 1)
+	Hook.recordBountyProgress(returning, "spoils")
+	equal(
+		table.concat(milestones, "|"),
+		"FirstReturnJoined:1:Returning|FirstIdleSpoilsClaim:1:Returning|FirstReturnSpoilsClaim:1:Returning",
+		"existing pulls and clears aren't backfilled; only valid saved flags suppress milestones"
+	)
 end
 
 do
@@ -364,11 +502,10 @@ do
 		eventCount += 1
 		equal(key, name, `event key {key}`)
 		check(#name <= 50 and string.match(name, "^%a+$") ~= nil, `event {name} must be 1..50 letters`)
-		if name == "TutorialSkipped" then
-			check(string.find(serverSource, "Events.TutorialSkipped", 1, true) ~= nil, "TutorialSkipped is not sent")
-		else
-			check((sent[name] or 0) >= 1, `event {name} is never recorded`)
-		end
+		check(
+			(sent[name] or 0) >= 1 or string.find(serverSource, "Events." .. name, 1, true) ~= nil,
+			`event {name} is never recorded`
+		)
 	end
 	-- Hooks sit in server code only: no client can name an event.
 	local function scanClient(dir: string)

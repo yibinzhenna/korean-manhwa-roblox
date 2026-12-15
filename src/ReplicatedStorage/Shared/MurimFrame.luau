@@ -4,6 +4,8 @@
 -- rice-paper body), lacquer + antique-gold inner borders with corner brackets, crimson signboard plaques,
 -- and tactile bevelled buttons. Everything is plain Frames/UIStrokes/UIGradients, no image assets.
 
+local GuiService = game:GetService("GuiService")
+
 local UITheme = require(script.Parent.UITheme)
 local Viewport = require(script.Parent.Viewport)
 
@@ -595,125 +597,61 @@ function MurimFrame.closeSeal(target: TextButton)
 	end
 end
 
--- HUD dock ---------------------------------------------------------------------------------------------
--- Every side feature (Alchemy, Sect, Gear, Shop, Codex, Bounties, Rebirth, Deeds, Ladder) lives in its own ScreenGui,
--- so the dock is a shared slot grid: each script asks for a numbered slot and gets an identical plaque. The
--- dock sits in the empty bottom-right corner of the arena's nav strip and scales with the arena, so it can
--- never drift over the battlefield or the centred Battle/Heroes/Story medallions.
+-- More menu --------------------------------------------------------------------------------------------
 
-MurimFrame.DOCK_COLUMNS = 5
-MurimFrame.DOCK_ROWS = 2
-MurimFrame.DOCK_PLAQUE = Vector2.new(84, 62)
-MurimFrame.DOCK_GAP = 4
-MurimFrame.DOCK_PAD = 6
-MurimFrame.DOCK_MARGIN = Vector2.new(10, 5)
-MurimFrame.DOCK_SLOTS = {
-	Bounty = 1,
-	Rebirth = 2,
-	Deeds = 3,
-	Codex = 4,
+local DOCK_COLUMNS = 4
+local DOCK_ROWS = 3
+local DOCK_PLAQUE = Vector2.new(84, 62)
+local DOCK_GAP = Viewport.GAP_MIN
+local DOCK_PAD = 12
+local DOCK_HEADER = 56
+local DOCK_SLOTS = {
+	Stages = 1,
+	Bounty = 2,
+	Tower = 3,
+	Sect = 4,
 	Ladder = 5,
 	Gear = 6,
-	Shop = 7,
-	Alchemy = 8,
-	Sect = 9,
-	Tower = 10,
+	Alchemy = 7,
+	Shop = 8,
+	Codex = 9,
+	Deeds = 10,
+	Rebirth = 11,
 }
 
--- Matches MurimArenaUI's root scale so the dock tracks the arena at every resolution.
-local ARENA_REF_HEIGHT = 720
-local ARENA_MIN_WIDTH = 1280
-
-local dockPlaques: { [TextButton]: number } = {}
 local dockBoard: Frame? = nil
-local dockWatching = false
-
-local function arenaScale(): number
-	local viewport = Viewport.size()
-	local scale = math.clamp(viewport.Y / ARENA_REF_HEIGHT, 0.6, 2)
-	if viewport.X / scale < ARENA_MIN_WIDTH then
-		scale = viewport.X / ARENA_MIN_WIDTH
-	end
-	return math.max(scale, 0.3)
-end
-
--- On a phone the dock is a fan-out: hidden until the bottom bar's More (更多) button opens it, then drawn at
--- full size above the bar with touch-sized gaps.
+local dockBackdrop: TextButton? = nil
+local dockClose: TextButton? = nil
 local dockOpen = false
+local dockFocus: GuiObject? = nil
+local dockPlaques: { [number]: TextButton } = {}
+local dockListeners: { (open: boolean) -> () } = {}
 
-local function dockSize(gap: number): Vector2
-	local plaque, pad = MurimFrame.DOCK_PLAQUE, MurimFrame.DOCK_PAD
-	return Vector2.new(
-		MurimFrame.DOCK_COLUMNS * plaque.X + (MurimFrame.DOCK_COLUMNS - 1) * gap + pad * 2,
-		MurimFrame.DOCK_ROWS * plaque.Y + (MurimFrame.DOCK_ROWS - 1) * gap + pad * 2
-	)
-end
-
-local function layoutDock()
-	local phone = Viewport.isPhone()
-	local scale = if phone then 1 else arenaScale()
-	local plaque, pad = MurimFrame.DOCK_PLAQUE, MurimFrame.DOCK_PAD
-	local gap = if phone then Viewport.GAP_MIN else MurimFrame.DOCK_GAP
-	local margin = if phone then Vector2.new(Viewport.GAP_MIN, Viewport.PHONE_BAR + 6) else MurimFrame.DOCK_MARGIN
-	local size = dockSize(gap)
-	local shown = dockOpen or not phone
-	if dockBoard then
-		dockBoard.Visible = shown
-		dockBoard.Size = UDim2.fromOffset(size.X, size.Y)
-		dockBoard.Position = UDim2.new(1, -margin.X * scale, 1, -margin.Y * scale)
-		local boardScale = dockBoard:FindFirstChildOfClass("UIScale")
-		if boardScale then
-			boardScale.Scale = scale
-		end
-	end
-	for button, slot in dockPlaques do
-		local column = (slot - 1) % MurimFrame.DOCK_COLUMNS
-		local row = (slot - 1) // MurimFrame.DOCK_COLUMNS
-		local left = margin.X + size.X - pad - column * (plaque.X + gap)
-		local top = margin.Y + size.Y - pad - row * (plaque.Y + gap)
-		button.Visible = shown
-		button.Position = UDim2.new(1, -left * scale, 1, -top * scale)
-		local buttonScale = button:FindFirstChildOfClass("UIScale")
-		if buttonScale then
-			buttonScale.Scale = scale
-		end
-	end
-end
-
-local function watchDock()
-	if dockWatching then
+function MurimFrame.setDockOpen(open: boolean)
+	local board, backdrop = dockBoard, dockBackdrop
+	if dockOpen == open or not board or not backdrop then
 		return
 	end
-	dockWatching = true
-	local connection: RBXScriptConnection? = nil
-	local function bind()
-		if connection then
-			connection:Disconnect()
+	local selected = GuiService.SelectedObject
+	dockOpen = open
+	board.Visible = open
+	backdrop.Visible = open
+	if open then
+		dockFocus = selected
+		if selected then
+			GuiService.SelectedObject = dockPlaques[1] or dockClose
 		end
-		local camera = workspace.CurrentCamera
-		if camera then
-			connection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(layoutDock)
+	else
+		if dockFocus and (not selected or selected:IsDescendantOf(board)) then
+			GuiService.SelectedObject = dockFocus
 		end
-		layoutDock()
+		dockFocus = nil
 	end
-	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bind)
-	Viewport.onChanged(layoutDock)
-	bind()
-end
-
--- Opens or folds the phone fan-out (no effect on tablet / desktop, where the dock is always shown).
-local dockListeners: { (open: boolean) -> () } = {}
-function MurimFrame.setDockOpen(open: boolean)
-	if dockOpen ~= open then
-		dockOpen = open
-		layoutDock()
-		for _, listener in dockListeners do
-			task.spawn(listener, open)
-		end
+	for _, listener in dockListeners do
+		task.spawn(listener, open)
 	end
 end
 
--- Calls `listener` whenever the phone fan-out opens or folds.
 function MurimFrame.onDockChanged(listener: (open: boolean) -> ())
 	table.insert(dockListeners, listener)
 end
@@ -722,44 +660,84 @@ function MurimFrame.isDockOpen(): boolean
 	return dockOpen
 end
 
--- The lacquer board behind the plaques; created once, by whichever feature script asks for a slot first.
-local function ensureDockBoard(playerGui: Instance)
+local function closeDock()
+	MurimFrame.setDockOpen(false)
+end
+
+local function ensureDockBoard(playerGui: Instance): Frame
 	if dockBoard then
-		return
+		return dockBoard
 	end
 	local gui: ScreenGui = make("ScreenGui", {
 		Name = "MurimDock",
 		ResetOnSpawn = false,
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
-		DisplayOrder = 3,
+		DisplayOrder = 13,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, playerGui)
-	local size = dockSize(MurimFrame.DOCK_GAP)
+	local backdrop: TextButton = make("TextButton", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Colors.Ink,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Selectable = false,
+		Visible = false,
+	}, gui)
+	backdrop.Activated:Connect(closeDock)
+	dockBackdrop = backdrop
+
 	local board: Frame = make("Frame", {
 		Name = "Board",
-		AnchorPoint = Vector2.new(1, 1),
-		Size = UDim2.fromOffset(size.X, size.Y),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(
+			DOCK_COLUMNS * DOCK_PLAQUE.X + (DOCK_COLUMNS - 1) * DOCK_GAP + DOCK_PAD * 2,
+			DOCK_ROWS * DOCK_PLAQUE.Y + (DOCK_ROWS - 1) * DOCK_GAP + DOCK_HEADER + DOCK_PAD
+		),
+		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundColor3 = Colors.Lacquer,
 		BorderSizePixel = 0,
+		Active = true,
+		Visible = false,
+		ZIndex = 2,
+		SelectionGroup = true,
+		SelectionBehaviorUp = Enum.SelectionBehavior.Stop,
+		SelectionBehaviorDown = Enum.SelectionBehavior.Stop,
+		SelectionBehaviorLeft = Enum.SelectionBehavior.Stop,
+		SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 	}, gui)
-	make("UIScale", {}, board)
 	corner(board, MurimFrame.BUTTON_RADIUS)
-	vertical(board, WHITE, Color3.fromRGB(190, 190, 190))
 	make("UIStroke", { Color = MurimFrame.BRASS_DARK, Thickness = 2 }, board)
-	local rim = make("Frame", {
-		Name = "Rim",
-		Size = UDim2.new(1, -4, 1, -4),
-		Position = UDim2.fromOffset(2, 2),
+	local title: TextLabel = make("TextLabel", {
+		Name = "Title",
+		Size = UDim2.new(1, -80, 0, DOCK_HEADER),
+		Position = UDim2.fromOffset(DOCK_PAD, 0),
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
+		Text = "More",
+		TextSize = UITheme.TextSize.Heading,
+		FontFace = Faces.Button,
+		TextColor3 = Colors.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
 	}, board)
-	make("UIStroke", { Color = MurimFrame.INK_STROKE, Thickness = 1 }, rim)
+	MurimFrame.inkStroke(title)
+	local close: TextButton = make("TextButton", {
+		Name = "Close",
+		Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
+		Position = UDim2.new(1, -DOCK_PAD - Viewport.TOUCH_MIN, 0, 6),
+		Text = UITheme.Glyphs.Close,
+		TextSize = UITheme.TextSize.Heading,
+		FontFace = Faces.Button,
+	}, board)
+	MurimFrame.closeSeal(close)
+	close.Activated:Connect(closeDock)
+	dockClose = close
 	dockBoard = board
+	return board
 end
 
--- Creates the plaque for one dock slot: a hanzi seal over a short caption. Returns the button; the caller
--- only connects `Activated`. Every plaque lives in the dock's own ScreenGui, below all feature panels, so an
--- open panel always covers the dock instead of a plaque stealing its clicks.
+-- The feature registers the returned plaque with PanelRouter.
 function MurimFrame.dockButton(
 	_screenGui: ScreenGui,
 	playerGui: Instance,
@@ -767,21 +745,24 @@ function MurimFrame.dockButton(
 	hanzi: string,
 	caption: string
 ): TextButton
-	local slot = MurimFrame.DOCK_SLOTS[slotName]
+	local slot = DOCK_SLOTS[slotName]
 	assert(slot, `unknown dock slot {slotName}`)
-	ensureDockBoard(playerGui)
+	local board = ensureDockBoard(playerGui)
 
-	local plaque = MurimFrame.DOCK_PLAQUE
+	local column = (slot - 1) % DOCK_COLUMNS
+	local row = (slot - 1) // DOCK_COLUMNS
 	local button: TextButton = make("TextButton", {
 		Name = slotName .. "Button",
-		AnchorPoint = Vector2.new(0, 0),
-		Size = UDim2.fromOffset(plaque.X, plaque.Y),
+		Size = UDim2.fromOffset(DOCK_PLAQUE.X, DOCK_PLAQUE.Y),
+		Position = UDim2.fromOffset(
+			DOCK_PAD + column * (DOCK_PLAQUE.X + DOCK_GAP),
+			DOCK_HEADER + row * (DOCK_PLAQUE.Y + DOCK_GAP)
+		),
 		BackgroundColor3 = Colors.LacquerLight,
 		Text = "",
 		ZIndex = 2,
-	}, if dockBoard then dockBoard.Parent else nil)
+	}, board)
 	button:SetAttribute("MurimDock", true)
-	make("UIScale", {}, button)
 	MurimFrame.button(button, { color = Colors.LacquerHover })
 	local edges: { UIStroke } = {}
 	for _, child in button:GetChildren() do
@@ -834,9 +815,7 @@ function MurimFrame.dockButton(
 		pose(0, MurimFrame.BRASS_DARK)
 	end)
 
-	dockPlaques[button] = slot
-	watchDock()
-	layoutDock()
+	dockPlaques[slot] = button
 	return button
 end
 

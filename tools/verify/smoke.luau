@@ -1937,7 +1937,7 @@ local function isBackdrop(inst: any): boolean
 	return name == "Backdrop" or name == "Shade" or S[inst].attrs.FullBleed == true
 end
 
-local function checkLayout(where: string, panel: string?)
+local function checkLayout(where: string, panel: string?, root: any?)
 	if not LAYOUT then
 		return
 	end
@@ -2036,7 +2036,7 @@ local function checkLayout(where: string, panel: string?)
 			visit(child, inPanel)
 		end
 	end
-	visit(playerGui, false)
+	visit(root or playerGui, false)
 end
 
 -- Records where an open panel's phone sheet sits and how large the panel it hosts is.
@@ -2178,6 +2178,187 @@ for path, panel in expect.buttonOpens do
 end
 checkPanels("after panel buttons", nil)
 
+phase("arena navigation")
+do
+	local where = "arena navigation"
+	local arena = childPath(playerGui, "MurimArena/Root")
+	local nav = arena and childPath(arena, "BottomNav")
+	local more = nav and childPath(nav, "More")
+	local tutorialStages = nav and childPath(nav, "Story")
+	local nextStep = nav and childPath(nav, "Storyline/NextStep")
+	local dock = findGui("MurimDock")
+	local board = dock and childPath(dock, "Board")
+	local stages = board and childPath(board, "StagesButton")
+	local dismiss = dock and childPath(dock, "Backdrop")
+	if not (more and tutorialStages and nextStep and board and stages and dismiss) then
+		fail(where, "missing the primary rail, next step, tutorial shortcut, or More menu")
+	else
+		local previousStep = player:GetAttribute("OnboardingStep")
+		local function setStep(step: number?)
+			asClient(function()
+				METHODS.SetAttribute(player, "OnboardingStep", step)
+			end)
+			ltask.wait(SETTLE)
+		end
+
+		local function checkRail(buttons: { any })
+			for index, button in buttons do
+				local box = layoutOf(button)
+				if
+					box.x < SAFE_SIDE - 0.5
+					or box.x + box.w > VIEW_W - SAFE_SIDE + 0.5
+					or box.y < 0
+					or box.y + box.h > VIEW_H - SAFE_BOTTOM + 0.5
+					or (VIEW_W <= 1024 and classIsA(S[button].class, "GuiButton") and (box.w < 43.9 or box.h < 43.9))
+				then
+					fail(where, `{button.Name} does not fit the safe navigation rail`)
+				end
+				for otherIndex = index + 1, #buttons do
+					local other = layoutOf(buttons[otherIndex])
+					if
+						box.x < other.x + other.w - 0.5
+						and other.x < box.x + box.w - 0.5
+						and box.y < other.y + other.h - 0.5
+						and other.y < box.y + box.h - 0.5
+					then
+						fail(where, `{button.Name} overlaps {buttons[otherIndex].Name}`)
+					end
+				end
+			end
+		end
+
+		setStep(999)
+		if not isShown(nextStep) or isShown(board) or isShown(tutorialStages) then
+			fail(
+				where,
+				"returning players should see only the Storyline recommendation, not the tutorial shortcut or dock"
+			)
+		end
+		local buttons = { more }
+		for _, route in
+			{
+				{ "BottomNav/Storyline", "Storyline" },
+				{ "BottomNav/Heroes", "Heroes" },
+				{ "Summon", "SummoningHall" },
+				{ "BottomNav/Today", "Agenda" },
+			}
+		do
+			local button = childPath(arena, route[1])
+			if not button or not isShown(button) then
+				fail(where, `missing visible button for {route[2]}`)
+				continue
+			end
+			table.insert(buttons, button)
+			press(button)
+			checkPanels(where, route[2])
+			if isShown(nextStep) then
+				fail(where, "recommendation remains visible under a panel")
+			end
+			press(button)
+			checkPanels(where, nil)
+		end
+
+		local guiService = game:GetService("GuiService")
+		asClient(function()
+			guiService.SelectedObject = more
+		end)
+		press(more)
+		if not isShown(board) or not isShown(stages) or isShown(nextStep) or guiService.SelectedObject ~= stages then
+			fail(where, "opening More did not reveal its routes and move focus off the primary rail")
+		end
+		checkPanels(where, nil)
+		press(dismiss)
+		if isShown(board) or guiService.SelectedObject ~= more then
+			fail(where, "closing More did not restore focus")
+		end
+		press(more)
+		press(stages)
+		checkPanels(where, "Story")
+		if isShown(board) then
+			fail(where, "More remained visible after opening Farm Stages")
+		end
+		asClient(function()
+			guiService.SelectedObject = nil
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
+		checkPanels(where, nil)
+
+		setStep(5) -- open_story
+		if isShown(nextStep) or not isShown(tutorialStages) then
+			fail(where, "the stage tutorial should replace the Storyline recommendation with its existing focus target")
+		end
+		if LAYOUT then
+			table.insert(buttons, tutorialStages)
+			table.insert(buttons, childPath(arena, "Controls"))
+			table.insert(buttons, childPath(arena, "AudioToggle"))
+			checkRail(buttons)
+		end
+		press(tutorialStages)
+		checkPanels(where, "Story")
+		press(tutorialStages)
+		checkPanels(where, nil)
+		setStep(previousStep)
+
+		if LAYOUT then
+			local wallet = childPath(arena, "Wallet")
+			local walletBox = layoutOf(wallet)
+			local challenge = layoutOf(childPath(arena, "StagePanel/ChallengeBoss"))
+			local nearChallenge = walletBox.x < challenge.x + challenge.w - 0.5
+				and walletBox.y < challenge.y + challenge.h - 0.5
+				and challenge.y < walletBox.y + walletBox.h - 0.5
+			if nearChallenge or walletBox.x + walletBox.w > VIEW_W - SAFE_SIDE + 0.5 then
+				fail(where, "wallet overlaps the boss challenge or extends beyond the safe edge")
+			end
+			if not PHONE and VIEW_W < 1200 then
+				local badge = childPath(arena, "PlayerBadge")
+				local ribbon = badge and childPath(badge, "Ribbon")
+				local level = ribbon and childOfClass(ribbon, "TextLabel")
+				local xp = ribbon and childOfClass(ribbon, "Frame")
+				if not (level and xp and isShown(level) and isShown(xp)) then
+					fail(where, "the tablet HUD does not show squad level and XP")
+				else
+					local box, parent = layoutOf(ribbon), layoutOf(badge)
+					if box.x + box.w > parent.x + parent.w + 0.5 or box.y + box.h > parent.y + parent.h + 0.5 then
+						fail(where, "the tablet squad progress ribbon extends beyond the badge")
+					end
+				end
+			end
+			local value: any = nil
+			for _, pill in METHODS.GetChildren(wallet) do
+				if S[pill].class == "Frame" and pill.LayoutOrder == 3 then
+					value = childPath(pill, "Value")
+					break
+				end
+			end
+			if not value then
+				fail(where, "Spirit Iron has no balance label")
+			else
+				local abbreviated = false
+				local previous = player:GetAttribute("MurimSpiritIron")
+				local watch = value:GetPropertyChangedSignal("Text"):Connect(function()
+					abbreviated = abbreviated or value.Text == "1.0T"
+				end)
+				asClient(function()
+					METHODS.SetAttribute(player, "MurimSpiritIron", 1e12)
+				end)
+				waitUntil(SETTLE, function()
+					return abbreviated
+				end)
+				watch:Disconnect()
+				if not abbreviated or layoutOf(value).w < 50 then
+					fail(where, `Spirit Iron never fit the trillion balance in its {layoutOf(value).w}px label`)
+				end
+				asClient(function()
+					if player:GetAttribute("MurimSpiritIron") == 1e12 then
+						METHODS.SetAttribute(player, "MurimSpiritIron", previous)
+					end
+				end)
+			end
+		end
+	end
+end
+
 phase("buttons")
 local pressed = 0
 for _ = 1, 3 do
@@ -2222,6 +2403,163 @@ local function findPath(rootInst: any, path: string): any
 		node = node and METHODS.FindFirstChild(node, part)
 	end
 	return node
+end
+
+do
+	local where = "Hall reveal"
+	local resultRemote = remoteNamed("SummoningResult")
+	local actionRemote = remoteNamed("SummoningAction")
+	local gui = METHODS.FindFirstChild(playerGui, "SummoningHallUI")
+	local results: any = nil
+	if gui then
+		for _, object in METHODS.GetDescendants(gui) do
+			if S[object].name == "Results" then
+				results = object
+				break
+			end
+		end
+	end
+	if not (resultRemote and actionRemote and results) then
+		fail(where, "Hall reveal or remotes missing")
+	else
+		local grid = METHODS.FindFirstChild(results, "Grid")
+		local seal = METHODS.FindFirstChild(results, "InkSeal")
+		local summary = METHODS.FindFirstChild(results, "Summary")
+		local control: any = nil
+		for _, object in METHODS.GetDescendants(results) do
+			if S[object].name == "RevealControl" then
+				control = object
+				break
+			end
+		end
+		if not (grid and seal and summary and control) then
+			fail(where, "reveal anatomy missing")
+		else
+			local function pull(id: string, rarity: string, new: boolean)
+				return {
+					heroId = id,
+					rarity = rarity,
+					isNew = new,
+					pity = rarity == "Legendary",
+					shardsGained = if new then 0 else 5,
+					shardsOwned = if new then 0 else 5,
+					stars = 1,
+				}
+			end
+			local solo = { count = 1, pulls = { pull("mei_lan", "Legendary", true) } }
+			local multi = {
+				count = 10,
+				pulls = {
+					pull("lin_mei", "Epic", true),
+					pull("hua_xian", "Mythic", true),
+					pull("lin_mei", "Epic", false),
+					pull("mei_lan", "Legendary", true),
+					pull("ah_yu", "Epic", true),
+					pull("hua_xian", "Mythic", false),
+					pull("ah_yu", "Epic", false),
+					pull("lin_mei", "Epic", false),
+					pull("mei_lan", "Legendary", false),
+					pull("lin_mei", "Epic", false),
+				},
+			}
+			local requests = 0
+			signalOf(actionRemote, "OnServerEvent"):Connect(function(_, action)
+				if action == "Summon" then
+					requests += 1
+				end
+			end)
+			local function visibleCards(): string
+				local order = {}
+				for _, card in METHODS.GetChildren(grid) do
+					local face = METHODS.FindFirstChild(card, "PortraitCard")
+					if face and face.GroupTransparency == 0 then
+						local name = METHODS.FindFirstChild(face, "HeroName", true)
+						order[card.LayoutOrder] = name and name.Text or "?"
+					end
+				end
+				return table.concat(order, "|")
+			end
+
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "SummoningHall")
+			end)
+			ltask.wait(SETTLE)
+			toClient(resultRemote, solo)
+			if
+				not waitUntil(1, function()
+					return visibleCards() == "Mei Lan" and not seal.Visible
+				end)
+				or not results.Visible
+				or summary.Text ~= "1 new · 0 duplicates · +0 shards"
+			then
+				fail(where, "normal solo reveal did not settle")
+			end
+			checkLayout(where, "SummoningHall", gui)
+
+			local window = METHODS.FindFirstAncestorWhichIsA(results, "ScrollingFrame")
+			if PHONE then
+				if window then
+					window.CanvasPosition = roblox.Vector2.new(0, 200)
+				else
+					fail(where, "phone reveal has no scroll host")
+				end
+			end
+			toClient(resultRemote, multi)
+			local expected = "Lin Mei|Hua Xian|Lin Mei|Mei Lan|Ah Yu|Hua Xian|Ah Yu|Lin Mei|Mei Lan|Lin Mei"
+			if
+				not waitUntil(1, function()
+					return visibleCards() == expected and control.Text == "Replay Reveal"
+				end) or summary.Text ~= "4 new · 6 duplicates · +30 shards"
+			then
+				fail(where, "normal 10x reveal lost pull order or the shard total")
+			end
+			if PHONE and window and window.CanvasPosition.Y ~= 0 then
+				fail(where, "new results kept a phone scroll offset that can hide Skip Reveal")
+			end
+			if PHONE then
+				local duplicate = METHODS.FindFirstChild(grid, "Card3")
+				local progress = duplicate and METHODS.FindFirstChild(duplicate, "ShardProgress", true)
+				if not progress or progress.AbsoluteSize.Y < renderedText(progress) or renderedText(progress) < 15 then
+					fail(where, "duplicate shard progress has no room for a readable line")
+				end
+			end
+			checkLayout(where, "SummoningHall", gui)
+			local normal = visibleCards()
+			local normalSummary = summary.Text
+			asClient(function()
+				fireIfExists(control, "Activated", nil, 1)
+			end)
+			if waitUntil(1, function()
+				return control.Text == "Skip Reveal"
+			end) then
+				asClient(function()
+					fireIfExists(control, "Activated", nil, 1)
+				end)
+			else
+				fail(where, "replay did not start playing the reveal")
+			end
+			ltask.wait(SETTLE)
+			if visibleCards() ~= normal or summary.Text ~= normalSummary or seal.Visible then
+				fail(where, "skipped replay did not leave the same cards and summary")
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", true)
+			end)
+			toClient(resultRemote, multi)
+			ltask.wait(SETTLE)
+			if seal.Visible or control.Interactable ~= false or visibleCards() ~= normal then
+				fail(where, "reduced motion did not show a static result in pull order")
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", nil)
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			end)
+			ltask.wait(SETTLE)
+			if requests ~= 0 then
+				fail(where, "reveal controls issued another summon")
+			end
+		end
+	end
 end
 
 local battleStart, battleAction = remoteNamed("BattleStart"), remoteNamed("BattleAction")
@@ -3509,16 +3847,19 @@ do
 	local where = "arc iv heroes"
 	local ARC_IV = { "mei_lan", "ah_yu", "wuchen" }
 	local assetsModule = findPath(game, "ReplicatedStorage/HeroSpriteAssets")
+	local rosterModule = findPath(game, "ReplicatedStorage/HeroRoster")
 	local bridge = findPath(game, "ServerStorage/HeroLineupBridge/GrantSummons")
 	if SKIP_SERVER.HeroLineupService then
 		-- The hero server is down in this run: there is no roster to grant into or draw.
-	elseif not (assetsModule and bridge) then
-		fail(where, "HeroSpriteAssets or HeroLineupBridge.GrantSummons is missing")
+	elseif not (assetsModule and rosterModule and bridge) then
+		fail(where, "HeroSpriteAssets, HeroRoster, or HeroLineupBridge.GrantSummons is missing")
 	else
 		local assets: any = nil
+		local rosterSize = 0
 		local built: { [string]: any } = {}
 		asClient(function()
 			assets = requireModule(assetsModule)
+			rosterSize = #requireModule(rosterModule).Heroes
 			for _, id in ARC_IV do
 				built[id] = assets.CreateHeroFigure(id, "MountHua", { zIndex = 4 })
 				built[id .. ":locked"] = assets.CreateHeroFigure(id, "MountHua", { locked = true })
@@ -3600,7 +3941,7 @@ do
 			fail(where, "GrantSummons accepted a boss id as a hero")
 		end
 
-		-- The Heroes panel draws all three (owned or as silhouettes) and counts 21.
+		-- The Heroes panel draws all three (owned or as silhouettes) and counts the full roster.
 		METHODS.SetAttribute(player, "ActivePanel", "Heroes")
 		ltask.wait(0.3)
 		-- An earlier phase may have left a sect filter on: press "All" so every card is on the grid.
@@ -3627,7 +3968,7 @@ do
 			if
 				S[inst].class == "TextLabel"
 				and string.find(inst.Text, "Owned", 1, true)
-				and string.find(inst.Text, "/ 21", 1, true)
+				and string.find(inst.Text, `/ {rosterSize}`, 1, true)
 			then
 				ownedOfAll = true
 			end
@@ -3638,7 +3979,7 @@ do
 			end
 		end
 		if not ownedOfAll then
-			fail(where, "the Heroes panel does not count the roster as 21")
+			fail(where, `the Heroes panel does not count the roster as {rosterSize}`)
 		end
 		METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		ltask.wait(0.1)
@@ -4111,6 +4452,7 @@ do
 	if not (sync and gui and base) then
 		fail(where, "no Onboarding ScreenGui or StateSync to drive it")
 	else
+		mutedRemotes[sync] = true
 		local ready = copyAcrossBoundary(base)
 		ready.prologueCompleted, ready.tutorialSummonClaimed = true, true
 		METHODS.SetAttribute(player, "OnboardingStep", 0)
@@ -4224,12 +4566,30 @@ do
 				fail(where, "the brush pointer is shown for a button inside the scroll, where it would cover text")
 			end
 		end
+		local more = childPath(playerGui, "MurimArena/Root/BottomNav/More")
+		local dock = findGui("MurimDock")
+		local board = dock and childPath(dock, "Board")
+		local dockClose = board and childPath(board, "Close")
+		local stages = board and childPath(board, "StagesButton")
+		if more and dockClose and stages then
+			press(more)
+			if not isShown(scroll) or not isShown(stages) or dock.DisplayOrder <= gui.DisplayOrder then
+				fail(where, "More must draw above the expanded tutorial so its first row remains accessible")
+			end
+			press(dockClose)
+			if not isShown(scroll) or isShown(stages) then
+				fail(where, "closing More did not return to the expanded tutorial")
+			end
+		else
+			fail(where, "More and its close and Stages buttons are missing")
+		end
 		-- Skipping the tutorial takes the glow away with the scroll.
 		METHODS.SetAttribute(player, "OnboardingStep", 999)
 		ltask.wait(0.05)
 		if gui.Enabled or (ring and ring.Visible) then
 			fail(where, "the scroll or its focus glow stayed on screen after onboarding finished")
 		end
+		mutedRemotes[sync] = nil
 	end
 end
 
