@@ -490,6 +490,11 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		return
 	end
 	if PanelRouter.isOpen(HUB_PANEL) or PanelRouter.isOpen(PANEL_NAME) then
+		-- The help GUI stays enabled during dismissal even if InfoTip already handled this input.
+		local help = playerGui:FindFirstChild("MurimInfoTip")
+		if help and help:IsA("ScreenGui") and help.Enabled then
+			return
+		end
 		PanelRouter.close()
 	end
 end)

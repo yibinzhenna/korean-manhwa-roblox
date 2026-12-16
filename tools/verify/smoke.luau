@@ -2270,6 +2270,30 @@ do
 		if climbShortcut and isShown(climbShortcut) then
 			press(climbShortcut)
 			checkPanels("Today's Tower shortcut opens Weekly Climb directly", "Tower")
+			local helpButton = childPath(climb, "InfoButton")
+			if helpButton then
+				press(helpButton)
+				local help = findGui("MurimInfoTip")
+				if not help or not help.Enabled then
+					fail(where, "Weekly Climb help did not open")
+				else
+					asClient(function()
+						fireIfExists(
+							game:GetService("UserInputService"),
+							"InputBegan",
+							{ KeyCode = roblox.Enum.KeyCode.ButtonB, UserInputType = roblox.Enum.UserInputType.Gamepad1 },
+							false
+						)
+					end)
+					ltask.wait(SETTLE)
+					if help.Enabled then
+						fail(where, "gamepad Back did not dismiss Weekly Climb help")
+					end
+					checkPanels("gamepad Back dismisses help without leaving Weekly Climb", "Tower")
+				end
+			else
+				fail(where, "Weekly Climb help button is missing")
+			end
 			press(climbBack)
 		else
 			fail(where, "Today's Tower shortcut is missing or hidden")
