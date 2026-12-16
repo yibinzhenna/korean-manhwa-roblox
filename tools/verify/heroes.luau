@@ -1000,18 +1000,18 @@ do
 	check(body ~= "", "the server has no exchange action")
 	check(has(body, "if hero.stars < HeroRoster.MAX_STARS then"), "only a max-star hero's shards may be exchanged")
 	check(has(body, "state.shards[heroId] or 0"), "the server must count the shards itself")
-	local taken = string.find(body, "state.shards[heroId] = 0", 1, true)
+	local taken = string.find(body, "state.shards[heroId] = owned - sellable", 1, true)
 	local paid = string.find(body, "grantCoins(player, coins)", 1, true)
 	check(taken ~= nil and paid ~= nil and taken < paid, "the shards must be taken before the Coins are paid")
 	check(
-		has(body, "state.shards[heroId] = (state.shards[heroId] or 0) + owned"),
+		has(body, "state.shards[heroId] = (state.shards[heroId] or 0) + sellable"),
 		"a failed payment must give the shards back"
 	)
-	check(has(body, 'AnalyticsHook.record(player, "ShardExchange", owned)'), "an exchange is not recorded")
+	check(has(body, 'AnalyticsHook.record(player, "ShardExchange", sellable)'), "an exchange is not recorded")
 	check(has(server, "[Actions.Exchange] = exchange,"), "the exchange action is not wired")
 	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
 	check(has(ui, "send(Actions.Exchange, hero.id)"), "the Heroes panel must offer the exchange")
-	check(has(ui, "HeroRoster.getShardExchange(hero.id, have)"), "the Heroes panel must show the Coins")
+	check(has(ui, "HeroRoster.getShardExchange(hero.id, sellable)"), "the Heroes panel must show the Coins")
 end
 
 -- 散功 Reset: the refund is exactly what the levels cost, and the server takes the levels before it pays.
