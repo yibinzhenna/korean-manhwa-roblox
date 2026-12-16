@@ -1144,6 +1144,96 @@ do
 	equal(staged, 4, "replays do not even stage another grant")
 end
 
+-- One-time Starter Recruit Draft (Shared/StarterDraftConfig) ------------------------------------------
+do
+	local StarterDraftConfig = load(`{ROOT}/Shared/StarterDraftConfig`)
+	local pool = StarterDraftConfig.eligiblePool()
+	check(#pool >= 6, `starter draft pool too small ({#pool})`)
+	local starterSet: { [string]: boolean } = {}
+	for _, id in HeroRoster.STARTERS do
+		starterSet[id] = true
+	end
+	for _, id in pool do
+		check(not starterSet[id], `starter draft pool contains starter hero {id}`)
+		local hero = HeroRoster.getHero(id)
+		check(
+			hero ~= nil and (StarterDraftConfig.Rates[hero.rarity] or 0) > 0,
+			`starter draft hero {id} has invalid rarity`
+		)
+	end
+	for _, id in SummoningConfig.LIMITED_EXCLUSIVE_HERO_IDS do
+		check(not StarterDraftConfig.isEligibleHero(id), `limited hero {id} is not eligible for the starter draft`)
+		check(table.find(pool, id) == nil, `limited hero {id} is not in the starter draft pool`)
+	end
+
+	-- Exclusive-hero exclusion contract: an exclusive id is never eligible or rolled.
+	local exclusiveId = pool[1]
+	local excluded = { [exclusiveId] = true }
+	check(not StarterDraftConfig.isEligibleHero(exclusiveId, excluded), "exclusive hero must not be eligible")
+	local filteredPool = StarterDraftConfig.eligiblePool(excluded)
+	equal(#filteredPool, #pool - 1, "exclusive hero removed from eligiblePool")
+	check(table.find(filteredPool, exclusiveId) == nil, "exclusive hero still in filteredPool")
+
+	-- Deterministic RNG for bounded reroll, bank, and claim checks.
+	local seed = 1337
+	local function rng(): number
+		seed = (seed * 1103515245 + 12345) % 2147483648
+		return seed / 2147483648
+	end
+
+	for _ = 1, 200 do
+		local rolled = StarterDraftConfig.rollCandidate(rng, nil, excluded)
+		check(rolled ~= exclusiveId, "rollCandidate returned an exclusive hero")
+		check(StarterDraftConfig.isEligibleHero(rolled, excluded), `rollCandidate returned ineligible hero {rolled}`)
+	end
+
+	local draft = StarterDraftConfig.createDefault()
+	equal(draft.status, "pending", "default starter draft is pending")
+	equal(StarterDraftConfig.rerollsLeft(draft), StarterDraftConfig.MAX_REROLLS, "default rerolls left")
+	check(StarterDraftConfig.ensureInitial(draft, rng), "ensureInitial rolls first candidate")
+	local first = draft.current
+	check(StarterDraftConfig.isEligibleHero(first), "initial candidate is eligible")
+	check(not StarterDraftConfig.ensureInitial(draft, rng), "ensureInitial preserves existing candidate on rejoin")
+	equal(draft.current, first, "rejoin keeps same initial candidate")
+
+	-- Banking saves current as alternate; banking same hero again is a no-op.
+	check(StarterDraftConfig.applyBank(draft), "bank initial candidate")
+	equal(draft.banked, first, "banked equals initial candidate")
+	check(not StarterDraftConfig.applyBank(draft), "re-banking identical hero is rejected")
+
+	-- Bounded free rerolls: each reroll avoids repeating current and banked, and stops at MAX_REROLLS.
+	for step = 1, StarterDraftConfig.MAX_REROLLS do
+		local prev = draft.current
+		local ok, nextHero = StarterDraftConfig.applyReroll(draft, rng)
+		check(ok and nextHero ~= nil, `reroll {step} failed`)
+		check(draft.current ~= prev, `reroll {step} repeated current hero`)
+		check(draft.current ~= draft.banked, `reroll {step} repeated banked hero`)
+		equal(draft.rerollsUsed, step, `rerollsUsed after reroll {step}`)
+	end
+	check(not StarterDraftConfig.canReroll(draft), "canReroll must be false at MAX_REROLLS")
+	local extraOk = StarterDraftConfig.applyReroll(draft, rng)
+	check(not extraOk, "extra reroll past MAX_REROLLS must fail")
+	equal(draft.rerollsUsed, StarterDraftConfig.MAX_REROLLS, "rerollsUsed unchanged after rejected reroll")
+
+	-- Only valid server-owned slots ("current" | "banked") resolve to a hero; client hero ids are rejected.
+	equal(StarterDraftConfig.heroForSlot(draft, "current"), draft.current, "heroForSlot current")
+	equal(StarterDraftConfig.heroForSlot(draft, "banked"), draft.banked, "heroForSlot banked")
+	equal(StarterDraftConfig.heroForSlot(draft, "hua_xian"), nil, "client-supplied hero id rejected")
+	equal(StarterDraftConfig.heroForSlot(draft, ""), nil, "empty slot rejected")
+
+	-- Server source invariants: grants via existing HeroLineupBridge.GrantSummons, never touches Hall state.
+	local function has(source: string, text: string): boolean
+		return string.find(source, text, 1, true) ~= nil
+	end
+	local draftServer = fs.readFile("src/ServerScriptService/StarterDraft/StarterDraftService.server.luau")
+	check(has(draftServer, 'WaitForChild("HeroLineupBridge"'), "StarterDraftService must use HeroLineupBridge")
+	check(has(draftServer, 'WaitForChild("GrantSummons"'), "StarterDraftService must grant via GrantSummons")
+	check(has(draftServer, "StarterDraftConfig.isValidSlot(slot)"), "StarterDraftService must validate slot")
+	check(has(draftServer, 'state.status = "claimed"'), "StarterDraftService must mark draft claimed")
+	check(not has(draftServer, "profile.summoning"), "StarterDraftService must not mutate Summoning Hall state")
+	check(not has(draftServer, "SummoningBridge"), "StarterDraftService must not spend or grant Edicts")
+end
+
 if #failures > 0 then
 	for index, message in failures do
 		if index <= 40 then
