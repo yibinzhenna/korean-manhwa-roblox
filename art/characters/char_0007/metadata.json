@@ -1,0 +1,64 @@
+{
+  "artId": "char_0007",
+  "displayName": "Mu-jin Cha",
+  "seriesDisplayName": "Original",
+  "approvalStatus": "pending_style_approval",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "exportSourceFile": "source/export_source.png",
+  "sourcePreparation": "Fixed palette preserves light eye accents.",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Iron-fan dancer in plum and gold layered robes, with long tied-back hair and a gold iron fan. Full-body murim chibi, matching the reference sheet and Gun Park proportions and pixel style: large head, dark stepped outline, upper-left shading, three-quarter combat idle and transparent background."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "evolved": {
+    "displayName": "Mu-jin Cha (Ascended)",
+    "nativeFile": "evolved.png",
+    "uploadCandidateFile": "evolved@4x.png",
+    "sourceFile": "source/evolved_generated.png",
+    "exportSourceFile": "source/evolved_export_source.png",
+    "sourcePreparation": "Fixed palette preserves light eye accents; removed soft alpha not connected to the figure or bright aura pixels.",
+    "generation": {
+      "tool": "generate_image",
+      "modelReported": "gpt-image-2.6-flare",
+      "sourceSize": [
+        1024,
+        1024
+      ],
+      "direction": "Edit Mu-jin Cha's own base sprite, retaining the pose and proportions, with a qi aura, upgraded metallic trim and a more ornate weapon. Keep the same chibi pixel style and transparent background.",
+      "inputSourceFile": "source/generated.png"
+    }
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    }
+  ]
+}
