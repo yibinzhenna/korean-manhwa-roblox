@@ -51,7 +51,7 @@
         1024,
         1024
       ],
-      "direction": "Edit Mu-jin Cha's own base sprite, retaining the pose and proportions, with a qi aura, upgraded metallic trim and a more ornate weapon. Keep the same chibi pixel style and transparent background.",
+      "direction": "Edit Mu-jin Cha's own base sprite, retaining its pose and proportions. Add tiny qi sparks, restrained metallic trim and an upgraded iron fan. Keep the dark outline unbroken, with no glow halo and a transparent background.",
       "inputSourceFile": "source/generated.png"
     }
   },
