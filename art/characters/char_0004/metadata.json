@@ -8,6 +8,11 @@
   "nativeFile": "idle.png",
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
+  "evolution": {
+    "nativeFile": "evolved.png",
+    "uploadCandidateFile": "evolved@4x.png",
+    "metadataFile": "evolved.metadata.json"
+  },
   "generation": {
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",

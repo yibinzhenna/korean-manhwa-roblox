@@ -1,0 +1,53 @@
+{
+  "artId": "char_0004",
+  "displayName": "Daniel Park (Little)",
+  "variant": "evolved",
+  "variantDisplayName": "Trained original body",
+  "seriesDisplayName": "Lookism",
+  "approvalStatus": "approved_style_pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "evolved.png",
+  "uploadCandidateFile": "evolved@4x.png",
+  "sourceFile": "source/evolved-generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body evolved Daniel Park (Little), his current skinny and trained original body, not Big Daniel. Lean youthful build, long layered black fringe, sharp eyes without glasses, black tracksuit jacket with light gray hood and white sleeve stripes, matching dark track trousers and black-and-white sneakers. Empty fists in three-quarter right-facing martial-arts guard. Distinct from his round, glasses-wearing plaid-shirt base form and from Big Daniel's navy school uniform. Match approved Gun Park sprite and supplied chibi lineup: approximately 2.5-head proportions, stepped dark pixel outlines, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons, aura or ground shadow."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118,
+    "pipeline": "tools/export_character_sprite.py",
+    "filenameMapping": {
+      "idle.png": "evolved.png",
+      "idle@4x.png": "evolved@4x.png"
+    },
+    "procedure": "Run the unchanged pipeline on source/evolved-generated.png into a temporary directory, then copy idle.png and idle@4x.png to evolved.png and evolved@4x.png respectively. Do not overwrite the base-form idle files."
+  },
+  "references": [
+    {
+      "purpose": "Approved style anchor; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Current trained first-body appearance and two-body context",
+      "url": "https://lookism.fandom.com/wiki/Daniel_Park"
+    },
+    {
+      "purpose": "Current original-body face, long black fringe and black athletic jacket with gray hood and white stripes; used as image input, without the reference's red glow",
+      "url": "https://static.wikia.nocookie.net/lookism/images/b/b5/575_og_daniel_profile.png/revision/latest?cb=20261008045609"
+    }
+  ]
+}
