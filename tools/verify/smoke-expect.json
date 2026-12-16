@@ -1,6 +1,7 @@
 {
 	"screenGuis": [
-		"MurimArena"
+		"MurimArena",
+		"TowerUI"
 	],
 	"visibleAtBoot": [
 		"MurimArena"
@@ -8,7 +9,11 @@
 	"hiddenAtBoot": [
 		"CultivationHUD"
 	],
-	"requiredDescendants": [],
+	"requiredDescendants": [
+		"TowerUI/HubShade/Hub/Scroll/Arrival",
+		"TowerUI/ClimbShade/Climb/Scroll/Attempt",
+		"TowerUI/ClimbShade/Climb/Scroll/Sweep"
+	],
 	"panels": [
 		"Heroes",
 		"SummoningHall",
@@ -39,10 +44,27 @@
 		"StarterDraft"
 	],
 	"panelButtons": [
+		"MurimArena/Root/BottomNav/Tower",
 		"MurimArena/Root/BottomNav/Heroes",
 		"MurimArena/Root/BottomNav/Story"
 	],
 	"buttonOpens": {
+		"MurimArena/Root/BottomNav/Tower": "TowerHub",
 		"MurimArena/Root/BottomNav/Heroes": "Heroes"
+	},
+	"hubButtonOpens": {
+		"Storyline": "Storyline",
+		"SummoningHall": "SummoningHall",
+		"Heroes": "Heroes",
+		"WeeklyClimb": "Tower",
+		"Rankings": "Rankings",
+		"BossRush": "BossRush",
+		"Duels": "Duels",
+		"Feats": "Feats",
+		"Raid": "Raid",
+		"Realm": "Realm",
+		"Alliance": "Alliance",
+		"SectTrials": "SectTrials",
+		"Agenda": "Agenda"
 	}
 }

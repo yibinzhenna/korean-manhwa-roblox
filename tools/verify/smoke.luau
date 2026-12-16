@@ -2178,6 +2178,138 @@ for path, panel in expect.buttonOpens do
 end
 checkPanels("after panel buttons", nil)
 
+phase("tower hub handoff and routes")
+do
+	local where = "tower hub"
+	local entry = childPath(playerGui, "MurimArena/Root/BottomNav/Tower")
+	local hub = childPath(playerGui, "TowerUI/HubShade/Hub")
+	local climb = childPath(playerGui, "TowerUI/ClimbShade/Climb")
+	local hubBack = hub and childPath(hub, "Back")
+	local climbBack = climb and childPath(climb, "Back")
+	if not (entry and hub and climb and hubBack and climbBack) then
+		fail(where, "the Tower entry, hub, climb or Battle buttons are missing")
+	else
+		local before = {
+			storyDone = player:GetAttribute("MurimStoryIntroDone"),
+			aborted = player:GetAttribute("MurimIntroAborted"),
+			step = player:GetAttribute("OnboardingStep"),
+			draft = player:GetAttribute("StarterDraftStatus"),
+		}
+		asClient(function()
+			METHODS.SetAttribute(player, "StarterDraftStatus", "pending")
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			METHODS.SetAttribute(player, "MurimStoryIntroDone", false)
+			METHODS.SetAttribute(player, "MurimIntroAborted", nil)
+			METHODS.SetAttribute(player, "OnboardingStep", 0)
+			METHODS.SetAttribute(player, "StarterDraftStatus", "skipped")
+		end)
+		ltask.wait(SETTLE)
+		checkPanels("tower waits for prologue", nil)
+		asClient(function()
+			METHODS.SetAttribute(player, "MurimStoryIntroDone", true)
+		end)
+		ltask.wait(SETTLE)
+		checkPanels("tower waits for welcome", nil)
+		asClient(function()
+			METHODS.SetAttribute(player, "StarterDraftStatus", "pending")
+			METHODS.SetAttribute(player, "OnboardingStep", 1)
+		end)
+		ltask.wait(SETTLE)
+		checkPanels("tower waits for pending draft", "StarterDraft")
+		asClient(function()
+			METHODS.SetAttribute(player, "StarterDraftStatus", "claimed")
+		end)
+		ltask.wait(SETTLE)
+		checkPanels("tower does not replace the draft", "StarterDraft")
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
+		checkPanels("tower opens after the draft closes", "TowerHub")
+		press(hubBack)
+		checkPanels("tower dismisses to Battle without reopening", nil)
+
+		for name, destination in expect.hubButtonOpens do
+			press(entry)
+			checkPanels(where, "TowerHub")
+			local route = childPath(hub, "Scroll/" .. name)
+			if not route or not isShown(route) then
+				fail(where, `missing hub route {name}`)
+				press(hubBack)
+				continue
+			end
+			press(route)
+			if activePanel() ~= destination then
+				fail(where, `{name} opened {activePanel() or "Battle"}, expected {destination}`)
+			end
+			checkPanels(where, destination)
+			if destination == "Tower" then
+				press(climbBack)
+				checkPanels("weekly climb backs out to Battle", nil)
+			else
+				asClient(function()
+					METHODS.SetAttribute(player, "ActivePanel", "Battle")
+				end)
+				ltask.wait(SETTLE)
+			end
+		end
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Agenda")
+		end)
+		ltask.wait(SETTLE)
+		local agenda = findGui("AgendaUI")
+		local agendaBoard = agenda and METHODS.FindFirstChild(agenda, "AgendaBoard", true)
+		local climbShortcut: any = nil
+		for _, row in if agendaBoard then METHODS.GetChildren(agendaBoard) else {} do
+			local rowName = METHODS.FindFirstChild(row, "Name")
+			if rowName and rowName.Text == "Tower" then
+				climbShortcut = METHODS.FindFirstChild(row, "Go")
+				break
+			end
+		end
+		if climbShortcut and isShown(climbShortcut) then
+			press(climbShortcut)
+			checkPanels("Today's Tower shortcut opens Weekly Climb directly", "Tower")
+			local helpButton = childPath(climb, "InfoButton")
+			if helpButton then
+				press(helpButton)
+				local help = findGui("MurimInfoTip")
+				if not help or not help.Enabled then
+					fail(where, "Weekly Climb help did not open")
+				else
+					asClient(function()
+						fireIfExists(
+							game:GetService("UserInputService"),
+							"InputBegan",
+							{ KeyCode = roblox.Enum.KeyCode.ButtonB, UserInputType = roblox.Enum.UserInputType.Gamepad1 },
+							false
+						)
+					end)
+					ltask.wait(SETTLE)
+					if help.Enabled then
+						fail(where, "gamepad Back did not dismiss Weekly Climb help")
+					end
+					checkPanels("gamepad Back dismisses help without leaving Weekly Climb", "Tower")
+				end
+			else
+				fail(where, "Weekly Climb help button is missing")
+			end
+			press(climbBack)
+		else
+			fail(where, "Today's Tower shortcut is missing or hidden")
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			end)
+		end
+		asClient(function()
+			METHODS.SetAttribute(player, "StarterDraftStatus", before.draft)
+			METHODS.SetAttribute(player, "OnboardingStep", before.step)
+			METHODS.SetAttribute(player, "MurimStoryIntroDone", before.storyDone)
+			METHODS.SetAttribute(player, "MurimIntroAborted", before.aborted)
+		end)
+	end
+end
+
 phase("arena navigation")
 do
 	local where = "arena navigation"
@@ -2185,7 +2317,7 @@ do
 	local nav = arena and childPath(arena, "BottomNav")
 	local more = nav and childPath(nav, "More")
 	local tutorialStages = nav and childPath(nav, "Story")
-	local nextStep = nav and childPath(nav, "Storyline/NextStep")
+	local nextStep = nav and childPath(nav, "Tower/NextStep")
 	local dock = findGui("MurimDock")
 	local board = dock and childPath(dock, "Board")
 	local stages = board and childPath(board, "StagesButton")
@@ -2231,13 +2363,13 @@ do
 		if not isShown(nextStep) or isShown(board) or isShown(tutorialStages) then
 			fail(
 				where,
-				"returning players should see only the Storyline recommendation, not the tutorial shortcut or dock"
+				"returning players should see only the Tower recommendation, not the tutorial shortcut or dock"
 			)
 		end
 		local buttons = { more }
 		for _, route in
 			{
-				{ "BottomNav/Storyline", "Storyline" },
+				{ "BottomNav/Tower", "TowerHub" },
 				{ "BottomNav/Heroes", "Heroes" },
 				{ "Summon", "SummoningHall" },
 				{ "BottomNav/Today", "Agenda" },
@@ -2286,7 +2418,7 @@ do
 
 		setStep(5) -- open_story
 		if isShown(nextStep) or not isShown(tutorialStages) then
-			fail(where, "the stage tutorial should replace the Storyline recommendation with its existing focus target")
+			fail(where, "the stage tutorial should replace the Tower recommendation with its existing focus target")
 		end
 		if LAYOUT then
 			table.insert(buttons, tutorialStages)
