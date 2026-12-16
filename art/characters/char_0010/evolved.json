@@ -15,7 +15,7 @@
       1024
     ],
     "inputImage": "source/generated.png",
-    "direction": "Edit of the base sprite keeping identity, pose and proportions: long black headband, sleeveless charcoal training vest with red sash, bandaged forearms with orange knuckle wraps, black training pants, red-and-black wrapped shoes, cheek scar. No aura, no text."
+    "direction": "Edit of the base sprite keeping identity and proportions, turned into a staggered right-facing guard: short black headband with short tails, sleeveless charcoal training vest with red sash, white forearm bandages with orange knuckle wraps, black training pants, black shoes with red straps, cheek scar. Continuous dark outline, transparent background, no aura, no text."
   },
   "export": {
     "nativeSize": [
@@ -34,7 +34,5 @@
       108
     ],
     "feetBottomExclusive": 118
-  },
-  "exportSourceFile": "source/evolved-transparent.png",
-  "backgroundKeying": "Raw generation had an opaque white background; near-white pixels connected to the border (flood fill, threshold 40) were made transparent before the shared exporter ran."
+  }
 }
