@@ -1,0 +1,45 @@
+{
+  "artId": "char_0402",
+  "displayName": "Jiwoo Seo",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Jiwoo Seo. Kind youthful male, tousled short light cream-blond hair with layered fringe, warm amber eyes, determined friendly smile. Korean Awakened Academy black zip-front track jacket with narrow red piping, black track pants and grey sneakers. Both empty fists raised in a compact springy right-facing three-quarter guard. Match the approved Gun Park sprite and supplied lineup: approximately 2.5 heads tall, dark stepped pixel outline, compact limbs, upper-left light, restrained 16-bit material ramps. True transparent background; no electricity, aura, particles, shadow, text, logos, weapons or additional characters.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and black/red academy tracksuit",
+      "url": "https://eleceed.fandom.com/wiki/Jiwoo_Seo"
+    },
+    {
+      "purpose": "Cream-blond fringe, amber eyes and youthful face; used as image input, not costume reference",
+      "url": "https://static.wikia.nocookie.net/eleceed/images/5/52/Jiwoo_my_sweetheart.jpg/revision/latest?cb=20251015220330"
+    }
+  ]
+}
