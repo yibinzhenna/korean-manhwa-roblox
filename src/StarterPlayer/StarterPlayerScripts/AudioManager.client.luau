@@ -28,6 +28,7 @@ local Workspace = game:GetService("Workspace")
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 
 local player = Players.LocalPlayer
@@ -571,6 +572,35 @@ local function toggleButton(parent: Instance, text: string, attribute: string, z
 		playCue("ui_click")
 	end)
 	button.Parent = parent
+	return button
+end
+
+local function buildTowerToggle()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TowerAudioToggle"
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 7 -- Above the Tower shade (6), below cinematic UI.
+	local button = toggleButton(gui, "BGM", BGM_MUTED, 1)
+	local gap = Viewport.GAP_MIN
+	local function fit()
+		local phone = Viewport.isPhone()
+		local height = if phone then Viewport.TOUCH_MIN else 30
+		button.Size = UDim2.fromOffset(48, height)
+		button.AnchorPoint = Vector2.new(1, if phone then 0 else 1)
+		button.Position = if phone
+			then UDim2.new(1, -(Viewport.TOUCH_MIN + 2 * gap), 0, (PhoneSheet.HEADER - height) / 2)
+			else UDim2.new(1, -gap, 1, -gap)
+	end
+	local function refresh()
+		gui.Enabled = AudioConfig.shouldPlayHubBgm(PanelRouter.current(), IntroGate.isOpen(player), false)
+	end
+	Viewport.onChanged(fit)
+	player:GetAttributeChangedSignal(PanelRouter.ATTRIBUTE):Connect(refresh)
+	player:GetAttributeChangedSignal(IntroGate.ATTRIBUTE):Connect(refresh)
+	fit()
+	refresh()
+	gui.Parent = playerGui
 end
 
 local function fallbackRoot(): Frame
@@ -652,4 +682,5 @@ for name in AudioConfig.Cues do
 end
 IntroGate.watch(player)
 applyIntroGate()
+buildTowerToggle()
 task.spawn(buildToggle)
