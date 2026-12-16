@@ -1,0 +1,56 @@
+{
+  "artId": "char_0406",
+  "displayName": "Sucheon Kang",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "hand-drawn pixel art (Pillow)",
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Short black undercut, pale skin and purple ability-state eyes. Green bomber over a black turtleneck, with a low, wider stance and half-open lead hand. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character appearance and costume details",
+      "url": "https://eleceed.fandom.com/wiki/Sucheon_Kang"
+    },
+    {
+      "purpose": "Official WEBTOON visual reference",
+      "url": "https://www.webtoons.com/en/action/eleceed/episode-74/viewer?episode_no=74&title_no=1571"
+    }
+  ]
+}

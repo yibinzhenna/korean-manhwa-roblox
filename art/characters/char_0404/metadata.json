@@ -1,0 +1,56 @@
+{
+  "artId": "char_0404",
+  "displayName": "Subin Lee",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "hand-drawn pixel art (Pillow)",
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Short, choppy raven-gray hair, pale skin, ear and lip studs. Patterned black and blue sweater, blue pants and light blue sneakers. High lead hand and low rear guard. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character appearance and costume details",
+      "url": "https://eleceed.fandom.com/wiki/Subin_Lee"
+    },
+    {
+      "purpose": "Official WEBTOON visual reference",
+      "url": "https://www.webtoons.com/en/action/eleceed/episode-76/viewer?episode_no=76&title_no=1571"
+    }
+  ]
+}

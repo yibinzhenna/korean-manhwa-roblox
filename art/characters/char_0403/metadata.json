@@ -1,0 +1,56 @@
+{
+  "artId": "char_0403",
+  "displayName": "Jisuk Yoo",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "hand-drawn pixel art (Pillow)",
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Swept white fringe over a black undercut, tan skin and gray-green eyes. Black hoodie with red trim, white undershirt, loose dark pants and a wide, forward-reaching guard. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character appearance and costume details",
+      "url": "https://eleceed.fandom.com/wiki/Jisuk_Yoo"
+    },
+    {
+      "purpose": "Official WEBTOON visual reference",
+      "url": "https://www.webtoons.com/en/action/eleceed/episode-124/viewer?episode_no=124&title_no=1571"
+    }
+  ]
+}
