@@ -1,0 +1,59 @@
+{
+  "artId": "char_0205",
+  "displayName": "Isen",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "pending_sprite_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Pillow ImageDraw (hand-authored pixel clusters)",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Unkempt orange tips with dark brown roots, amber eyes and an open, tieless school shirt. Low, wide guard."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sample and export contract",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://unordinary.fandom.com/wiki/Isen"
+    },
+    {
+      "purpose": "Original Webtoon appearance reference",
+      "url": "https://www.webtoons.com/en/super-hero/unordinary/episode-154/viewer?episode_no=160&title_no=679"
+    },
+    {
+      "purpose": "School uniform design",
+      "url": "https://unordinary.fandom.com/wiki/Wellston_Private_High_School"
+    }
+  ]
+}

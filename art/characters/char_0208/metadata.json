@@ -1,0 +1,55 @@
+{
+  "artId": "char_0208",
+  "displayName": "Turf Guard",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "pending_sprite_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Pillow ImageDraw (hand-authored pixel clusters)",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Original non-canon school turf sentry with a teal Wellston-style warm-up jacket, pale armband, charcoal joggers and a closed stance."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sample and export contract",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "School versus school premise; Turf Guard is an original generic design, not a canon character",
+      "url": "https://unordinary.fandom.com/wiki/Turf_Wars"
+    },
+    {
+      "purpose": "School uniform design",
+      "url": "https://unordinary.fandom.com/wiki/Wellston_Private_High_School"
+    }
+  ]
+}

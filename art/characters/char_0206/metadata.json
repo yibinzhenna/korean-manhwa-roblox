@@ -1,0 +1,59 @@
+{
+  "artId": "char_0206",
+  "displayName": "Cecile",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "pending_sprite_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Pillow ImageDraw (hand-authored pixel clusters)",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Short straight teal bob, violet eyes and eyeliner; teal Wellston blazer over a white blouse and navy skirt. One hand high, one tucked near the chest."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sample and export contract",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://unordinary.fandom.com/wiki/Cecile"
+    },
+    {
+      "purpose": "Original Webtoon appearance reference",
+      "url": "https://www.webtoons.com/en/super-hero/unordinary/episode-152/viewer?episode_no=158&title_no=679"
+    },
+    {
+      "purpose": "School uniform design",
+      "url": "https://unordinary.fandom.com/wiki/Wellston_Private_High_School"
+    }
+  ]
+}
