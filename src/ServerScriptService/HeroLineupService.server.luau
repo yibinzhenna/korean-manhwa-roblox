@@ -1168,6 +1168,10 @@ local function awaken(player: Player, state: PlayerState, heroId: unknown)
 		reply(player, false, `{path.evolved.name} is already Awakened.`)
 		return
 	end
+	if (path.evolved.stars or 0) > HeroRoster.MAX_STARS and hero.stars < HeroRoster.MAX_STARS then
+		reply(player, false, `Star Up {heroName(heroId)} to {HeroRoster.MAX_STARS}★ before 6★ Awakening.`)
+		return
+	end
 	local materials, requirements = readAwakeningContext(player)
 	if not HeroRoster.canAwaken(heroId, requirements) then
 		reply(player, false, `Clear Lookism Act 6 (Legend Trial) before awakening {heroName(heroId)}.`)

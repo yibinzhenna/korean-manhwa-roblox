@@ -2468,15 +2468,17 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 			local ownedShards = if snapshot then snapshot.shards[hero.id] or 0 else 0
 			local reqs = if snapshot then snapshot.awakeningRequirements else nil
 			local reqMet = HeroRoster.canAwaken(hero.id, reqs)
-			local ready = reqMet and ownedMat >= path.materialCost and ownedShards >= path.shardCost
+			local starsMet = (evolved.stars or 0) <= HeroRoster.MAX_STARS or state.stars >= HeroRoster.MAX_STARS
+			local ready = starsMet and reqMet and ownedMat >= path.materialCost and ownedShards >= path.shardCost
 			label(content, `AWAKEN → {evolved.name} ({tierText})`, {
 				Position = UDim2.fromOffset(14, 82),
 				Size = UDim2.new(1, -28, 0, 20),
 				FontFace = SERIF_BOLD,
 				TextSize = TS.Caption,
 			})
-			local statusText = if not reqMet
-				then `Requires Lookism Act 6 (Legend Trial) clear`
+			local statusText = if not starsMet
+				then `Requires {HeroRoster.MAX_STARS}★ before 6★ Awakening`
+				elseif not reqMet then `Requires Lookism Act 6 (Legend Trial) clear`
 				else `{matName}: {ownedMat}/{path.materialCost}  ·  Shards: {ownedShards}/{path.shardCost}`
 			label(content, statusText, {
 				Position = UDim2.fromOffset(14, 104),
