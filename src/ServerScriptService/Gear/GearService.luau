@@ -62,7 +62,9 @@ function GearService.applyToTeam(player: Player, result: BondConfig.TeamResult)
 		return
 	end
 	local cp = 0
-	for heroId, stats in result.heroStats do
+	for key, stats in result.heroStats do
+		local def = HeroRoster.getHero(key)
+		local heroId = if armory.heroes[key] then key elseif def and def.awakensFrom then def.awakensFrom else key
 		local bonus = GearConfig.getHeroBonus(armory.heroes[heroId])
 		for _, stat in HeroRoster.STAT_ORDER do
 			stats[stat] += bonus[stat]
