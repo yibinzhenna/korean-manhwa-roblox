@@ -1,0 +1,52 @@
+{
+  "artId": "char_0601",
+  "displayName": "J",
+  "seriesDisplayName": "The Boxer",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body J, pale warm skin, short straight golden-blond fringe, golden eyes, calm friendly expression, yellow-and-white high-collared zip tracksuit jacket, matching yellow track pants with ivory seam stripes and dark trainers. Jacket and likeness from character references; matching pants and trainers are a full-body adaptation. Empty bare fists in a relaxed three-quarter right-facing guard. Match the approved Gun Park sample, Yu and supplied lineup: approximately 2.5 heads tall, dark stepped pixel outlines, restrained 16-bit palette, upper-left light. Transparent background; no blood, glow, text, shadow or extra characters."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sample and shared export contract; char_0001/idle@4x.png used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Companion Yu sprite for consistent scale and outline density; char_0600/idle@4x.png used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/198"
+    },
+    {
+      "purpose": "Character identity and appearance",
+      "url": "https://the-boxer.fandom.com/wiki/J"
+    },
+    {
+      "purpose": "Golden fringe and eyes, friendly expression, yellow-and-white jacket; used as image input",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/6/66/JTheSun.png/revision/latest?cb=20230209201946"
+    },
+    {
+      "purpose": "Face and jacket construction; used as image input, excluding blood/injury",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/5/51/J.png/revision/latest?cb=20210511033846"
+    }
+  ]
+}
