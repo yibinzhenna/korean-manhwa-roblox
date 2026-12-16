@@ -9,12 +9,10 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "Pillow ImageDraw (hand-authored pixel clusters)",
-    "sourceSize": [
-      1024,
-      1024
-    ],
-    "direction": "Original non-canon school turf sentry with a teal Wellston-style warm-up jacket, pale armband, charcoal joggers and a closed stance."
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Turf Guard, generic Wellston-style rolled-sleeve teal jacket over a white shirt and loose dark tie with dark trousers, tousled dark brown hair, brown eyes, empty fists in a three-quarter right-facing guard. Match approved Gun Park sprite (char_0001): 2.5 heads tall, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
   },
   "export": {
     "nativeSize": [
@@ -42,6 +40,10 @@
     {
       "purpose": "Approved Gun Park sample and export contract",
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Approved Gun Park rendering; used as style image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/348f82b203d5df15fd2fa89f2bb19d65cca122f9/art/characters/char_0001/source/generated.png"
     },
     {
       "purpose": "School versus school premise; Turf Guard is an original generic design, not a canon character",
