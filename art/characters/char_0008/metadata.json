@@ -9,7 +9,7 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "exportSourceFile": "source/export_source.png",
-  "sourcePreparation": "Fixed palette preserves light eye accents.",
+  "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
   "generation": {
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
@@ -17,7 +17,7 @@
       1024,
       1024
     ],
-    "direction": "Archer with a forest-green tunic, leather bracers, a hair ribbon and a longbow. Full-body murim chibi, matching the reference sheet and Gun Park proportions and pixel style: large head, dark stepped outline, upper-left shading, three-quarter combat idle and transparent background."
+    "direction": "Archer with a forest-green tunic, leather bracers, a hair ribbon and a longbow. Full-body murim chibi with a larger head and compact limbs. Match the reference pixel style: dark stepped outline, upper-left shading, three-quarter combat idle and transparent background."
   },
   "export": {
     "nativeSize": [
@@ -43,7 +43,7 @@
     "uploadCandidateFile": "evolved@4x.png",
     "sourceFile": "source/evolved_generated.png",
     "exportSourceFile": "source/evolved_export_source.png",
-    "sourcePreparation": "Fixed palette preserves light eye accents; removed soft alpha not connected to the figure or bright aura pixels.",
+    "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
     "generation": {
       "tool": "generate_image",
       "modelReported": "gpt-image-2.6-flare",
@@ -51,7 +51,7 @@
         1024,
         1024
       ],
-      "direction": "Edit Sora Baek's own base sprite, retaining its pose and proportions. Add tiny qi sparks, restrained metallic trim and an upgraded longbow. Keep the dark outline unbroken, with no glow halo and a transparent background.",
+      "direction": "Edit Sora Baek's own base sprite, retaining its pose and proportions. Add restrained metallic trim and upgraded longbow. Keep the dark outline unbroken and the background transparent, with no glow halo or detached sparks.",
       "inputSourceFile": "source/generated.png"
     }
   },

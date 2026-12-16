@@ -8,6 +8,8 @@
   "nativeFile": "idle.png",
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
+  "exportSourceFile": "source/export_source.png",
+  "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
   "generation": {
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
@@ -41,7 +43,7 @@
     "uploadCandidateFile": "evolved@4x.png",
     "sourceFile": "source/evolved_generated.png",
     "exportSourceFile": "source/evolved_export_source.png",
-    "sourcePreparation": "Removed soft alpha not connected to the figure or bright aura pixels.",
+    "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
     "generation": {
       "tool": "generate_image",
       "modelReported": "gpt-image-2.6-flare",
@@ -49,7 +51,7 @@
         1024,
         1024
       ],
-      "direction": "Edit Ryeon Ha's own base sprite, retaining the pose and proportions, with a qi aura, upgraded metallic trim and a more ornate weapon. Keep the same chibi pixel style and transparent background.",
+      "direction": "Edit Ryeon Ha's own base sprite, retaining its pose and proportions. Add restrained metallic trim and upgraded twin daggers. Keep the dark outline unbroken and the background transparent, with no glow halo or detached sparks.",
       "inputSourceFile": "source/generated.png"
     }
   },
