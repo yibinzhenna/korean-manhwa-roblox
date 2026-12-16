@@ -51,6 +51,8 @@ local TYPE_SPEED = 42
 local FADE_TIME = 0.6
 local SPEAKER_FADE_TIME = 0.2
 local CHAPTER_HOLD_TIME = 2.6
+-- The film has just set the scene, so the chapter card after it is a short beat, not a second intro.
+local CHAPTER_HOLD_AFTER_FILM = 1.2
 local TUTORIAL_RESPONSE_TIMEOUT = 5
 -- 2:3 hanging scroll inset in the 156x216 portrait panel, leaving room for the card's shadow.
 local PORTRAIT_CARD_SIZE = UDim2.fromOffset(136, 204)
@@ -659,10 +661,10 @@ local function hideAll(ui: Refs)
 	ui.screenGui.Enabled = false
 end
 
-local function playChapterCard(ui: Refs)
-	tween(ui.chapterCard, 1.0, { GroupTransparency = 0 }).Completed:Wait()
-	waitForAdvance(CHAPTER_HOLD_TIME)
-	tween(ui.chapterCard, 0.8, { GroupTransparency = 1 }).Completed:Wait()
+local function playChapterCard(ui: Refs, afterFilm: boolean)
+	tween(ui.chapterCard, if afterFilm then 0.6 else 1.0, { GroupTransparency = 0 }).Completed:Wait()
+	waitForAdvance(if afterFilm then CHAPTER_HOLD_AFTER_FILM else CHAPTER_HOLD_TIME)
+	tween(ui.chapterCard, if afterFilm then 0.5 else 0.8, { GroupTransparency = 1 }).Completed:Wait()
 end
 
 local function setActionButtonEnabled(ui: Refs, enabled: boolean)
@@ -688,7 +690,8 @@ local function runPrologue(ui: Refs)
 		prologueCompleted = latestPrologueCompleted,
 		onboardingStep = player:GetAttribute(OnboardingConfig.ATTRIBUTE),
 	}
-	if PrologueTimeline.shouldPlay(facts) then
+	local afterFilm = PrologueTimeline.shouldPlay(facts)
+	if afterFilm then
 		phase = "cinematic"
 		PrologueCinematic.play({
 			onHandoff = function()
@@ -700,7 +703,7 @@ local function runPrologue(ui: Refs)
 		showScene(ui)
 	end
 	ui.skip.setVisible(true)
-	playChapterCard(ui)
+	playChapterCard(ui, afterFilm)
 	if not skipRequested then
 		showDialogue(ui)
 		playBeats(ui, StoryPrologue.Prologue, true)

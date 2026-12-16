@@ -26,4 +26,12 @@ function PlayerDataMemoryStore.set(key: string, value: any)
 	entries[key] = deepCopy(value)
 end
 
+function PlayerDataMemoryStore.update(key: string, transform: (any) -> any): any
+	local value = transform(deepCopy(entries[key]))
+	if value ~= nil then
+		entries[key] = deepCopy(value)
+	end
+	return deepCopy(entries[key])
+end
+
 return PlayerDataMemoryStore

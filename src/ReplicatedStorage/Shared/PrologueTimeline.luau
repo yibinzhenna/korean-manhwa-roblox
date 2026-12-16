@@ -102,88 +102,89 @@ end
 
 local Sfx = PrologueTimeline.Sfx
 
+-- Four painted panels (Shared/PrologueArt), then the title. Passive time is kept short: about 23s from the
+-- first ink drop to Elder Shen, every line on screen long enough to read.
 PrologueTimeline.Beats = {
 	{
-		-- Black, then ink drops bloom into the palace at night.
+		-- Panel 1: ink drops bloom into the palace at night.
 		id = "ink",
-		duration = 5.5,
+		duration = 4.4,
 		cues = {
-			fx(0.3, "inkDrop"),
-			sfx(0.3, Sfx.InkDrop),
+			fx(0.2, "inkDrop"),
+			sfx(0.2, Sfx.InkDrop),
+			fx(0.6, "inkDrop"),
 			fx(0.9, "inkDrop"),
-			fx(1.4, "inkDrop"),
-			fx(1.8, "palace"),
-			say(2.2, 2.9, nil, "The Azure Dragon Dynasty. The night the Crown Prince comes of age."),
-			fx(2.4, "lanterns"),
+			fx(1.2, "palace"),
+			say(1.4, 2.7, nil, "The Azure Dragon Dynasty. Tonight, Crown Prince Long Tianyu comes of age."),
+			fx(1.6, "lanterns"),
 		},
 	},
 	{
-		-- The throne room: a toast, a crimson flash, a shattered cup, a slow fall.
+		-- Panel 2: the uncle's toast, a crimson flash, a shattered cup, a slow fall.
 		id = "betrayal",
-		duration = 9.7,
+		duration = 7.2,
 		cues = {
 			fx(0, "throne"),
-			say(0.4, 2.3, nil, "Nine hundred lanterns for Long Tianyu. His uncle pours the wine himself."),
-			say(3, 2.1, "Regent Long Zhenhai", "Drink, nephew. A throne is heavy. Let family carry it for you."),
-			fx(5.2, "cup"),
-			sfx(5.2, Sfx.CupShatter),
-			fx(5.5, "flash"),
-			sfx(5.5, Sfx.Blade),
-			shake(5.5, 6),
-			fx(5.7, "fall"),
-			say(5.9, 1.1, "Mei Lan", "YOUR HIGHNESS!", true),
-			say(7.3, 2.1, "Mei Lan", "Behind me, Tianyu. That is the only order I will ever give you."),
+			say(0.3, 2.2, "Regent Long Zhenhai", "Drink, nephew. A throne is heavy. Let family carry it for you."),
+			fx(2.9, "cup"),
+			sfx(2.9, Sfx.CupShatter),
+			fx(3.2, "flash"),
+			sfx(3.2, Sfx.Blade),
+			shake(3.2, 6),
+			fx(3.4, "fall"),
+			say(3.4, 1, "Mei Lan", "YOUR HIGHNESS!", true),
+			say(4.7, 2.2, "Mei Lan", "Behind me, Tianyu. That is the only order I will ever give you."),
 		},
 	},
 	{
-		-- The painting tears like paper; the sky behind it is crimson.
+		-- Panel 3: the painting tears like paper; the sky behind it is crimson.
 		id = "tear",
-		duration = 3,
+		duration = 2.6,
 		cues = {
 			fx(0, "tear"),
 			sfx(0, Sfx.PaperTear),
 			shake(0, 8),
-			fx(0.5, "crimsonSky"),
-			say(0.9, 1.8, nil, "The dragon died owing one life, and one promise."),
+			fx(0.4, "crimsonSky"),
+			say(0.6, 1.7, nil, "The dragon died owing one life, and one promise."),
 		},
 	},
 	{
-		-- Jade light descends; a small heartbeat starts.
+		-- Panel 4: jade light descends; a small heartbeat starts.
 		id = "rebirth",
-		duration = 5,
+		duration = 4.6,
 		cues = {
 			fx(0, "jadeLight"),
-			fx(0.6, "heartbeat"),
-			sfx(0.6, Sfx.Heartbeat),
-			say(0.6, 1.7, nil, "Death is a door. Someone left it open."),
-			fx(1.6, "heartbeat"),
-			sfx(1.6, Sfx.Heartbeat),
-			fx(2.6, "heartbeat"),
-			sfx(2.6, Sfx.Heartbeat),
-			say(2.7, 1.9, nil, "Sixteen years later, a servant boy wakes with a name he cannot say."),
-			fx(3.4, "heartbeat"),
-			sfx(3.4, Sfx.Heartbeat),
+			fx(0.4, "heartbeat"),
+			sfx(0.4, Sfx.Heartbeat),
+			say(0.4, 1.4, nil, "Death is a door. Someone left it open."),
+			fx(1.2, "heartbeat"),
+			sfx(1.2, Sfx.Heartbeat),
+			fx(2, "heartbeat"),
+			sfx(2, Sfx.Heartbeat),
+			say(2.1, 2.2, nil, "Sixteen years later, a servant boy wakes with a name he cannot say."),
+			fx(2.8, "heartbeat"),
+			sfx(2.8, Sfx.Heartbeat),
 		},
 	},
 	{
 		-- 江湖傳說 slams in (gold on a dark stroke, shake, embers), the Latin title and the tagline follow on
 		-- their own rows, and the whole card fades before the handoff.
 		id = "title",
-		duration = 5,
+		duration = 3.6,
 		cues = {
 			fx(0.2, "titleSlam"),
 			sfx(0.2, Sfx.TitleSlam),
 			shake(0.2, 12),
 			fx(0.3, "embers"),
-			fx(0.9, "titleLatin"),
-			fx(1.5, "titleTagline"),
-			fx(4.2, "titleOut"),
+			fx(0.6, "titleLatin"),
+			fx(1, "titleTagline"),
+			fx(3, "titleOut"),
 		},
 	},
 	{
 		-- Fade into Elder Shen.
 		id = "handoff",
-		duration = 1.2,
+		duration = 1,
 		cues = {
 			fx(0, "handoff"),
 		},
