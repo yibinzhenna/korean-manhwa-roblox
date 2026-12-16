@@ -1,0 +1,62 @@
+{
+  "artId": "char_0004",
+  "displayName": "Daniel Park (Little)",
+  "variant": "evolved",
+  "variantDisplayName": "Trained original body",
+  "seriesDisplayName": "Lookism",
+  "approvalStatus": "pending_style_and_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "evolved.png",
+  "uploadCandidateFile": "evolved@4x.png",
+  "sourceFile": "source/evolved-generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Image-edit the approved Gun Park source, using approved Big Daniel for facial language and Gun Park's final native-pixel export for pixel scale. Preserve Gun Park's head-to-body ratio, face placement, torso and limb lengths, compact three-quarter right-facing guard, shoes, angular stepped outlines and cool gray-purple shade clusters. Substitute trained original-body Daniel Park (Little): lean youthful build, parted layered black fringe with clearly visible focused eyes, no glasses, black athletic jacket with gray folded hood/collar and white sleeve stripes, dark straight trousers, black sneakers with white soles. Not the obese base form or Big Daniel's school uniform. Do not enlarge the head or simplify into a flat cartoon. Upper-left lighting, restrained 16-bit palette, transparent background, no text, weapons, aura, glow or shadow.",
+    "styleImageInputs": [
+      "../char_0001/source/generated.png",
+      "../char_0002/source/generated.png",
+      "../char_0001/idle@4x.png"
+    ]
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118,
+    "pipeline": "tools/export_character_sprite.py",
+    "filenameMapping": {
+      "idle.png": "evolved.png",
+      "idle@4x.png": "evolved@4x.png"
+    },
+    "procedure": "Run the unchanged pipeline on source/evolved-generated.png into a temporary directory, then copy idle.png and idle@4x.png to evolved.png and evolved@4x.png respectively. Do not overwrite the base-form idle files."
+  },
+  "references": [
+    {
+      "purpose": "Approved style anchor; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin, inherited through the approved Gun Park anchor; not a separate image input in the corrected generation",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Big Daniel facial language; source used as image input for the style correction",
+      "file": "../char_0002/source/generated.png"
+    },
+    {
+      "purpose": "Current trained first-body appearance and two-body context",
+      "url": "https://lookism.fandom.com/wiki/Daniel_Park"
+    },
+    {
+      "purpose": "Character appearance research for original-body face, black fringe and athletic jacket with gray hood and white stripes; not an image input in the corrected generation",
+      "url": "https://static.wikia.nocookie.net/lookism/images/b/b5/575_og_daniel_profile.png/revision/latest?cb=20261008045609"
+    }
+  ]
+}
