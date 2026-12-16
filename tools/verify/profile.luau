@@ -435,6 +435,77 @@ do
 	check(rich.summoning.edicts <= 1e6, "repaid Edicts stay under the Edict ceiling")
 end
 
+-- Starter Recruit Draft: brand-new saves are pending, existing players are skipped, rejoin preserves choices.
+do
+	local fresh = Schema.migrate({})
+	equal(fresh.starterDraft.status, "pending", "new profile gets pending starterDraft")
+	equal(fresh.starterDraft.rerollsUsed, 0, "new profile starts with 0 rerollsUsed")
+
+	-- Old players (cleared Stage 1, finished onboarding, or already summoned) are not forced into it.
+	equal(
+		Schema.migrate({ stages = { highestCleared = 1 } }).starterDraft.status,
+		"skipped",
+		"old stage-1 player skipped"
+	)
+	equal(Schema.migrate({ onboardingStep = 999 }).starterDraft.status, "skipped", "old onboarding-done player skipped")
+	equal(Schema.migrate({ summoning = { totalPulls = 1 } }).starterDraft.status, "skipped", "old summoner skipped")
+
+	-- Rejoin preserves pending candidate, banked alternate and reroll count.
+	local inProgress = Schema.createDefault()
+	inProgress.starterDraft = {
+		status = "pending",
+		current = "song_yuan",
+		banked = "mei_lan",
+		rerollsUsed = 3,
+		claimedHeroId = "",
+	}
+	local rejoined = Schema.migrate(Schema.clone(inProgress))
+	equal(rejoined.starterDraft.status, "pending", "rejoin preserves pending status")
+	equal(rejoined.starterDraft.current, "song_yuan", "rejoin preserves current candidate")
+	equal(rejoined.starterDraft.banked, "mei_lan", "rejoin preserves banked alternate")
+	equal(rejoined.starterDraft.rerollsUsed, 3, "rejoin preserves rerollsUsed")
+
+	-- Claimed state is terminal and clears candidate slots.
+	local claimed = Schema.migrate({
+		starterDraft = {
+			status = "claimed",
+			current = "song_yuan",
+			banked = "mei_lan",
+			rerollsUsed = 2,
+			claimedHeroId = "mei_lan",
+		},
+	})
+	equal(claimed.starterDraft.status, "claimed", "claimed status preserved")
+	equal(claimed.starterDraft.claimedHeroId, "mei_lan", "claimedHeroId preserved")
+	equal(claimed.starterDraft.current, "", "claimed clears current")
+	equal(claimed.starterDraft.banked, "", "claimed clears banked")
+
+	-- Tampered candidate ids (starter hero / mythic / unknown) and out-of-range rerolls are sanitized.
+	local tampered = Schema.migrate({
+		starterDraft = {
+			status = "pending",
+			current = "lin_mei", -- starter hero, ineligible
+			banked = "hua_xian", -- mythic, ineligible
+			rerollsUsed = -99,
+			claimedHeroId = "mei_lan",
+		},
+	})
+	equal(tampered.starterDraft.current, "", "starter hero cleared from current")
+	equal(tampered.starterDraft.banked, "", "ineligible mythic cleared from banked")
+	equal(tampered.starterDraft.rerollsUsed, 0, "negative rerollsUsed clamped to 0")
+	equal(tampered.starterDraft.claimedHeroId, "", "pending clears claimedHeroId")
+
+	-- Returning player who saved during the prologue (before clearing stage 1) before starterDraft existed
+	-- is still treated as an existing player and skipped.
+	local prologueSave = Schema.migrate({
+		version = 1,
+		lastSeen = 1700000000,
+		stages = { highestCleared = 0 },
+		onboardingStep = 0,
+	})
+	equal(prologueSave.starterDraft.status, "skipped", "pre-draft prologue save skips starter draft")
+end
+
 local function fakeDatabase(initial: any): any
 	local database: any = { value = initial, calls = 0 }
 	function database:UpdateAsync(key: string, transform: (any) -> any)
