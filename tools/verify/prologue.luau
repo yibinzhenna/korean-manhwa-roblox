@@ -4,7 +4,7 @@
 	  lune run tools/verify/prologue.luau
 
 	Shared/PrologueTimeline is pure Luau (no Roblox APIs), so it is loaded straight from source. Checks the
-	beat order, the 20-30s runtime, each text element's own window, light-on-dark text colours, that no cue is dropped or reordered at any frame rate, reduced motion,
+	painted panels (Shared/PrologueArt), beat order, the 20-30s runtime, each text element's own window, light-on-dark text colours, that no cue is dropped or reordered at any frame rate, reduced motion,
 	skipping, the 1s hold-to-skip gate and the new-players-only rule. Drawing is covered by smoke.luau.
 ]]
 
@@ -285,6 +285,39 @@ Timeline.resetHold(hold)
 Timeline.press(hold)
 check(not Timeline.stepHold(hold, 0.99) and Timeline.stepHold(hold, 0.02), "reset plaque needs a fresh full hold")
 
+-- Painted panels: four of them, one per story beat before the title, each with a two-glyph seal and a
+-- short verse, drawn by the client, and a backdrop only when a real asset id is configured.
+local Art = luau.load(fs.readFile("src/ReplicatedStorage/Shared/PrologueArt.luau"), { debugName = "PrologueArt" })()
+check(#Art.Panels == 4, "the prologue should paint four panels")
+local panelBeats = {}
+for _, panel in Art.Panels do
+	local beatKnown = false
+	for _, beat in Timeline.Beats do
+		beatKnown = beatKnown or beat.id == panel.beat
+	end
+	check(beatKnown, `panel {panel.layer} drifts on unknown beat {panel.beat}`)
+	check(not panelBeats[panel.beat], `two panels drift on beat {panel.beat}`)
+	panelBeats[panel.beat] = true
+	check(utf8.len(panel.seal) == 2, `panel {panel.layer} seal should be two glyphs`)
+	local verseLength = utf8.len(panel.verse)
+	check(
+		verseLength ~= nil and verseLength >= 2 and verseLength <= 5,
+		`panel {panel.layer} verse should be 2-5 glyphs`
+	)
+	check(string.find(clientSource, `"{panel.layer}"`, 1, true) ~= nil, `client never builds layer {panel.layer}`)
+	check(Art.panel(panel.layer) == panel and Art.panelForBeat(panel.beat) == panel, `lookup lost {panel.layer}`)
+end
+check(not panelBeats.title and not panelBeats.handoff, "the title card is not a painted panel")
+check(Art.DRIFT.far < Art.DRIFT.mid and Art.DRIFT.mid < Art.DRIFT.near, "far planes must drift least")
+check(Art.DRIFT.near <= 40, "parallax must stay restrained (near plane drifts at most 40px)")
+local function imageWith(id: string)
+	return Art.imageFor({ layer = "Palace", beat = "ink", seal = "龍宮", verse = "九百", image = id })
+end
+check(imageWith("") == nil and imageWith("0") == nil and imageWith("000") == nil, "empty ids keep the painting")
+check(imageWith("rbxassetid://12") == nil and imageWith("https://x/1") == nil, "only bare asset ids are used")
+check(imageWith("1234567") == "rbxassetid://1234567", "a bare asset id becomes a content id")
+check(Art.imageFor(nil) == nil, "no panel, no image")
+
 -- New players only, from state the server already replicates.
 check(Timeline.shouldPlay({ prologueCompleted = false, onboardingStep = 0 }), "new player should see the prologue")
 check(Timeline.shouldPlay({ prologueCompleted = false, onboardingStep = nil }), "missing attribute counts as new")
@@ -293,7 +326,10 @@ check(not Timeline.shouldPlay({ prologueCompleted = false, onboardingStep = 3 })
 check(not Timeline.shouldPlay({ prologueCompleted = false, onboardingStep = 999 }), "finished onboarding must skip")
 
 print(
-	`prologue: {#Timeline.Beats} beats, {cueTotal} cues ({subtitles} subtitles), {Timeline.TOTAL_SECONDS}s, {checks} checks`
+	`prologue: {#Timeline.Beats} beats, {cueTotal} cues ({subtitles} subtitles), {string.format(
+		"%.1f",
+		Timeline.TOTAL_SECONDS
+	)}s, {checks} checks`
 )
 if #failures > 0 then
 	print(`prologue: {#failures} failure(s)`)
