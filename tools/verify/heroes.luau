@@ -5,7 +5,7 @@
 	  lune run tools/verify/heroes.luau          checks
 	  lune run tools/verify/heroes.luau --odds   also print the summon chance of every hero
 
-	Roster: 23 heroes, unique ids, valid faction / rarity / style, three passives at the display thresholds.
+	Roster: legacy and launch heroes, Awakening paths, unique ids, and valid combat definitions.
 	Each hero has a technique (names match), a sprite (uploaded, or drawn by Shared/HeroPixelSprites) and
 	bond traits that a bond actually counts. Summoning: the tier rates are unchanged and sum to 100, every
 	standard hero is in its own tier's pool with an equal share, and a long run of summons lands on those shares.
@@ -73,21 +73,143 @@ local function equal(actual: any, expected: any, what: string)
 end
 
 -- Roster ------------------------------------------------------------------------------------------
-local ROSTER_SIZE = 23
+local LEGACY_IDS = {
+	"lin_mei", "elder_yun", "bai_song", "hua_xian", "elder_shen", "zhang_qing", "song_yuan", "feng_yu", "he_lan",
+	"tang_lian", "tang_gang", "tang_yao", "tang_patriarch", "tang_xiu", "general_wei", "xue_ying", "mo_gu", "xue_mo",
+	"mei_lan", "ah_yu", "wuchen", "luo_jing", "qiao_ren",
+}
+local LAUNCH_SIZE = 56
+local AWAKENING_COUNT = 10
 local POOLS = { Rare = 5, Epic = 7, Legendary = 5, Mythic = 4 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
 
-equal(#HeroRoster.Heroes, ROSTER_SIZE, "roster size")
+local SERIES = {
+	{ "Lookism", 1, 99, {
+		{ "Gun Park", 5 }, { "Daniel Park (Big)", 5 }, { "Goo Kim", 5 }, { "Daniel Park (Little)", 3 },
+		{ "Johan Seong", 3 }, { "Vasco", 3 }, { "Zack Lee", 3 }, { "Eli Jang", 3 }, { "Jay Hong", 2 },
+		{ "Warren Chae", 2 }, { "Doo Lee", 1 }, { "Logan Lee", 1 }, { "Samuel Seo", 4 },
+	} },
+	{ "Solo Leveling", 100, 199, {
+		{ "Sung Jinwoo", 5 }, { "Beru", 4 }, { "Igris", 4 }, { "Cha Hae-In", 4 }, { "Choi Jong-In", 3 },
+		{ "Woo Jinchul", 3 }, { "Yoo Jinho", 2 }, { "Iron", 2 }, { "E-Rank Hunter", 1 }, { "Guild Porter", 1 },
+	} },
+	{ "unOrdinary", 200, 299, {
+		{ "Seraphina", 5 }, { "John Doe", 5 }, { "Arlo", 4 }, { "Remi", 3 }, { "Blyke", 3 }, { "Isen", 3 },
+		{ "Cecile", 2 }, { "Zeke", 2 }, { "Turf Guard", 1 },
+	} },
+	{ "Omniscient Reader's Viewpoint", 300, 399, {
+		{ "Kim Dokja", 4 }, { "Yoo Joonghyuk", 4 }, { "Han Sooyoung", 3 }, { "Jung Heewon", 3 },
+		{ "Lee Hyunsung", 3 }, { "Lee Gilyoung", 2 }, { "Shin Yoosung", 2 }, { "Subway Survivor", 1 },
+	} },
+	{ "Eleceed", 400, 499, {
+		{ "Kayden Break", 5 }, { "Kartein", 3 }, { "Jiwoo Seo", 4 }, { "Jisuk Yoo", 3 }, { "Subin Lee", 3 },
+		{ "Wooin", 3 }, { "Sucheon Kang", 2 }, { "Academy Rookie", 1 },
+	} },
+	{ "The Beginning After the End", 500, 599, {
+		{ "Arthur Leywin", 4 }, { "Tessia Eralith", 3 }, { "Sylvie", 3 }, { "Jasmine Flamesworth", 3 },
+		{ "Elijah Knight", 2 }, { "Xyrus Apprentice", 1 },
+	} },
+	{ "The Boxer", 600, 601, { { "Yu", 3 }, { "J", 4 } } },
+}
+
+local TIER_BY_STARS = { "D", "C", "B", "A", "S", "S+" }
+local expectedLaunch: { [string]: boolean } = {}
+local artKeys: { [string]: boolean } = {}
+local function checkArt(hero: any, expectedKey: string, expectedPath: string)
+	equal(hero.artKey, expectedKey, `{hero.id}: art key`)
+	check(not artKeys[expectedKey], `{hero.id}: repeated art key {expectedKey}`)
+	artKeys[expectedKey] = true
+	equal(HeroSpriteAssets.GetArtKey(hero.name), expectedKey, `{hero.id}: art key by display name`)
+	equal(HeroSpriteAssets.GetArtPath(hero.id), expectedPath, `{hero.id}: source art path`)
+	check(HeroPixelSprites.has(hero.id), `{hero.id}: no placeholder art`)
+end
+
+for _, group in SERIES :: { any } do
+	local series, first, last, expected = group[1], group[2], group[3], group[4]
+	for i, entry in expected do
+		local serial = first + i - 1
+		local id = string.format("char_%04d", serial)
+		local hero = assert(HeroRoster.getHero(id), `missing launch hero {id}`)
+		local name, stars = entry[1], entry[2]
+		check(serial <= last, `{id}: outside {series} block`)
+		equal(hero.name, name, `{id}: launch display name`)
+		equal(hero.series, series, `{id}: series`)
+		equal(hero.stars, stars, `{id}: stars`)
+		equal(hero.tier, TIER_BY_STARS[stars], `{id}: tier`)
+		checkArt(hero, id, `art/characters/{id}/idle.png`)
+		expectedLaunch[id] = true
+	end
+end
+equal(#HeroRoster.LaunchHeroes, LAUNCH_SIZE, "launch roster size")
+for _, hero in HeroRoster.LaunchHeroes do
+	check(expectedLaunch[hero.id], `{hero.id}: unexpected or duplicate launch hero`)
+	expectedLaunch[hero.id] = nil
+end
+equal(next(expectedLaunch), nil, "all expected launch heroes are in LaunchHeroes")
+
+local allHeroes = table.clone(HeroRoster.Heroes)
+for _, hero in HeroRoster.LaunchHeroes do
+	check(table.find(HeroRoster.Heroes, hero) == nil, `{hero.id}: crossover hero appears in the legacy recruit list`)
+	table.insert(allHeroes, hero)
+end
+local expectedAwakenings = {
+	char_0002 = { "Daniel Park (Big Ultra Instinct)", 6 },
+	char_0003 = { "Goo Kim (50 Technique Moonlight)", 6 },
+	char_0004 = { "Daniel Park (Trained)", 6 },
+	char_0005 = { "Johan Seong (Legend)", 6 },
+	char_0006 = { "Vasco (Justice)", 4 },
+	char_0008 = { "Eli Jang (Hostel)", 4 },
+	char_0009 = { "Jay Hong (Systema)", 3 },
+	char_0010 = { "Warren Chae (Manager's Disciple)", 5 },
+	char_0201 = { "John (Berserk)", 6 },
+	char_0600 = { "Yu (Awakened)", 6 },
+}
+local awakeningCount = 0
+for baseId, expected in expectedAwakenings do
+	local path = assert(HeroRoster.getAwakening(baseId), `missing Awakening for {baseId}`)
+	local base = HeroRoster.getHero(baseId)
+	local evolved = path.evolved
+	equal(path.baseId, baseId, `{baseId}: path source`)
+	equal(evolved.awakensFrom, baseId, `{baseId}: evolved source`)
+	equal(evolved.series, base.series, `{baseId}: evolved series`)
+	equal(evolved.name, expected[1], `{baseId}: evolved name`)
+	equal(evolved.stars, expected[2], `{baseId}: evolved stars`)
+	equal(evolved.tier, TIER_BY_STARS[evolved.stars], `{baseId}: evolved tier`)
+	equal(HeroRoster.getAwakening(evolved.id), nil, `{baseId}: no recursive Awakening`)
+	check(table.find(HeroRoster.Heroes, evolved) == nil, `{baseId}: evolved hero appears in the recruit list`)
+	equal(path.requirement, if baseId == "char_0005" then "legendTrialCleared" else nil, `{baseId}: requirement`)
+	equal(HeroRoster.canAwaken(baseId), baseId ~= "char_0005", `{baseId}: default Awakening access`)
+	checkArt(evolved, baseId .. "_evolved", `art/characters/{baseId}/evolved.png`)
+	table.insert(allHeroes, evolved)
+end
+for baseId in HeroRoster.Awakenings do
+	awakeningCount += 1
+	check(expectedAwakenings[baseId] ~= nil, `{baseId}: unexpected Awakening`)
+end
+equal(awakeningCount, AWAKENING_COUNT, "Awakening paths")
+check(not HeroRoster.canAwaken("char_0005", {}), "Legend requires its completed trial")
+check(not HeroRoster.canAwaken("char_0005", { legendTrialCleared = false }), "a failed trial does not unlock Legend")
+check(HeroRoster.canAwaken("char_0005", { legendTrialCleared = true }), "a cleared trial unlocks Legend")
+check(not HeroRoster.canAwaken("lin_mei", { legendTrialCleared = true }), "a legacy hero has no Awakening path")
+for _, id in LEGACY_IDS do
+	check(HeroRoster.isHero(id), `legacy id {id} must keep loading from saves`)
+end
+equal(#HeroRoster.Heroes, #LEGACY_IDS, "legacy roster size")
 local seen: { [string]: boolean } = {}
 local pools: { [string]: { string } } = {}
-for _, hero in HeroRoster.Heroes do
+for _, hero in allHeroes do
 	local id = hero.id
-	check(type(id) == "string" and string.match(id, "^[%l_]+$") ~= nil, `hero id "{tostring(id)}" is not snake_case`)
+	local pattern = if not hero.series then "^[%l_]+$" elseif hero.awakensFrom then "^char_%d%d%d%d_awakened$" else "^char_%d%d%d%d$"
+	check(type(id) == "string" and string.match(id, pattern) ~= nil, `hero id "{tostring(id)}" is not stable snake_case`)
 	check(not seen[id], `hero id {id} appears twice`)
 	seen[id] = true
 	check(HeroRoster.getHero(id) == hero and HeroRoster.isHero(id), `{id}: getHero / isHero`)
-	check(#hero.name >= 3 and #hero.chineseName >= 6 and #hero.title >= 3, `{id}: name, hanzi name or title missing`)
+	if hero.series then
+		check(#hero.name >= 1 and #hero.title >= 3 and hero.chineseName == "", `{id}: crossover display fields`)
+	else
+		check(#hero.name >= 3 and #hero.chineseName >= 6 and #hero.title >= 3, `{id}: name, hanzi name or title missing`)
+	end
 	check(HeroRoster.Factions[hero.faction] ~= nil, `{id}: unknown faction {hero.faction}`)
 	check(HeroRoster.Rarities[hero.rarity] ~= nil, `{id}: unknown rarity {hero.rarity}`)
 	check(HeroRoster.Styles[hero.style] ~= nil, `{id}: unknown style {hero.style}`)
@@ -106,7 +228,7 @@ for _, hero in HeroRoster.Heroes do
 	check(HEADGEAR[hero.visual.headgear] ~= nil, `{id}: unknown headgear {hero.visual.headgear}`)
 	local stats = HeroRoster.computeStats(id, 1, 1)
 	check(stats.ATK > 0 and stats.HP > 0 and HeroRoster.computeCP(stats) > 0, `{id}: stats at Lv 1`)
-	if not HeroRoster.isLimitedExclusive(id) then
+	if not hero.series and not HeroRoster.isLimitedExclusive(id) then
 		pools[hero.rarity] = pools[hero.rarity] or {}
 		table.insert(pools[hero.rarity], id)
 	end
@@ -130,7 +252,7 @@ for _, hero in HeroRoster.Heroes do
 	local exact = HeroSpriteAssets.GetExactKey(id) ~= nil
 	local pixel = HeroPixelSprites.has(id)
 	check(exact or pixel or HeroSpriteAssets.HasSprite(id, hero.faction), `{id} has no sprite`)
-	check(not (exact and pixel), `{id} has both an uploaded and a pixel sprite`)
+	check(hero.series ~= nil or not (exact and pixel), `{id} has both an uploaded and a pixel sprite`)
 
 	-- Bonds: the hero's faction and style each feed exactly one bond.
 	local feeds = { Faction = 0, Trait = 0 }
@@ -185,7 +307,7 @@ for key, sprite in HeroPixelSprites.Sprites do
 	check(runs <= 700, `{key}: {runs} runs to draw`)
 	check(sprite.aura ~= nil, `{key}: no aura colour`)
 end
-equal(pixelSprites, 5, "pixel sprites")
+equal(pixelSprites, 5 + LAUNCH_SIZE + AWAKENING_COUNT, "pixel sprites")
 check(not HeroPixelSprites.has("Mei Lan") and not HeroPixelSprites.has(nil), "pixel sprites answer to a display name")
 for _, path in { `{ROOT}/Shared/HeroPixelSprites.luau`, `{ROOT}/HeroRoster.luau`, `{ROOT}/BondConfig.luau` } do
 	check(string.find(fs.readFile(path), "rbxassetid", 1, true) == nil, `{path} names an asset id`)
