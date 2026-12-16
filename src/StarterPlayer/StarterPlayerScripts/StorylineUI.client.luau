@@ -14,10 +14,12 @@ local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 script.Parent:WaitForChild("StorylineDialogue") -- sibling modules may be cloned after this script starts
 local StorylineDialogue = require(script.Parent.StorylineDialogue)
@@ -32,6 +34,9 @@ type Snapshot = StorylineRemotes.Snapshot
 type Result = StorylineRemotes.Result
 type Stage = StorylineConfig.Stage
 type Act = StorylineConfig.Act
+type TowerStage = TowerCampaignConfig.Stage
+type TowerWorld = TowerCampaignConfig.World
+type TowerProgress = TowerCampaignConfig.Progress
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -75,6 +80,9 @@ local isOpen = false
 local busy = false
 local noticeToken = 0
 local selectedAct = 1
+local selectedCampaign: StorylineRemotes.CampaignKind = "legacy"
+local selectedWorld = 1
+local userPickedCampaign = false
 
 -- Helpers ----------------------------------------------------------------------------------------
 
@@ -150,8 +158,41 @@ local function rewardText(rewards: StorylineConfig.Rewards): string
 	return table.concat(parts, ", ")
 end
 
-local function send(action: string, arg: any?)
-	actionRemote:FireServer(action, arg)
+local function towerRewardText(rewards: TowerCampaignConfig.Rewards): string
+	local parts = {}
+	if rewards.gems > 0 then
+		table.insert(parts, `{formatNumber(rewards.gems)} Gems`)
+	end
+	if rewards.edicts > 0 then
+		table.insert(parts, `{rewards.edicts} Edicts`)
+	end
+	if rewards.coins > 0 then
+		table.insert(parts, `{formatNumber(rewards.coins)} Coins`)
+	end
+	if rewards.spiritIron > 0 then
+		table.insert(parts, `{formatNumber(rewards.spiritIron)} Spirit Iron`)
+	end
+	local matId = rewards.awakeningMaterialId
+	if matId and rewards.awakeningMaterialAmount > 0 then
+		local material = TowerCampaignConfig.getMaterial(matId)
+		table.insert(parts, `{rewards.awakeningMaterialAmount} {if material then material.name else matId}`)
+	end
+	return table.concat(parts, ", ")
+end
+
+local function send(action: string, arg1: any?, arg2: any?)
+	actionRemote:FireServer(action, arg1, arg2)
+end
+
+local function chooseDefaultCampaign(s: Snapshot): StorylineRemotes.CampaignKind
+	local tower = s.towerCampaign
+	if not tower then
+		return "legacy"
+	end
+	if s.highestStage == 0 or TowerCampaignConfig.totalCleared(tower) > 0 then
+		return "tower"
+	end
+	return "legacy"
 end
 
 -- Layout -----------------------------------------------------------------------------------------
@@ -236,10 +277,58 @@ new("Frame", {
 	BorderSizePixel = 0,
 }, body)
 
+-- Campaign branch selector: Tower crossover opening vs. legacy Murim Chronicles.
+local render: () -> ()
+local showNotice: (message: string, seconds: number?) -> ()
+local campaignBar = new("Frame", {
+	Name = "CampaignBar",
+	Size = UDim2.new(1, -44, 0, 32),
+	Position = UDim2.fromOffset(22, 102),
+	BackgroundTransparency = 1,
+}, body)
+Viewport.touchRow(campaignBar, 32)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, campaignBar)
+local towerCampaignTab: TextButton = new("TextButton", {
+	Name = "TowerCampaignTab",
+	Size = UDim2.new(0.5, -4, 1, 0),
+	LayoutOrder = 1,
+	FontFace = UITheme.Webtoon.Faces.Heading,
+	TextSize = 15,
+	Text = "Manhwa Worlds",
+}, campaignBar)
+MurimFrame.button(towerCampaignTab, { textStroke = false })
+towerCampaignTab.Activated:Connect(function()
+	if not busy then
+		userPickedCampaign = true
+		selectedCampaign = "tower"
+		render()
+	end
+end)
+local legacyCampaignTab: TextButton = new("TextButton", {
+	Name = "LegacyCampaignTab",
+	Size = UDim2.new(0.5, -4, 1, 0),
+	LayoutOrder = 2,
+	FontFace = SANS_BOLD,
+	TextSize = 15,
+	Text = "Murim Chronicles",
+}, campaignBar)
+MurimFrame.button(legacyCampaignTab, { textStroke = false })
+legacyCampaignTab.Activated:Connect(function()
+	if not busy then
+		userPickedCampaign = true
+		selectedCampaign = "legacy"
+		render()
+	end
+end)
+
 -- Act selector tabs: one fixed-width tab per act in a row that scrolls sideways. The plaque above names the act.
 local tabBar = new("ScrollingFrame", {
 	Size = UDim2.new(1, -44 - MODE_WIDTH - 8, 0, 32),
-	Position = UDim2.fromOffset(22, 102),
+	Position = UDim2.fromOffset(22, 140),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 0,
@@ -254,7 +343,6 @@ new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, tabBar)
 local tabs: { [number]: TextButton } = {}
-local render: () -> ()
 
 -- 險境 Hard mode switch, at the end of the act tabs. The server decides what Hard allows.
 local hardMode = false
@@ -262,7 +350,7 @@ local modeButton: TextButton = new("TextButton", {
 	Name = "Mode",
 	Size = UDim2.fromOffset(MODE_WIDTH, 32),
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -22, 0, 102),
+	Position = UDim2.new(1, -22, 0, 140),
 	FontFace = SANS_BOLD,
 	TextSize = 15,
 	Text = "Normal",
@@ -311,8 +399,8 @@ tabBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTabs)
 fitTabs()
 
 local list: ScrollingFrame = new("ScrollingFrame", {
-	Size = UDim2.new(1, -36, 1, -194),
-	Position = UDim2.fromOffset(18, 148),
+	Size = UDim2.new(1, -36, 1, -230),
+	Position = UDim2.fromOffset(18, 182),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 5,
@@ -322,6 +410,25 @@ local list: ScrollingFrame = new("ScrollingFrame", {
 }, body)
 new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 4) }, list)
+
+local towerList: ScrollingFrame = new("ScrollingFrame", {
+	Name = "TowerCampaignList",
+	Size = UDim2.new(1, -36, 1, -230),
+	Position = UDim2.fromOffset(18, 182),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 5,
+	ScrollBarImageColor3 = UITheme.Webtoon.Colors.SystemCyan,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	Visible = false,
+}, body)
+new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, towerList)
+new(
+	"UIPadding",
+	{ PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) },
+	towerList
+)
 
 local notice = text(body, {
 	Size = UDim2.new(1, -44, 0, 24),
@@ -427,10 +534,235 @@ for _, episode in StorylineConfig.Episodes do
 	end
 end
 
+type TowerStageRow = {
+	frame: Frame,
+	button: TextButton,
+	status: TextLabel,
+	power: TextLabel,
+	stage: TowerStage,
+}
+local towerRows: { [string]: TowerStageRow } = {}
+local worldTabs: { [number]: TextButton } = {}
+local onChallengeTower: (worldId: string, stageId: string) -> ()
+
+local worldBar = new("ScrollingFrame", {
+	Name = "WorldTabs",
+	Size = UDim2.new(1, -44, 0, 32),
+	Position = UDim2.fromOffset(22, 140),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 0,
+	ScrollingDirection = Enum.ScrollingDirection.X,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.X,
+	Visible = false,
+}, body)
+Viewport.touchRow(worldBar, 32)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, worldBar)
+
+local worldHeader: WebtoonPanel.CaptionBox
+do
+	local WT = UITheme.Webtoon
+	for _, world in TowerCampaignConfig.Worlds do
+		local tab: TextButton = new("TextButton", {
+			Name = world.id,
+			Size = UDim2.new(0, 84, 1, 0),
+			LayoutOrder = world.order,
+			BackgroundColor3 = WT.Colors.PanelDarkElevated,
+			FontFace = WT.Faces.Action,
+			TextSize = 15,
+			TextColor3 = UITheme.webtoonTextOn("dark"),
+			Text = world.code,
+		}, worldBar)
+		corner(tab, 4)
+		tab.Activated:Connect(function()
+			if not busy then
+				selectedWorld = world.order
+				render()
+			end
+		end)
+		worldTabs[world.order] = tab
+	end
+
+	worldHeader = WebtoonPanel.caption(towerList, {
+		name = "WorldHeader",
+		tag = "",
+		text = "",
+		surface = "caption",
+		accentColor = WT.Colors.SystemCyan,
+		size = UDim2.new(1, 0, 0, 82),
+		textSize = 15,
+	})
+	worldHeader.root.LayoutOrder = 0
+
+	for _, world in TowerCampaignConfig.Worlds do
+		for _, stage in world.stages do
+			local card = WebtoonPanel.frame(towerList, {
+				name = stage.id,
+				surface = "dark" :: "dark",
+				borderThickness = if stage.isWorldBoss then WT.Sizes.BorderHeavy else WT.Sizes.Border,
+				size = UDim2.new(1, 0, 0, 78),
+				padding = 0,
+			})
+			card.LayoutOrder = stage.globalOrder
+			card.Visible = false
+
+			local badge = new("Frame", {
+				Name = "ActBadge",
+				Size = UDim2.fromOffset(42, 42),
+				Position = UDim2.fromOffset(12, 18),
+				BackgroundColor3 = WT.Colors.PanelDarkElevated,
+				BorderSizePixel = 0,
+			}, card)
+			corner(badge, 4)
+			stroke(badge, if stage.isWorldBoss then WT.Colors.CaptionAccent else world.accent, 1.5)
+			new("TextLabel", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Text = if stage.isWorldBoss then "BOSS" else tostring(stage.actNumber),
+				FontFace = WT.Faces.Heading,
+				TextSize = if stage.isWorldBoss then 15 else 18,
+				TextColor3 = if stage.isWorldBoss then WT.Colors.CaptionAccent else world.accent,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			}, badge)
+
+			text(card, {
+				Size = UDim2.new(1, -196, 0, 24),
+				Position = UDim2.fromOffset(66, 8),
+				Text = `Act {stage.actNumber} · {stage.name}`,
+				FontFace = WT.Faces.Heading,
+				TextSize = 17,
+				TextColor3 = UITheme.webtoonTextOn("dark"),
+			})
+			local power = text(card, {
+				Size = UDim2.new(1, -196, 0, 18),
+				Position = UDim2.fromOffset(66, 33),
+				Text = `{stage.boss.name} · Rec. power {formatNumber(TowerCampaignConfig.recommendedPower(stage.id))}`,
+				FontFace = SANS,
+				TextSize = 15,
+				TextColor3 = WT.Colors.TextLightMuted,
+			})
+			local status = text(card, {
+				Size = UDim2.new(1, -196, 0, 18),
+				Position = UDim2.fromOffset(66, 53),
+				Text = "",
+				FontFace = WT.Faces.Caption,
+				TextSize = 15,
+				TextColor3 = WT.Colors.CaptionAccent,
+			})
+
+			local button: TextButton = new("TextButton", {
+				Name = "Challenge",
+				Size = UDim2.fromOffset(108, if Viewport.isPhone() then Viewport.TOUCH_MIN else 38),
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(1, -120, 0.5, 0),
+				BackgroundColor3 = WT.Colors.Impact,
+				FontFace = WT.Faces.Heading,
+				TextSize = 15,
+				TextColor3 = UITheme.webtoonTextOn("dark"),
+				Text = "Challenge",
+			}, card)
+			corner(button, 4)
+			stroke(button, WT.Colors.BorderLight, 1.5)
+			button.Activated:Connect(function()
+				onChallengeTower(world.id, stage.id)
+			end)
+
+			towerRows[stage.id] = {
+				frame = card,
+				button = button,
+				status = status,
+				power = power,
+				stage = stage,
+			}
+		end
+	end
+end
+
 -- Rendering --------------------------------------------------------------------------------------
+
+local function renderTower(s: Snapshot?)
+	local WT = UITheme.Webtoon
+	local towerState: TowerProgress = if s and s.towerCampaign
+		then s.towerCampaign
+		else TowerCampaignConfig.createDefault()
+	local teamPower = if s then s.teamPower else 0
+	local world = TowerCampaignConfig.Worlds[selectedWorld] :: TowerWorld
+	local worldOpen = s ~= nil and TowerCampaignConfig.isWorldUnlocked(towerState, world.id)
+	local cleared = TowerCampaignConfig.clearedCountInWorld(towerState, world.id)
+	local material = world.awakeningMaterial
+	local owned = towerState.awakeningMaterials[material.id] or 0
+	sealGlyph.Text = world.code
+	actTitle.Text = world.name
+	local previous = TowerCampaignConfig.Worlds[selectedWorld - 1]
+	progressLabel.Text = if worldOpen
+		then `Cleared {cleared} / {#world.stages}  ·  Team power {formatNumber(teamPower)}`
+		elseif previous then `Locked · Clear {previous.name} Act 6 to enter`
+		else "Connecting to the Tower…"
+	worldHeader.text.Text = `{world.synopsis} {material.name}: {owned} owned.`
+	if worldHeader.tag then
+		worldHeader.tag.Text = world.tierLabel
+	end
+	worldHeader.accent.BackgroundColor3 = world.accent
+
+	for worldOrder, tab in worldTabs do
+		local w = TowerCampaignConfig.Worlds[worldOrder]
+		local open = s ~= nil and TowerCampaignConfig.isWorldUnlocked(towerState, w.id)
+		local selected = worldOrder == selectedWorld
+		tab.BackgroundColor3 = if selected
+			then w.accent
+			elseif open then WT.Colors.PanelDarkElevated
+			else WT.Colors.InkMuted
+		tab.TextColor3 = UITheme.webtoonTextOn("dark")
+	end
+
+	for _, row in towerRows do
+		local stage = row.stage
+		row.frame.Visible = stage.worldId == world.id
+		if not row.frame.Visible then
+			continue
+		end
+		local isCleared = TowerCampaignConfig.isStageCleared(towerState, stage.id)
+		local stageOpen = s ~= nil and TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
+		local needed = TowerCampaignConfig.recommendedPower(stage.id)
+		row.button.Text = if isCleared then "Replay" elseif stageOpen then "Challenge" else "Locked"
+		row.button.BackgroundColor3 = if isCleared
+			then WT.Colors.PanelDarkElevated
+			elseif stageOpen then WT.Colors.Impact
+			else WT.Colors.InkMuted
+		row.button.AutoButtonColor = stageOpen and not busy
+		row.status.Text = if isCleared
+			then `Replay: {towerRewardText(stage.reclearRewards)}`
+			else `First clear: {towerRewardText(stage.firstClearRewards)}`
+		row.status.TextColor3 = if isCleared then WT.Colors.SystemCyan else WT.Colors.CaptionAccent
+		local weak = stageOpen and not isCleared and teamPower < needed
+		row.power.TextColor3 = if weak then WT.Colors.Impact else WT.Colors.TextLightMuted
+	end
+end
 
 render = function()
 	local s = snapshot
+	local isTower = selectedCampaign == "tower"
+	local WT = UITheme.Webtoon
+	towerCampaignTab.BackgroundColor3 = if isTower then WT.Colors.PanelDark else C.ParchmentDeep
+	towerCampaignTab.TextColor3 = if isTower then WT.Colors.SystemCyan else C.Ink
+	legacyCampaignTab.BackgroundColor3 = if not isTower then C.Lacquer else C.ParchmentDeep
+	legacyCampaignTab.TextColor3 = if not isTower then C.GoldPale else C.Ink
+
+	tabBar.Visible = not isTower
+	modeButton.Visible = not isTower
+	list.Visible = not isTower
+	towerList.Visible = isTower
+	worldBar.Visible = isTower
+
+	if isTower then
+		renderTower(s)
+		return
+	end
 	local highest = if s then s.highestStage else 0
 	local teamPower = if s then s.teamPower else 0
 	local act = StorylineConfig.getAct(selectedAct) :: Act
@@ -504,7 +836,7 @@ render = function()
 	end
 end
 
-local function showNotice(message: string, seconds: number?)
+showNotice = function(message: string, seconds: number?)
 	noticeToken += 1
 	local token = noticeToken
 	notice.Text = message
@@ -533,6 +865,17 @@ local function setOpen(open: boolean)
 	if open then
 		local s = snapshot
 		if s then
+			if not userPickedCampaign then
+				selectedCampaign = chooseDefaultCampaign(s)
+			end
+			local tower = s.towerCampaign
+			if tower then
+				local nextStage = TowerCampaignConfig.Stages[math.min(
+					TowerCampaignConfig.totalCleared(tower) + 1,
+					TowerCampaignConfig.TOTAL_ACTS
+				)]
+				selectedWorld = nextStage.worldOrder
+			end
 			local next = StorylineConfig.getActForStage(math.min(s.highestStage + 1, StorylineConfig.STAGE_COUNT))
 			selectedAct = if next then next.number else 1
 		end
@@ -561,10 +904,65 @@ local function waitForResult(index: number, hard: boolean): Result?
 	return nil
 end
 
+local function waitForTowerResult(stageId: string): Result?
+	local start = os.clock()
+	while os.clock() - start < (if fightStarted then FIGHT_TIMEOUT else START_TIMEOUT) do
+		local result = latestResult
+		if result and result.campaign == "tower" and result.stageId == stageId then
+			return result
+		end
+		task.wait(0.1)
+	end
+	return nil
+end
+
 local function playScene(scene: StorylineDialogue.Scene)
 	gui.Enabled = false
 	StorylineDialogue.play(scene)
 	gui.Enabled = true
+end
+
+onChallengeTower = function(worldId: string, stageId: string)
+	local s = snapshot
+	local world = TowerCampaignConfig.getWorld(worldId)
+	local stage = TowerCampaignConfig.getStage(stageId)
+	if busy or not s or not s.towerCampaign or not world or not stage or stage.worldId ~= world.id then
+		return
+	end
+	if not TowerCampaignConfig.isStageUnlocked(s.towerCampaign, stage.id) then
+		return
+	end
+	busy = true
+	render()
+
+	-- No cutscenes: the fight starts straight away in the arena.
+	latestResult = nil
+	fightStarted = false
+	PanelRouter.close(PANEL_NAME)
+	task.wait(0.2)
+	send(Actions.ChallengeTower, world.id, stage.id)
+	local result = waitForTowerResult(stage.id)
+	if PanelRouter.current() == PanelRouter.NONE then
+		PanelRouter.open(PANEL_NAME)
+	end
+	if not result then
+		showNotice("The Tower gate did not answer. Try again in a moment.")
+	elseif result.outcome == "victory" then
+		local rewards = result.towerRewards
+		local label = if result.firstClear then "First clear" else "Replay"
+		showNotice(if rewards then `{label}! {towerRewardText(rewards)}` else "Victory!", UNLOCK_NOTICE_SECONDS)
+		local nextWorld = TowerCampaignConfig.Worlds[world.order + 1]
+		if result.firstClear and stage.isWorldBoss and nextWorld then
+			selectedWorld = nextWorld.order
+			showNotice(`{world.name} cleared! {nextWorld.name} is open.`, UNLOCK_NOTICE_SECONDS)
+		end
+	else
+		local needed = TowerCampaignConfig.recommendedPower(stage.id)
+		showNotice(TowerCampaignConfig.defeatAdvice(result.teamPower or s.teamPower, needed, formatNumber), 6)
+	end
+
+	busy = false
+	render()
 end
 
 onChallenge = function(index: number)
@@ -673,6 +1071,9 @@ end
 
 syncRemote.OnClientEvent:Connect(function(payload: Snapshot)
 	snapshot = payload
+	if not userPickedCampaign then
+		selectedCampaign = chooseDefaultCampaign(payload)
+	end
 	render()
 end)
 

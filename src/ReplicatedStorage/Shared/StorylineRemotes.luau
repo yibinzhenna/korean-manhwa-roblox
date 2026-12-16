@@ -7,12 +7,16 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local StorylineConfig = require(script.Parent.StorylineConfig)
+local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
+
+export type CampaignKind = "legacy" | "tower"
 
 export type Snapshot = {
 	highestStage: number,
 	hardStage: number,
 	seenEpisodes: { [string]: boolean },
 	teamPower: number,
+	towerCampaign: TowerCampaignConfig.Progress?,
 }
 
 export type Outcome = "victory" | "defeat" | "timeout"
@@ -26,6 +30,11 @@ export type Result = {
 	rewards: StorylineConfig.Rewards?,
 	-- The team's power as the fight began (the panel's snapshot can be older).
 	teamPower: number?,
+	-- Set for Manhwa Worlds ("tower") challenges; omitted or "legacy" for legacy acts.
+	campaign: CampaignKind?,
+	worldId: string?,
+	stageId: string?,
+	towerRewards: TowerCampaignConfig.Rewards?,
 }
 
 local StorylineRemotes = {
@@ -42,6 +51,7 @@ StorylineRemotes.Actions = {
 	Challenge = "Challenge", -- (stage: number)
 	ChallengeHard = "ChallengeHard", -- (stage: number)
 	MarkEpisodeSeen = "MarkEpisodeSeen", -- (episodeId: string)
+	ChallengeTower = "ChallengeTower", -- (worldId: string, stageId: string)
 }
 
 function StorylineRemotes.getRemote(name: string): RemoteEvent
