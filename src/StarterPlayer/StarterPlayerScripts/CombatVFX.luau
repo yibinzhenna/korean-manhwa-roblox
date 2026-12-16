@@ -1,10 +1,8 @@
 --!strict
 
 --[[
-	Calm 2D combat effects for the Murim Arena courtyard, driven by MurimArenaUI on each landed action:
-	faction-styled slash arcs, brief hit-flash rings and a throttled technique tag on crits. A technique
-	gathers qi on the caster first, and the blow sheds petals in the school's colour. Styles and caps live in
-	CombatVFXConfig. MurimVFX draws the new shapes.
+	2D webtoon combat effects driven by MurimArenaUI: faction-accented ink cuts, signature frames,
+	and a throttled technique tag on crits. Styles and caps live in CombatVFXConfig.
 
 	The mechanisms of combat juice live here too: hit-stop over the fighters' tweens, a small screen shake
 	and the ink puff of a fallen unit. CombatFeelFX decides how hard each blow hits and draws the damage
@@ -20,7 +18,6 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
-local MurimVFX = require(ReplicatedStorage.Shared.MurimVFX)
 script.Parent:WaitForChild("SignatureCastStyles")
 local SignatureCastStyles = require(script.Parent.SignatureCastStyles)
 
@@ -45,7 +42,7 @@ export type StrikeInfo = {
 
 local P = CombatVFXConfig.Palette
 local T = CombatVFXConfig.Timing
-local TITLE_FONT = UITheme.Faces.Title
+local TITLE_FONT = UITheme.Webtoon.Faces.Heading
 
 local CombatVFX = {}
 CombatVFX.resolveSignature = SignatureCastStyles.resolve
@@ -88,7 +85,7 @@ local function reducedMotion(): boolean
 	local ok, enabled = pcall(function(): boolean
 		return GuiService.ReducedMotionEnabled
 	end)
-	return ok and enabled == true
+	return not ok or enabled == true
 end
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
@@ -152,134 +149,53 @@ local function corner(parent: Instance)
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, parent)
 end
 
--- Arcs ----------------------------------------------------------------------------------------------
+-- Impact cuts --------------------------------------------------------------------------------------
 
--- A ring whose stroke is masked by a linear gradient, leaving one tapered crescent that sweeps and fades.
-local function crescent(style: Style, center: UDim2, facing: number, color: Color3, thickness: number, scale: number)
-	local size = style.size * scale
+local function impactCuts(style: Style, center: UDim2, facing: number, crit: boolean)
+	local still = reducedMotion()
 	local duration = seconds(T.SLASH_SECONDS)
-	local ring = blank(UDim2.fromOffset(size * 0.85, size * 0.85), center, 3)
-	corner(ring)
-	local line: UIStroke = make("UIStroke", { Color = color, Thickness = thickness, Transparency = 0 }, ring)
-	local base = if facing > 0 then -35 else 215
-	local gradient: UIGradient = make("UIGradient", {
-		Color = ColorSequence.new(style.edge, color),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.05),
-			NumberSequenceKeypoint.new(0.22, 0.15),
-			NumberSequenceKeypoint.new(0.42, 1),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		Rotation = base,
-	}, line)
-	track(ring, duration + 0.05)
-	tween(gradient, duration, { Rotation = base + style.sweep * facing }, Enum.EasingStyle.Sine)
-	tween(ring, duration, { Size = UDim2.fromOffset(size, size) })
-	tween(line, duration, { Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-end
-
-local function palm(style: Style, center: UDim2)
-	local duration = seconds(T.SLASH_SECONDS)
-	local orb = blank(UDim2.fromOffset(style.size * 0.3, style.size * 0.3), center, 2)
-	orb.BackgroundColor3 = style.arc
-	orb.BackgroundTransparency = 0.55
-	corner(orb)
-	make("UIStroke", { Color = style.edge, Thickness = style.thickness, Transparency = 0.2 }, orb)
-	track(orb, duration + 0.05)
-	tween(orb, duration, { Size = UDim2.fromOffset(style.size, style.size), BackgroundTransparency = 1 })
-	local edge = orb:FindFirstChildOfClass("UIStroke")
-	if edge then
-		tween(edge, duration, { Transparency = 1 })
+	local holder: CanvasGroup = make("CanvasGroup", {
+		Name = "ImpactCuts",
+		Size = UDim2.fromOffset(210, 160),
+		Position = center,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+	})
+	local accent = if crit then CombatVFXConfig.Callouts.crit.color else style.arc
+	for index, cut in CombatVFXConfig.impactCuts(style.shape, still) do
+		local length = style.size * cut.length * (if crit then 1.18 else 1)
+		local width = math.max(2, style.thickness + (if crit then 2 else 0) - index + 1)
+		local offset = UDim2.new(0.5, 0, 0.5, cut.offset)
+		local rotation = cut.angle * facing
+		local ink = blank(UDim2.fromOffset(length + 8, width + 4), offset, 4)
+		ink.Rotation = rotation
+		ink.BackgroundColor3 = P.Ink
+		ink.BackgroundTransparency = 0.06
+		ink.Parent = holder
+		local edge = blank(UDim2.fromOffset(length, width), offset, 5)
+		edge.Rotation = rotation
+		edge.BackgroundColor3 = P.Paper
+		edge.BackgroundTransparency = 0
+		make("UIGradient", {
+			Color = ColorSequence.new(accent, style.edge),
+			Rotation = if facing > 0 then 0 else 180,
+		}, edge)
+		edge.Parent = holder
 	end
-end
-
-local function burst(style: Style, center: UDim2, facing: number)
-	local duration = seconds(T.SLASH_SECONDS)
-	local length = style.size * 0.45
-	for index, angle in { -28, -9, 9, 28 } do
-		local radians = math.rad(angle)
-		local dx, dy = math.cos(radians) * facing, math.sin(radians)
-		local needle = blank(
-			UDim2.fromOffset(length, style.thickness),
-			center - UDim2.fromOffset(dx * length * 0.9, dy * length * 0.9),
-			3
-		)
-		needle.BackgroundColor3 = if index % 2 == 0 then style.arc else style.edge
-		needle.BackgroundTransparency = 0.1
-		needle.Rotation = if facing > 0 then angle else 180 - angle
-		track(needle, duration + 0.05)
-		tween(needle, duration, {
-			Position = center + UDim2.fromOffset(dx * length * 0.35, dy * length * 0.35),
-			BackgroundTransparency = 1,
-		})
+	if not still then
+		local point = blank(UDim2.fromOffset(12, 12), UDim2.fromScale(0.5, 0.5), 6)
+		point.Rotation = 45
+		point.BackgroundColor3 = if crit then P.Signal else style.flash
+		point.BackgroundTransparency = 0.05
+		point.Parent = holder
 	end
-	local ink = blank(UDim2.fromOffset(10, 10), center, 2)
-	ink.BackgroundColor3 = style.edge
-	ink.BackgroundTransparency = 0.4
-	corner(ink)
-	track(ink, duration + 0.05)
-	tween(ink, duration, { Size = UDim2.fromOffset(style.size * 0.5, style.size * 0.5), BackgroundTransparency = 1 })
-end
-
-local function slash(style: Style, center: UDim2, facing: number)
-	local duration = seconds(T.SLASH_SECONDS)
-	local line = blank(UDim2.fromOffset(style.size * 0.3, style.thickness), center, 3)
-	line.BackgroundColor3 = Color3.new(1, 1, 1)
-	line.BackgroundTransparency = 0
-	line.Rotation = 35 * facing
-	make("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, style.edge),
-			ColorSequenceKeypoint.new(0.5, style.arc),
-			ColorSequenceKeypoint.new(1, style.edge),
-		}),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.25, 0.05),
-			NumberSequenceKeypoint.new(0.75, 0.05),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, line)
-	track(line, duration + 0.05)
-	tween(line, duration * 0.4, { Size = UDim2.fromOffset(style.size, style.thickness) }, Enum.EasingStyle.Quart)
-	task.delay(duration * 0.4, function()
-		if line.Parent then
-			tween(line, duration * 0.6, { BackgroundTransparency = 1, Size = UDim2.fromOffset(style.size, 1) })
-		end
-	end)
-end
-
-local function arc(style: Style, center: UDim2, facing: number)
-	local shape = style.shape
-	if shape == "palm" then
-		palm(style, center)
-	elseif shape == "burst" then
-		burst(style, center, facing)
-	elseif shape == "slash" then
-		slash(style, center, facing)
-	elseif shape == "cleave" then
-		crescent(style, center, facing, style.arc, style.thickness, 1)
-		crescent(style, center, facing, style.edge, math.max(1, style.thickness - 3), 1.18)
-	else
-		crescent(style, center, facing, style.arc, style.thickness, 1)
+	track(holder, duration + 0.05)
+	local goal: { [string]: any } = { GroupTransparency = 1 }
+	if not still then
+		goal.Position = center + UDim2.fromOffset(20 * facing, 0)
 	end
-end
-
--- Hit feedback --------------------------------------------------------------------------------------
-
-local function flash(color: Color3, center: UDim2, crit: boolean)
-	local duration = seconds(T.FLASH_SECONDS)
-	local ring = blank(UDim2.fromOffset(14, 14), center, 4)
-	corner(ring)
-	local line: UIStroke = make("UIStroke", {
-		Color = color,
-		Thickness = if crit then 3.5 else 2.5,
-		Transparency = 0.1,
-	}, ring)
-	local goal = if crit then 74 else 56
-	track(ring, duration + 0.05)
-	tween(ring, duration, { Size = UDim2.fromOffset(goal, goal) })
-	tween(line, duration, { Transparency = 1 })
+	tween(holder, duration, goal, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 end
 
 local function techniqueTag(style: Style, from: UDim2)
@@ -295,25 +211,25 @@ local function techniqueTag(style: Style, from: UDim2)
 		AutomaticSize = Enum.AutomaticSize.X,
 		Position = start,
 		AnchorPoint = Vector2.new(0.5, 1),
-		BackgroundColor3 = P.Parchment,
+		BackgroundColor3 = P.Ink,
 		GroupTransparency = 1,
 		ZIndex = 7,
 	})
-	corner(tag)
-	make("UIStroke", { Color = P.Crimson, Thickness = 1.5 }, tag)
+	make("UIStroke", { Color = P.Signal, Thickness = 1.5 }, tag)
 	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, tag)
 	make("TextLabel", {
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
-		Text = `{style.glyph}  {style.technique}`,
+		Text = `{CombatVFXConfig.Callouts.crit.glyph}  //  {style.technique}`,
 		TextSize = 15,
-		TextColor3 = P.Lacquer,
+		TextColor3 = P.Paper,
 		FontFace = TITLE_FONT,
 		ZIndex = 8,
 	}, tag)
 	track(tag, duration + 0.05)
-	tween(tag, duration * 0.25, { GroupTransparency = 0, Position = start + UDim2.fromOffset(0, -6) })
+	local rest = if reducedMotion() then start else start + UDim2.fromOffset(0, -6)
+	tween(tag, duration * 0.25, { GroupTransparency = 0, Position = rest })
 	task.delay(duration * 0.7, function()
 		if tag.Parent then
 			tween(tag, duration * 0.3, { GroupTransparency = 1 })
@@ -495,10 +411,13 @@ end
 function CombatVFX.dissolve(figure: CanvasGroup, scale: UIScale?, at: UDim2, onDone: () -> (), exact: number?)
 	local duration = exact or seconds(T.DISSOLVE_SECONDS)
 	tween(figure, duration, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	if scale then
-		tween(scale, duration, { Scale = scale.Scale * 0.82 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local player = Players.LocalPlayer
+	if player and IntroGate.isOpen(player) and not reducedMotion() then
+		if scale then
+			tween(scale, duration, { Scale = scale.Scale * 0.82 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end
+		inkPuff(body(at), duration)
 	end
-	inkPuff(body(at), duration)
 	task.delay(duration, onDone)
 end
 
@@ -520,21 +439,11 @@ function CombatVFX.clear()
 	frozenUntil = 0
 end
 
-local function castPiece(
-	holder: CanvasGroup,
-	size: Vector2,
-	offset: Vector2,
-	color: Color3,
-	angle: number,
-	round: boolean?
-): Frame
+local function castPiece(holder: CanvasGroup, size: Vector2, offset: Vector2, color: Color3, angle: number): Frame
 	local piece = blank(UDim2.fromOffset(size.X, size.Y), UDim2.new(0.5, offset.X, 0.5, offset.Y), holder.ZIndex)
 	piece.BackgroundColor3 = color
 	piece.BackgroundTransparency = 0
 	piece.Rotation = angle
-	if round then
-		corner(piece)
-	end
 	piece.Parent = holder
 	return piece
 end
@@ -568,10 +477,10 @@ local function drawSignature(
 	if style.motif == "plum" then
 		if phase ~= "impact" then
 			local length = if phase == "release" then 86 else 48
-			castPiece(holder, Vector2.new(length, 10), Vector2.zero, ink, -28 * facing, true)
-			castPiece(holder, Vector2.new(length - 8, 4), Vector2.zero, light, -28 * facing, true)
+			castPiece(holder, Vector2.new(length, 10), Vector2.zero, ink, -28 * facing)
+			castPiece(holder, Vector2.new(length - 8, 4), Vector2.zero, light, -28 * facing)
 		else
-			castPiece(holder, Vector2.new(15, 15), Vector2.zero, ink, 0, true)
+			castPiece(holder, Vector2.new(15, 15), Vector2.zero, ink, 45)
 		end
 		local radius = if phase == "impact" then 24 else 14
 		for index = 1, 5 do
@@ -583,29 +492,19 @@ local function drawSignature(
 				Vector2.new(13, 7),
 				Vector2.new(x, y),
 				if phase == "impact" then light else ink,
-				math.deg(angle),
-				true
+				math.deg(angle)
 			)
 		end
 		turn = 24 * facing
 	elseif style.motif == "taiji" then
-		local diameter = if phase == "release" then 64 elseif phase == "impact" then 46 else 40
-		local disc = castPiece(holder, Vector2.new(diameter, diameter), Vector2.zero, Color3.new(1, 1, 1), 0, true)
-		make("UIStroke", { Color = light, Thickness = 2 }, disc)
-		make("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, ink),
-				ColorSequenceKeypoint.new(0.49, ink),
-				ColorSequenceKeypoint.new(0.51, light),
-				ColorSequenceKeypoint.new(1, light),
-			}),
-		}, disc)
-		local half = diameter * 0.5
-		castPiece(holder, Vector2.new(half, half), Vector2.new(0, -half * 0.5), light, 0, true)
-		castPiece(holder, Vector2.new(half, half), Vector2.new(0, half * 0.5), ink, 0, true)
-		castPiece(holder, Vector2.new(8, 8), Vector2.new(0, -half * 0.5), ink, 0, true)
-		castPiece(holder, Vector2.new(8, 8), Vector2.new(0, half * 0.5), light, 0, true)
-		turn = if phase == "release" then 105 else 45
+		local diameter = if phase == "release" then 58 elseif phase == "impact" then 42 else 34
+		local field = castPiece(holder, Vector2.new(diameter, diameter), Vector2.zero, ink, 45)
+		field.BackgroundTransparency = 0.25
+		make("UIStroke", { Color = light, Thickness = 2 }, field)
+		for _, offset in { -1, 1 } do
+			castPiece(holder, Vector2.new(30, 3), Vector2.new(offset * diameter * 0.58, 0), light, 0)
+		end
+		turn = 18 * facing
 	else
 		local range = if phase == "impact" then 1 else 2
 		for index = -range, range do
@@ -614,8 +513,8 @@ local function drawSignature(
 			local angle = (60 - index * 9) * facing
 			local offset = Vector2.new(x, y)
 			local length = if phase == "release" then 35 else 21
-			castPiece(holder, Vector2.new(length, 6), offset, ink, angle, true)
-			castPiece(holder, Vector2.new(length - 8, 2), offset, light, angle, true)
+			castPiece(holder, Vector2.new(length, 6), offset, ink, angle)
+			castPiece(holder, Vector2.new(length - 8, 2), offset, light, angle)
 		end
 		turn = -14 * facing
 	end
@@ -695,31 +594,37 @@ function CombatVFX.playSignature(
 	end)
 end
 
--- Qi drawing into the caster as a signature technique begins. A still ring under ReduceMotion.
--- The holder stays until the effect's own cleanup, so the last staggered stroke can finish fading.
--- CombatVFX.clear still removes it at once.
+-- Focus marks around the caster as a signature technique begins.
 function CombatVFX.qiGathering(at: UDim2, style: Style)
-	if not layer or not hasRoom() then
+	local player = Players.LocalPlayer
+	if not layer or not hasRoom() or not player or not IntroGate.isOpen(player) then
 		return
 	end
-	local holder = blank(UDim2.fromOffset(150, 150), body(at), 3)
+	local holder = blank(UDim2.fromOffset(96, 96), body(at), 3)
 	holder.Name = "QiGathering"
-	local _, life = MurimVFX.PlayQiGathering(holder, style.arc, seconds(0.7), reducedMotion())
-	track(holder, life)
+	local duration = seconds(0.45)
+	local still = reducedMotion()
+	for _, sign in { -1, 1 } do
+		local rail = blank(UDim2.fromOffset(3, 30), UDim2.new(0.5, sign * 30, 0.5, 0), 3)
+		rail.BackgroundColor3 = style.arc
+		rail.BackgroundTransparency = 0.2
+		rail.Rotation = sign * 16
+		rail.Parent = holder
+		local goal: { [string]: any } = { BackgroundTransparency = 1 }
+		if not still then
+			goal.Position = UDim2.new(0.5, sign * 12, 0.5, 0)
+		end
+		tween(rail, duration, goal)
+	end
+	track(holder, duration + 0.05)
 end
 
-local function petalScatter(at: UDim2, color: Color3)
-	if not layer or not hasRoom() then
+-- Called when an attack lands: one grouped impact per target (capped).
+function CombatVFX.strike(info: StrikeInfo)
+	local player = Players.LocalPlayer
+	if not player or not IntroGate.isOpen(player) then
 		return
 	end
-	local holder = blank(UDim2.fromOffset(200, 200), body(at), 2)
-	holder.Name = "PetalScatter"
-	local _, life = MurimVFX.PlayPetalScatter(holder, 8, color, seconds(1.1), reducedMotion())
-	track(holder, life)
-end
-
--- Called when an attack lands: one styled arc and a flash ring per target (capped).
-function CombatVFX.strike(info: StrikeInfo)
 	local style = info.style
 	if #info.hits > 0 then
 		AudioConfig.cue(if info.crit or info.ultimate then "crit_hit" else "sword_hit")
@@ -733,11 +638,7 @@ function CombatVFX.strike(info: StrikeInfo)
 	for index, hit in info.hits do
 		local center = body(hit.at)
 		if index <= CombatVFXConfig.MAX_ARCS_PER_ACTION and hasRoom() then
-			arc(style, center, info.facing)
-			flash(if hit.crit then CombatVFXConfig.Callouts.crit.color else style.flash, center, hit.crit)
-		end
-		if index == 1 and info.ultimate then
-			petalScatter(hit.at, style.arc)
+			impactCuts(style, center, info.facing, hit.crit or info.ultimate)
 		end
 	end
 	if info.crit and not info.ultimate then

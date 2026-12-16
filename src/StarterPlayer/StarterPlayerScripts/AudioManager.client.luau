@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	Murim audio: calm background music and a small pooled SFX player. Client-only and display-only;
+	Tower hub music and a small pooled SFX player. Client-only and display-only;
 	nothing is sent to the server and mute choices last for the session (no saved data).
 
 	Cues arrive through ReplicatedStorage.MurimAudioCue (see AudioConfig.cue), from any GuiButton click
@@ -13,11 +13,9 @@
 	Shen's opening scene. Until Shared/IntroGate opens, cues marked `arena` are dropped, their Arena
 	SoundGroup sits at volume 0 and no music plays. UI and prologue cues are not gated.
 
-	SoundGroups (in SoundService.MurimAudioRuntime): SFX > Arena, and Music > MurimAmbient.
+	SoundGroups (in SoundService.MurimAudioRuntime): SFX > Arena, and Music > TowerAmbient.
 
-	BGM: a configured / overridden track loops when it loads; otherwise a generative pentatonic
-	guzheng-style phrase (AudioConfig.AMBIENT) plays through a soft EQ + reverb SoundGroup. Both fade
-	in after the intro and with the BGM toggle, and an override in SoundService.MurimAudio takes over live.
+	On the Tower route, a loaded track takes priority over the procedural synth bed.
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -29,6 +27,7 @@ local Workspace = game:GetService("Workspace")
 
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
+local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 
 local player = Players.LocalPlayer
@@ -60,8 +59,12 @@ arenaGroup.Volume = 0
 
 type Status = "pending" | "ok" | "failed"
 local status: { [string]: Status } = {}
+local onLoaded: { [string]: () -> () } = {}
 
 local function preload(id: string, onDone: (() -> ())?)
+	if onDone and (status[id] == nil or status[id] == "pending") then
+		onLoaded[id] = onDone
+	end
 	if status[id] then
 		return
 	end
@@ -79,8 +82,10 @@ local function preload(id: string, onDone: (() -> ())?)
 		end)
 		probe:Destroy()
 		status[id] = if ok and loaded then "ok" else "failed"
-		if onDone then
-			onDone()
+		local callback = onLoaded[id]
+		onLoaded[id] = nil
+		if callback then
+			callback()
 		end
 	end)
 end
@@ -219,22 +224,11 @@ local function fadeBgm(volume: number, seconds: number, onDone: (() -> ())?)
 	tween:Play()
 end
 
-local function bgmId(): string?
-	return overrideId("bgm") or AudioConfig.normalizeId(AudioConfig.BGM.id)
-end
-
-local function bgmVolume(): number
-	local override = overrideSound("bgm")
-	return AudioConfig.clampVolume(if override then override.Volume else AudioConfig.BGM.volume)
-end
-
--- Ambient pentatonic fallback -----------------------------------------------------------------------
+-- Tower synth bed -----------------------------------------------------------------------------------
 
 local AMBIENT = AudioConfig.AMBIENT
 local AMBIENT_VOICES = 6
-local GRACE_LEAD = 0.14
-
-local ambientGroup = soundGroup("MurimAmbient", musicGroup)
+local ambientGroup = soundGroup("TowerAmbient", musicGroup)
 ambientGroup.Volume = 0
 
 local ambientEq = Instance.new("EqualizerSoundEffect")
@@ -256,7 +250,7 @@ ambientReverb.Parent = ambientGroup
 local ambientVoices: { Sound } = {}
 for index = 1, AMBIENT_VOICES do
 	local sound = Instance.new("Sound")
-	sound.Name = `Pluck{index}`
+	sound.Name = `Synth{index}`
 	sound.SoundGroup = ambientGroup
 	sound.Parent = runtime
 	table.insert(ambientVoices, sound)
@@ -293,7 +287,7 @@ local function ambientSample(): string?
 	return nil
 end
 
-local function pluck(sample: string, semitones: number, volume: number)
+local function playNote(sample: string, semitones: number, volume: number)
 	local sound = ambientVoices[nextVoice]
 	nextVoice = nextVoice % #ambientVoices + 1
 	sound:Stop()
@@ -301,59 +295,31 @@ local function pluck(sample: string, semitones: number, volume: number)
 		sound.SoundId = sample
 	end
 	local override = overrideSound(AudioConfig.AMBIENT_OVERRIDE)
-	local base = if override then override.Volume else AMBIENT.noteVolume
+	local base = if override and AudioConfig.normalizeId(override.SoundId) == sample
+		then override.Volume
+		else AMBIENT.noteVolume
 	sound.Volume = AudioConfig.clampVolume(base * volume)
 	sound.PlaybackSpeed = AMBIENT.rootPlaybackSpeed * 2 ^ (semitones / 12)
 	sound.TimePosition = 0
 	sound:Play()
 end
 
--- Gentle stepwise walk; phrases settle on the root, fifth or upper root.
-local STEPS = { -2, -1, -1, 1, 1, 2 }
-
-local function cadence(index: number): number
-	local best = 1
-	for _, target in { 1, 4, 6 } do
-		if target <= #AMBIENT.scale and math.abs(target - index) < math.abs(best - index) then
-			best = target
-		end
-	end
-	return best
-end
-
 local function ambientLoop(token: number)
-	local scale = AMBIENT.scale
-	local index = 1
-	task.wait(AMBIENT.startDelay)
 	while ambientToken == token do
 		local sample = ambientSample()
 		if not sample then
 			task.wait(1)
 			continue
 		end
-		if rng:NextNumber() < AMBIENT.droneChance then
-			pluck(sample, scale[1] - 12, 0.6)
-			task.wait(rng:NextNumber(AMBIENT.noteGapMin, AMBIENT.noteGapMax))
-		end
-		local length = rng:NextInteger(AMBIENT.phraseMinNotes, AMBIENT.phraseMaxNotes)
-		for step = 1, length do
+		for _, step in AMBIENT.pattern do
 			if ambientToken ~= token then
 				return
 			end
-			local last = step == length
-			index = if last then cadence(index) else math.clamp(index + STEPS[rng:NextInteger(1, #STEPS)], 1, #scale)
-			if not last and index > 1 and rng:NextNumber() < AMBIENT.graceChance then
-				pluck(sample, scale[index - 1], 0.35)
-				task.wait(GRACE_LEAD)
+			for _, note in step.notes do
+				playNote(sample, note, step.gain)
 			end
-			pluck(sample, scale[index], rng:NextNumber(0.7, 1))
-			if index > 2 and rng:NextNumber() < AMBIENT.harmonyChance then
-				pluck(sample, scale[index - 2], 0.4)
-			end
-			local gap = rng:NextNumber(AMBIENT.noteGapMin, AMBIENT.noteGapMax)
-			task.wait(if last then gap * 1.6 else gap)
+			task.wait(AMBIENT.beatSeconds * step.beats)
 		end
-		task.wait(rng:NextNumber(AMBIENT.restMin, AMBIENT.restMax))
 	end
 end
 
@@ -377,15 +343,14 @@ local function setAmbient(active: boolean)
 		return
 	end
 	ambientActive = active
+	ambientToken += 1
 	if active then
-		ambientToken += 1
 		task.spawn(ambientLoop, ambientToken)
 		fadeAmbient(AudioConfig.clampVolume(AMBIENT.volume), AMBIENT.fadeSeconds)
 	else
 		local token = ambientToken
 		fadeAmbient(0, BGM_FADE_OUT, function()
 			if not ambientActive and ambientToken == token then
-				ambientToken += 1
 				for _, sound in ambientVoices do
 					sound:Stop()
 				end
@@ -395,16 +360,36 @@ local function setAmbient(active: boolean)
 end
 
 local function refreshBgm()
-	local id = bgmId()
-	if id and status[id] == nil then
-		preload(id, refreshBgm)
+	local active = AudioConfig.shouldPlayHubBgm(
+		PanelRouter.current(),
+		IntroGate.isOpen(player),
+		player:GetAttribute(BGM_MUTED) == true
+	)
+	local id: string? = nil
+	local volume = AudioConfig.BGM.volume
+	if active then
+		for _, name in { AudioConfig.HUB_BGM_CUE, "bgm" } do
+			local override = overrideSound(name)
+			local candidate = if override then AudioConfig.normalizeId(override.SoundId) else nil
+			if candidate then
+				preload(candidate, refreshBgm)
+				if status[candidate] == "ok" then
+					id = candidate
+					volume = (override :: Sound).Volume
+					break
+				end
+			end
+		end
+		local default = AudioConfig.normalizeId(AudioConfig.BGM.id)
+		if not id and default then
+			preload(default, refreshBgm)
+			if status[default] == "ok" then
+				id = default
+			end
+		end
 	end
-	-- No music under the prologue film or Elder Shen's opening scene; it fades in when the gate opens.
-	local muted = player:GetAttribute(BGM_MUTED) == true or not IntroGate.isOpen(player)
-	local trackState = if id then status[id] else nil
-	-- The fallback covers "no track" and "track failed"; a track still preloading gets a moment first.
-	setAmbient(AMBIENT.enabled and not muted and (trackState == nil or trackState == "failed"))
-	if muted or not id or trackState ~= "ok" then
+	setAmbient(AMBIENT.enabled and #AMBIENT.pattern > 0 and active and id == nil)
+	if not id then
 		if bgm.IsPlaying then
 			fadeBgm(0, BGM_FADE_OUT, function()
 				bgm:Pause()
@@ -424,14 +409,13 @@ local function refreshBgm()
 			bgm:Play()
 		end
 	end
-	fadeBgm(bgmVolume(), AudioConfig.BGM.fadeSeconds)
+	fadeBgm(AudioConfig.clampVolume(volume), AudioConfig.BGM.fadeSeconds)
 end
 
--- Uploaded overrides (SoundService.MurimAudio.bgm / bgm_pluck) take over without a rejoin.
 local function isBgmOverride(instance: Instance): boolean
 	local parent = instance.Parent
 	return instance:IsA("Sound")
-		and (instance.Name == "bgm" or instance.Name == AudioConfig.AMBIENT_OVERRIDE)
+		and (instance.Name == AudioConfig.HUB_BGM_CUE or instance.Name == "bgm" or instance.Name == AudioConfig.AMBIENT_OVERRIDE)
 		and parent ~= nil
 		and parent.Name == AudioConfig.OVERRIDE_FOLDER
 		and parent.Parent == SoundService
@@ -496,13 +480,14 @@ for _, descendant in playerGui:GetDescendants() do
 end
 playerGui.DescendantAdded:Connect(hookButton)
 
-local lastPanel = player:GetAttribute("ActivePanel")
-player:GetAttributeChangedSignal("ActivePanel"):Connect(function()
-	local panel = player:GetAttribute("ActivePanel")
-	if panel ~= lastPanel and type(panel) == "string" and panel ~= "" and panel ~= "Battle" then
-		playCue("scroll_open")
+local lastPanel = PanelRouter.current()
+player:GetAttributeChangedSignal(PanelRouter.ATTRIBUTE):Connect(function()
+	local panel = PanelRouter.current()
+	if panel ~= lastPanel and panel ~= PanelRouter.NONE then
+		playCue(if panel == AudioConfig.HUB_ROUTE then AudioConfig.PANEL_OPEN_CUE else "scroll_open")
 	end
 	lastPanel = panel
+	refreshBgm()
 end)
 
 player:GetAttributeChangedSignal(BGM_MUTED):Connect(refreshBgm)

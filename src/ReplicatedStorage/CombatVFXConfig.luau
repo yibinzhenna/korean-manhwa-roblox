@@ -2,8 +2,7 @@
 
 --[[
 	Visual language for arena combat effects (rendered by StarterPlayerScripts/CombatVFX).
-	Pure data: faction-themed technique styles, CRIT / ultimate callouts and timing caps that keep the
-	courtyard calm (ink, jade, lacquer, muted gold) instead of noisy particle spam.
+	Faction accents, monochrome ink, and bounded timing for webtoon impact panels.
 ]]
 
 local HeroRoster = require(script.Parent.HeroRoster)
@@ -40,14 +39,10 @@ local rgb = Color3.fromRGB
 local CombatVFXConfig = {}
 
 CombatVFXConfig.Palette = {
-	Parchment = rgb(247, 231, 196),
-	ParchmentDeep = rgb(234, 213, 168),
-	Lacquer = rgb(58, 30, 20),
-	Crimson = rgb(185, 55, 40),
-	CrimsonDeep = rgb(142, 42, 31),
-	Gold = rgb(224, 176, 74),
-	GoldPale = rgb(244, 220, 150),
-	Cream = rgb(255, 246, 224),
+	Ink = rgb(15, 19, 31),
+	Paper = rgb(240, 248, 255),
+	Cyan = rgb(115, 229, 255),
+	Signal = rgb(255, 130, 144),
 }
 
 CombatVFXConfig.Styles = {
@@ -58,9 +53,9 @@ CombatVFXConfig.Styles = {
 		techniqueHanzi = "梅花劍",
 		glyph = "華",
 		shape = "arc",
-		arc = rgb(126, 196, 160),
-		edge = rgb(232, 244, 230),
-		flash = rgb(170, 220, 190),
+		arc = rgb(85, 215, 177),
+		edge = rgb(219, 255, 237),
+		flash = rgb(124, 252, 209),
 		thickness = 3,
 		size = 96,
 		sweep = 70,
@@ -72,9 +67,9 @@ CombatVFXConfig.Styles = {
 		techniqueHanzi = "太極掌",
 		glyph = "武",
 		shape = "palm",
-		arc = rgb(112, 156, 204),
-		edge = rgb(222, 234, 246),
-		flash = rgb(160, 196, 230),
+		arc = rgb(90, 175, 252),
+		edge = rgb(218, 245, 255),
+		flash = rgb(123, 222, 255),
 		thickness = 3,
 		size = 84,
 		sweep = 0,
@@ -86,9 +81,9 @@ CombatVFXConfig.Styles = {
 		techniqueHanzi = "墨針雨",
 		glyph = "唐",
 		shape = "burst",
-		arc = rgb(126, 96, 150),
-		edge = rgb(46, 38, 34),
-		flash = rgb(170, 146, 190),
+		arc = rgb(155, 113, 239),
+		edge = rgb(238, 218, 255),
+		flash = rgb(193, 155, 253),
 		thickness = 2,
 		size = 64,
 		sweep = 0,
@@ -100,9 +95,9 @@ CombatVFXConfig.Styles = {
 		techniqueHanzi = "赤戟斬",
 		glyph = "衛",
 		shape = "cleave",
-		arc = rgb(196, 70, 52),
-		edge = rgb(228, 186, 98),
-		flash = rgb(232, 190, 110),
+		arc = rgb(250, 114, 73),
+		edge = rgb(255, 222, 185),
+		flash = rgb(255, 183, 98),
 		thickness = 5,
 		size = 120,
 		sweep = 90,
@@ -114,9 +109,9 @@ CombatVFXConfig.Styles = {
 		techniqueHanzi = "血影斬",
 		glyph = "血",
 		shape = "slash",
-		arc = rgb(128, 30, 28),
-		edge = rgb(62, 18, 16),
-		flash = rgb(170, 60, 52),
+		arc = rgb(220, 65, 108),
+		edge = rgb(255, 200, 220),
+		flash = rgb(255, 117, 156),
 		thickness = 4,
 		size = 104,
 		sweep = 0,
@@ -128,9 +123,9 @@ CombatVFXConfig.Styles = {
 		techniqueHanzi = "亂刀斬",
 		glyph = "刀",
 		shape = "arc",
-		arc = rgb(201, 180, 146),
-		edge = rgb(240, 228, 204),
-		flash = rgb(201, 158, 82),
+		arc = rgb(135, 169, 208),
+		edge = rgb(227, 242, 255),
+		flash = rgb(178, 224, 255),
 		thickness = 3,
 		size = 88,
 		sweep = 50,
@@ -140,21 +135,20 @@ CombatVFXConfig.Styles = {
 CombatVFXConfig.Callouts = {
 	crit = {
 		text = "CRIT",
-		glyph = "會心",
-		color = rgb(255, 212, 77),
-		stroke = rgb(58, 30, 20),
+		glyph = "치명타",
+		color = CombatVFXConfig.Palette.Signal,
+		stroke = CombatVFXConfig.Palette.Ink,
 	},
 	ultimate = {
 		text = "ULTIMATE",
-		glyph = "奧義",
-		color = rgb(255, 246, 224),
-		stroke = rgb(142, 42, 31),
+		glyph = "필살기",
+		color = CombatVFXConfig.Palette.Cyan,
+		stroke = CombatVFXConfig.Palette.Ink,
 	},
 } :: { [string]: Callout }
 
 CombatVFXConfig.Timing = {
-	SLASH_SECONDS = 0.3,
-	FLASH_SECONDS = 0.26,
+	SLASH_SECONDS = 0.22,
 	TECHNIQUE_TAG_SECONDS = 0.9,
 	-- Real seconds between crit technique tags so 3x speed never stacks them.
 	TECHNIQUE_TAG_COOLDOWN = 2.5,
@@ -175,6 +169,28 @@ CombatVFXConfig.PUFF_BLOTS = 4
 -- Hard caps that keep multi-hit skills and 3x speed from flooding the field.
 CombatVFXConfig.MAX_ACTIVE_EFFECTS = 18
 CombatVFXConfig.MAX_ARCS_PER_ACTION = 5
+
+type Cut = { angle: number, offset: number, length: number }
+local CUTS: { [Shape]: { Cut } } = {
+	arc = { { angle = -30, offset = 0, length = 1 }, { angle = -44, offset = -14, length = 0.62 } },
+	palm = {
+		{ angle = 0, offset = 0, length = 0.72 },
+		{ angle = 42, offset = 12, length = 0.55 },
+		{ angle = -42, offset = -12, length = 0.55 },
+	},
+	burst = {
+		{ angle = -13, offset = -13, length = 0.62 },
+		{ angle = 0, offset = 0, length = 1 },
+		{ angle = 13, offset = 13, length = 0.68 },
+	},
+	cleave = { { angle = -42, offset = 0, length = 1 }, { angle = -42, offset = 18, length = 0.8 } },
+	slash = { { angle = -32, offset = 0, length = 1 }, { angle = 31, offset = -3, length = 0.75 } },
+}
+
+function CombatVFXConfig.impactCuts(shape: Shape, still: boolean): { Cut }
+	local cuts = CUTS[shape]
+	return if still then { cuts[1] } else cuts
+end
 
 -- Arena palette faction (BattleConfig / LineupBattleSquad) -> style.
 CombatVFXConfig.FACTION_STYLE = {

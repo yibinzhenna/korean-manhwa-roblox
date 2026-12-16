@@ -113,7 +113,7 @@ local AudioConfig = loadModule("src/ReplicatedStorage/AudioConfig.luau", {
 	},
 })
 
-local ARENA = { "sword_hit", "crit_hit", "crit_impact", "boss_clear", "gong", "thunder", "breakthrough" }
+local ARENA = { "sword_hit", "crit_hit", "crit_impact", "boss_clear", "gong", "thunder", "breakthrough", "webtoon_panel_open" }
 for _, name in ARENA do
 	local cue = AudioConfig.Cues[name]
 	check(cue ~= nil and cue.arena == true, `cue {name} must be marked arena so the intro gate silences it`)
@@ -126,7 +126,7 @@ end
 
 local hit, hitIds = AudioConfig.resolve("sword_hit")
 check(#hitIds >= 2 and #hitIds <= 3, `sword_hit needs 2-3 variants, has {#hitIds}`)
-check(hit.jitter and math.abs(hit.jitterSpread - 0.08) < 1e-6, "sword_hit pitch must vary 0.92-1.08")
+check(hit.jitter and math.abs(hit.jitterSpread - 0.08) < 1e-6, "sword_hit pitch needs 8% variation")
 check(hit.minInterval >= 0.1 and hit.maxVoices <= 2, "sword_hit needs a cooldown and a voice cap")
 local crit = AudioConfig.Cues.crit_hit
 check(crit.pitch < hit.pitch and crit.volume > hit.volume, "crit_hit must be lower and louder than sword_hit")
@@ -199,6 +199,35 @@ check(#loadedHits == 1 and loadedHits[1] == hitIds[2], "a loaded variant should 
 local bgm = AudioConfig.BGM
 check(bgm.volume >= 0.3 and bgm.volume <= 0.4, "BGM volume must sit at 0.3-0.4")
 check(bgm.fadeSeconds == 2, "BGM must crossfade in over 2s")
+check(AudioConfig.HUB_ROUTE == "Tower", "the Tower route owns hub BGM")
+check(AudioConfig.HUB_BGM_CUE == "tower_hub_bgm", "the Tower track override must use the shared cue name")
+check(AudioConfig.PANEL_OPEN_CUE == "webtoon_panel_open", "the Tower entry cue must use the shared cue name")
+for _, route in { "Tower", "Battle", "Storyline", "SummoningHall", "" } do
+	for _, introOpen in { true, false } do
+		for _, muted in { true, false } do
+			check(
+				AudioConfig.shouldPlayHubBgm(route, introOpen, muted) == (route == "Tower" and introOpen and not muted),
+				`wrong hub BGM gate: route={route}, introOpen={introOpen}, muted={muted}`
+			)
+		end
+	end
+end
+local _, panelFallback = AudioConfig.resolve("webtoon_panel_open", nil, function(id)
+	return id == clickId
+end)
+check(#panelFallback == 1 and panelFallback[1] == clickId, "Tower entry falls back to the built-in click")
+local _, missingPanel = AudioConfig.resolve("webtoon_panel_open", nil, function()
+	return false
+end)
+check(#missingPanel == 0, "Tower entry stays silent when no sample loads")
+check(AudioConfig.normalizeId(bgm.id) == nil, "default hub music must use the built-in synth instead of a stock track")
+check(AudioConfig.AMBIENT.enabled and #AudioConfig.AMBIENT.samples > 0, "default hub needs a synth sample")
+local beats = 0
+for _, step in AudioConfig.AMBIENT.pattern do
+	check(step.beats > 0 and #step.notes <= 2 and step.gain <= 1, "the synth step must have bounded timing and gain")
+	beats += step.beats
+end
+check(beats == 8, "the synth loop must fill two four-beat bars")
 
 -- Every numeric asset id in use is a recorded Library entry (name and creator from the Creator Store).
 local known: { [string]: boolean } = {}
@@ -217,6 +246,9 @@ local function checkId(where: string, value: string)
 	end
 end
 checkId("BGM", bgm.id)
+for _, sample in AudioConfig.AMBIENT.samples do
+	checkId("Tower synth", sample)
+end
 for name, cue in AudioConfig.Cues do
 	checkId(name, cue.id)
 	for _, variant in cue.variants do
