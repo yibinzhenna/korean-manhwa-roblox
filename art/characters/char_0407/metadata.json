@@ -9,13 +9,14 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "hand-drawn pixel art (Pillow)",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Original, generic Korean Awakened Academy student: cropped chestnut hair, navy-black tracksuit with red collar trim, gray sneakers and a compact two-fist guard. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
-    "styleSpriteInput": "../char_0001/idle@4x.png"
+    "direction": "Single full-body generic Korean Awakened Academy student with tousled chestnut hair, a navy-black tracksuit with red trim and sneakers. Match Gun Park's compact right-facing three-quarter guard, chibi proportions, dark stepped outlines and upper-left lighting. Transparent background; no text or effects.",
+    "styleSpriteInput": "../char_0001/source/generated.png"
   },
   "export": {
     "nativeSize": [

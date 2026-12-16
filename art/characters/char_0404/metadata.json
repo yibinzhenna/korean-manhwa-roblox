@@ -9,13 +9,14 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "hand-drawn pixel art (Pillow)",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Short, choppy raven-gray hair, pale skin, ear and lip studs. Patterned black and blue sweater, blue pants and light blue sneakers. High lead hand and low rear guard. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
-    "styleSpriteInput": "../char_0001/idle@4x.png"
+    "direction": "Single full-body Subin Lee with short choppy raven-gray hair, pale skin, a patterned black and blue sweater, blue pants and sneakers. Match Gun Park's compact right-facing three-quarter guard, chibi proportions, dark stepped outlines and upper-left lighting. Transparent background; no text or effects.",
+    "styleSpriteInput": "../char_0001/source/generated.png"
   },
   "export": {
     "nativeSize": [

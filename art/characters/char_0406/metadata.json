@@ -9,13 +9,14 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "hand-drawn pixel art (Pillow)",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Short black undercut, pale skin and purple ability-state eyes. Green bomber over a black turtleneck, with a low, wider stance and half-open lead hand. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
-    "styleSpriteInput": "../char_0001/idle@4x.png"
+    "direction": "Single full-body Sucheon Kang with a short black undercut, pale skin and an olive bomber over a black turtleneck. Right-facing three-quarter combat idle with a stern expression. Match Gun Park's chibi proportions, dark stepped outlines and upper-left lighting. Transparent background; no text or effects.",
+    "styleSpriteInput": "../char_0001/source/generated.png"
   },
   "export": {
     "nativeSize": [

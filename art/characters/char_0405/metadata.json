@@ -9,13 +9,14 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "hand-drawn pixel art (Pillow)",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Short black hair, round wire-rim glasses and gray eyes. Muted teal varsity jacket, white shirt and gray-blue pants. Open lead hand and rear fist. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
-    "styleSpriteInput": "../char_0001/idle@4x.png"
+    "direction": "Single full-body Wooin with short black hair, round wire-rim glasses, gray eyes, a muted teal varsity jacket over a white shirt and gray-blue pants. Right-facing three-quarter combat idle with a relaxed open lead hand and a rear fist. Match Gun Park's chibi proportions, dark stepped outlines and upper-left lighting. Transparent background; no text or effects.",
+    "styleSpriteInput": "../char_0001/source/generated.png"
   },
   "export": {
     "nativeSize": [

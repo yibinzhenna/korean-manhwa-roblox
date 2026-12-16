@@ -9,13 +9,14 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "hand-drawn pixel art (Pillow)",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Swept white fringe over a black undercut, tan skin and gray-green eyes. Black hoodie with red trim, white undershirt, loose dark pants and a wide, forward-reaching guard. Three-quarter right-facing combat idle; dark stepped outline, upper-left light and transparent background.",
-    "styleSpriteInput": "../char_0001/idle@4x.png"
+    "direction": "Single full-body Jisuk Yoo with a swept white fringe over a black undercut, tan skin, gray-green eyes, a black hoodie with red trim over a white shirt, and loose dark pants. Match Gun Park's compact right-facing three-quarter guard, chibi proportions, dark stepped outlines and upper-left lighting. Transparent background; no text or effects.",
+    "styleSpriteInput": "../char_0001/source/generated.png"
   },
   "export": {
     "nativeSize": [
