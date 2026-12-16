@@ -23,6 +23,7 @@ local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
@@ -50,6 +51,7 @@ type PlayerState = {
 	formation: number,
 	beast: number,
 	beastLevel: number,
+	awakened: { [string]: boolean },
 }
 
 local Actions = HeroLineupRemotes.Actions
@@ -306,6 +308,7 @@ local function createState(): PlayerState
 		formation = 0,
 		beast = 0,
 		beastLevel = 0,
+		awakened = {},
 	}
 	for index = 1, TEAM_COUNT do
 		state.teams[index] = createTeam()
@@ -386,9 +389,52 @@ local function passedLevel(state: PlayerState): number
 	return HeroRoster.getPassedLevel(levels)
 end
 
-local function heroCP(heroId: string, hero: HeroState, passed: number): number
+local function effectiveHeroId(state: PlayerState, heroId: string): string
+	if state.awakened[heroId] then
+		local path = HeroRoster.getAwakening(heroId)
+		if path then
+			return path.evolved.id
+		end
+	end
+	return heroId
+end
+
+local function readAwakeningContext(player: Player): ({ [string]: number }, { [string]: boolean })
+	local bridge = ServerStorage:FindFirstChild("StorylineBridge")
+	local fn = if bridge then bridge:FindFirstChild("GetAwakeningContext") else nil
+	if fn and fn:IsA("BindableFunction") then
+		local ok, materials, requirements = pcall(function()
+			return fn:Invoke(player)
+		end)
+		if ok and typeof(materials) == "table" and typeof(requirements) == "table" then
+			return materials :: { [string]: number }, requirements :: { [string]: boolean }
+		end
+	end
+	return {}, {}
+end
+
+local function spendAwakeningMaterial(player: Player, materialId: string, amount: number): boolean
+	local bridge = ServerStorage:FindFirstChild("StorylineBridge")
+	local fn = if bridge then bridge:FindFirstChild("SpendAwakeningMaterial") else nil
+	if not (fn and fn:IsA("BindableFunction")) then
+		return false
+	end
+	local ok, spent = pcall(function(): boolean
+		return fn:Invoke(player, materialId, amount) == true
+	end)
+	return ok and spent
+end
+
+local function heroCP(heroId: string, hero: HeroState, passed: number, awakened: { [string]: boolean }?): number
+	local id = heroId
+	if awakened and awakened[heroId] then
+		local path = HeroRoster.getAwakening(heroId)
+		if path then
+			id = path.evolved.id
+		end
+	end
 	return HeroRoster.computeCP(
-		HeroRoster.computeStats(heroId, math.max(hero.level, passed), hero.stars, hero.gear, hero.ascension)
+		HeroRoster.computeStats(id, math.max(hero.level, passed), hero.stars, hero.gear, hero.ascension)
 	)
 end
 
@@ -400,7 +446,7 @@ local function countOwned(state: PlayerState): number
 	return count
 end
 
-local function buildSnapshot(state: PlayerState): Snapshot
+local function buildSnapshot(player: Player, state: PlayerState): Snapshot
 	local heroes = {}
 	for heroId, hero in state.heroes do
 		heroes[heroId] = {
@@ -415,6 +461,7 @@ local function buildSnapshot(state: PlayerState): Snapshot
 	for index, team in state.teams do
 		teams[index] = table.clone(team)
 	end
+	local materials, requirements = readAwakeningContext(player)
 	return {
 		heroes = heroes,
 		shards = table.clone(state.shards),
@@ -427,18 +474,24 @@ local function buildSnapshot(state: PlayerState): Snapshot
 		formation = state.formation,
 		beast = state.beast,
 		beastLevel = state.beastLevel,
+		awakened = table.clone(state.awakened),
+		awakeningMaterials = materials,
+		awakeningRequirements = requirements,
 	}
 end
 
 local function publishTeam(player: Player, state: PlayerState)
-	local team = state.teams[state.activeTeam]
+	local rawTeam = state.teams[state.activeTeam]
+	local team: { string } = {}
 	local entries: { BondConfig.LineupEntry } = {}
 	local passed = passedLevel(state)
-	for _, heroId in team do
+	for slot, heroId in rawTeam do
+		local effId = effectiveHeroId(state, heroId)
+		team[slot] = effId
 		local hero = state.heroes[heroId]
 		if hero then
 			table.insert(entries, {
-				heroId = heroId,
+				heroId = effId,
 				level = math.max(hero.level, passed),
 				stars = hero.stars,
 				gear = hero.gear,
@@ -456,19 +509,20 @@ local function publishTeam(player: Player, state: PlayerState)
 	RebirthBonus.applyToTeam(player, result)
 
 	local lineup = {}
-	for slot, heroId in team do
+	for slot, heroId in rawTeam do
 		local hero = state.heroes[heroId]
-		local def = HeroRoster.getHero(heroId)
-		local stats = result.heroStats[heroId]
+		local effId = team[slot]
+		local def = HeroRoster.getHero(effId)
+		local stats = result.heroStats[effId]
 		if hero and def and stats then
 			table.insert(lineup, {
 				slot = slot,
-				heroId = heroId,
+				heroId = effId,
 				name = def.name,
 				faction = def.faction,
 				style = def.style,
 				level = math.max(hero.level, passed),
-				stars = hero.stars,
+				stars = def.stars or hero.stars,
 				ATK = stats.ATK,
 				HP = stats.HP,
 				DEF = stats.DEF,
@@ -486,10 +540,10 @@ local function publishTeam(player: Player, state: PlayerState)
 	player:SetAttribute(Attributes.LineupJSON, HttpService:JSONEncode(lineup))
 	-- An empty team leaves the attribute unset so the arena falls back to its starter squad.
 	local mastery: { [string]: number } = {}
-	for _, heroId in team do
+	for slot, heroId in rawTeam do
 		local hero = state.heroes[heroId]
 		if hero then
-			mastery[heroId] = hero.mastery or 0
+			mastery[team[slot]] = hero.mastery or 0
 		end
 	end
 	local squad = LineupBattleSquad.build(team, result.heroStats, mastery)
@@ -502,7 +556,7 @@ sync = function(player: Player, notice: HeroLineupRemotes.Notice?)
 		return
 	end
 	publishTeam(player, state)
-	syncRemote:FireClient(player, buildSnapshot(state), notice)
+	syncRemote:FireClient(player, buildSnapshot(player, state), notice)
 end
 
 local function reply(player: Player, ok: boolean, text: string)
@@ -517,7 +571,7 @@ end
 local function pickWeightedHero(filter: (string) -> boolean): string?
 	local total = 0
 	local pool: { { id: string, weight: number } } = {}
-	for _, def in HeroRoster.Heroes do
+	for _, def in HeroRoster.LaunchHeroes do
 		if not HeroRoster.isLimitedExclusive(def.id) and filter(def.id) then
 			local weight = HeroRoster.Rarities[def.rarity].recruitWeight
 			total += weight
@@ -596,7 +650,7 @@ local function autoDeploy(player: Player, state: PlayerState)
 	local ranked: { { id: string, cp: number } } = {}
 	local passed = passedLevel(state)
 	for heroId, hero in state.heroes do
-		table.insert(ranked, { id = heroId, cp = heroCP(heroId, hero, passed) })
+		table.insert(ranked, { id = heroId, cp = heroCP(heroId, hero, passed, state.awakened) })
 	end
 	table.sort(ranked, function(a, b)
 		if a.cp == b.cp then
@@ -954,7 +1008,7 @@ local function study(player: Player, state: PlayerState, heroId: unknown)
 		return
 	end
 	local hero = state.heroes[heroId]
-	local technique = Techniques.get(heroId, false)
+	local technique = Techniques.get(effectiveHeroId(state, heroId), false)
 	if not hero or not technique then
 		return
 	end
@@ -1089,6 +1143,54 @@ local function claimArchive(player: Player, state: PlayerState)
 	reply(player, false, "No Archive reward ready. Collect more heroes.")
 end
 
+-- 6* S+ Awakening evolution: spends Act 6 series materials (from TowerCampaign) + shards to unlock the evolved form.
+local function awaken(player: Player, state: PlayerState, heroId: unknown)
+	if typeof(heroId) ~= "string" then
+		return
+	end
+	local hero = state.heroes[heroId]
+	if not hero then
+		return
+	end
+	local path = HeroRoster.getAwakening(heroId)
+	if not path then
+		reply(player, false, `{heroName(heroId)} does not have an Awakening evolution.`)
+		return
+	end
+	if state.awakened[heroId] then
+		reply(player, false, `{path.evolved.name} is already Awakened.`)
+		return
+	end
+	local materials, requirements = readAwakeningContext(player)
+	if not HeroRoster.canAwaken(heroId, requirements) then
+		reply(player, false, `Clear Lookism Act 6 (Legend Trial) before awakening {heroName(heroId)}.`)
+		return
+	end
+	local ownedShards = state.shards[heroId] or 0
+	if ownedShards < path.shardCost then
+		reply(player, false, `Need {path.shardCost} {heroName(heroId)} shards ({ownedShards} owned).`)
+		return
+	end
+	local matDef = TowerCampaignConfig.getMaterial(path.materialId)
+	local matName = if matDef then matDef.name else path.materialId
+	local ownedMat = materials[path.materialId] or 0
+	if ownedMat < path.materialCost then
+		reply(player, false, `Need {path.materialCost} {matName} from Act 6 ({ownedMat} owned).`)
+		return
+	end
+	if not spendAwakeningMaterial(player, path.materialId, path.materialCost) then
+		reply(player, false, `Could not spend {path.materialCost} {matName}. Try again.`)
+		return
+	end
+	state.shards[heroId] = ownedShards - path.shardCost
+	state.awakened[heroId] = true
+	AnalyticsHook.record(player, "HeroAwakened", path.evolved.stars or 6)
+	local tierLabel = if path.evolved.stars and path.evolved.tier
+		then `{path.evolved.stars}* {path.evolved.tier}`
+		else "Awakened"
+	reply(player, true, `{heroName(heroId)} awakened into {path.evolved.name} ({tierLabel})!`)
+end
+
 local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.SetActiveTeam] = setActiveTeam,
 	[Actions.Deploy] = deploy,
@@ -1099,6 +1201,7 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.TrainTeam] = trainTeam,
 	[Actions.Gear] = upgradeGear,
 	[Actions.StarUp] = starUp,
+	[Actions.Awaken] = awaken,
 	[Actions.Exchange] = exchange,
 	[Actions.ResetLevel] = resetLevel,
 	[Actions.OpenMeridian] = openMeridian,
@@ -1144,6 +1247,13 @@ local function onPlayerAdded(player: Player)
 	if profile.heroes then
 		applySave(state, profile.heroes)
 	end
+	if profile.awakenedHeroes then
+		for heroId, flag in profile.awakenedHeroes do
+			if flag == true and HeroRoster.getAwakening(heroId) ~= nil then
+				state.awakened[heroId] = true
+			end
+		end
+	end
 	states[player] = state
 	sync(player)
 	-- 威望 The Alliance service publishes the alliance's level; the team is strengthened as it changes.
@@ -1178,6 +1288,7 @@ PlayerData.registerSection(SAVE_SECTION, function(player: Player, profile: Playe
 	local state = states[player]
 	if state then
 		profile.heroes = toSave(state)
+		profile.awakenedHeroes = table.clone(state.awakened)
 	end
 end)
 createRemotes()

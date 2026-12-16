@@ -61,7 +61,7 @@ local function check(condition: any, message: string)
 	end
 end
 
-local TOTAL = #HeroRoster.Heroes
+local TOTAL = Config.MAX_HEROES
 local PER = Config.BONUS_PER_HERO
 
 -- Rules ------------------------------------------------------------------------------------------------
@@ -101,8 +101,8 @@ end
 local squads: { { string } } = { HeroRoster.STARTERS, {} }
 do
 	local five = {}
-	for index = 1, math.min(HeroRoster.TEAM_SIZE, TOTAL) do
-		table.insert(five, HeroRoster.Heroes[TOTAL + 1 - index].id)
+	for index = 1, math.min(HeroRoster.TEAM_SIZE, #HeroRoster.LaunchHeroes) do
+		table.insert(five, HeroRoster.LaunchHeroes[#HeroRoster.LaunchHeroes + 1 - index].id)
 	end
 	table.insert(squads, five)
 end

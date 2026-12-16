@@ -1120,7 +1120,7 @@ local ownedPill = frame(rightPanel, {
 corner(ownedPill, 4)
 stroke(ownedPill, C.BrassDark, 1.5, 0)
 gradient(ownedPill, C.LacquerSoft, C.Lacquer)
-local ownedLabel = label(ownedPill, `Owned 0 / {#HeroRoster.Heroes}`, {
+local ownedLabel = label(ownedPill, `Owned 0 / {#HeroRoster.LaunchHeroes + #HeroRoster.Heroes}`, {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = NUMBERS,
 	TextSize = TS.Body,
@@ -1483,6 +1483,32 @@ local function renderActiveBonds()
 	end
 end
 
+local AwakenUI = {
+	campaign = require(ReplicatedStorage.Shared.TowerCampaignConfig),
+	isAwakened = function(heroId: string): boolean
+		return snapshot ~= nil and snapshot.awakened ~= nil and snapshot.awakened[heroId] == true
+	end,
+	displayHero = function(hero: Hero): Hero
+		if snapshot ~= nil and snapshot.awakened ~= nil and snapshot.awakened[hero.id] == true then
+			local path = HeroRoster.getAwakening(hero.id)
+			if path then
+				return path.evolved
+			end
+		end
+		return hero
+	end,
+	roster = function(): { Hero }
+		local list: { Hero } = {}
+		for _, hero in HeroRoster.LaunchHeroes do
+			table.insert(list, hero)
+		end
+		for _, hero in HeroRoster.Heroes do
+			table.insert(list, hero)
+		end
+		return list
+	end,
+}
+
 -- Hero card: rarity-trimmed lacquer frame, ink-wash portrait, dark name plate.
 local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	local state = getHeroState(hero.id)
@@ -1546,7 +1572,8 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 			}),
 		}, glow)
 	end
-	local figure = buildFigure(hero, { silhouette = not owned })
+	local shown = AwakenUI.displayHero(hero)
+	local figure = buildFigure(shown, { silhouette = not owned })
 	figure.AnchorPoint = Vector2.new(0.5, 1)
 	figure.Position = UDim2.new(0.5, 0, 1, 6)
 	figure.Size = UDim2.fromOffset(110, 110)
@@ -1651,7 +1678,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		Padding = UDim.new(0, 2),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, rows)
-	label(rows, hero.name, {
+	label(rows, shown.name, {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -1659,15 +1686,23 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		TextSize = TS.HeroName,
 		LayoutOrder = 1,
 	}, "dark")
-	label(rows, if state then `{goldNumber(`Lv {fightLevel(state)}`)}  ·  {weaponOf(hero)}` else weaponOf(hero), {
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = SANS,
-		TextSize = TS.CardLine,
-		RichText = true,
-		LayoutOrder = 2,
-	}, "dark")
+	local tierSuffix = if shown.stars and shown.tier then `  ·  {shown.stars}★ {shown.tier}` else ""
+	label(
+		rows,
+		if state
+			then `{goldNumber(`Lv {fightLevel(state)}`)}  ·  {weaponOf(shown)}{tierSuffix}`
+			else `{weaponOf(shown)}{tierSuffix}`,
+		{
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = SANS,
+			TextSize = TS.CardLine,
+			RichText = true,
+			LayoutOrder = 2,
+		},
+		"dark"
+	)
 	local stars = starRow(rows, if state then state.stars else 0, TS.Small)
 	stars.LayoutOrder = 3
 
@@ -1701,7 +1736,7 @@ end
 
 local function sortedHeroes(filter: (Hero) -> boolean): { Hero }
 	local list: { Hero } = {}
-	for _, hero in HeroRoster.Heroes do
+	for _, hero in AwakenUI.roster() do
 		if filter(hero) then
 			table.insert(list, hero)
 		end
@@ -1798,7 +1833,7 @@ local function renderLineup()
 	renderFactionPills()
 	renderGrid()
 	cpValue.Text = `CP {formatNumber(teamPower())}`
-	ownedLabel.Text = `Owned {goldNumber(`{ownedCount()} / {#HeroRoster.Heroes}`)}`
+	ownedLabel.Text = `Owned {goldNumber(`{ownedCount()} / {#AwakenUI.roster()}`)}`
 end
 
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -2350,50 +2385,118 @@ local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemote
 end
 
 local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
+	local shown = AwakenUI.displayHero(hero)
+	local path = HeroRoster.getAwakening(hero.id)
+	local awakened = AwakenUI.isAwakened(hero.id)
 	local shardCost, goldCost = HeroRoster.getStarUpCost(state.stars)
-	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, state.ascension)
+	local current = HeroRoster.computeStats(shown.id, fightLevel(state), state.stars, state.gear, state.ascension)
 	if not shardCost or not goldCost then
-		label(content, `{hero.name} has reached {HeroRoster.MAX_STARS} stars.`, {
-			Position = UDim2.fromOffset(14, 10),
-			Size = UDim2.new(1, -28, 0, 30),
-			FontFace = SERIF_BOLD,
-			TextSize = 16,
-		})
-		return
-	end
-	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars + 1, state.gear, state.ascension)
-	label(
-		content,
-		`{state.stars}★ → {state.stars + 1}★   ·   Level cap {HeroRoster.getLevelCap(
-			state.stars,
-			state.ascension
-		)} → {HeroRoster.getLevelCap(state.stars + 1, state.ascension)}`,
-		{
+		label(content, `{shown.name} has reached {HeroRoster.MAX_STARS} stars.`, {
 			Position = UDim2.fromOffset(14, 8),
-			Size = UDim2.new(1, -28, 0, 26),
+			Size = UDim2.new(1, -28, 0, 24),
 			FontFace = SERIF_BOLD,
-			TextSize = 16,
-		}
-	)
-	for index, stat in HeroRoster.STAT_ORDER do
-		label(content, `{stat}  {formatNumber(current[stat])} → {formatNumber(nextStats[stat])}`, {
-			Position = UDim2.fromOffset(14 + ((index - 1) % 2) * 200, 40 + math.floor((index - 1) / 2) * 24),
-			Size = UDim2.fromOffset(196, 22),
-			FontFace = SANS_BOLD,
 			TextSize = 15,
-			TextColor3 = STAT_TEXT[stat],
 		})
+	else
+		local nextStats =
+			HeroRoster.computeStats(shown.id, fightLevel(state), state.stars + 1, state.gear, state.ascension)
+		label(
+			content,
+			`{state.stars}★ → {state.stars + 1}★   ·   Cap {HeroRoster.getLevelCap(state.stars, state.ascension)} → {HeroRoster.getLevelCap(
+				state.stars + 1,
+				state.ascension
+			)}`,
+			{
+				Position = UDim2.fromOffset(14, 6),
+				Size = UDim2.new(1, -28, 0, 22),
+				FontFace = SERIF_BOLD,
+				TextSize = 15,
+			}
+		)
+		for index, stat in HeroRoster.STAT_ORDER do
+			label(content, `{stat}  {formatNumber(current[stat])} → {formatNumber(nextStats[stat])}`, {
+				Position = UDim2.fromOffset(14 + ((index - 1) % 2) * 200, 30 + math.floor((index - 1) / 2) * 20),
+				Size = UDim2.fromOffset(196, 20),
+				FontFace = SANS_BOLD,
+				TextSize = TS.Caption,
+				TextColor3 = STAT_TEXT[stat],
+			})
+		end
+		if not path then
+			label(
+				content,
+				`Needs {shardCost} {hero.name} shards and {formatNumber(goldCost)} Coins. Recruit or claim Archive chests for shards.`,
+				{
+					Position = UDim2.fromOffset(14, 78),
+					Size = UDim2.new(1, -28, 0, 36),
+					TextSize = TS.Caption,
+					TextColor3 = UITheme.textOn("parchment", "soft"),
+				}
+			)
+		end
 	end
-	label(
-		content,
-		`Needs {shardCost} {hero.name} shards and {formatNumber(goldCost)} Coins. Recruit or claim Archive chests for shards.`,
-		{
-			Position = UDim2.fromOffset(14, 96),
-			Size = UDim2.new(1, -28, 0, 36),
-			TextSize = 15,
-			TextColor3 = UITheme.textOn("parchment", "soft"),
-		}
-	)
+
+	if path then
+		local evolved = path.evolved
+		local tierText = if evolved.stars and evolved.tier then `{evolved.stars}★ {evolved.tier}` else "Awakened"
+		local divider = frame(content, {
+			Position = UDim2.fromOffset(14, 76),
+			Size = UDim2.new(1, -28, 0, 1),
+			BackgroundColor3 = C.TanDeep,
+		})
+		divider.BorderSizePixel = 0
+		if awakened then
+			label(content, `AWAKENED · {evolved.name} ({tierText})`, {
+				Position = UDim2.fromOffset(14, 84),
+				Size = UDim2.new(1, -28, 0, 24),
+				FontFace = SERIF_BOLD,
+				TextSize = TS.Caption,
+				TextColor3 = C.JadeDeep,
+			})
+			label(content, `Active: {evolved.active.name} · Evolved stats, passives & art active.`, {
+				Position = UDim2.fromOffset(14, 110),
+				Size = UDim2.new(1, -28, 0, 36),
+				TextSize = TS.Caption,
+				TextColor3 = UITheme.textOn("parchment", "soft"),
+			})
+		else
+			local matDef = AwakenUI.campaign.getMaterial(path.materialId)
+			local matName = if matDef then matDef.name else path.materialId
+			local ownedMat = if snapshot and snapshot.awakeningMaterials
+				then snapshot.awakeningMaterials[path.materialId] or 0
+				else 0
+			local ownedShards = if snapshot then snapshot.shards[hero.id] or 0 else 0
+			local reqs = if snapshot then snapshot.awakeningRequirements else nil
+			local reqMet = HeroRoster.canAwaken(hero.id, reqs)
+			local ready = reqMet and ownedMat >= path.materialCost and ownedShards >= path.shardCost
+			label(content, `AWAKEN → {evolved.name} ({tierText})`, {
+				Position = UDim2.fromOffset(14, 82),
+				Size = UDim2.new(1, -28, 0, 20),
+				FontFace = SERIF_BOLD,
+				TextSize = TS.Caption,
+			})
+			local statusText = if not reqMet
+				then `Requires Lookism Act 6 (Legend Trial) clear`
+				else `{matName}: {ownedMat}/{path.materialCost}  ·  Shards: {ownedShards}/{path.shardCost}`
+			label(content, statusText, {
+				Position = UDim2.fromOffset(14, 104),
+				Size = UDim2.fromOffset(254, 40),
+				TextSize = TS.Caption,
+				TextColor3 = if ready then C.JadeDeep else UITheme.textOn("parchment", "soft"),
+			})
+			button(
+				content,
+				"AWAKEN",
+				if ready then C.Crimson else C.LacquerSoft,
+				UDim2.fromOffset(130, 44),
+				UDim2.fromOffset(276, 106),
+				function()
+					send(Actions.Awaken, hero.id)
+				end
+			).TextSize =
+				TS.Caption
+		end
+	end
 end
 
 local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
@@ -2476,7 +2579,8 @@ end
 
 -- 參悟 The hero's technique, its rank, and the button that studies the next rank for Coins.
 local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
-	local technique = Techniques.get(hero.id, false)
+	local shown = AwakenUI.displayHero(hero)
+	local technique = Techniques.get(shown.id, false)
 	if not technique then
 		label(content, `{hero.name} has no signature technique.`, {
 			Position = UDim2.fromOffset(14, 10),
@@ -2665,8 +2769,9 @@ local function renderDetail()
 		return
 	end
 	local state = getHeroState(hero.id)
-	local rarity = HeroRoster.Rarities[hero.rarity]
-	buildStage(detailView, hero, state ~= nil, if state then state.stars else 0)
+	local shown = AwakenUI.displayHero(hero)
+	local rarity = HeroRoster.Rarities[shown.rarity]
+	buildStage(detailView, shown, state ~= nil, if state then state.stars else 0)
 
 	local info = frame(detailView, {
 		Name = "Info",
@@ -2674,25 +2779,30 @@ local function renderDetail()
 		Size = UDim2.fromOffset(630, 544),
 		BackgroundTransparency = 1,
 	})
-	label(info, hero.name, {
+	label(info, shown.name, {
 		Size = UDim2.fromOffset(400, 36),
 		FontFace = SERIF_BOLD,
 		TextSize = 30,
 		TextWrapped = false,
 	})
-	local nameWidth = math.min(380, #hero.name * 15 + 10)
-	local badge = pill(info, rarity.label, rarity.color, 92, 26)
+	local nameWidth = math.min(380, #shown.name * 15 + 10)
+	local badgeLabel = if AwakenUI.isAwakened(hero.id)
+			and shown.stars
+			and shown.tier
+		then `{shown.stars}★ {shown.tier}`
+		else rarity.label
+	local badge = pill(info, badgeLabel, rarity.color, 92, 26)
 	badge.Position = UDim2.fromOffset(nameWidth, 6)
 	stroke(badge, C.Gold, 1, 0.3)
-	local rolePill = pill(info, hero.roles, C.Lacquer, 190, 24)
+	local rolePill = pill(info, shown.roles, C.Lacquer, 190, 24)
 	rolePill.Position = UDim2.fromOffset(0, 42)
-	local style = HeroRoster.Styles[hero.style]
+	local style = HeroRoster.Styles[shown.style]
 	local stylePill = pill(info, style.name, C.LacquerSoft, 100, 24)
 	stylePill.Position = UDim2.fromOffset(198, 42)
 
 	local level = if state then fightLevel(state) else 0
 	local stats = HeroRoster.computeStats(
-		hero.id,
+		shown.id,
 		math.max(level, 1),
 		if state then state.stars else 1,
 		if state then state.gear else nil,
@@ -2736,7 +2846,7 @@ local function renderDetail()
 	for index, stat in HeroRoster.STAT_ORDER do
 		statBox(info, stat, stats[stat], (index - 1) * 161)
 	end
-	skillMedallions(info, hero, level)
+	skillMedallions(info, shown, level)
 
 	local tabs = frame(info, {
 		Position = UDim2.fromOffset(0, 336),
@@ -2847,7 +2957,7 @@ round(archiveFill)
 for _, milestone in HeroRoster.ArchiveMilestones do
 	local tick = frame(archiveTrack, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(milestone.owned / #HeroRoster.Heroes, 0.5),
+		Position = UDim2.fromScale(math.clamp(milestone.owned / #HeroRoster.LaunchHeroes, 0, 1), 0.5),
 		Size = UDim2.fromOffset(4, 20),
 		BackgroundColor3 = C.GoldPale,
 		ZIndex = 3,
@@ -3036,9 +3146,10 @@ local function renderArchive()
 	renderMeridians()
 	renderBeast()
 	local owned = ownedCount()
-	local total = #HeroRoster.Heroes
+	local roster = AwakenUI.roster()
+	local total = #roster
 	archiveCounter.Text = `{owned} / {total}`
-	archiveFill.Size = UDim2.fromScale(owned / total, 1)
+	archiveFill.Size = UDim2.fromScale(math.clamp(owned / math.max(total, 1), 0, 1), 1)
 
 	local nextMilestone: typeof(HeroRoster.ArchiveMilestones[1])? = nil
 	local claimable = false
@@ -3059,9 +3170,10 @@ local function renderArchive()
 		else "All claimed"
 	chestButton.BackgroundColor3 = if claimable then C.Crimson else C.LacquerSoft
 
-	for order, hero in HeroRoster.Heroes do
+	for order, hero in roster do
 		local state = getHeroState(hero.id)
-		local visible = archiveSearch == "" or (state ~= nil and matchesSearch(hero, archiveSearch))
+		local shown = AwakenUI.displayHero(hero)
+		local visible = archiveSearch == "" or (state ~= nil and matchesSearch(shown, archiveSearch))
 		if visible then
 			local cell = new("TextButton", {
 				Text = "",
@@ -3082,13 +3194,13 @@ local function renderArchive()
 			if state then
 				inkWash(stage, hero.faction, false)
 			end
-			local figure = buildFigure(hero, { silhouette = state == nil })
+			local figure = buildFigure(shown, { silhouette = state == nil })
 			figure.AnchorPoint = Vector2.new(0.5, 1)
 			figure.Position = UDim2.new(0.5, 0, 1, 6)
 			figure.Size = UDim2.fromOffset(116, 116)
 			figure.ZIndex = 2
 			figure.Parent = stage
-			label(cell, if state then hero.name else "???", {
+			label(cell, if state then shown.name else "???", {
 				Position = UDim2.fromOffset(4, 130),
 				Size = UDim2.new(1, -8, 0, 20),
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -3109,7 +3221,7 @@ local function renderArchive()
 	for index, factionId in HeroRoster.FactionOrder do
 		local faction = HeroRoster.Factions[factionId]
 		local have, count = 0, 0
-		for _, hero in HeroRoster.Heroes do
+		for _, hero in roster do
 			if hero.faction == factionId then
 				count += 1
 				if getHeroState(hero.id) then
@@ -3172,7 +3284,7 @@ local SECTION_GAP = 12
 local PHONE_TAB_LIFT = Viewport.TOUCH_MIN - 34
 
 local function archiveGridHeight(): number
-	local rows = math.ceil(#HeroRoster.Heroes / ARCHIVE_COLUMNS)
+	local rows = math.ceil(#AwakenUI.roster() / ARCHIVE_COLUMNS)
 	return rows * (ARCHIVE_CELL.Y + ARCHIVE_GAP.Y) - ARCHIVE_GAP.Y
 end
 

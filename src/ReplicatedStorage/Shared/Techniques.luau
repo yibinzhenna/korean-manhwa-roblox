@@ -390,6 +390,55 @@ Techniques.ByBoss = {
 	bursar_chou_nian = boss("抽年", "One Slip in Ten", "stun", 1.6, 1),
 	ash_warden_yu_hui = boss("餘灰", "Nine Hundred Years of Ash", "strike", 2.4, 1),
 	vermilion_bird_last_summer = boss("朱夏", "All My Summers at Once", "sweep", 1.3, 2),
+	-- Manhwa Worlds Campaign: World 1 — The Boxer
+	boxer_rookie = boss("", "Body Hook", "strike", 2.0, 1),
+	boxer_ryu = boss("", "Wild Counter", "rage", 1.4, 1),
+	boxer_jean = boss("", "Precision Flurry", "sweep", 0.9, 1),
+	boxer_yuto = boss("", "Relentless Rush", "rage", 1.55, 1),
+	boxer_aaron = boss("", "Shockwave Cross", "stun", 1.55, 1),
+	boxer_yu = boss("", "Zero-Frame Counter", "strike", 2.6, 2),
+	-- Manhwa Worlds Campaign: World 2 — Lookism
+	lookism_logan = boss("", "Bear Slam", "stun", 1.45, 1),
+	lookism_vasco = boss("", "Forbidden Muay Thai", "strike", 2.2, 1),
+	lookism_johan = boss("", "Mirrored Combo", "sweep", 1.0, 1),
+	lookism_eli = boss("", "Animal Instinct", "rage", 1.6, 1),
+	lookism_goo = boss("", "Moonlight Slash", "strike", 2.4, 1),
+	lookism_gun = boss("", "Ultra Instinct Barrage", "sweep", 1.25, 2),
+	-- Manhwa Worlds Campaign: World 3 — unOrdinary
+	unord_zeke = boss("", "Defense-Offense Shift", "rage", 1.5, 1),
+	unord_isen = boss("", "Target Lock", "strike", 2.1, 1),
+	unord_blyke = boss("", "Pulse Beam", "sweep", 1.05, 1),
+	unord_remi = boss("", "Chain Voltage", "stun", 1.55, 1),
+	unord_arlo = boss("", "Reflective Dome", "rage", 1.65, 1),
+	unord_john = boss("", "Amped Quartet", "sweep", 1.3, 2),
+	-- Manhwa Worlds Campaign: World 4 — Eleceed
+	eleceed_wooin = boss("", "Gravity Crush", "stun", 1.5, 1),
+	eleceed_subin = boss("", "Glacier Lance", "strike", 2.25, 1),
+	eleceed_jisuk = boss("", "Gale Cutter", "sweep", 1.05, 1),
+	eleceed_sucheon = boss("", "Gravity Domain", "stun", 1.65, 1),
+	eleceed_jiwoo = boss("", "Max Speed Punch", "strike", 2.45, 1),
+	eleceed_kayden = boss("", "Divine Judgement", "sweep", 1.35, 2),
+	-- Manhwa Worlds Campaign: World 5 — The Beginning After the End
+	tbate_jasmine = boss("", "Windstep Twin-Cut", "strike", 2.2, 1),
+	tbate_tessia = boss("", "Elderwood Vine", "stun", 1.55, 1),
+	tbate_uto = boss("", "Iron Shadow Impale", "strike", 2.35, 1),
+	tbate_nico = boss("", "Black Flame Barrage", "sweep", 1.15, 1),
+	tbate_cadell = boss("", "Soulfire Cleave", "rage", 1.75, 1),
+	tbate_arthur = boss("", "Destruction Blade", "strike", 2.75, 2),
+	-- Manhwa Worlds Campaign: World 6 — Omniscient Reader's Viewpoint
+	orv_hyunsung = boss("", "Great Mountain Smash", "stun", 1.6, 1),
+	orv_heewon = boss("", "Hell Flames Ignition", "rage", 1.7, 1),
+	orv_sooyoung = boss("", "Avatar Ambush", "sweep", 1.15, 1),
+	orv_yoosung = boss("", "Chimera Swarm", "sweep", 1.2, 1),
+	orv_joonghyuk = boss("", "Breaking the Sky", "strike", 2.55, 1),
+	orv_dokja = boss("", "Bookmark: Omniscient", "sweep", 1.35, 2),
+	-- Manhwa Worlds Campaign: World 7 — Solo Leveling
+	sl_statue = boss("", "Temple Judgment", "sweep", 1.2, 1),
+	sl_baruka = boss("", "Glacial Blink", "stun", 1.65, 1),
+	sl_igris = boss("", "Crimson Slash", "strike", 2.5, 1),
+	sl_cha = boss("", "Sword of Light", "strike", 2.45, 1),
+	sl_beru = boss("", "Venomous Blitz", "rage", 1.8, 1),
+	sl_jinwoo = boss("", "Ruler's Authority", "sweep", 1.4, 2),
 } :: { [string]: Technique }
 
 -- A unit's technique: bosses read `ByBoss`, everyone else `ByHero`.

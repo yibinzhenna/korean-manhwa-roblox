@@ -77,11 +77,11 @@ function StarterDraftConfig.isExclusiveHero(heroId: string, excluded: { [string]
 	return false
 end
 
--- Ordered list of hero ids eligible for the starter draft: standard non-starter heroes whose
+-- Ordered list of hero ids eligible for the starter draft: launch non-starter heroes whose
 -- rarity has a positive weight in StarterDraftConfig.Rates, excluding any limited exclusives.
 function StarterDraftConfig.eligiblePool(excluded: { [string]: boolean }?): { string }
 	local pool: { string } = {}
-	for _, hero in HeroRoster.Heroes do
+	for _, hero in HeroRoster.LaunchHeroes do
 		local rate = StarterDraftConfig.Rates[hero.rarity]
 		if
 			rate
@@ -100,7 +100,7 @@ function StarterDraftConfig.isEligibleHero(heroId: unknown, excluded: { [string]
 		return false
 	end
 	local hero = HeroRoster.getHero(heroId)
-	if not hero then
+	if not hero or hero.awakensFrom ~= nil then
 		return false
 	end
 	local rate = StarterDraftConfig.Rates[hero.rarity]

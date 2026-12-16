@@ -80,7 +80,7 @@ local LEGACY_IDS = {
 }
 local LAUNCH_SIZE = 56
 local AWAKENING_COUNT = 10
-local POOLS = { Rare = 5, Epic = 7, Legendary = 5, Mythic = 4 }
+local POOLS = { Rare = 18, Epic = 21, Legendary = 10, Mythic = 7 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
 
@@ -228,7 +228,7 @@ for _, hero in allHeroes do
 	check(HEADGEAR[hero.visual.headgear] ~= nil, `{id}: unknown headgear {hero.visual.headgear}`)
 	local stats = HeroRoster.computeStats(id, 1, 1)
 	check(stats.ATK > 0 and stats.HP > 0 and HeroRoster.computeCP(stats) > 0, `{id}: stats at Lv 1`)
-	if not hero.series and not HeroRoster.isLimitedExclusive(id) then
+	if hero.series and not hero.awakensFrom and not HeroRoster.isLimitedExclusive(id) then
 		pools[hero.rarity] = pools[hero.rarity] or {}
 		table.insert(pools[hero.rarity], id)
 	end
@@ -322,9 +322,11 @@ do
 	check(not HeroRoster.isLimitedExclusive("lin_mei"), "standard hero is not limited")
 
 	local low, high = math.huge, 0
-	for _, id in pools.Legendary do
-		local cp = HeroRoster.computeCP(HeroRoster.computeStats(id, 1, 1))
-		low, high = math.min(low, cp), math.max(high, cp)
+	for _, hero in HeroRoster.Heroes do
+		if hero.rarity == "Legendary" and not HeroRoster.isLimitedExclusive(hero.id) then
+			local cp = HeroRoster.computeCP(HeroRoster.computeStats(hero.id, 1, 1))
+			low, high = math.min(low, cp), math.max(high, cp)
+		end
 	end
 	for id, effect in expected do
 		local hero = HeroRoster.getHero(id)

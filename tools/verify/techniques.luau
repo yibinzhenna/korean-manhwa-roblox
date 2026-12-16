@@ -290,13 +290,31 @@ do
 	end
 end
 check(bossCount == 138, `{bossCount} story bosses were read from the stage data, expected 138`)
+local towerCampaign = fs.readFile("src/ReplicatedStorage/Shared/TowerCampaignConfig.luau")
+local towerBossIds: { [string]: string } = {}
+local towerBossCount = 0
+for bossId, skill in string.gmatch(towerCampaign, 'bossId = "([%w_]+)",\n[^\n]*\n[^\n]*\n[^\n]*\n\t\t\t\tskill = "([^"]+)"') do
+	towerBossCount += 1
+	towerBossIds[bossId] = skill
+	local tech = Techniques.get(bossId, true)
+	check(tech ~= nil, `manhwa world boss {bossId} has no technique in Techniques.ByBoss`)
+	if tech then
+		check(tech.english == skill, `manhwa world boss {bossId}: english "{tech.english}" differs from "{skill}"`)
+		check(tech.hanzi == "", `manhwa world boss {bossId}: must use English display text`)
+	end
+end
+check(towerBossCount == 42, `{towerBossCount} manhwa world bosses were read from TowerCampaignConfig, expected 42`)
 local bossKinds: { [string]: boolean } = { strike = true, sweep = true, stun = true, rage = true }
 local bossRows = 0
 for id, technique in Techniques.ByBoss do
 	bossRows += 1
 	check(Techniques.ByHero[id] == nil, `{id} is both a hero and a boss`)
 	check(bossKinds[technique.kind] == true, `boss {id}: kind {technique.kind}`)
-	check(not string.find(technique.hanzi, "[%w%s]") and #technique.hanzi >= 6, `boss {id}: hanzi name`)
+	if towerBossIds[id] then
+		check(technique.hanzi == "", `boss {id}: crossover boss must use English display text`)
+	else
+		check(not string.find(technique.hanzi, "[%w%s]") and #technique.hanzi >= 6, `boss {id}: hanzi name`)
+	end
 	check(#technique.english >= 4 and #technique.english <= 28, `boss {id}: english name length`)
 	check(technique.energyCost == Techniques.ENERGY_CAP, `boss {id}: energyCost`)
 	check(
@@ -328,7 +346,7 @@ for id, technique in Techniques.ByBoss do
 		check(#Techniques.resolve(technique, enemies[1], enemies, allies, seeded(3)) == 1, `boss {id}: rage twice`)
 	end
 end
-check(bossRows == bossCount, `ByBoss has {bossRows} rows for {bossCount} story bosses`)
+check(bossRows == bossCount + towerBossCount, `ByBoss has {bossRows} rows for {bossCount + towerBossCount} bosses`)
 check(Techniques.RAGE_MULTIPLIER == 1.3, "rage is ATK x1.3")
 
 -- A stun prefers the enemy that is gathering force, unless its guard is up.

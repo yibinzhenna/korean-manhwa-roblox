@@ -36,6 +36,12 @@ export type Snapshot = {
 	-- 靈獸 the spirit beast that is out (Shared/BeastConfig; 0 = none) and the bond level.
 	beast: number,
 	beastLevel: number,
+	-- Base hero ids whose Awakening evolution is unlocked (HeroRoster.Awakenings).
+	awakened: { [string]: boolean }?,
+	-- Act 6 series materials owned (TowerCampaignConfig.Material.id -> count).
+	awakeningMaterials: { [string]: number }?,
+	-- Completed awakening requirement flags (e.g. legendTrialCleared).
+	awakeningRequirements: { [string]: boolean }?,
 }
 
 export type Notice = {
@@ -62,6 +68,7 @@ HeroLineupRemotes.Actions = {
 	TrainTeam = "TrainTeam", -- levels the deployed team, lowest hero first, as far as the Coins go
 	Gear = "Gear", -- (heroId, gearSlotId)
 	StarUp = "StarUp", -- (heroId)
+	Awaken = "Awaken", -- (heroId) evolve along HeroRoster.Awakenings using Act 6 materials + shards
 	Exchange = "Exchange", -- (heroId) all shards of a hero at max stars, for Coins
 	SetFormation = "SetFormation", -- (index) a 陣法 FormationConfig index, or 0 for none
 	OpenMeridian = "OpenMeridian", -- () the next 經脈 acupoint, for Coins

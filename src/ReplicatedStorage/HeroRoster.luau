@@ -1751,6 +1751,34 @@ export type Awakening = {
 	baseId: string,
 	evolved: Hero,
 	requirement: AwakeningRequirement?,
+	materialId: string,
+	materialCost: number,
+	shardCost: number,
+}
+
+local SERIES_MATERIAL: { [string]: string } = {
+	["Lookism"] = "lookism_emblem",
+	["Solo Leveling"] = "solo_shadow_essence",
+	["unOrdinary"] = "unordinary_crystal",
+	["Omniscient Reader's Viewpoint"] = "orv_fable_page",
+	["Eleceed"] = "eleceed_spark",
+	["The Beginning After the End"] = "tbate_aether_shard",
+	["The Boxer"] = "boxer_tape",
+}
+HeroRoster.AWAKENING_MATERIAL_BY_SERIES = table.freeze(SERIES_MATERIAL)
+
+local AWAKENING_SHARD_COST_BY_STARS: { [number]: number } = {
+	[3] = 10,
+	[4] = 15,
+	[5] = 20,
+	[6] = 30,
+}
+
+local AWAKENING_MATERIAL_COST_BY_STARS: { [number]: number } = {
+	[3] = 2,
+	[4] = 2,
+	[5] = 2,
+	[6] = 3,
 }
 
 local awakenings: { [string]: Awakening } = {}
@@ -1773,6 +1801,12 @@ local function addAwakening(
 	evolved.rarity = RARITY_BY_STARS[stars]
 	evolved.artKey = baseId .. "_evolved"
 	evolved.awakensFrom = baseId
+	evolved.base = table.freeze({
+		ATK = math.floor(baseHero.base.ATK * 1.15 + 0.5),
+		HP = math.floor(baseHero.base.HP * 1.15 + 0.5),
+		DEF = math.floor(baseHero.base.DEF * 1.15 + 0.5),
+		SPD = math.floor(baseHero.base.SPD * 1.05 + 0.5),
+	})
 	evolved.techniqueName = technique.english
 	evolved.active = { name = technique.english, description = Techniques.describeKind(technique) }
 	evolved.passives = crossoverPassives(baseHero.style, true)
@@ -1781,7 +1815,16 @@ local function addAwakening(
 	evolved.visual.sash = accent
 	evolved.visual.aura = accent
 	heroesById[id] = evolved
-	awakenings[baseId] = table.freeze({ baseId = baseId, evolved = evolved, requirement = requirement })
+	local materialId =
+		assert(baseHero.series and SERIES_MATERIAL[baseHero.series], `Missing awakening material for {baseId}`)
+	awakenings[baseId] = table.freeze({
+		baseId = baseId,
+		evolved = evolved,
+		requirement = requirement,
+		materialId = materialId,
+		materialCost = AWAKENING_MATERIAL_COST_BY_STARS[stars] or 3,
+		shardCost = AWAKENING_SHARD_COST_BY_STARS[stars] or 30,
+	})
 end
 
 addAwakening("char_0003", "Goo Kim (50 Technique Moonlight)", rgb(255, 241, 188), 6)

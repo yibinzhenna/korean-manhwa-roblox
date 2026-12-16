@@ -69,16 +69,18 @@ local function scaled(value: number, factor: number): number
 end
 
 -- `heroIds` is the team in slot order ("" for empty); `heroStats` holds bond-adjusted stats per hero.
--- `mastery` holds each hero's technique rank (missing = 0).
+-- `mastery` holds each hero's technique rank (missing = 0); `awakened` marks base ids evolved via Awakening.
 function LineupBattleSquad.build(
 	heroIds: { string },
 	heroStats: { [string]: HeroRoster.Stats },
-	mastery: { [string]: number }?
+	mastery: { [string]: number }?,
+	awakened: { [string]: boolean }?
 ): { BattleEntry }
 	local squad: { BattleEntry } = {}
 	for _, heroId in heroIds do
-		local hero = HeroRoster.getHero(heroId)
-		local stats = heroStats[heroId]
+		local path = if awakened and awakened[heroId] then HeroRoster.getAwakening(heroId) else nil
+		local hero = if path then path.evolved else HeroRoster.getHero(heroId)
+		local stats = if hero then (heroStats[hero.id] or heroStats[heroId]) else nil
 		if hero and stats then
 			local scale = LineupBattleSquad.STAT_SCALE
 			table.insert(squad, {
