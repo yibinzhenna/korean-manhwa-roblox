@@ -13,7 +13,7 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Kim Dokja: pale face, short black two-block haircut with crossed bangs, dark eyes, open white calf-length trench coat over a charcoal collared shirt, dark trousers and boots, black belt and silver buckle. Smartphone held near chest, other hand in a loose ready fist. Three-quarter right-facing combat idle, approximately 2.5-head chibi proportions, stepped dark pixel outline, restrained 16-bit shade clusters, upper-left light. Match the approved Gun Park sample and supplied lineup. Transparent background; no text, weapon, wings, horns, sunglasses, aura or ground shadow."
+    "direction": "Visual-QA redraw using Gun Park as the anatomical and pose template: approximately 42% head height, short thick limbs, both knees visibly bent, lowered hips and shoulders turned three-quarter right. Kim Dokja has pale skin, short black crossed bangs, alert eyes looking right, white long coat over a charcoal shirt, dark trousers and boots. Lead elbow bent with a compact phone raised as a guard focus, screen facing outward rather than being checked; rear fist raised at ribs. Broad material clusters, near-black stepped contour, upper-left light, transparent background; no text, aura or shadow."
   },
   "export": {
     "nativeSize": [128, 128],
@@ -31,7 +31,7 @@
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
     },
     {
-      "purpose": "Chibi style reference supplied by yibin; used as image input",
+      "purpose": "Original chibi style reference supplied by yibin; embodied by the Gun Park image input",
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {
