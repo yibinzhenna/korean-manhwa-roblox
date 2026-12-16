@@ -456,6 +456,58 @@ do
 	equal(malformed.limitedSummoning.totalPulls, 0, "negative limited history is clamped")
 end
 
+-- Manhwa Worlds campaign: optional sanitized key defaulting to unstarted, preserving legacy storyline.
+do
+	local legacySave = Schema.migrate({
+		storyline = { highestStage = 12, hardStage = 3, seenEpisodes = { ep1 = true } },
+	})
+	equal(legacySave.storyline.highestStage, 12, "towerCampaign migration preserves legacy highestStage")
+	equal(legacySave.storyline.hardStage, 3, "towerCampaign migration preserves legacy hardStage")
+	equal(next(legacySave.towerCampaign.clearedStages), nil, "old save defaults towerCampaign clearedStages to empty")
+	equal(
+		next(legacySave.towerCampaign.awakeningMaterials),
+		nil,
+		"old save defaults towerCampaign awakeningMaterials to empty"
+	)
+
+	local progressed = Schema.migrate({
+		storyline = { highestStage = 12, hardStage = 3, seenEpisodes = { ep1 = true } },
+		towerCampaign = {
+			clearedStages = {
+				world_boxer_1 = true,
+				world_boxer_2 = true,
+				world_boxer_3 = true,
+				world_boxer_4 = true,
+				world_boxer_5 = true,
+				world_boxer_6 = true,
+				world_lookism_1 = true,
+				unknown_stage = true,
+			},
+			awakeningMaterials = { boxer_tape = 4, fake_mat = 99, lookism_emblem = -3 },
+		},
+	})
+	local roundTrip = Schema.migrate(Schema.clone(progressed))
+	equal(roundTrip.towerCampaign.clearedStages.world_boxer_1, true, "towerCampaign W1 Act 1 survives round trip")
+	equal(roundTrip.towerCampaign.clearedStages.world_boxer_6, true, "towerCampaign W1 Act 6 survives round trip")
+	equal(roundTrip.towerCampaign.clearedStages.world_lookism_1, true, "towerCampaign W2 Act 1 survives round trip")
+	equal(roundTrip.towerCampaign.clearedStages.unknown_stage, nil, "unknown towerCampaign stage is stripped")
+	equal(roundTrip.towerCampaign.awakeningMaterials.boxer_tape, 4, "valid awakening material survives round trip")
+	equal(roundTrip.towerCampaign.awakeningMaterials.fake_mat, nil, "unknown awakening material is stripped")
+	equal(roundTrip.towerCampaign.awakeningMaterials.lookism_emblem, nil, "negative awakening material is stripped")
+	equal(roundTrip.storyline.highestStage, 12, "towerCampaign progress does not touch legacy storyline")
+
+	-- Non-sequential clears are sanitized away.
+	local malformed = Schema.migrate({
+		towerCampaign = {
+			clearedStages = { world_boxer_1 = true, world_boxer_3 = true },
+			awakeningMaterials = { boxer_tape = 9e9 },
+		},
+	})
+	equal(malformed.towerCampaign.clearedStages.world_boxer_1, true, "sequential W1 Act 1 kept")
+	equal(malformed.towerCampaign.clearedStages.world_boxer_3, nil, "skipped W1 Act 3 stripped")
+	equal(malformed.towerCampaign.awakeningMaterials.boxer_tape, 1e6, "awakening material clamped to ceiling")
+end
+
 -- Starter Recruit Draft: brand-new saves are pending, existing players are skipped, rejoin preserves choices.
 do
 	local fresh = Schema.migrate({})

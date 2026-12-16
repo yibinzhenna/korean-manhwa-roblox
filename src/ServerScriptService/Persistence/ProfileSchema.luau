@@ -39,6 +39,7 @@ local StoryActs = require(ReplicatedStorage.Shared.StoryActs)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local Summons = require(ReplicatedStorage.Shared.Summons)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 
 local LineupSaveData = require(script.Parent.Parent.Lineup.LineupSaveData)
@@ -80,6 +81,7 @@ export type Profile = {
 	heroGear: GearConfig.Armory,
 	stages: StageConfig.SaveData,
 	storyline: StorylineConfig.Progress,
+	towerCampaign: TowerCampaignConfig.Progress,
 	bounties: BountyConfig.SaveData,
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
@@ -153,6 +155,7 @@ function ProfileSchema.createDefault(): Profile
 		heroGear = GearConfig.createDefault(),
 		stages = StageConfig.createDefault(),
 		storyline = StorylineConfig.createDefault(),
+		towerCampaign = TowerCampaignConfig.createDefault(),
 		bounties = BountyConfig.createDefault(),
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
@@ -304,6 +307,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		stages = StageConfig.sanitize(data.stages),
 		-- Optional key added without a version bump; missing data starts Act I from stage 1.
 		storyline = StorylineConfig.sanitize(data.storyline),
+		-- Optional Tower crossover campaign key added without a version bump; missing data starts unstarted.
+		towerCampaign = TowerCampaignConfig.sanitize(data.towerCampaign),
 		-- Optional Daily Bounties key added without a version bump; missing data starts a fresh board.
 		bounties = BountyConfig.sanitize(data.bounties),
 		tower = TowerConfig.sanitize(data.tower, os.time()),

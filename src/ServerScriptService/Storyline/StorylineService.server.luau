@@ -27,6 +27,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
 local GearService = require(script.Parent.Parent.Gear.GearService)
@@ -35,6 +36,7 @@ local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 type Progress = StorylineConfig.Progress
+type TowerProgress = TowerCampaignConfig.Progress
 type Unit = BattleConfig.Unit
 type UnitTemplate = BattleConfig.UnitTemplate
 
@@ -46,6 +48,7 @@ local MAX_SQUAD_LEVEL = 10000
 local Actions = StorylineRemotes.Actions
 
 local states: { [Player]: Progress } = {}
+local towerStates: { [Player]: TowerProgress } = {}
 local lastAction: { [Player]: number } = {}
 local lastChallenge: { [Player]: number } = {}
 local fighting: { [Player]: boolean } = {}
@@ -180,6 +183,17 @@ local function buildEnemies(stageIndex: number, hard: boolean): { Unit }
 	return enemies
 end
 
+local function buildTowerEnemies(stageId: string): { Unit }
+	local templates = TowerCampaignConfig.buildEnemyTemplates(stageId)
+	local enemies = BattleConfig.buildSquad(templates, 1)
+	for slot, unit in enemies do
+		unit.side = "enemy"
+		unit.uid = `e{slot}`
+		unit.isBoss = slot == 1
+	end
+	return enemies
+end
+
 local function teamPower(player: Player): number
 	local total = 0
 	for _, unit in buildAllies(player) do
@@ -190,11 +204,12 @@ end
 
 -- Fights the stage in the player's arena and yields until it ends. Nil when it could not be fought (the
 -- arena service is missing, the player left, or a Storyline fight is already queued).
-local function fight(
+local function fightSquad(
 	player: Player,
-	stageIndex: number,
+	stageNumber: number,
 	stageName: string,
-	hard: boolean
+	enemies: { Unit },
+	analyticsStage: number?
 ): (StorylineRemotes.Outcome?, number)
 	local bridge = ServerStorage:FindFirstChild("ArenaBattleBridge")
 	local run = if bridge then bridge:FindFirstChild("RunStoryline") else nil
@@ -203,13 +218,24 @@ local function fight(
 		return nil, 0
 	end
 	local ok, outcome, rounds = pcall(function(): (unknown, unknown)
-		AnalyticsHook.record(player, "FirstStorylineAttempt", if hard then 0 else stageIndex)
-		return run:Invoke(player, stageIndex, stageName, buildEnemies(stageIndex, hard))
+		if analyticsStage ~= nil then
+			AnalyticsHook.record(player, "FirstStorylineAttempt", analyticsStage)
+		end
+		return run:Invoke(player, stageNumber, stageName, enemies)
 	end)
 	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") and type(rounds) == "number" then
 		return outcome :: StorylineRemotes.Outcome, rounds
 	end
 	return nil, 0
+end
+
+local function fight(
+	player: Player,
+	stageIndex: number,
+	stageName: string,
+	hard: boolean
+): (StorylineRemotes.Outcome?, number)
+	return fightSquad(player, stageIndex, stageName, buildEnemies(stageIndex, hard), if hard then 0 else stageIndex)
 end
 
 -- Rewards ----------------------------------------------------------------------------------------
@@ -268,11 +294,39 @@ local function grantRewards(player: Player, stageIndex: number, rewards: Storyli
 	end
 end
 
+local function grantTowerRewards(player: Player, towerState: TowerProgress, rewards: TowerCampaignConfig.Rewards)
+	if rewards.coins > 0 then
+		invokeEconomy(player, "GrantCoins", rewards.coins)
+	end
+	if rewards.gems > 0 then
+		invokeEconomy(player, "GrantGems", rewards.gems)
+	end
+	if rewards.spiritIron > 0 then
+		GearService.grantSpiritIron(player, rewards.spiritIron)
+	end
+	if rewards.edicts > 0 then
+		local summoning = ServerStorage:FindFirstChild("SummoningBridge")
+		local grantEdicts = if summoning then summoning:FindFirstChild("GrantEdicts") else nil
+		if grantEdicts and grantEdicts:IsA("BindableEvent") then
+			grantEdicts:Fire(player, rewards.edicts)
+		else
+			warn("[StorylineService] SummoningBridge.GrantEdicts missing; Edict reward skipped")
+		end
+	end
+	local matId = rewards.awakeningMaterialId
+	if matId and rewards.awakeningMaterialAmount > 0 then
+		local current = towerState.awakeningMaterials[matId] or 0
+		towerState.awakeningMaterials[matId] =
+			math.min(TowerCampaignConfig.MAX_MATERIAL_COUNT, current + rewards.awakeningMaterialAmount)
+	end
+end
+
 -- Remotes ----------------------------------------------------------------------------------------
 
 local function sync(player: Player)
 	local state = states[player]
-	if not state then
+	local towerState = towerStates[player]
+	if not state or not towerState then
 		return
 	end
 	local snapshot: StorylineRemotes.Snapshot = {
@@ -280,8 +334,17 @@ local function sync(player: Player)
 		hardStage = state.hardStage,
 		seenEpisodes = table.clone(state.seenEpisodes),
 		teamPower = teamPower(player),
+		towerCampaign = {
+			clearedStages = table.clone(towerState.clearedStages),
+			awakeningMaterials = table.clone(towerState.awakeningMaterials),
+		},
 	}
 	syncRemote:FireClient(player, snapshot)
+end
+
+local function recordStoryWin(player: Player)
+	BountyProgress.record(player, "boss")
+	FeatProgress.add(player, "storyWin", 1)
 end
 
 local function onChallenge(player: Player, state: Progress, stageIndex: unknown, hard: boolean)
@@ -315,8 +378,7 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 	local firstClear = outcome == "victory" and stageIndex > cleared
 	local rewards = if hard then StorylineConfig.hardRewards(stageIndex) else stage.rewards
 	if outcome == "victory" then
-		BountyProgress.record(player, "boss")
-		FeatProgress.add(player, "storyWin", 1)
+		recordStoryWin(player)
 	else
 		-- Where players get stuck: the value is the stage that beat them.
 		AnalyticsHook.record(player, if hard then "HardLoss" else "StoryLoss", stageIndex)
@@ -360,9 +422,75 @@ local function onMarkEpisodeSeen(player: Player, state: Progress, episodeId: unk
 	sync(player)
 end
 
-local function onAction(player: Player, action: unknown, arg: unknown)
+local function onChallengeTower(player: Player, towerState: TowerProgress, worldId: unknown, stageId: unknown)
+	if typeof(worldId) ~= "string" or typeof(stageId) ~= "string" then
+		return
+	end
+	local world = TowerCampaignConfig.getWorld(worldId)
+	local stage = TowerCampaignConfig.getStage(stageId)
+	if not world or not stage or stage.worldId ~= world.id then
+		return
+	end
+	if not TowerCampaignConfig.isStageUnlocked(towerState, stage.id) then
+		return
+	end
+	local now = os.clock()
+	if now - (lastChallenge[player] or 0) < CHALLENGE_COOLDOWN then
+		return
+	end
+	lastChallenge[player] = now
+	if fighting[player] then
+		return
+	end
+
+	fighting[player] = true
+	local power = teamPower(player)
+	local outcome, rounds = fightSquad(
+		player,
+		stage.globalOrder,
+		`{world.code} Act {stage.actNumber} · {stage.name}`,
+		buildTowerEnemies(stage.id),
+		nil
+	)
+	fighting[player] = nil
+	if not outcome or towerStates[player] ~= towerState then
+		return
+	end
+
+	local firstClear = outcome == "victory" and not towerState.clearedStages[stage.id]
+	local paidRewards: TowerCampaignConfig.Rewards? = nil
+	if outcome == "victory" then
+		recordStoryWin(player)
+		if firstClear then
+			towerState.clearedStages[stage.id] = true
+		end
+		paidRewards = TowerCampaignConfig.getRewardsForClear(stage.id, firstClear)
+		if paidRewards then
+			grantTowerRewards(player, towerState, paidRewards)
+		end
+	end
+
+	local result: StorylineRemotes.Result = {
+		stage = stage.globalOrder,
+		hard = false,
+		outcome = outcome :: StorylineRemotes.Outcome,
+		firstClear = firstClear,
+		rounds = rounds,
+		rewards = nil,
+		teamPower = power,
+		campaign = "tower",
+		worldId = world.id,
+		stageId = stage.id,
+		towerRewards = paidRewards,
+	}
+	resultRemote:FireClient(player, result)
+	sync(player)
+end
+
+local function onAction(player: Player, action: unknown, arg1: unknown, arg2: unknown)
 	local state = states[player]
-	if not state or typeof(action) ~= "string" then
+	local towerState = towerStates[player]
+	if not state or not towerState or typeof(action) ~= "string" then
 		return
 	end
 	local now = os.clock()
@@ -374,11 +502,13 @@ local function onAction(player: Player, action: unknown, arg: unknown)
 	if action == Actions.Sync then
 		sync(player)
 	elseif action == Actions.Challenge then
-		onChallenge(player, state, arg, false)
+		onChallenge(player, state, arg1, false)
 	elseif action == Actions.ChallengeHard then
-		onChallenge(player, state, arg, true)
+		onChallenge(player, state, arg1, true)
 	elseif action == Actions.MarkEpisodeSeen then
-		onMarkEpisodeSeen(player, state, arg)
+		onMarkEpisodeSeen(player, state, arg1)
+	elseif action == Actions.ChallengeTower then
+		onChallengeTower(player, towerState, arg1, arg2)
 	end
 end
 
@@ -386,14 +516,20 @@ end
 
 local function writeProfile(player: Player, profile: PlayerData.Profile)
 	local state = states[player]
-	if not state then
-		return
+	if state then
+		profile.storyline = {
+			highestStage = state.highestStage,
+			hardStage = state.hardStage,
+			seenEpisodes = table.clone(state.seenEpisodes),
+		}
 	end
-	profile.storyline = {
-		highestStage = state.highestStage,
-		hardStage = state.hardStage,
-		seenEpisodes = table.clone(state.seenEpisodes),
-	}
+	local towerState = towerStates[player]
+	if towerState then
+		profile.towerCampaign = {
+			clearedStages = table.clone(towerState.clearedStages),
+			awakeningMaterials = table.clone(towerState.awakeningMaterials),
+		}
+	end
 end
 
 local function onPlayerAdded(player: Player)
@@ -405,6 +541,7 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	states[player] = StorylineConfig.sanitize(profile.storyline)
+	towerStates[player] = TowerCampaignConfig.sanitize(profile.towerCampaign)
 	player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, states[player].highestStage)
 	sync(player)
 end
@@ -412,6 +549,7 @@ end
 local function onPlayerRemoving(player: Player)
 	PlayerData.releaseSection(player, SECTION_NAME)
 	states[player] = nil
+	towerStates[player] = nil
 	lastAction[player] = nil
 	lastChallenge[player] = nil
 	fighting[player] = nil

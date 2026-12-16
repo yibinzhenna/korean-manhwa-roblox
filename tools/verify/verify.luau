@@ -574,6 +574,7 @@ tool("leaderboards", "lune", { "run", "tools/verify/leaderboards.luau" }, lastLi
 tool("redeem", "lune", { "run", "tools/verify/redeem.luau" }, lastLines(2))
 tool("boss rush", "lune", { "run", "tools/verify/bossrush.luau" }, lastLines(2))
 tool("hard mode", "lune", { "run", "tools/verify/hardmode.luau" }, lastLines(2))
+tool("tower campaign", "lune", { "run", "tools/verify/towercampaign.luau" }, lastLines(2))
 tool("duels", "lune", { "run", "tools/verify/duels.luau" }, lastLines(2))
 tool("feats", "lune", { "run", "tools/verify/feats.luau" }, lastLines(2))
 tool("festivals", "lune", { "run", "tools/verify/festivals.luau" }, lastLines(2))
