@@ -1,0 +1,65 @@
+{
+  "artId": "char_0500",
+  "displayName": "Arthur Leywin",
+  "seriesDisplayName": "The Beginning After the End",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/palette-ready.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Create ONE full-body game sprite on a TRUE TRANSPARENT background. Image 1 is the APPROVED Gun Park game sprite: match its exact pixel density, head-to-body ratio, dark stepped charcoal outlines, compact body and angular pixel shading. Image 2 is the approved chibi lineup style sheet: use only for style, NOT its clothing or characters. Image 3 is the CHARACTER/COSTUME reference, not the rendering style. Reinterpret image 3 as the SAME kind of 16-bit chibi pixel sprite as image 1. Native target 128x128 pixels, figure approximately 108 pixels tall, 2.5 heads high, oversized head, compact limbs; render enlarged with crisp square pixel clusters. At most 32 colors total, 3-4 hard-edged shade steps per material, top-left lighting. Absolutely NO antialiasing, soft shading, gradients, airbrush, dither or smooth vector curves. Entire silhouette visible with a generous clear margin. Three-quarter COMBAT IDLE facing to viewer's right, looking right, short bent legs in balanced wide stance. Pixel-dark outline visible on hair, outfit and face. No letters, numbers, lettering, labels, watermark, frame, ground shadow, aura, particles, scenery, checkerboard, props in background, or extra characters. The background must have actual transparent alpha, not a checker pattern. Subject: ARTHUR LEYWIN from The Beginning After the End, academy Disciplinary Committee appearance. Young male with tousled layered AUBURN RED-BROWN hair, side-swept bangs, clear bright AZURE BLUE eyes, pale peach skin, determined brows. Reproduce the black high-collared fitted military uniform with GOLD piping, tiny gold buttons and a looped gold shoulder cord seen in image 3. Black trousers and short black boots, dark brown shoulder/chest harness, small silver belt buckle. A compact pale-silver sword with dark hilt is held in the forward right hand, diagonally upright to the right in a relaxed guard; rear fist bent near his torso. Keep sword fully within canvas and not taller than his hair. Simplify ornaments into clean readable pixel clusters. IMPORTANT: do not include the white animal on his shoulder from image 3; Arthur alone, NO pet. No mask. Do not give him Gun Park's hair, suit, sunglasses or adult face.",
+    "rawSourceFile": "source/generated.png"
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel rendering, proportions and pose reference; used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "repositoryFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://tbate.fandom.com/wiki/Arthur_Leywin"
+    },
+    {
+      "purpose": "Auburn hair, azure eyes, black-and-gold Disciplinary Committee uniform and harness; used as image input. Shoulder companion intentionally omitted.",
+      "url": "https://static.wikia.nocookie.net/thebate/images/7/76/Disciplinary_Committee_Arthur.png/revision/latest?cb=20210223080439"
+    }
+  ],
+  "sourcePreparation": {
+    "tool": "tools/prepare_tbate_sprite_sources.py",
+    "paletteColors": 30,
+    "reason": "Preserve small blue/teal eye and metal accents before the unmodified exporter's 32-color quantization.",
+    "alphaThreshold": 200,
+    "dither": "none"
+  }
+}
