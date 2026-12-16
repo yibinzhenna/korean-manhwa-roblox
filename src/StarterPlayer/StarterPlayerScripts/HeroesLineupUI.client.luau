@@ -2707,12 +2707,16 @@ local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineup
 		FontFace = NUMBERS,
 		TextSize = TS.Small,
 	}, "dark")
+	local path = HeroRoster.getAwakening(hero.id)
+	local reserve = if path and not AwakenUI.isAwakened(hero.id) then path.shardCost else 0
+	local sellable = math.max(0, have - reserve)
 	label(
 		ascend,
 		if goldCost
 			then `{formatNumber(goldCost)} Coins`
-			elseif state and not need then (if have > 0
-				then `Max stars · +{formatNumber(HeroRoster.getShardExchange(hero.id, have))} Coins`
+			elseif state and not need then (if sellable > 0
+				then `Max stars · +{formatNumber(HeroRoster.getShardExchange(hero.id, sellable))} Coins`
+				elseif reserve > 0 then `Max stars · {reserve} for Awakening`
 				else "Max stars")
 			else "",
 		{
