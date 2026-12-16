@@ -1,0 +1,45 @@
+{
+  "artId": "char_0002",
+  "displayName": "Daniel Park",
+  "seriesDisplayName": "Lookism",
+  "approvalStatus": "approved_style_pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Daniel Park in his second-body school-uniform appearance: side-parted black curtain hair, dark eyes, no glasses, navy blazer and trousers, white shirt, navy tie and black shoes. Empty fists in three-quarter right-facing combat guard. Match approved Gun Park sprite and supplied chibi lineup: approximately 2.5-head proportions, stepped dark pixel outlines, restrained 16-bit palette, upper-left light. Transparent background; no text, aura or ground shadow."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved style anchor; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification, two-body context and appearance",
+      "url": "https://lookism.fandom.com/wiki/Daniel_Park"
+    },
+    {
+      "purpose": "Second-body black curtain hair, face, navy blazer, white shirt and tie; used as image input",
+      "url": "https://static.wikia.nocookie.net/lookism/images/a/a9/531_daniel_portrait.png/revision/latest?cb=20261117125936"
+    }
+  ]
+}
