@@ -206,7 +206,10 @@ for id, style in VFX.Styles do
 end
 check(VFX.MAX_ARCS_PER_ACTION <= 5 and VFX.MAX_ACTIVE_EFFECTS <= 18, "webtoon impacts retain the arena budgets")
 check(VFX.duration(VFX.Timing.SLASH_SECONDS, 3) >= 0.09, "3x impacts are still readable")
-equal(VFX.Callouts.crit.glyph, "치명타", "critical hits have a Korean impact caption")
+equal(VFX.Callouts.crit.text, "CRITICAL!", "critical hit caption is English")
+equal(VFX.Callouts.ultimate.text, "FINISHER!", "finisher caption is English")
+equal(VFX.SkillCaptions.boss, "BOSS", "boss caption is English")
+equal(VFX.SkillCaptions.hero, "SKILL", "hero skill caption is English")
 
 -- Damage numbers.
 local normal = Feel.numberStyle("hit", false, false)

@@ -221,7 +221,7 @@ local function techniqueTag(style: Style, from: UDim2)
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
-		Text = `{CombatVFXConfig.Callouts.crit.glyph}  //  {style.technique}`,
+		Text = `{CombatVFXConfig.Callouts.crit.text}  //  {style.technique}`,
 		TextSize = 15,
 		TextColor3 = P.Paper,
 		FontFace = TITLE_FONT,

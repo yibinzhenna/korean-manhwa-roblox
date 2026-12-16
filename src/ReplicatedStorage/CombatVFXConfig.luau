@@ -29,7 +29,6 @@ export type Style = {
 
 export type Callout = {
 	text: string,
-	glyph: string,
 	color: Color3,
 	stroke: Color3,
 }
@@ -134,18 +133,21 @@ CombatVFXConfig.Styles = {
 
 CombatVFXConfig.Callouts = {
 	crit = {
-		text = "CRIT",
-		glyph = "치명타",
+		text = "CRITICAL!",
 		color = CombatVFXConfig.Palette.Signal,
 		stroke = CombatVFXConfig.Palette.Ink,
 	},
 	ultimate = {
-		text = "ULTIMATE",
-		glyph = "필살기",
+		text = "FINISHER!",
 		color = CombatVFXConfig.Palette.Cyan,
 		stroke = CombatVFXConfig.Palette.Ink,
 	},
 } :: { [string]: Callout }
+
+CombatVFXConfig.SkillCaptions = {
+	boss = "BOSS",
+	hero = "SKILL",
+}
 
 CombatVFXConfig.Timing = {
 	SLASH_SECONDS = 0.22,

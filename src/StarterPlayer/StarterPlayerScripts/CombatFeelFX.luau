@@ -885,7 +885,7 @@ function CombatFeelFX.skill(kind: CombatFeel.BannerKind, hanzi: string, english:
 	parts.trim.Color = look.trim
 	parts.inner.Color = look.trim
 	parts.bossSlashes.Visible = kind == "boss"
-	parts.sealGlyph.Text = if kind == "boss" then "보스" else "스킬"
+	parts.sealGlyph.Text = CombatVFXConfig.SkillCaptions[kind]
 	parts.hanzi.Text = hanzi
 	parts.english.Text = english
 	parts.english.TextColor3 = look.english
