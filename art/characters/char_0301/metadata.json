@@ -1,0 +1,46 @@
+{
+  "artId": "char_0301",
+  "displayName": "Yoo Joonghyuk",
+  "seriesDisplayName": "Omniscient Reader's Viewpoint",
+  "approvalStatus": "pending_character_approval",
+  "styleReferencePr": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Yoo Joonghyuk: pale face, messy black curtain bangs, stern dark eyes, black calf-length high-collared coat, black high-neck shirt with silver throat clasp, dark belt with silver buckle, dark trousers and combat boots. One-handed silver-gray sword angled upward to the right outside the head silhouette; other hand a low ready fist. Three-quarter right-facing combat idle, approximately 2.5-head chibi proportions, stepped dark pixel outline, restrained 16-bit shade clusters, upper-left light. Match the approved Gun Park sample and supplied lineup. Transparent background; no text, white coat, armor, sunglasses, aura or ground shadow."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved pixel style sample; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://omniscient-readers-viewpoint.fandom.com/wiki/Yoo_Joonghyuk"
+    },
+    {
+      "purpose": "Webtoon hair, black high-collared coat, silver neck clasp and sword; used as image input",
+      "url": "https://static.wikia.nocookie.net/omniscient-readers-viewpoint/images/4/4b/Yjh_278_webtoon.jpg/revision/latest?cb=20260217100329"
+    }
+  ]
+}
