@@ -15,12 +15,12 @@
       1024,
       1024
     ],
-    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Jasmine Flamesworth with black half-up hair, a green ribbon, red eyes, dark adventurer clothes and twin daggers in a low guard."
+    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Jasmine Flamesworth with black half-up hair, a green ribbon, red eyes, and a dark adventurer outfit with broad shading and simplified seams. Both daggers are held low in a planted three-quarter right-facing guard."
   },
   "sourcePreparation": {
     "rawSourceFile": "source/generated.png",
     "paletteColors": 32,
-    "reason": "Remove the near-white backdrop and the visible backdrop between the hair, forearm and body; preserve eye accents during export.",
+    "reason": "Remove the near-white backdrop, including the gaps around the hair and forearm, preserve red eye accents with a fixed palette, and restore the stepped near-black contour.",
     "alphaThreshold": 200,
     "dither": "none"
   },

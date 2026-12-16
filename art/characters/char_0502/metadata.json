@@ -15,12 +15,12 @@
       1024,
       1024
     ],
-    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Wheat-blonde humanoid Sylvie with black horns, golden eyes, pointed ears and a dark robe; fists raised in a three-quarter combat idle."
+    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Wheat-blonde humanoid Sylvie with dark horns, golden eyes, pointed ears and a dark robe. Use broad curl shapes and a planted three-quarter right-facing guard with raised fists."
   },
   "sourcePreparation": {
     "rawSourceFile": "source/generated.png",
     "paletteColors": 32,
-    "reason": "Remove the border-connected near-white backdrop and preserve eye accents during export.",
+    "reason": "Threshold the source alpha, preserve gold eye accents with a fixed palette, and restore the stepped near-black contour.",
     "alphaThreshold": 200,
     "dither": "none"
   },

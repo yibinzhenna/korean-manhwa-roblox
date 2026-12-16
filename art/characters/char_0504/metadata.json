@@ -15,12 +15,12 @@
       1024,
       1024
     ],
-    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Elijah Knight with black hair, square glasses, green eyes and an earth-toned adventurer coat; one hand raised to conjure stone."
+    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Elijah Knight with dark hair, square glasses, green eyes and an earth-toned adventurer coat. Bend the knees and raise the casting hand in a planted three-quarter right-facing guard, with a small floating stone."
   },
   "sourcePreparation": {
     "rawSourceFile": "source/generated.png",
     "paletteColors": 32,
-    "reason": "Remove the border-connected near-white backdrop and preserve eye accents during export.",
+    "reason": "Threshold the source alpha, preserve green eye accents with a fixed palette, restore the stepped near-black contour, and remove the floating stone from the idle sprite.",
     "alphaThreshold": 200,
     "dither": "none"
   },
