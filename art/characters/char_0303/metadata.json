@@ -10,12 +10,13 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "Pillow",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Black combat bun, piercing eyes and a charcoal-blue suit. Sword raised beside a compact three-quarter right-facing guard."
+    "direction": "Long black high ponytail, charcoal combat suit and drawn sword. Full-body three-quarter right-facing combat idle, approximately 2.5 heads tall, stepped dark pixel outlines, restrained 16-bit palette, upper-left light, transparent background and no text."
   },
   "export": {
     "nativeSize": [
@@ -37,12 +38,16 @@
   },
   "references": [
     {
-      "purpose": "Approved pixel style sample",
+      "purpose": "Approved Gun Park pixel style; used as image input",
       "file": "../char_0001/idle@4x.png",
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
     },
     {
-      "purpose": "Chibi style reference supplied by yibin",
+      "purpose": "Approved roster, including the ORV trio; used as image input",
+      "url": "https://app.devin.ai/attachments/7f78e304-fb05-43aa-807d-5c57d8ff4d56/roster-so-far.png"
+    },
+    {
+      "purpose": "Original chibi style reference supplied by yibin; used as image input",
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {
