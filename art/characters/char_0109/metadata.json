@@ -15,7 +15,7 @@
       1024,
       1024
     ],
-    "direction": "A Hunters Guild porter with an orange headlamp hard hat, work clothes, a large olive pack and a pickaxe. Plant the feet wide, bend the knees and raise the forward fist in a three-quarter right-facing guard. Use the approved Gun Park sprite as the proportion and style reference: stepped near-black outlines, discrete 16-bit shades, upper-left lighting, transparent background and no lettering."
+    "direction": "A Hunters Guild porter with an orange headlamp hard hat, work clothes, a large olive pack and a pickaxe. Plant the feet wide, bend the knees and raise the forward fist in a three-quarter right-facing guard. Use the approved Gun Park sprite as the proportion and style reference: stepped near-black outlines, discrete 16-bit shades, upper-left lighting, transparent background and no lettering. Reduce the head height toward Gun Park's 42% head-to-figure ratio without lowering the forward fist."
   },
   "export": {
     "nativeSize": [
