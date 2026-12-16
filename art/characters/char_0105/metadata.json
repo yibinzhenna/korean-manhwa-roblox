@@ -1,0 +1,52 @@
+{
+  "artId": "char_0105",
+  "displayName": "Woo Jinchul",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Pillow (hand-drawn pixel shapes)",
+    "modelReported": null,
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Center-parted ash-blond hair, dark Association suit and black tie, raised fists in a close guard. Three-quarter right-facing chibi idle, upper-left lighting, dark pixel outlines, transparent background, and no lettering."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sprite",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character appearance or setting reference",
+      "url": "https://sololeveling-anime.net/assets/img/character/c8_main1.png"
+    }
+  ]
+}

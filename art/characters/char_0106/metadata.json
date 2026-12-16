@@ -1,0 +1,60 @@
+{
+  "artId": "char_0106",
+  "displayName": "Yoo Jinho",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Pillow (hand-drawn pixel shapes)",
+    "modelReported": null,
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Boyish custard undercut and grin, white-and-gold raid armor over a burnt-orange undershirt, sword and round shield. Three-quarter right-facing chibi idle, upper-left lighting, dark pixel outlines, transparent background, and no lettering."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sprite",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character appearance or setting reference",
+      "url": "https://sololeveling-anime.net/assets/img/character/c2_main1.png"
+    },
+    {
+      "purpose": "Character appearance or setting reference",
+      "url": "https://displate.com/displate/8690909"
+    },
+    {
+      "purpose": "Character appearance or setting reference",
+      "url": "https://solo-leveling.fandom.com/wiki/Yoo_Jinho"
+    }
+  ]
+}
