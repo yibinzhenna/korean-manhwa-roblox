@@ -1,0 +1,65 @@
+{
+  "artId": "char_0202",
+  "displayName": "Arlo",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Arlo from unOrdinary: wavy golden-blond side-swept hair with a curled forehead lock, angular blue eyes, stern eyebrows, light-blue stud earring, fair warm skin. Open teal Wellston blazer, white shirt, navy necktie, no sweater vest, charcoal trousers and black shoes. Right-facing defensive idle with one open empty palm extended at chest height, other fist near waist. No barrier, aura or weapons.",
+    "styleDirection": "Match the approved Gun Park sprite and supplied lineup: 16-bit pixel art, approximately 2.5 heads tall, dark stepped outlines, three-quarter right-facing combat idle, upper-left light, restrained palette and compact limbs. One isolated full-body character, clear margins and both shoes visible. True transparent background; no antialiasing, gradients, dithering, text, aura, shadow, scenery or extra figures.",
+    "styleImageInputs": [
+      "art/characters/char_0001/idle@4x.png",
+      "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    ]
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved sprite style and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://unordinary.fandom.com/wiki/Arlo"
+    },
+    {
+      "purpose": "Teal school blazer, wavy blond hair, blue eyes and stud earring; image input",
+      "url": "https://static.wikia.nocookie.net/unordinary6344/images/b/bc/Arlo4.png/revision/latest?cb=20210504060837"
+    },
+    {
+      "purpose": "Wavy blond hair, face, blue eyes and stud earring; image input",
+      "url": "https://static.wikia.nocookie.net/unordinary6344/images/4/4b/Unordinary_Arlo.png/revision/latest?cb=20260409065310"
+    }
+  ]
+}
