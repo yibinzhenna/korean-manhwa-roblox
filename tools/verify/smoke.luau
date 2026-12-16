@@ -2562,6 +2562,212 @@ do
 	end
 end
 
+-- Recruit webtoon UI (PR 5): earnable Edict timer, first standard 10x guarantee, separate limited
+-- pity + expired rotation lock, reveal receipt, and StarterDraft bank/reroll/claim receipt.
+do
+	local where = "Recruit webtoon UI"
+	local hallGui = METHODS.FindFirstChild(playerGui, "SummoningHallUI")
+	local draftGui = METHODS.FindFirstChild(playerGui, "StarterDraftUI")
+	local hallSync = remoteNamed("SummoningSync")
+	local hallResult = remoteNamed("SummoningResult")
+	local draftSync = remoteNamed("StarterDraftSync")
+	if not hallGui or not draftGui or not hallSync or not hallResult or not draftSync then
+		fail(where, "SummoningHallUI / StarterDraftUI or recruit remotes missing")
+	else
+		local function find(root: any, name: string): any
+			return METHODS.FindFirstChild(root, name, true)
+		end
+
+		local odds = {
+			base = { Rare = 80, Epic = 16, Legendary = 3.5, Mythic = 0.5 },
+			multiFloor = { Rare = 80, Epic = 16, Legendary = 3.5, Mythic = 0.5 },
+			pity = { Rare = 0, Epic = 0, Legendary = 93, Mythic = 7 },
+			featuredShare = 0.5,
+		}
+		local now = METHODS.GetServerTimeNow()
+		local activeSnap = {
+			edicts = 12,
+			nextEdictIn = 300,
+			pity = 4,
+			pityThreshold = 50,
+			totalPulls = 4,
+			featuredHeroId = "lin_mei",
+			wishHeroId = nil,
+			revision = 1,
+			standard = {
+				id = nil,
+				costPerPull = 1,
+				pity = 4,
+				pityThreshold = 50,
+				pityRarity = "Legendary",
+				multiFloorRarity = "Rare",
+				firstMultiSpread = true,
+				featuredHeroId = "lin_mei",
+				odds = odds,
+			},
+			limited = {
+				id = "limited_test",
+				costPerPull = 1,
+				pity = 17,
+				pityThreshold = 50,
+				pityRarity = "Legendary",
+				multiFloorRarity = "Rare",
+				firstMultiSpread = false,
+				featuredHeroId = "elder_yun",
+				startsAt = now - 3600,
+				endsAt = now + 7200,
+				odds = odds,
+			},
+		}
+
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "SummoningHall")
+		end)
+		ltask.wait(SETTLE)
+
+		local timerLabel = find(hallGui, "NextEdictTimer")
+		local guaranteeText = find(hallGui, "GuaranteeBox")
+		local pityCount = find(hallGui, "PityCount")
+		local limitedTab = find(hallGui, "LimitedTab")
+		local standardTab = find(hallGui, "StandardTab")
+		local rotationStatus = find(hallGui, "RotationStatus")
+		local singleBtn = find(hallGui, "SingleSummon")
+		local multiBtn = find(hallGui, "MultiSummon")
+		local receipt = find(hallGui, "Receipt")
+
+		if
+			not (
+				timerLabel
+				and guaranteeText
+				and pityCount
+				and limitedTab
+				and standardTab
+				and rotationStatus
+				and singleBtn
+				and multiBtn
+				and receipt
+			)
+		then
+			fail(where, "SummoningHallUI missing expected webtoon widgets")
+		else
+			toClient(hallSync, activeSnap)
+			ltask.wait(SETTLE)
+			asClient(function()
+				press(standardTab)
+			end)
+			ltask.wait(SETTLE)
+
+			local gBody = find(guaranteeText, "Body")
+			if not string.find(timerLabel.Text, "Next free Edict", 1, true) then
+				fail(where, `NextEdictTimer did not surface countdown ({timerLabel.Text})`)
+			end
+			if not gBody or not string.find(gBody.Text, "First Standard 10", 1, true) then
+				fail(where, `GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`)
+			end
+			if not string.find(pityCount.Text, "4 / 50", 1, true) then
+				fail(where, `Standard pity mismatch ({pityCount.Text})`)
+			end
+
+			asClient(function()
+				press(limitedTab)
+			end)
+			ltask.wait(SETTLE)
+			if not string.find(pityCount.Text, "17 / 50", 1, true) then
+				fail(where, `Limited pity did not display separately ({pityCount.Text})`)
+			end
+			if not string.find(rotationStatus.Text, "Ends in", 1, true) then
+				fail(where, `Active limited rotation missing expiry countdown ({rotationStatus.Text})`)
+			end
+
+			local expiredSnap = table.clone(activeSnap)
+			expiredSnap.limited = table.clone(activeSnap.limited)
+			expiredSnap.limited.endsAt = now - 60
+			toClient(hallSync, expiredSnap)
+			if not string.find(rotationStatus.Text, "ROTATION ENDED", 1, true) then
+				fail(where, `Expired limited rotation not labelled ({rotationStatus.Text})`)
+			end
+			if singleBtn.Active or multiBtn.Active then
+				fail(where, "Expired limited rotation left summon buttons active")
+			end
+
+			toClient(hallSync, activeSnap)
+			asClient(function()
+				press(standardTab)
+				METHODS.SetAttribute(player, "ReduceMotion", true)
+			end)
+			toClient(hallResult, {
+				count = 1,
+				pulls = { { heroId = "lin_mei", rarity = "Rare", isNew = true, shardsGained = 0, fromPity = false } },
+			})
+			ltask.wait(SETTLE)
+			if
+				not string.find(receipt.Text, "Standard Banner", 1, true)
+				or not string.find(receipt.Text, "Pity", 1, true)
+			then
+				fail(where, `Post-pull receipt missing expected summary ({receipt.Text})`)
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", nil)
+			end)
+		end
+
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "StarterDraft")
+		end)
+		ltask.wait(SETTLE)
+		toClient(draftSync, {
+			status = "pending",
+			current = "lin_mei",
+			banked = "elder_yun",
+			rerollsUsed = 1,
+			rerollsLeft = 4,
+			maxRerolls = 5,
+			claimedHeroId = "",
+			autoOpen = false,
+		})
+		ltask.wait(SETTLE)
+
+		local rerollsLeft = find(draftGui, "RerollsLeft")
+		local claimCurrent = find(draftGui, "ClaimCurrent")
+		local claimBanked = find(draftGui, "ClaimBanked")
+		local bankBtn = find(draftGui, "BankButton")
+		local skipDraft = find(draftGui, "SkipDraft")
+		local draftRules = find(draftGui, "DraftRules")
+		if not (rerollsLeft and claimCurrent and claimBanked and bankBtn and skipDraft and draftRules) then
+			fail(where, "StarterDraftUI missing expected webtoon widgets")
+		else
+			if not string.find(rerollsLeft.Text, "4 / 5", 1, true) then
+				fail(where, `StarterDraft rerolls counter mismatch ({rerollsLeft.Text})`)
+			end
+			if not claimCurrent.Active or not claimBanked.Active or not bankBtn.Active then
+				fail(where, "StarterDraft bank/claim buttons should be active with distinct current & banked heroes")
+			end
+
+			toClient(draftSync, {
+				status = "claimed",
+				current = "",
+				banked = "",
+				rerollsUsed = 1,
+				rerollsLeft = 4,
+				maxRerolls = 5,
+				claimedHeroId = "elder_yun",
+				claimed = { heroId = "elder_yun", isNew = true, shardsGained = 0 },
+				autoOpen = false,
+			})
+			ltask.wait(SETTLE)
+			local rulesBody = find(draftRules, "Body")
+			if not rulesBody or not string.find(rulesBody.Text, "Claimed", 1, true) or skipDraft.Text ~= "Done" then
+				fail(where, "StarterDraft did not retain post-claim receipt state")
+			end
+		end
+
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
+	end
+end
+
 local battleStart, battleAction = remoteNamed("BattleStart"), remoteNamed("BattleAction")
 if not battleStart or not battleAction then
 	fail("combat fx", "BattleStart / BattleAction remotes not found")

@@ -467,14 +467,15 @@ define("StarterDraft", function(): Entry
 	local epicRate = num(StarterDraftConfig.Rates.Epic or 0)
 	local legendaryRate = num(StarterDraftConfig.Rates.Legendary or 0)
 	return {
-		title = "Starter Draft",
-		what = "A one-time free recruit draft to welcome a standard hero to your sect.",
+		title = "Starter Recruit Draft",
+		what = "A one-time free recruit draft to add one standard hero to your squad.",
 		how = {
-			`You get up to {num(maxRerolls)} free rerolls ({epicRate}% Epic, {legendaryRate}% Legendary) and keep one hero.`,
-			"Press Bank Alternate to save your current roll as a backup while you reroll.",
-			"Free rerolls spend no Recruitment Edicts and do not touch Summoning Hall pity.",
+			`Roll up to {num(maxRerolls)} free rerolls ({epicRate}% Epic, {legendaryRate}% Legendary) and claim one hero.`,
+			"Tap Bank Alternate to save your current roll as a backup while you keep rerolling.",
+			"Free rerolls cost 0 Edicts, use no paid currency, and never change Recruitment Hall pity.",
+			"Claim either your current roll or banked alternate whenever you are ready.",
 		},
-		tip = "Bank a hero you like before rerolling so you can always recruit either your current roll or your saved alternate.",
+		tip = "Bank a strong roll before rerolling so you never lose a hero you want to claim.",
 	}
 end)
 
@@ -488,21 +489,21 @@ define("SummoningHall", function(): Entry
 	local highest = HeroRoster.RarityOrder[#HeroRoster.RarityOrder]
 	local pity = SummoningConfig.PITY_THRESHOLD
 	return {
-		title = "Summoning Hall",
-		what = "Spend Recruitment Edicts here to call new heroes to your side.",
+		title = "Recruitment Hall",
+		what = "Spend earned Recruitment Edicts to recruit heroes on Standard or Limited banners.",
 		how = {
-			`Each summon: {table.concat(rates, ", ")}. Each week one favoured hero answers {percent(
-				SummoningConfig.FEATURED_SHARE
-			)} of the summons of their rarity.`,
-			`A {num(SummoningConfig.MULTI_COUNT)}x summon always brings at least one {SummoningConfig.MULTI_FLOOR_RARITY} or better.`,
-			`After {num(pity - 1)} summons with no {SummoningConfig.PITY_MIN_RARITY}, summon {num(pity)} is sure to be {SummoningConfig.PITY_MIN_RARITY} or better. Tap Destined hero to choose which {SummoningConfig.PITY_MIN_RARITY} that summon brings.`,
-			`A hero you already own becomes shards for Star Up: {num(SummoningConfig.getDuplicateShards(lowest))} to {num(
+			`Base rates: {table.concat(rates, ", ")}. Featured hero takes {percent(SummoningConfig.FEATURED_SHARE)} on Standard or {percent(
+				SummoningConfig.LIMITED_FEATURED_SHARE
+			)} on Limited.`,
+			`Every {num(SummoningConfig.MULTI_COUNT)}x pull guarantees {SummoningConfig.MULTI_FLOOR_RARITY}+. Your first Standard 10x gives 10 distinct heroes with {SummoningConfig.PITY_MIN_RARITY}+.`,
+			`Pity guarantees {SummoningConfig.PITY_MIN_RARITY}+ by pull {num(pity)}. Limited pity is separate, carries across rotations, and locks when a rotation ends.`,
+			`Duplicates grant {num(SummoningConfig.getDuplicateShards(lowest))}-{num(
 				SummoningConfig.getDuplicateShards(highest)
-			)}, more for rarer heroes. Shards of a {num(HeroRoster.MAX_STARS)}-star hero exchange for Coins in Heroes.`,
+			)} shards for Star Up. Tap Wish Target on Standard to pick your pity {SummoningConfig.PITY_MIN_RARITY}.`,
 		},
-		tip = `Edicts come back by themselves: 1 every {minutes(SummoningConfig.EDICT_INTERVAL)}, until you hold {num(
+		tip = `Earn 1 free Edict every {minutes(SummoningConfig.EDICT_INTERVAL)} up to {num(
 			SummoningConfig.ACCRUAL_CAP
-		)}.`,
+		)}, plus more from play.`,
 	}
 end)
 

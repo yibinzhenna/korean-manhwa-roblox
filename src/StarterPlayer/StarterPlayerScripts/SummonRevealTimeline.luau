@@ -48,4 +48,16 @@ function Timeline.summary<T>(pulls: { T }, reward: (T) -> (boolean, number)): st
 		else "shards"}`
 end
 
+function Timeline.receipt(
+	bannerName: string,
+	cost: number,
+	edictsLeft: number,
+	pity: number,
+	pityThreshold: number,
+	pityScope: string
+): string
+	local unit = if cost == 1 then "Edict" else "Edicts"
+	return `{bannerName} · {cost} {unit} spent · {edictsLeft} left · {pityScope} Pity {pity}/{pityThreshold}`
+end
+
 return Timeline

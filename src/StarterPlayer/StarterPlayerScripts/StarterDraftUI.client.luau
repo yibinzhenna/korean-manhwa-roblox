@@ -1,9 +1,10 @@
 --!strict
 
--- One-time Starter Recruit Draft panel: parchment-and-lacquer comparison of the player's current
--- candidate and optional banked alternate, with bounded free rerolls.
+-- One-time Starter Recruit Draft panel: high-contrast Korean webtoon comparison of the player's
+-- current roll and optional banked alternate, with bounded free rerolls, explicit claim, and
+-- post-claim receipt retention.
 -- Display only: every action goes to StarterDraftAction; StarterDraftSync is the truth.
--- Opens via PanelRouter ("StarterDraft") after Elder Shen's welcome scroll or on rejoin while pending.
+-- Opens via PanelRouter ("StarterDraft") after the intro or on rejoin while pending.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,13 +15,13 @@ local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local StarterDraftConfig = require(ReplicatedStorage.Shared.StarterDraftConfig)
 local StarterDraftRemotes = require(ReplicatedStorage.Shared.StarterDraftRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = StarterDraftRemotes.Snapshot
 type Notice = StarterDraftRemotes.Notice
@@ -31,31 +32,16 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local Actions = StarterDraftRemotes.Actions
 local PANEL_NAME = StarterDraftRemotes.PANEL_NAME
 
-local C = {
-	Parchment = UITheme.Colors.Parchment,
-	ParchmentDeep = UITheme.Colors.ParchmentDeep,
-	ParchmentShade = UITheme.Colors.ParchmentShade,
-	Lacquer = UITheme.Colors.LacquerLight,
-	LacquerDeep = UITheme.Colors.Lacquer,
-	Gold = UITheme.Colors.Gold,
-	GoldPale = UITheme.Colors.GoldPale,
-	Ink = UITheme.Colors.Ink,
-	InkSoft = UITheme.Colors.InkSoft,
-	Seal = UITheme.Colors.Cinnabar,
-	Cream = UITheme.Colors.Text,
-	Error = Color3.fromRGB(168, 44, 34),
-}
-
-local SERIF_BOLD = UITheme.Faces.Title
-local SANS = UITheme.Faces.Body
-local SANS_BOLD = UITheme.Faces.Button
-local NUMBERS = UITheme.Faces.Numbers
+local WColors = UITheme.Webtoon.Colors
+local WFaces = UITheme.Webtoon.Faces
+local WSizes = UITheme.Webtoon.Sizes
+local WText = UITheme.Webtoon.TextSize
 
 local PANEL_SIZE = Vector2.new(860, 560)
 local HEADER_HEIGHT = 54
-local FOOTER_HEIGHT = 68
-local CARD_GAP = 16
-local MARGIN = 20
+local FOOTER_HEIGHT = 70
+local CARD_GAP = 14
+local MARGIN = 18
 
 local actionRemote: RemoteEvent? = nil
 local snapshot: Snapshot? = nil
@@ -79,19 +65,6 @@ local function new(className: string, props: { [string]: any }?, parent: Instanc
 	return instance
 end
 
-local function corner(parent: Instance, radius: number)
-	new("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
-end
-
-local function border(parent: Instance, color: Color3, thickness: number, transparency: number?): UIStroke
-	return new("UIStroke", {
-		Color = color,
-		Thickness = thickness,
-		Transparency = transparency or 0,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	}, parent)
-end
-
 local function frame(parent: Instance, props: { [string]: any }): Frame
 	local f: Frame = new("Frame", { BorderSizePixel = 0 }, nil)
 	for key, value in props do
@@ -105,9 +78,9 @@ local function label(parent: Instance, text: string, props: { [string]: any }?):
 	local l: TextLabel = new("TextLabel", {
 		BackgroundTransparency = 1,
 		Text = text,
-		FontFace = SANS,
-		TextSize = 15,
-		TextColor3 = C.Ink,
+		FontFace = WFaces.Dialogue,
+		TextSize = WText.Caption,
+		TextColor3 = WColors.Ink,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextWrapped = true,
@@ -122,28 +95,43 @@ local function label(parent: Instance, text: string, props: { [string]: any }?):
 	return l
 end
 
-local function makeButton(parent: Instance, text: string, color: Color3, onClick: () -> ()): TextButton
+local function makeButton(parent: Instance, text: string, surface: WebtoonPanel.Surface, onClick: () -> ()): TextButton
 	local button: TextButton = new("TextButton", {
 		Text = text,
-		FontFace = SANS_BOLD,
-		TextSize = 15,
-		TextColor3 = C.Cream,
-		BackgroundColor3 = color,
-		AutoButtonColor = true,
 		Selectable = true,
-		BorderSizePixel = 0,
+		TextWrapped = true,
 	}, parent)
-	MurimFrame.button(button)
+	WebtoonPanel.button(button, {
+		surface = surface,
+		text = text,
+		textSize = WText.Caption,
+		minTouch = false,
+	})
 	button.Activated:Connect(onClick)
 	return button
 end
 
-local function setButtonEnabled(button: TextButton, enabled: boolean, activeColor: Color3)
+local function setButtonEnabled(button: TextButton, enabled: boolean, activeSurface: WebtoonPanel.Surface)
 	button.Active = enabled
 	button.Selectable = enabled
 	button.AutoButtonColor = enabled
-	button.BackgroundColor3 = if enabled then activeColor else C.ParchmentShade
-	button.TextColor3 = if enabled then C.Cream else C.InkSoft
+	if enabled then
+		WebtoonPanel.dress(button, {
+			surface = activeSurface,
+			borderThickness = WSizes.Border,
+			borderColor = if activeSurface == "dark" then WColors.BorderLight else WColors.Border,
+		})
+		button.TextColor3 = UITheme.webtoonTextOn(activeSurface)
+		button.BackgroundTransparency = 0
+	else
+		WebtoonPanel.dress(button, {
+			surface = "dark",
+			borderThickness = 2,
+			borderColor = WColors.InkMuted,
+		})
+		button.TextColor3 = WColors.TextLightMuted
+		button.BackgroundTransparency = 0.38
+	end
 end
 
 local function send(action: string, ...: any)
@@ -171,55 +159,59 @@ local panel = frame(screenGui, {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y),
-	BackgroundColor3 = C.Parchment,
 	Active = true,
 	ZIndex = 2,
 })
-corner(panel, 4)
-border(panel, C.Lacquer, 3)
-MurimFrame.dress(panel, { rollers = false })
+WebtoonPanel.dress(panel, {
+	surface = "dark",
+	borderThickness = WSizes.BorderHeavy,
+	borderColor = WColors.BorderLight,
+	radius = WSizes.CornerRadius,
+})
+panel.BackgroundColor3 = WColors.Page
 local panelScale: UIScale = new("UIScale", {}, panel)
 
 local header = frame(panel, {
 	Name = "Header",
 	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = C.Lacquer,
+	BackgroundColor3 = WColors.CaptionBg,
 	ZIndex = 5,
 })
-MurimFrame.plaque(header)
 frame(header, {
-	Position = UDim2.new(0, 0, 1, -2),
-	Size = UDim2.new(1, 0, 0, 2),
-	BackgroundColor3 = C.Gold,
+	Name = "ImpactStripe",
+	Size = UDim2.new(0, 6, 1, 0),
+	BackgroundColor3 = WColors.Impact,
 	ZIndex = 6,
 })
-local titleLabel = label(header, "選才帖   STARTER RECRUIT DRAFT", {
+frame(header, {
+	Position = UDim2.new(0, 0, 1, -3),
+	Size = UDim2.new(1, 0, 0, 3),
+	BackgroundColor3 = WColors.CaptionAccent,
+	ZIndex = 6,
+})
+label(header, "STARTER RECRUIT DRAFT", {
+	Name = "Title",
 	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = SERIF_BOLD,
+	FontFace = WFaces.Heading,
 	TextSize = 22,
-	TextColor3 = C.GoldPale,
+	TextColor3 = WColors.TextLight,
 	ZIndex = 6,
 })
-new("UIStroke", {
-	Color = C.LacquerDeep,
-	Thickness = 1.5,
-	ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
-}, titleLabel)
 
 local closeButton: TextButton = new("TextButton", {
 	Name = "Close",
 	Text = UITheme.Glyphs.Close,
-	FontFace = SANS_BOLD,
-	TextSize = 18,
-	TextColor3 = C.GoldPale,
-	BackgroundColor3 = C.LacquerDeep,
-	AutoButtonColor = true,
 	Selectable = true,
 	Size = UDim2.fromOffset(36, 36),
 	Position = UDim2.new(1, -46, 0, 9),
 	ZIndex = 7,
 }, header)
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, {
+	surface = "dark",
+	text = UITheme.Glyphs.Close,
+	textSize = WText.Button,
+	minTouch = false,
+})
 InfoTip.attachBeside(closeButton, "StarterDraft")
 
 local body = frame(panel, {
@@ -230,25 +222,29 @@ local body = frame(panel, {
 	ZIndex = 3,
 })
 
-local introLabel = label(
-	body,
-	"Choose one standard hero to join your sect. Bank a favorite before using your free rerolls — no Edicts or pity spent.",
-	{
-		Name = "Subtitle",
-		Position = UDim2.fromOffset(MARGIN, 10),
-		Size = UDim2.new(1, -MARGIN * 2, 0, 34),
-		TextSize = 15,
-		TextColor3 = C.InkSoft,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 4,
-	}
-)
+local EPIC_RATE = StarterDraftConfig.Rates.Epic or 0
+local LEGENDARY_RATE = StarterDraftConfig.Rates.Legendary or 0
+local DEFAULT_RULES_TEXT =
+	`One-time free draft ({EPIC_RATE}% Epic / {LEGENDARY_RATE}% Legendary). Bank a backup before rerolling — 0 Edicts spent, Hall pity untouched.`
+
+local rulesBox = WebtoonPanel.caption(body, {
+	name = "DraftRules",
+	tag = "ONE-TIME FREE RECRUIT DRAFT",
+	text = DEFAULT_RULES_TEXT,
+	surface = "caption",
+	accentColor = WColors.CaptionAccent,
+	position = UDim2.fromOffset(MARGIN, 10),
+	size = UDim2.new(1, -MARGIN * 2, 0, 62),
+	zIndex = 4,
+	textSize = WText.Caption,
+})
 
 -- Hero comparison cards ---------------------------------------------------------------------------
 
 type CardRefs = {
 	root: Frame,
 	accent: UIStroke,
+	strip: Frame,
 	slotTag: TextLabel,
 	portraitBox: Frame,
 	rarityTag: TextLabel,
@@ -262,106 +258,127 @@ type CardRefs = {
 	figure: GuiObject?,
 }
 
-local function buildCard(name: string, tagText: string, includeBank: boolean, slot: StarterDraftConfig.Slot): CardRefs
-	local root = frame(body, {
-		Name = name,
-		BackgroundColor3 = C.ParchmentDeep,
-		ZIndex = 4,
+local function buildCard(
+	name: string,
+	tagText: string,
+	stripColor: Color3,
+	includeBank: boolean,
+	slot: StarterDraftConfig.Slot
+): CardRefs
+	local root = WebtoonPanel.frame(body, {
+		name = name,
+		surface = "paper" :: WebtoonPanel.Surface,
+		borderThickness = WSizes.BorderHeavy,
+		zIndex = 4,
 	})
-	corner(root, 6)
-	local accent = border(root, C.Gold, 2, 0.2)
+	local accent = WebtoonPanel.dress(root, {
+		surface = "paper",
+		borderThickness = WSizes.BorderHeavy,
+	})
 
-	local slotTag = label(root, tagText, {
-		Name = "SlotTag",
-		Position = UDim2.fromOffset(14, 10),
-		Size = UDim2.new(0.55, 0, 0, 22),
-		FontFace = SANS_BOLD,
-		TextSize = 15,
-		TextColor3 = C.InkSoft,
+	local strip = frame(root, {
+		Name = "Strip",
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundColor3 = stripColor,
 		ZIndex = 5,
 	})
 
-	local rarityTag = label(root, "", {
+	local slotTag = label(strip, tagText, {
+		Name = "SlotTag",
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(0.62, -12, 1, 0),
+		FontFace = WFaces.Caption,
+		TextSize = WText.Tag,
+		TextColor3 = WColors.TextLight,
+		ZIndex = 6,
+	})
+
+	local rarityTag = label(strip, "", {
 		Name = "Rarity",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 10),
-		Size = UDim2.fromOffset(110, 22),
-		FontFace = SANS_BOLD,
-		TextSize = 15,
+		Position = UDim2.new(1, -12, 0, 0),
+		Size = UDim2.fromOffset(118, 30),
+		FontFace = WFaces.Action,
+		TextSize = WText.Tag,
+		TextColor3 = WColors.CaptionAccent,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		ZIndex = 5,
+		ZIndex = 6,
 	})
 
 	local portraitBox = frame(root, {
 		Name = "Portrait",
-		Position = UDim2.fromOffset(14, 40),
-		Size = UDim2.fromOffset(116, 132),
-		BackgroundColor3 = C.Parchment,
+		Position = UDim2.fromOffset(14, 42),
+		Size = UDim2.fromOffset(114, 126),
+		BackgroundColor3 = WColors.PanelPaperShade,
 		ClipsDescendants = true,
 		ZIndex = 5,
 	})
-	corner(portraitBox, 6)
-	border(portraitBox, C.Gold, 1.5, 0.35)
+	new("UIStroke", {
+		Color = WColors.Border,
+		Thickness = 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Miter,
+	}, portraitBox)
 
 	local nameLabel = label(root, "", {
 		Name = "HeroName",
-		Position = UDim2.fromOffset(142, 40),
-		Size = UDim2.new(1, -156, 0, 28),
-		FontFace = SERIF_BOLD,
+		Position = UDim2.fromOffset(140, 42),
+		Size = UDim2.new(1, -154, 0, 28),
+		FontFace = WFaces.Heading,
 		TextSize = 20,
-		TextColor3 = C.Ink,
+		TextColor3 = WColors.Ink,
 		ZIndex = 5,
 	})
 
 	local metaLabel = label(root, "", {
 		Name = "Meta",
-		Position = UDim2.fromOffset(142, 70),
-		Size = UDim2.new(1, -156, 0, 24),
-		TextSize = 15,
-		TextColor3 = C.InkSoft,
+		Position = UDim2.fromOffset(140, 72),
+		Size = UDim2.new(1, -154, 0, 24),
+		FontFace = WFaces.Caption,
+		TextSize = WText.Caption,
+		TextColor3 = WColors.InkMuted,
 		ZIndex = 5,
 	})
 
 	local statsLabel = label(root, "", {
 		Name = "Stats",
-		Position = UDim2.fromOffset(142, 98),
-		Size = UDim2.new(1, -156, 0, 44),
-		FontFace = NUMBERS,
-		TextSize = 15,
-		TextColor3 = C.Ink,
+		Position = UDim2.fromOffset(140, 100),
+		Size = UDim2.new(1, -154, 0, 44),
+		FontFace = WFaces.Action,
+		TextSize = WText.Caption,
+		TextColor3 = WColors.Ink,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 5,
 	})
 
 	local skillLabel = label(root, "", {
 		Name = "Skill",
-		Position = UDim2.fromOffset(14, 182),
-		Size = UDim2.new(1, -28, 0, 86),
-		TextSize = 15,
-		TextColor3 = C.Ink,
+		Position = UDim2.fromOffset(14, 178),
+		Size = UDim2.new(1, -28, 0, 88),
+		FontFace = WFaces.Dialogue,
+		TextSize = WText.Caption,
+		TextColor3 = WColors.Ink,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 5,
 	})
 
-	local emptyLabel = label(
-		root,
-		"No alternate saved yet.\n\nPress Bank Alternate on the left to save a strong recruit here as your backup before rerolling.",
-		{
+	local emptyLabel =
+		label(root, "NO BACKUP BANKED\n\nTap Bank Alternate on the left to save a strong roll here before rerolling.", {
 			Name = "EmptyHint",
 			Position = UDim2.fromOffset(20, 56),
 			Size = UDim2.new(1, -40, 1, -124),
-			TextSize = 15,
-			TextColor3 = C.InkSoft,
+			FontFace = WFaces.Dialogue,
+			TextSize = WText.Caption,
+			TextColor3 = WColors.InkMuted,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			Visible = false,
 			ZIndex = 5,
-		}
-	)
+		})
 
 	local bankButton: TextButton? = nil
 	if includeBank then
-		local btn = makeButton(root, "Bank Alternate", C.Lacquer, function()
+		local btn = makeButton(root, "Bank Alternate", "system", function()
 			send(Actions.Bank)
 		end)
 		btn.Name = "BankButton"
@@ -369,8 +386,8 @@ local function buildCard(name: string, tagText: string, includeBank: boolean, sl
 		bankButton = btn
 	end
 
-	local claimLabel = if slot == "current" then "Recruit Hero" else "Recruit Saved"
-	local claimButton = makeButton(root, claimLabel, C.Seal, function()
+	local claimLabel = if slot == "current" then "Claim Current" else "Claim Banked"
+	local claimButton = makeButton(root, claimLabel, "impact", function()
 		send(Actions.Claim, slot)
 	end)
 	claimButton.Name = if slot == "current" then "ClaimCurrent" else "ClaimBanked"
@@ -379,6 +396,7 @@ local function buildCard(name: string, tagText: string, includeBank: boolean, sl
 	return {
 		root = root,
 		accent = accent,
+		strip = strip,
 		slotTag = slotTag,
 		portraitBox = portraitBox,
 		rarityTag = rarityTag,
@@ -393,40 +411,48 @@ local function buildCard(name: string, tagText: string, includeBank: boolean, sl
 	}
 end
 
-local currentCard = buildCard("CurrentCard", "CURRENT CANDIDATE", true, "current")
-local bankedCard = buildCard("BankedCard", "SAVED ALTERNATE", false, "banked")
+local currentCard = buildCard("CurrentCard", "CURRENT ROLL", WColors.CaptionBg, true, "current")
+local bankedCard = buildCard("BankedCard", "BANKED ALTERNATE", WColors.SystemCyanDeep, false, "banked")
 
 -- Footer controls ---------------------------------------------------------------------------------
 
-local footer = frame(body, {
-	Name = "Footer",
-	BackgroundTransparency = 1,
-	ZIndex = 4,
+local footer = WebtoonPanel.frame(body, {
+	name = "Footer",
+	surface = "caption" :: WebtoonPanel.Surface,
+	borderThickness = 2,
+	borderColor = WColors.BorderLight,
+	zIndex = 4,
 })
 
 local rerollsLabel =
 	label(footer, `Free Rerolls Left: {StarterDraftConfig.MAX_REROLLS} / {StarterDraftConfig.MAX_REROLLS}`, {
 		Name = "RerollsLeft",
-		FontFace = NUMBERS,
-		TextSize = 15,
-		TextColor3 = C.Ink,
+		FontFace = WFaces.Action,
+		TextSize = WText.Caption,
+		TextColor3 = WColors.CaptionAccent,
 		ZIndex = 5,
 	})
 
 local noticeLabel = label(footer, "", {
 	Name = "Notice",
-	TextSize = 15,
-	TextColor3 = C.InkSoft,
+	FontFace = WFaces.Caption,
+	TextSize = WText.Caption,
+	TextColor3 = WColors.TextLightMuted,
 	ZIndex = 5,
 })
 
-local rerollButton = makeButton(footer, "Free Reroll", C.Lacquer, function()
+local rerollButton = makeButton(footer, "Free Reroll", "system", function()
 	send(Actions.Reroll)
 end)
 rerollButton.Name = "RerollButton"
 rerollButton.ZIndex = 6
 
-local skipButton = makeButton(footer, "Skip Draft", C.LacquerDeep, function()
+local skipButton = makeButton(footer, "Skip Draft", "dark", function()
+	local state = snapshot
+	if state and state.status ~= "pending" then
+		PanelRouter.close(PANEL_NAME)
+		return
+	end
 	send(Actions.Skip)
 end)
 skipButton.Name = "SkipDraft"
@@ -452,11 +478,11 @@ local function populateCard(card: CardRefs, heroId: string, canClaim: boolean, c
 	if hero then
 		local rarity = HeroRoster.Rarities[hero.rarity]
 		local faction = HeroRoster.Factions[hero.faction]
-		local accentColor = if rarity then rarity.color else C.Gold
+		local accentColor = if rarity then rarity.color else WColors.CaptionAccent
 		card.accent.Color = accentColor
-		card.rarityTag.Text = if rarity then string.upper(rarity.label) else hero.rarity
-		card.rarityTag.TextColor3 = accentColor
-		card.nameLabel.Text = `{hero.name}  {hero.chineseName}`
+		card.rarityTag.Text = if rarity then string.upper(rarity.label) else string.upper(hero.rarity)
+		card.rarityTag.TextColor3 = WColors.CaptionAccent
+		card.nameLabel.Text = hero.name
 		card.metaLabel.Text = `{if faction then faction.name else hero.faction}  ·  {hero.roles}`
 		local stats = HeroRoster.computeStats(hero.id, 1, 1)
 		card.statsLabel.Text = `ATK {stats.ATK}   HP {stats.HP}\nDEF {stats.DEF}   SPD {stats.SPD}`
@@ -469,30 +495,31 @@ local function populateCard(card: CardRefs, heroId: string, canClaim: boolean, c
 			parent = card.portraitBox :: Instance,
 		})
 	else
-		card.accent.Color = C.Gold
+		card.accent.Color = WColors.Border
 	end
 
 	if card.bankButton then
-		setButtonEnabled(card.bankButton, canBank and not pending, C.Lacquer)
+		setButtonEnabled(card.bankButton, canBank and not pending, "system")
 		card.bankButton.Text = if snapshot
+				and snapshot.status == "pending"
 				and snapshot.current ~= ""
 				and snapshot.current == snapshot.banked
-			then "Saved"
+			then "Banked"
 			else "Bank Alternate"
 	end
-	setButtonEnabled(card.claimButton, hasHero and canClaim and not pending, C.Seal)
+	setButtonEnabled(card.claimButton, hasHero and canClaim and not pending, "impact")
 end
 
 local function layoutCardButtons(card: CardRefs, buttonHeight: number)
-	local pad = 14
+	local pad = 12
 	local y = -pad
 	if card.bankButton then
 		card.bankButton.AnchorPoint = Vector2.new(0, 1)
 		card.bankButton.Position = UDim2.new(0, pad, 1, y)
-		card.bankButton.Size = UDim2.new(0.46, -pad, 0, buttonHeight)
+		card.bankButton.Size = UDim2.new(0.47, -pad, 0, buttonHeight)
 		card.claimButton.AnchorPoint = Vector2.new(1, 1)
 		card.claimButton.Position = UDim2.new(1, -pad, 1, y)
-		card.claimButton.Size = UDim2.new(0.50, -pad, 0, buttonHeight)
+		card.claimButton.Size = UDim2.new(0.49, -pad, 0, buttonHeight)
 	else
 		card.claimButton.AnchorPoint = Vector2.new(0.5, 1)
 		card.claimButton.Position = UDim2.new(0.5, 0, 1, y)
@@ -503,36 +530,107 @@ end
 local function render()
 	local state = snapshot
 	if not state then
+		currentCard.slotTag.Text = "CURRENT ROLL"
+		bankedCard.slotTag.Text = "BANKED ALTERNATE"
 		populateCard(currentCard, "", false, false)
 		populateCard(bankedCard, "", false, false)
 		rerollsLabel.Text = `Free Rerolls Left: {StarterDraftConfig.MAX_REROLLS} / {StarterDraftConfig.MAX_REROLLS}`
-		setButtonEnabled(rerollButton, false, C.Lacquer)
-		setButtonEnabled(skipButton, false, C.LacquerDeep)
+		rerollButton.Text = `Free Reroll ({StarterDraftConfig.MAX_REROLLS})`
+		skipButton.Text = "Skip Draft"
+		setButtonEnabled(rerollButton, false, "system")
+		setButtonEnabled(skipButton, false, "dark")
 		noticeLabel.Text = "Loading starter recruit draft..."
-		noticeLabel.TextColor3 = C.InkSoft
+		noticeLabel.TextColor3 = WColors.TextLightMuted
 		return
 	end
 
 	local isPending = state.status == "pending"
 	local canBank = isPending and state.current ~= "" and state.current ~= state.banked
 	local canReroll = isPending and state.current ~= "" and state.rerollsLeft > 0
+
+	if state.status == "claimed" then
+		local claimedHero = HeroRoster.getHero(state.claimedHeroId)
+		local heroName = if claimedHero then claimedHero.name else state.claimedHeroId
+		local outcome = if state.claimed and not state.claimed.isNew
+			then `+{state.claimed.shardsGained} shards`
+			else "New recruit"
+		if rulesBox.tag then
+			rulesBox.tag.Text = "DRAFT COMPLETE · RECEIPT"
+			rulesBox.tag.TextColor3 = WColors.CaptionAccent
+			rulesBox.accent.BackgroundColor3 = WColors.CaptionAccent
+		end
+		rulesBox.text.Text =
+			`Claimed {heroName} ({outcome}) · Rerolls used: {state.rerollsUsed} / {state.maxRerolls} · 0 Edicts spent.`
+		currentCard.slotTag.Text = "CLAIMED RECRUIT"
+		bankedCard.slotTag.Text = "BANKED ALTERNATE"
+		populateCard(currentCard, state.claimedHeroId, false, false)
+		populateCard(bankedCard, "", false, false)
+		bankedCard.emptyLabel.Text = `DRAFT CLAIMED\n\n{heroName} is now on your roster.\nTap Done below to return.`
+		currentCard.claimButton.Text = "Claimed"
+		rerollsLabel.Text = `Draft Claimed · Rerolls Used: {state.rerollsUsed} / {state.maxRerolls}`
+		rerollButton.Text = "Draft Complete"
+		skipButton.Text = "Done"
+		setButtonEnabled(rerollButton, false, "system")
+		setButtonEnabled(skipButton, true, "impact")
+		noticeLabel.Text = `{heroName} ({outcome}) added to your roster.`
+		noticeLabel.TextColor3 = WColors.TextLight
+		return
+	elseif state.status == "skipped" then
+		if rulesBox.tag then
+			rulesBox.tag.Text = "STARTER DRAFT SKIPPED"
+			rulesBox.tag.TextColor3 = WColors.TextLightMuted
+			rulesBox.accent.BackgroundColor3 = WColors.TextLightMuted
+		end
+		rulesBox.text.Text =
+			`Starter Draft dismissed · Free rerolls used: {state.rerollsUsed} / {state.maxRerolls} · 0 Edicts spent.`
+		currentCard.slotTag.Text = "CURRENT ROLL"
+		bankedCard.slotTag.Text = "BANKED ALTERNATE"
+		populateCard(currentCard, "", false, false)
+		populateCard(bankedCard, "", false, false)
+		rerollsLabel.Text = `Draft Skipped · Rerolls Used: {state.rerollsUsed} / {state.maxRerolls}`
+		rerollButton.Text = "Draft Closed"
+		skipButton.Text = "Close"
+		setButtonEnabled(rerollButton, false, "system")
+		setButtonEnabled(skipButton, true, "dark")
+		noticeLabel.Text = "Starter Recruit Draft dismissed."
+		noticeLabel.TextColor3 = WColors.TextLightMuted
+		return
+	end
+
+	if rulesBox.tag then
+		rulesBox.tag.Text = "ONE-TIME FREE RECRUIT DRAFT"
+		rulesBox.tag.TextColor3 = WColors.CaptionAccent
+		rulesBox.accent.BackgroundColor3 = WColors.CaptionAccent
+	end
+	rulesBox.text.Text = DEFAULT_RULES_TEXT
+	currentCard.slotTag.Text = "CURRENT ROLL"
+	bankedCard.slotTag.Text = "BANKED ALTERNATE"
+	currentCard.claimButton.Text = "Claim Current"
+	bankedCard.claimButton.Text = "Claim Banked"
+	bankedCard.emptyLabel.Text =
+		"NO BACKUP BANKED\n\nTap Bank Alternate on the left to save a strong roll here before rerolling."
+
 	populateCard(currentCard, state.current, isPending, canBank)
 	populateCard(bankedCard, state.banked, isPending and state.banked ~= "", false)
 
-	rerollsLabel.Text = `Free Rerolls Left: {state.rerollsLeft} / {state.maxRerolls}`
-	setButtonEnabled(rerollButton, canReroll and not pending, C.Lacquer)
-	setButtonEnabled(skipButton, isPending and not pending, C.LacquerDeep)
+	rerollsLabel.Text = if state.rerollsLeft > 0
+		then `Free Rerolls Left: {state.rerollsLeft} / {state.maxRerolls}`
+		else `0 / {state.maxRerolls} Free Rerolls Left — Claim Current or Banked`
+	rerollButton.Text = if state.rerollsLeft > 0 then `Free Reroll ({state.rerollsLeft})` else "No Rerolls Left"
+	skipButton.Text = "Skip Draft"
+	setButtonEnabled(rerollButton, canReroll and not pending, "system")
+	setButtonEnabled(skipButton, isPending and not pending, "dark")
 
-	if state.status == "claimed" then
-		local hero = HeroRoster.getHero(state.claimedHeroId)
-		noticeLabel.Text = `{if hero then hero.name else state.claimedHeroId} has joined your sect.`
-		noticeLabel.TextColor3 = C.Ink
-	elseif state.status == "skipped" then
-		noticeLabel.Text = "Starter Recruit Draft dismissed."
-		noticeLabel.TextColor3 = C.InkSoft
-	else
+	if noticeText ~= "" then
 		noticeLabel.Text = noticeText
-		noticeLabel.TextColor3 = if noticeOk then C.InkSoft else C.Error
+		noticeLabel.TextColor3 = if noticeOk then WColors.TextLight else WColors.ImpactBright
+	elseif state.banked ~= "" then
+		local bankedHero = HeroRoster.getHero(state.banked)
+		noticeLabel.Text = `Banked backup ready: {if bankedHero then bankedHero.name else state.banked}`
+		noticeLabel.TextColor3 = WColors.SystemCyan
+	else
+		noticeLabel.Text = "Tap Bank Alternate to lock a backup before rerolling."
+		noticeLabel.TextColor3 = WColors.TextLightMuted
 	end
 end
 
@@ -544,11 +642,11 @@ local function layoutDesktop()
 	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
 	body.Size = UDim2.new(1, 0, 1, -HEADER_HEIGHT)
 
-	introLabel.Position = UDim2.fromOffset(MARGIN, 10)
-	introLabel.Size = UDim2.new(1, -MARGIN * 2, 0, 32)
+	rulesBox.root.Position = UDim2.fromOffset(MARGIN, 10)
+	rulesBox.root.Size = UDim2.new(1, -MARGIN * 2, 0, 62)
 
-	local cardTop = 50
-	local cardHeight = PANEL_SIZE.Y - HEADER_HEIGHT - cardTop - FOOTER_HEIGHT - 12
+	local cardTop = 80
+	local cardHeight = PANEL_SIZE.Y - HEADER_HEIGHT - cardTop - FOOTER_HEIGHT - 16
 	local cardWidth = (PANEL_SIZE.X - MARGIN * 2 - CARD_GAP) // 2
 
 	currentCard.root.Position = UDim2.fromOffset(MARGIN, cardTop)
@@ -556,21 +654,21 @@ local function layoutDesktop()
 	bankedCard.root.Position = UDim2.fromOffset(MARGIN + cardWidth + CARD_GAP, cardTop)
 	bankedCard.root.Size = UDim2.fromOffset(cardWidth, cardHeight)
 
-	layoutCardButtons(currentCard, 38)
-	layoutCardButtons(bankedCard, 38)
+	layoutCardButtons(currentCard, 40)
+	layoutCardButtons(bankedCard, 40)
 
-	footer.Position = UDim2.new(0, MARGIN, 1, -FOOTER_HEIGHT)
+	footer.Position = UDim2.new(0, MARGIN, 1, -(FOOTER_HEIGHT + 8))
 	footer.Size = UDim2.new(1, -MARGIN * 2, 0, FOOTER_HEIGHT)
-	rerollsLabel.Position = UDim2.fromOffset(0, 6)
-	rerollsLabel.Size = UDim2.fromOffset(240, 24)
-	noticeLabel.Position = UDim2.fromOffset(0, 32)
-	noticeLabel.Size = UDim2.new(1, -320, 0, 26)
+	rerollsLabel.Position = UDim2.fromOffset(12, 8)
+	rerollsLabel.Size = UDim2.new(1, -340, 0, 24)
+	noticeLabel.Position = UDim2.fromOffset(12, 36)
+	noticeLabel.Size = UDim2.new(1, -340, 0, 24)
 	rerollButton.AnchorPoint = Vector2.new(1, 0.5)
-	rerollButton.Position = UDim2.new(1, -132, 0.5, 0)
-	rerollButton.Size = UDim2.fromOffset(156, 40)
+	rerollButton.Position = UDim2.new(1, -142, 0.5, 0)
+	rerollButton.Size = UDim2.fromOffset(172, 44)
 	skipButton.AnchorPoint = Vector2.new(1, 0.5)
-	skipButton.Position = UDim2.fromScale(1, 0.5)
-	skipButton.Size = UDim2.fromOffset(118, 40)
+	skipButton.Position = UDim2.new(1, -12, 0.5, 0)
+	skipButton.Size = UDim2.fromOffset(120, 44)
 end
 
 local function layoutPhone(room: Vector2): Vector2
@@ -578,16 +676,16 @@ local function layoutPhone(room: Vector2): Vector2
 	local pad = 12
 	local width = room.X
 	local innerW = width - pad * 2
-	local cardHeight = 328
+	local cardHeight = 336
 
 	header.Visible = true
 	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
 	body.Size = UDim2.new(1, 0, 1, -HEADER_HEIGHT)
 
-	introLabel.Position = UDim2.fromOffset(pad, 8)
-	introLabel.Size = UDim2.fromOffset(innerW, 40)
+	rulesBox.root.Position = UDim2.fromOffset(pad, 8)
+	rulesBox.root.Size = UDim2.fromOffset(innerW, 82)
 
-	local y = 54
+	local y = 98
 	currentCard.root.Position = UDim2.fromOffset(pad, y)
 	currentCard.root.Size = UDim2.fromOffset(innerW, cardHeight)
 	y += cardHeight + 12
@@ -599,23 +697,23 @@ local function layoutPhone(room: Vector2): Vector2
 	layoutCardButtons(currentCard, touch)
 	layoutCardButtons(bankedCard, touch)
 
-	local footerH = 104
+	local footerH = 118
 	footer.Position = UDim2.fromOffset(pad, y)
 	footer.Size = UDim2.fromOffset(innerW, footerH)
-	rerollsLabel.Position = UDim2.fromOffset(0, 0)
-	rerollsLabel.Size = UDim2.fromOffset(innerW, 22)
-	noticeLabel.Position = UDim2.fromOffset(0, 24)
-	noticeLabel.Size = UDim2.fromOffset(innerW, 24)
+	rerollsLabel.Position = UDim2.fromOffset(10, 8)
+	rerollsLabel.Size = UDim2.fromOffset(innerW - 20, 24)
+	noticeLabel.Position = UDim2.fromOffset(10, 34)
+	noticeLabel.Size = UDim2.fromOffset(innerW - 20, 24)
 
-	local halfW = (innerW - 10) // 2
+	local halfW = (innerW - 30) // 2
 	rerollButton.AnchorPoint = Vector2.new(0, 1)
-	rerollButton.Position = UDim2.fromScale(0, 1)
+	rerollButton.Position = UDim2.new(0, 10, 1, -10)
 	rerollButton.Size = UDim2.fromOffset(halfW, touch)
 	skipButton.AnchorPoint = Vector2.new(1, 1)
-	skipButton.Position = UDim2.fromScale(1, 1)
+	skipButton.Position = UDim2.new(1, -10, 1, -10)
 	skipButton.Size = UDim2.fromOffset(halfW, touch)
 
-	local totalH = HEADER_HEIGHT + y + footerH + 12
+	local totalH = HEADER_HEIGHT + y + footerH + 14
 	panel.Size = UDim2.fromOffset(width, totalH)
 	return Vector2.new(width, totalH)
 end
@@ -638,7 +736,7 @@ sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
 	scale = panelScale,
-	title = "選才帖   STARTER DRAFT",
+	title = "STARTER RECRUIT DRAFT",
 	hide = closeButton,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
@@ -727,14 +825,16 @@ task.spawn(function()
 			noticeOk = true
 		end
 		render()
-		if nextSnapshot.status == "claimed" or nextSnapshot.status == "skipped" then
+		if nextSnapshot.status == "skipped" then
 			if PanelRouter.isOpen(PANEL_NAME) then
 				PanelRouter.close(PANEL_NAME)
 			end
-		elseif nextSnapshot.autoOpen then
-			tryAutoOpen(true)
-		else
-			tryAutoOpen(false)
+		elseif nextSnapshot.status == "pending" then
+			if nextSnapshot.autoOpen then
+				tryAutoOpen(true)
+			else
+				tryAutoOpen(false)
+			end
 		end
 	end)
 

@@ -366,6 +366,38 @@ check(
 	"InfoTip no longer keeps Viewport.GAP_MIN between a phone seal and the close seal"
 )
 
+-- 4. Recruit entries (PR 5: English webtoon copy, earnable pulls, separate pity, starter rerolls) ------
+do
+	local function entryText(entry: any): string
+		local parts = { entry.title, entry.what, entry.tip }
+		for _, bullet in entry.how do
+			table.insert(parts, bullet)
+		end
+		return table.concat(parts, "\n")
+	end
+
+	local hall = InfoContent.Entries.SummoningHall
+	check(hall ~= nil, "SummoningHall InfoContent entry missing")
+	if hall then
+		local text = string.lower(entryText(hall))
+		check(not UITheme.isHanzi(entryText(hall)), "SummoningHall info entry must stay in English")
+		check(string.find(text, "first standard 10x", 1, true) ~= nil, "SummoningHall info must explain first 10x")
+		check(string.find(text, "limited pity is separate", 1, true) ~= nil, "SummoningHall info must state separate limited pity")
+		check(string.find(text, "rotation", 1, true) ~= nil, "SummoningHall info must mention rotation expiry")
+	end
+
+	local draft = InfoContent.Entries.StarterDraft
+	check(draft ~= nil, "StarterDraft InfoContent entry missing")
+	if draft then
+		local text = string.lower(entryText(draft))
+		check(not UITheme.isHanzi(entryText(draft)), "StarterDraft info entry must stay in English")
+		check(string.find(text, "sect", 1, true) == nil, "StarterDraft info entry should not use legacy murim copy")
+		check(string.find(text, "bank alternate", 1, true) ~= nil, "StarterDraft info must explain Bank Alternate")
+		check(string.find(text, "free rerolls", 1, true) ~= nil, "StarterDraft info must explain free rerolls")
+		check(string.find(text, "claim", 1, true) ~= nil, "StarterDraft info must explain explicit claim")
+	end
+end
+
 -- Report ------------------------------------------------------------------------------------------------
 
 if #failures > 0 then
