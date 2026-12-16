@@ -1,0 +1,40 @@
+{
+  "artId": "char_0010",
+  "form": "evolved",
+  "displayName": "Bae Minho (Iron Knuckle)",
+  "baseDisplayName": "Bae Minho",
+  "originalDesign": true,
+  "nativeFile": "evolved.png",
+  "uploadCandidateFile": "evolved@4x.png",
+  "sourceFile": "source/evolved-generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "inputImage": "source/generated.png",
+    "direction": "Edit of the base sprite keeping identity, pose and proportions: long black headband, sleeveless charcoal training vest with red sash, bandaged forearms with orange knuckle wraps, black training pants, red-and-black wrapped shoes, cheek scar. No aura, no text."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "exportSourceFile": "source/evolved-transparent.png",
+  "backgroundKeying": "Raw generation had an opaque white background; near-white pixels connected to the border (flood fill, threshold 40) were made transparent before the shared exporter ran."
+}
