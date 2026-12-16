@@ -1,0 +1,38 @@
+{
+  "artId": "char_0013",
+  "displayName": "Samuel Seo",
+  "seriesDisplayName": "Lookism",
+  "approvalStatus": "pending_style_approval",
+  "designNote": "Original inspired fighter, not a likeness (yibin's decision for remaining Lookism characters).",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "styleInput": "art/characters/char_0001/source/generated.png",
+    "direction": "Single full-body original fighter, ash-silver spiky hair with shaved left side, narrow determined eyes, cheek bandage, open maroon bomber jacket over white tee, charcoal cargo pants, white high-tops, red hand wraps, empty fists in three-quarter right-facing guard. Match supplied Gun Park sprite: oversized chibi head about 42% of figure height, 2.5 heads tall, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved roster style; used as image input",
+      "url": "art/characters/char_0001/source/generated.png"
+    }
+  ]
+}
