@@ -8,6 +8,9 @@ from PIL import Image
 
 
 def export(source: Path, destination: Path) -> None:
+    # Evolved sources (including palette-ready intermediates) must never replace
+    # the base idle sprites when re-exported into the same character directory.
+    output_name = "evolved" if source.stem.startswith("evolved-") else "idle"
     image = Image.open(source).convert("RGBA")
     # Generated alpha has faint fringe pixels; never bake them into game art.
     alpha = image.getchannel("A").point(lambda value: 255 if value >= 200 else 0)
@@ -28,9 +31,9 @@ def export(source: Path, destination: Path) -> None:
     canvas = Image.new("RGBA", (128, 128))
     # Binary mask keeps hidden RGB zero in every transparent pixel.
     canvas.paste(image, ((128 - image.width) // 2, 118 - image.height), alpha)
-    canvas.save(destination / "idle.png", optimize=True)
+    canvas.save(destination / f"{output_name}.png", optimize=True)
     canvas.resize((512, 512), Image.Resampling.NEAREST).save(
-        destination / "idle@4x.png", optimize=True
+        destination / f"{output_name}@4x.png", optimize=True
     )
 
 
