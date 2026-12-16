@@ -1,19 +1,17 @@
 --!strict
 
 --[[
-	Murim audio tuning: one calm ambient BGM loop plus short SFX cues, all played client-side by
+	Tower audio tuning: a route-scoped synth bed plus short SFX cues, all played client-side by
 	AudioManager.client. Any client script can request a cue with `AudioConfig.cue("sword_hit")`, which
 	fires the local BindableEvent ReplicatedStorage.MurimAudioCue; unknown names are ignored.
 
 	Asset ids: `id` accepts "rbxassetid://123", "rbxasset://sounds/x.wav" or a bare number; a missing or
 	unavailable id falls back along `fallback` (or stays silent). To swap in uploaded sounds without code,
-	put a Sound named after a cue (or "bgm") in SoundService.MurimAudio; a loaded override takes precedence.
+	put a Sound named after a cue (or "tower_hub_bgm") in SoundService.MurimAudio.
 	AudioManager preloads every id once and silently disables any that fail to load.
 
-	Background music: BGM.id loops softly in the Music SoundGroup. If it is empty or fails to load,
-	AudioManager plays the AMBIENT fallback instead, a slow generative D-major-pentatonic phrase played on
-	a built-in `rbxasset://sounds/` tone through soft EQ and temple reverb. A Sound named "bgm" in
-	SoundService.MurimAudio replaces the track; one named "bgm_pluck" swaps the fallback's pluck sample.
+	The Tower route loops a configured hub track or an original synth motif on a built-in Roblox tone.
+	A Sound named "bgm" is a legacy track override; "bgm_pluck" swaps the motif's sample.
 
 	Intro gate: music and every cue marked `arena` stay silent until Shared/IntroGate reports that the
 	prologue and Elder Shen's welcome are over. The arena fights from the moment the player joins, so
@@ -56,26 +54,14 @@ export type Bgm = {
 
 export type Ambient = {
 	enabled: boolean,
-	-- Pluck candidates; the first one that preloads is used.
+	-- Synth sample candidates; the first one that preloads is used.
 	samples: { string },
-	-- PlaybackSpeed that sounds the scale root (D); notes are equal-tempered ratios above it.
 	rootPlaybackSpeed: number,
-	-- Semitones above the root: D4 E4 F#4 A4 B4 D5 E5 F#5.
-	scale: { number },
 	volume: number,
 	noteVolume: number,
 	fadeSeconds: number,
-	startDelay: number,
-	phraseMinNotes: number,
-	phraseMaxNotes: number,
-	noteGapMin: number,
-	noteGapMax: number,
-	restMin: number,
-	restMax: number,
-	graceChance: number,
-	harmonyChance: number,
-	droneChance: number,
-	-- Soft high cut + long, quiet reverb tail so the tone reads as a plucked string, not a beep.
+	beatSeconds: number,
+	pattern: { { notes: { number }, beats: number, gain: number } },
 	eqLowGain: number,
 	eqMidGain: number,
 	eqHighGain: number,
@@ -92,6 +78,13 @@ AudioConfig.SFX_MUTED_ATTRIBUTE = "MurimAudioSFXMuted"
 AudioConfig.BGM_MUTED_ATTRIBUTE = "MurimAudioBGMMuted"
 -- GuiButtons may set this attribute to a cue name, or to "none" to stay silent on click.
 AudioConfig.BUTTON_CUE_ATTRIBUTE = "AudioCue"
+AudioConfig.HUB_ROUTE = "Tower"
+AudioConfig.HUB_BGM_CUE = "tower_hub_bgm"
+AudioConfig.PANEL_OPEN_CUE = "webtoon_panel_open"
+
+function AudioConfig.shouldPlayHubBgm(route: string, introOpen: boolean, muted: boolean): boolean
+	return route == AudioConfig.HUB_ROUTE and introOpen and not muted
+end
 
 AudioConfig.MAX_VOLUME = 0.6
 AudioConfig.DEFAULT_JITTER_SPREAD = 0.06
@@ -102,8 +95,7 @@ AudioConfig.MAX_FALLBACK_DEPTH = 3
 
 -- Roblox-licensed Creator Store audio. Each entry was looked up by id through the Creator Store
 -- (toolbox-service item details): `name` and `creator` are what it returned, and the file behind the id
--- was downloaded and decoded as Ogg Vorbis audio. Both creators are Roblox's licensed-library accounts
--- (@ProSoundEffects for sound effects, @APMOfficial for APM Music).
+-- was downloaded and decoded as Ogg Vorbis audio. @ProSoundEffects is a Roblox licensed-library account.
 AudioConfig.Library = {
 	-- Two sabers striking: one bright ring, 0.6-0.8s, no second hit.
 	SaberClashA = {
@@ -148,18 +140,14 @@ AudioConfig.Library = {
 		creator = "ProSoundEffects",
 	},
 	SealStamp = { id = 9119907907, name = "Table Hit Hand Smacks On Wood Table 1 (SFX)", creator = "ProSoundEffects" },
-	-- "Simple and atmospheric plucked guzheng track (single instrument)", 88s, instrumental.
-	Guzheng = { id = 1837116223, name = "Guzheng", creator = "APMOfficial" },
 } :: { [string]: Asset }
 
 local function asset(key: string): string
 	return `rbxassetid://{AudioConfig.Library[key].id}`
 end
 
--- Loops in the Music SoundGroup once the intro gate opens. SoundService.MurimAudio.bgm overrides it;
--- if the track cannot load, the AMBIENT pentatonic fallback below plays instead.
 AudioConfig.BGM = {
-	id = asset("Guzheng"),
+	id = "",
 	volume = 0.35,
 	fadeSeconds = 2,
 } :: Bgm
@@ -169,27 +157,26 @@ AudioConfig.AMBIENT_OVERRIDE = "bgm_pluck"
 AudioConfig.AMBIENT = {
 	enabled = true,
 	samples = { "rbxasset://sounds/electronicpingshort.wav" },
-	rootPlaybackSpeed = 0.5,
-	scale = { 0, 2, 4, 7, 9, 12, 14, 16 },
-	volume = 0.32,
-	noteVolume = 0.55,
+	rootPlaybackSpeed = 0.48,
+	volume = 0.28,
+	noteVolume = 0.42,
 	fadeSeconds = 2,
-	startDelay = 1.2,
-	phraseMinNotes = 3,
-	phraseMaxNotes = 6,
-	noteGapMin = 0.9,
-	noteGapMax = 1.7,
-	restMin = 3.5,
-	restMax = 7,
-	graceChance = 0.18,
-	harmonyChance = 0.22,
-	droneChance = 0.45,
-	eqLowGain = 2,
-	eqMidGain = -2,
-	eqHighGain = -18,
-	reverbDecay = 5,
-	reverbWet = -3,
-	reverbDry = -6,
+	beatSeconds = 0.64,
+	pattern = {
+		{ notes = { -12, 0 }, beats = 1.5, gain = 0.85 },
+		{ notes = { 7 }, beats = 0.5, gain = 0.45 },
+		{ notes = { 10 }, beats = 1, gain = 0.52 },
+		{ notes = {}, beats = 1, gain = 0 },
+		{ notes = { -9, 3 }, beats = 1.5, gain = 0.75 },
+		{ notes = { 7 }, beats = 0.5, gain = 0.45 },
+		{ notes = { 2 }, beats = 2, gain = 0.5 },
+	},
+	eqLowGain = 3,
+	eqMidGain = -3,
+	eqHighGain = -12,
+	reverbDecay = 2.2,
+	reverbWet = -10,
+	reverbDry = -3,
 } :: Ambient
 
 local function cue(id: string, volume: number, minInterval: number, maxVoices: number, extra: { [string]: any }?): Cue
@@ -211,6 +198,12 @@ local function cue(id: string, volume: number, minInterval: number, maxVoices: n
 end
 
 AudioConfig.Cues = {
+	[AudioConfig.PANEL_OPEN_CUE] = cue("rbxasset://sounds/electronicpingshort.wav", 0.24, 0.35, 1, {
+		fallback = "ui_click",
+		pitch = 0.66,
+		jitter = false,
+		arena = true,
+	}),
 	ui_click = cue("rbxasset://sounds/clickfast.wav", 0.22, 0.06, 2),
 	scroll_open = cue(asset("ScrollUnroll"), 0.16, 0.35, 1, { fallback = "ui_click", pitch = 1.2, jitter = false }),
 	ui_confirm = cue("rbxasset://sounds/electronicpingshort.wav", 0.16, 0.25, 1, {
@@ -219,26 +212,38 @@ AudioConfig.Cues = {
 		jitter = false,
 	}),
 	seal_stamp = cue(asset("SealStamp"), 0.22, 0.35, 1, { fallback = "ui_click", pitch = 0.88, jitter = false }),
-	-- Steel on steel: three takes, pitch 0.92-1.08. At most two ring at once and one starts per 0.12s, so
+	-- Steel on steel: three takes with 8% pitch variation. At most two ring at once and one starts per 0.12s, so
 	-- a full squad landing together reads as a clash, not a wall of noise.
 	sword_hit = cue(asset("SaberClashA"), 0.3, 0.12, 2, {
 		variants = { asset("SaberClashB"), asset("SaberClashC") },
+		fallback = "summon_reveal",
+		pitch = 1.12,
 		jitterSpread = 0.08,
 		arena = true,
 	}),
-	-- Crits and ultimates: the same blades pitched down and louder; crits add crit_impact underneath.
-	crit_hit = cue(asset("SaberClashA"), 0.42, 0.2, 2, {
-		variants = { asset("SaberClashC") },
-		pitch = 0.8,
+	crit_hit = cue(asset("ShieldClang"), 0.42, 0.2, 2, {
+		fallback = "sword_hit",
+		pitch = 0.88,
 		jitterSpread = 0.05,
 		arena = true,
 	}),
-	boss_clear = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.88, jitter = false, arena = true }),
+	boss_clear = cue("rbxasset://sounds/electronicpingshort.wav", 0.3, 2, 1, {
+		fallback = "ui_confirm",
+		pitch = 0.72,
+		jitter = false,
+		arena = true,
+	}),
+	wave_clear = cue("rbxasset://sounds/electronicpingshort.wav", 0.22, 0.45, 1, {
+		fallback = "ui_confirm",
+		pitch = 1.08,
+		jitter = false,
+		arena = true,
+	}),
 	summon_reveal = cue("rbxasset://sounds/unsheath.wav", 0.26, 0.15, 2),
 	loot_collect = cue(asset("CoinDrop"), 0.22, 0.4, 1, { fallback = "ui_confirm", pitch = 1.12, jitter = false }),
 	breakthrough = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.8, jitter = false, arena = true }),
 	gong = cue(asset("Gong"), 0.34, 1.5, 1, { jitter = false, arena = true }),
-	crit_impact = cue(asset("ShieldClang"), 0.2, 0.25, 1, { pitch = 0.9, arena = true }),
+	crit_impact = cue(asset("LowThump"), 0.24, 0.25, 1, { pitch = 1.15, jitter = false, arena = true }),
 	thunder = cue(asset("ThunderCrack"), 0.24, 0.35, 2, { pitch = 1.15, jitter = false, arena = true }),
 	prologue_ink_drop = cue(asset("WaterDrop"), 0.32, 0.2, 1, { jitter = false }),
 	prologue_cup_shatter = cue(asset("GlassShard"), 0.24, 0.5, 1, { jitter = false }),

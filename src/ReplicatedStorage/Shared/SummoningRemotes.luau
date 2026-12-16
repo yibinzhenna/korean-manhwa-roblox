@@ -5,6 +5,21 @@
 -- Server -> client: SummoningSync:FireClient(snapshot, notice?) and SummoningResult:FireClient(result).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SummoningConfig = require(script.Parent.SummoningConfig)
+
+export type Banner = {
+	id: string?,
+	startsAt: number?,
+	endsAt: number?,
+	featuredHeroId: string?,
+	odds: SummoningConfig.Odds,
+	costPerPull: number,
+	pity: number,
+	pityThreshold: number,
+	pityRarity: string,
+	multiFloorRarity: string,
+	firstMultiSpread: boolean,
+}
 
 export type Snapshot = {
 	edicts: number,
@@ -14,6 +29,9 @@ export type Snapshot = {
 	nextEdictIn: number?, -- seconds; nil while accrual is paused at the cap
 	featuredHeroId: string?, -- this week's favoured hero (SummoningConfig.featuredFor)
 	wishHeroId: string, -- the player's destined hero (SummoningConfig wish); "" = none
+	standard: Banner,
+	limited: Banner?,
+	revision: number,
 }
 
 export type Pull = {
@@ -29,6 +47,7 @@ export type Pull = {
 export type Result = {
 	count: number,
 	pulls: { Pull },
+	bannerId: string?,
 }
 
 export type Notice = {
@@ -47,7 +66,7 @@ local SummoningRemotes = {
 
 SummoningRemotes.Actions = {
 	Sync = "Sync",
-	Summon = "Summon", -- (count: 1 | 10)
+	Summon = "Summon", -- (count: 1 | 10, bannerId?: string, revision?: number)
 	Wish = "Wish", -- (heroId: a SummoningConfig.wishPool id, or "" for none)
 }
 
