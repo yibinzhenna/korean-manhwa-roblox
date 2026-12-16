@@ -1,0 +1,82 @@
+{
+  "artId": "char_0501",
+  "displayName": "Tessia Eralith",
+  "seriesDisplayName": "The Beginning After the End",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/palette-ready.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Draw ONE TESSIA ERALITH from The Beginning After the End as a 16-bit combat sprite, using Image 1 (Gun Park) as the EXACT style and body/pose template. Image 2 is her webcomic costume/identity reference ONLY; do NOT copy its upright presentation pose, long legs or fine ornaments. FULL BODY, character alone, facing to the RIGHT in a THREE-QUARTER COMBAT GUARD. IMPORTANT: Gun Park's head is 42 percent of total figure height: copy that head-to-body proportion, not a large-head doll or an elongated figure. His torso is narrow, elbows compact and knees sharply BENT, feet planted apart. Tessia must use a similarly right-leading balanced combat silhouette, with bent knees and weight sunk into a low crouched guard. FRONT leg bent forward, rear leg braced back, hips and shoulders visibly turned right. Forward open casting hand held close at face/chest height facing right (palm vertical, fingers together, compact silhouette); REAR HAND clenched and raised at sternum, both elbows bent. Not a palm-up display/presentation gesture, not a straight-leg model stance. No spell effects or floating objects.\nTessia identity: pale elf girl, bright teal eyes, visible pointed ears, gunmetal silver-gray long hair with a side fringe. Hair is THREE BROAD STEPPED MASSES, with only three flat gray tones plus ONE broad highlight on the crown, long back hair grouped into one solid chunk ending just past waist, and ONE SIMPLE THICK SIDE LOCK suggesting the braid with only two broad notches. NO individual strands, no crisscross braid embroidery, NO narrow white shine stripes, no wispy hair, no tiny spurs. Her Xyrus costume: a plain ivory short capelet over a navy-blue fitted tunic with short skirt, white sleeves, ivory boots. Simplify all gold decorations to ONE broad gold border at the capelet and ONE short border on the tunic. ONE tiny teal gem clasp. NO gold chains, no buttons, no tassels, no layered embroidery, no shiny boot laces, no decorative gold/white alternating strokes. Boots use two solid ivory shade clusters with thick dark soles and simple gray shadows.\nPIXEL ART ONLY: clean broad chunky flat material clusters as in Gun Park; charcoal near-black OUTER CONTOUR all around every hair, ear, hand, boot and clothing edge; pixel stair steps, approximately 1-2 native pixels outline, connected silhouette, zero detached pixels. Very restrained palette ~24 colors, 2-3 hard shade steps per material, light from upper left. NO gradient, antialiasing, dithering, subpixel texture, soft glow, embroidery or painterly pixels. Native design grid 128x128 with 108px figure; oversized head 45px high and compact body 63px high, approximately 55-62px total width. Show the whole figure with safe clear padding. Transparent PNG alpha background (no black, gray, white or checkerboard baked in). No text, logo, border, scenery or ground shadow. Do NOT copy Gun Park's suit, sunglasses or slicked black hair; adapt his exact style and planted fighting guard to the clearly recognizable Tessia costume.",
+    "rawSourceFile": "source/generated.png",
+    "revisionReason": "Visual QA redraw: broad hair/costume clusters and bent right-leading casting guard matching the approved Gun Park head/body ratio."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel rendering, proportions and pose reference; used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "repositoryFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://tbate.fandom.com/wiki/Tessia_Eralith"
+    },
+    {
+      "purpose": "Gunmetal silver hair, braid, teal eyes, pointed ears, ivory capelet, gold trim and blue Xyrus Academy uniform; used as image input. Background stripes omitted.",
+      "url": "https://static.wikia.nocookie.net/thebate/images/e/ea/Xyrus_Academy_Tess.png/revision/latest?cb=20210103054510"
+    }
+  ],
+  "sourcePreparation": {
+    "tool": "tools/prepare_tbate_sprite_sources.py",
+    "paletteColors": 30,
+    "reason": "Preserve small blue/teal eye and metal accents before the unmodified exporter's 32-color quantization.",
+    "alphaThreshold": 200,
+    "dither": "none",
+    "nativeFinishing": {
+      "outputSize": [
+        128,
+        128
+      ],
+      "resampling": "nearest",
+      "headRows": 45,
+      "figureHeightRows": 108,
+      "headHeightFraction": 0.4166666666666667,
+      "cleanup": "Keep the largest 8-connected silhouette and recolor its 4-connected boundary near-black.",
+      "boundaryRgb": [
+        28,
+        27,
+        36
+      ]
+    }
+  }
+}
