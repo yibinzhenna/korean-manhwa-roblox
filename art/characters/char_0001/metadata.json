@@ -1,0 +1,44 @@
+{
+  "artId": "char_0001",
+  "displayName": "Gun Park",
+  "seriesDisplayName": "Lookism",
+  "approvalStatus": "pending_style_approval",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Gun Park, white suit over black shirt, slicked-back black hair, dark rectangular sunglasses, empty fists in three-quarter right-facing guard. Match supplied chibi lineup: 2.5 heads tall, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons, cigarette or extra characters."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://lookism.fandom.com/wiki/Gun_Park"
+    },
+    {
+      "purpose": "White suit, black shirt, sunglasses and hairstyle; used as image input",
+      "url": "https://static.wikia.nocookie.net/lookism/images/c/c8/Gun-2.png/revision/latest?cb=20200531183550"
+    },
+    {
+      "purpose": "Face and slicked-back hair; used as image input, not costume reference",
+      "url": "https://static.wikia.nocookie.net/lookism/images/2/23/Gun_Cardboard_Smaller_Version.png/revision/latest?cb=20230317174442"
+    }
+  ]
+}
