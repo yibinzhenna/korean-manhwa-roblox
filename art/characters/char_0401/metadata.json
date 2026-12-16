@@ -1,0 +1,46 @@
+{
+  "artId": "char_0401",
+  "displayName": "Kartein",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Redraw human Kartein against the approved Gun Park sprite, matching its large head and compact bent-knee fighter proportions. Pale male, blue eyes, center-parted shoulder-length platinum hair simplified into a few broad locks and silver shadow planes. Ivory white suit with cream waistcoat and small gold buttons; navy open overcoat simplified into broad short cape panels and plain lapels, without scrollwork. Closed fists in a right-facing three-quarter guard, short bent legs and widely planted feet instead of a presentation pose. Continuous near-black outer contour, broad three-shade clusters, upper-left light. True transparent background; no magic, wings, particles, shadow, text, weapons or additional characters.",
+    "revisionInputs": "Approved Gun Park sprite, the prior Kartein sprite at git revision b1e430283a7ab632ed25c260852be0a1f52df1ac, and the linked human face reference.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification, shoulder-length white hair and white/cream suit with navy coat",
+      "url": "https://eleceed.fandom.com/wiki/Kartein"
+    },
+    {
+      "purpose": "Face, center-parted platinum hair and blue eyes; used as image input",
+      "url": "https://static.wikia.nocookie.net/eleceed/images/4/42/Ka.png.png/revision/latest?cb=20250806113008"
+    }
+  ]
+}

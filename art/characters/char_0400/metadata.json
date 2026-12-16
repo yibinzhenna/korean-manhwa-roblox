@@ -1,0 +1,46 @@
+{
+  "artId": "char_0400",
+  "displayName": "Kayden Break",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Redraw human Kayden Break against the approved Gun Park sprite, retaining its large skull/face mass and compact body. Dark navy-black swept-back hair with one compact tied ponytail behind the skull, broad stepped masses and no detached wisps; narrowed dark blue eyes and confident smirk. White open-collar shirt with rolled sleeves, black belt, trousers and dress shoes. Two closed fists in a tight right-facing three-quarter guard, widely planted feet and bent knees. Continuous near-black outer contour, broad three-shade clusters, upper-left light. True transparent background; no aura, particles, shadow, text, weapons or additional characters.",
+    "revisionInputs": "Approved Gun Park sprite, the prior Kayden sprite at git revision b1e430283a7ab632ed25c260852be0a1f52df1ac, and the linked human face reference.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification, human form and classic white-shirt outfit",
+      "url": "https://eleceed.fandom.com/wiki/Kayden"
+    },
+    {
+      "purpose": "Human face and dark tied-back hair; used as image input, not costume reference",
+      "url": "https://static.wikia.nocookie.net/eleceed/images/8/84/Kayden_Ep._384.png/revision/latest?cb=20260505015946"
+    }
+  ]
+}

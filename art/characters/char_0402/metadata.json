@@ -1,0 +1,46 @@
+{
+  "artId": "char_0402",
+  "displayName": "Jiwoo Seo",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Contour repair of the original Jiwoo Seo sprite against approved Gun Park. Preserve the youthful cream-blond hair, amber eyes, black academy tracksuit, grey sneakers, compact proportions and right-facing three-quarter closed-fist guard. Replace weak pale/grey external edge pixels with a continuous near-black stepped outline, including hair, face, fists, cuffs and sneaker soles. Broad restrained shade clusters, bent knees and widely planted feet. True transparent background; no electricity, aura, particles, shadow, text, logos, weapons or additional characters.",
+    "revisionInputs": "The prior Jiwoo sprite at git revision b1e430283a7ab632ed25c260852be0a1f52df1ac and approved Gun Park sprite; linked online face reference informed the original generation.",
+    "styleSpriteInput": "../char_0001/idle@4x.png"
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and black/red academy tracksuit",
+      "url": "https://eleceed.fandom.com/wiki/Jiwoo_Seo"
+    },
+    {
+      "purpose": "Cream-blond fringe, amber eyes and youthful face; image input for the original generation retained by the contour repair, not costume reference",
+      "url": "https://static.wikia.nocookie.net/eleceed/images/5/52/Jiwoo_my_sweetheart.jpg/revision/latest?cb=20251015220330"
+    }
+  ]
+}
