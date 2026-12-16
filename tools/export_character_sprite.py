@@ -7,7 +7,8 @@ from pathlib import Path
 from PIL import Image
 
 
-def export(source: Path, destination: Path) -> None:
+def export(source: Path, destination: Path, *, output_name: str = "idle") -> None:
+    """Export a named form; keep idle filenames by default for existing callers."""
     image = Image.open(source).convert("RGBA")
     # Generated alpha has faint fringe pixels; never bake them into game art.
     alpha = image.getchannel("A").point(lambda value: 255 if value >= 200 else 0)
@@ -28,9 +29,9 @@ def export(source: Path, destination: Path) -> None:
     canvas = Image.new("RGBA", (128, 128))
     # Binary mask keeps hidden RGB zero in every transparent pixel.
     canvas.paste(image, ((128 - image.width) // 2, 118 - image.height), alpha)
-    canvas.save(destination / "idle.png", optimize=True)
+    canvas.save(destination / f"{output_name}.png", optimize=True)
     canvas.resize((512, 512), Image.Resampling.NEAREST).save(
-        destination / "idle@4x.png", optimize=True
+        destination / f"{output_name}@4x.png", optimize=True
     )
 
 
@@ -41,4 +42,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.destination.is_dir():
         parser.error("destination must be an existing directory")
-    export(args.source, args.destination)
+    # Route evolved CLI inputs safely while retaining the Python API's default
+    # idle filenames, which batch wrappers use in their scratch directories.
+    output_name = "evolved" if args.source.stem.startswith("evolved-") else "idle"
+    export(args.source, args.destination, output_name=output_name)
