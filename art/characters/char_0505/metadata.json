@@ -15,7 +15,7 @@
       1024,
       1024
     ],
-    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a larger head to match Gun Park's head-to-figure ratio, stepped dark pixel outline, restrained 16-bit palette and upper-left light. Transparent background; no text or extra characters. Generic Xyrus Academy apprentice in a navy and ivory uniform with gold trim, holding a spellbook in a three-quarter casting stance."
+    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Generic Xyrus Academy apprentice in a navy and ivory uniform with gold trim, holding a spellbook in a three-quarter casting stance."
   },
   "sourcePreparation": {
     "rawSourceFile": "source/generated.png",
@@ -43,10 +43,6 @@
     "feetBottomExclusive": 118
   },
   "references": [
-    {
-      "purpose": "Prior generated sprite used as a character reference for the head proportion revision",
-      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/cb959d1267d6d88de779be36a5d46f64f56f1d3f/art/characters/char_0505/source/generated.png"
-    },
     {
       "purpose": "Approved Gun Park pixel rendering, proportions and pose",
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
