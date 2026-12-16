@@ -1,0 +1,56 @@
+{
+  "artId": "char_0503",
+  "displayName": "Jasmine Flamesworth",
+  "seriesDisplayName": "The Beginning After the End",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Hand-drawn pixel shapes (Pillow)",
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Black half-up hair with a green ribbon, red eyes, green-trimmed adventurer tunic and twin daggers in a low guard."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel rendering, proportions and pose",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "repositoryFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Style lineup supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Official anime character design: black hair and green-trimmed outfit",
+      "url": "https://saikyo2dome-tbate.com/en/character/jasmine"
+    },
+    {
+      "purpose": "Eye color, hair ribbon and twin daggers",
+      "url": "https://tbate.fandom.com/wiki/Jasmine_Flamesworth"
+    }
+  ]
+}
