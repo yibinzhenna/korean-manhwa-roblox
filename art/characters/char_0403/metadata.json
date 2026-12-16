@@ -1,0 +1,57 @@
+{
+  "artId": "char_0403",
+  "displayName": "Jisuk Yoo",
+  "seriesDisplayName": "Eleceed",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Single full-body Jisuk Yoo with a swept white fringe over a black undercut, tan skin, gray-green eyes, a black hoodie with red trim over a white shirt, and loose dark pants. Match Gun Park's compact right-facing three-quarter guard, chibi proportions, dark stepped outlines and upper-left lighting. Match the approved Gun Park sample's oversized head, approximately 42% of the figure height, with compact shoulders, torso and limbs. Transparent background; no text or effects.",
+    "styleSpriteInput": "../char_0001/source/generated.png"
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style lineup supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park style sample and export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character appearance and costume details",
+      "url": "https://eleceed.fandom.com/wiki/Jisuk_Yoo"
+    },
+    {
+      "purpose": "Official WEBTOON visual reference",
+      "url": "https://www.webtoons.com/en/action/eleceed/episode-124/viewer?episode_no=124&title_no=1571"
+    }
+  ]
+}
