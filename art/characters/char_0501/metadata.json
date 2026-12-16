@@ -15,8 +15,9 @@
       1024,
       1024
     ],
-    "direction": "Create ONE full-body game sprite on a TRUE TRANSPARENT background. Image 1 is the APPROVED Gun Park game sprite: match its exact pixel density, head-to-body ratio, dark stepped charcoal outlines, compact body and angular pixel shading. Image 2 is the approved chibi lineup style sheet: use only for style, NOT its clothing or characters. Image 3 is the CHARACTER/COSTUME reference, not the rendering style. Reinterpret image 3 as the SAME kind of 16-bit chibi pixel sprite as image 1. Native target 128x128 pixels, figure approximately 108 pixels tall, 2.5 heads high, oversized head, compact limbs; render enlarged with crisp square pixel clusters. At most 32 colors total, 3-4 hard-edged shade steps per material, top-left lighting. Absolutely NO antialiasing, soft shading, gradients, airbrush, dither or smooth vector curves. Entire silhouette visible with a generous clear margin. Three-quarter COMBAT IDLE facing to viewer's right, looking right, short bent legs in balanced wide stance. Pixel-dark outline visible on hair, outfit and face. No letters, numbers, lettering, labels, watermark, frame, ground shadow, aura, particles, scenery, checkerboard, props in background, or extra characters. The background must have actual transparent alpha, not a checker pattern. Subject: TESSIA ERALITH from The Beginning After the End, Xyrus Academy Student Council appearance. Young female ELF with long GUNMETAL SILVER-GRAY hair, sweeping bangs and one clear braid hanging beside her face, pointed ELF EARS visibly protruding sideways, bright TEAL GREEN eyes, pale peach skin. Faithfully simplify image 3's white ivory short capelet edged in GOLD, dark navy/teal-blue high-collar fitted tunic and compact blue skirt with gold trim, white sleeves, ivory knee-high boots with gold trim, tiny green gem clasp at neck and a simple gold shoulder cord. Her long silver hair flows down behind her cape to hip level in solid stepped locks. She has a calm focused expression. A compact spellcaster combat idle: both elbows bent, one open hand extended slightly ahead at chest height, rear hand close to torso. No staff, sword, spell glow, particles or effects. Practical compact chibi proportions, not fashion-illustration proportions, not long legs. No crown. Do not copy the striped background in reference 3; actual transparent alpha. Do not give her Gun Park's suit or sunglasses.",
-    "rawSourceFile": "source/generated.png"
+    "direction": "Draw ONE TESSIA ERALITH from The Beginning After the End as a 16-bit combat sprite, using Image 1 (Gun Park) as the EXACT style and body/pose template. Image 2 is her webcomic costume/identity reference ONLY; do NOT copy its upright presentation pose, long legs or fine ornaments. FULL BODY, character alone, facing to the RIGHT in a THREE-QUARTER COMBAT GUARD. IMPORTANT: Gun Park's head is 42 percent of total figure height: copy that head-to-body proportion, not a large-head doll or an elongated figure. His torso is narrow, elbows compact and knees sharply BENT, feet planted apart. Tessia must use a similarly right-leading balanced combat silhouette, with bent knees and weight sunk into a low crouched guard. FRONT leg bent forward, rear leg braced back, hips and shoulders visibly turned right. Forward open casting hand held close at face/chest height facing right (palm vertical, fingers together, compact silhouette); REAR HAND clenched and raised at sternum, both elbows bent. Not a palm-up display/presentation gesture, not a straight-leg model stance. No spell effects or floating objects.\nTessia identity: pale elf girl, bright teal eyes, visible pointed ears, gunmetal silver-gray long hair with a side fringe. Hair is THREE BROAD STEPPED MASSES, with only three flat gray tones plus ONE broad highlight on the crown, long back hair grouped into one solid chunk ending just past waist, and ONE SIMPLE THICK SIDE LOCK suggesting the braid with only two broad notches. NO individual strands, no crisscross braid embroidery, NO narrow white shine stripes, no wispy hair, no tiny spurs. Her Xyrus costume: a plain ivory short capelet over a navy-blue fitted tunic with short skirt, white sleeves, ivory boots. Simplify all gold decorations to ONE broad gold border at the capelet and ONE short border on the tunic. ONE tiny teal gem clasp. NO gold chains, no buttons, no tassels, no layered embroidery, no shiny boot laces, no decorative gold/white alternating strokes. Boots use two solid ivory shade clusters with thick dark soles and simple gray shadows.\nPIXEL ART ONLY: clean broad chunky flat material clusters as in Gun Park; charcoal near-black OUTER CONTOUR all around every hair, ear, hand, boot and clothing edge; pixel stair steps, approximately 1-2 native pixels outline, connected silhouette, zero detached pixels. Very restrained palette ~24 colors, 2-3 hard shade steps per material, light from upper left. NO gradient, antialiasing, dithering, subpixel texture, soft glow, embroidery or painterly pixels. Native design grid 128x128 with 108px figure; oversized head 45px high and compact body 63px high, approximately 55-62px total width. Show the whole figure with safe clear padding. Transparent PNG alpha background (no black, gray, white or checkerboard baked in). No text, logo, border, scenery or ground shadow. Do NOT copy Gun Park's suit, sunglasses or slicked black hair; adapt his exact style and planted fighting guard to the clearly recognizable Tessia costume.",
+    "rawSourceFile": "source/generated.png",
+    "revisionReason": "Visual QA redraw: broad hair/costume clusters and bent right-leading casting guard matching the approved Gun Park head/body ratio."
   },
   "export": {
     "nativeSize": [
@@ -60,6 +61,22 @@
     "paletteColors": 30,
     "reason": "Preserve small blue/teal eye and metal accents before the unmodified exporter's 32-color quantization.",
     "alphaThreshold": 200,
-    "dither": "none"
+    "dither": "none",
+    "nativeFinishing": {
+      "outputSize": [
+        128,
+        128
+      ],
+      "resampling": "nearest",
+      "headRows": 45,
+      "figureHeightRows": 108,
+      "headHeightFraction": 0.4166666666666667,
+      "cleanup": "Keep the largest 8-connected silhouette and recolor its 4-connected boundary near-black.",
+      "boundaryRgb": [
+        28,
+        27,
+        36
+      ]
+    }
   }
 }

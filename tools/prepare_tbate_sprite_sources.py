@@ -34,6 +34,57 @@ PALETTES = {
 }
 
 
+def finish_casting_guard(image: Image.Image) -> Image.Image:
+    """Resolve Tessia's native proportions, connected mask and dark contour."""
+    image = image.crop(image.getchannel("A").getbbox())
+    scale = min(108 / image.width, 108 / image.height)
+    image = image.resize(
+        tuple(max(1, round(value * scale)) for value in image.size),
+        Image.Resampling.NEAREST,
+    )
+    canvas = Image.new("RGBA", (128, 128))
+    canvas.paste(image, ((128 - image.width) // 2, 118 - image.height))
+
+    # The redraw's jaw ends at row 49. Give the head 45/108 rows (41.7%),
+    # matching Gun Park, and shorten the bent lower body without interpolation.
+    upper = canvas.crop((0, 10, 128, 50)).resize((128, 45), Image.Resampling.NEAREST)
+    lower = canvas.crop((0, 50, 128, 118)).resize((128, 63), Image.Resampling.NEAREST)
+    canvas = Image.new("RGBA", (128, 128))
+    canvas.paste(upper, (0, 10))
+    canvas.paste(lower, (0, 55))
+
+    pixels = canvas.load()
+    remaining = {
+        (x, y) for y in range(128) for x in range(128) if pixels[x, y][3]
+    }
+    components = []
+    while remaining:
+        start = min(remaining)
+        remaining.remove(start)
+        component, queue = {start}, [start]
+        while queue:
+            x, y = queue.pop()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    neighbor = (x + dx, y + dy)
+                    if neighbor in remaining:
+                        remaining.remove(neighbor)
+                        component.add(neighbor)
+                        queue.append(neighbor)
+        components.append(component)
+    silhouette = max(components, key=len)
+    for y in range(128):
+        for x in range(128):
+            if (x, y) not in silhouette:
+                pixels[x, y] = (0, 0, 0, 0)
+            elif any(
+                neighbor not in silhouette
+                for neighbor in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
+            ):
+                pixels[x, y] = (28, 27, 36, 255)
+    return canvas
+
+
 def prepare(art_id: str, colors: list[str]) -> None:
     directory = ROOT / "art" / "characters" / art_id / "source"
     image = Image.open(directory / "generated.png").convert("RGBA")
@@ -49,6 +100,8 @@ def prepare(art_id: str, colors: list[str]) -> None:
     prepared.putalpha(alpha)
     clean = Image.new("RGBA", prepared.size)
     clean.paste(prepared, (0, 0), alpha)
+    if art_id == "char_0501":
+        clean = finish_casting_guard(clean)
     clean.save(directory / "palette-ready.png", optimize=True)
 
 
