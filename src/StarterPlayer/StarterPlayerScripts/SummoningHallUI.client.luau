@@ -276,7 +276,7 @@ local rateDivider = WebtoonPanel.gutterDivider(bannerPanel, {
 rateDivider.Position = UDim2.fromOffset(12, 184)
 rateDivider.Size = UDim2.new(1, -24, 0, 2)
 
-label(bannerPanel, "TRANSPARENT RATES  (BASE / 10× / PITY)", {
+label(bannerPanel, "TRANSPARENT RATES  (BASE / FLOOR / PITY)", {
 	Name = "RatesHeader",
 	Position = UDim2.fromOffset(12, 192),
 	Size = UDim2.new(1, -24, 0, 22),
