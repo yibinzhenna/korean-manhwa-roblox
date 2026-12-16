@@ -2225,13 +2225,13 @@ do
 			METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		end)
 		ltask.wait(SETTLE)
-		checkPanels("tower opens after the draft closes", "Tower")
+		checkPanels("tower opens after the draft closes", "TowerHub")
 		press(hubBack)
 		checkPanels("tower dismisses to Battle without reopening", nil)
 
 		for name, destination in expect.hubButtonOpens do
 			press(entry)
-			checkPanels(where, "Tower")
+			checkPanels(where, "TowerHub")
 			local route = childPath(hub, "Scroll/" .. name)
 			if not route or not isShown(route) then
 				fail(where, `missing hub route {name}`)
@@ -2243,8 +2243,7 @@ do
 				fail(where, `{name} opened {activePanel() or "Battle"}, expected {destination}`)
 			end
 			checkPanels(where, destination)
-			if destination == "TowerClimb" then
-				checkLayout(where, destination)
+			if destination == "Tower" then
 				press(climbBack)
 				checkPanels("weekly climb backs out to Battle", nil)
 			else
@@ -2253,6 +2252,30 @@ do
 				end)
 				ltask.wait(SETTLE)
 			end
+		end
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Agenda")
+		end)
+		ltask.wait(SETTLE)
+		local agenda = findGui("AgendaUI")
+		local agendaBoard = agenda and METHODS.FindFirstChild(agenda, "AgendaBoard", true)
+		local climbShortcut: any = nil
+		for _, row in if agendaBoard then METHODS.GetChildren(agendaBoard) else {} do
+			local rowName = METHODS.FindFirstChild(row, "Name")
+			if rowName and rowName.Text == "Tower" then
+				climbShortcut = METHODS.FindFirstChild(row, "Go")
+				break
+			end
+		end
+		if climbShortcut and isShown(climbShortcut) then
+			press(climbShortcut)
+			checkPanels("Today's Tower shortcut opens Weekly Climb directly", "Tower")
+			press(climbBack)
+		else
+			fail(where, "Today's Tower shortcut is missing or hidden")
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			end)
 		end
 		asClient(function()
 			METHODS.SetAttribute(player, "StarterDraftStatus", before.draft)
@@ -2322,7 +2345,7 @@ do
 		local buttons = { more }
 		for _, route in
 			{
-				{ "BottomNav/Tower", "Tower" },
+				{ "BottomNav/Tower", "TowerHub" },
 				{ "BottomNav/Heroes", "Heroes" },
 				{ "Summon", "SummoningHall" },
 				{ "BottomNav/Today", "Agenda" },

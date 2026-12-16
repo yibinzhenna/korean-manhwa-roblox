@@ -1329,6 +1329,7 @@ end)
 -- Bottom navigation ---------------------------------------------------------------------------------
 
 local NAV_PLAQUE_HEIGHT = 52
+local TOWER_HUB_PANEL = "TowerHub"
 local PLAQUE_REST, PLAQUE_LIT = UITheme.Colors.LacquerHover, UITheme.Colors.Cinnabar
 
 local nav = frame(root, UDim2.new(), UDim2.new())
@@ -1406,7 +1407,7 @@ local function refreshNav()
 	for _, entry in primaryNav do
 		entry.plaque.face.BackgroundColor3 = if activePanel == entry.panel then PLAQUE_LIT else PLAQUE_REST
 	end
-	towerButton.BackgroundColor3 = if activePanel == "Tower" or activePanel == "TowerClimb"
+	towerButton.BackgroundColor3 = if activePanel == TOWER_HUB_PANEL or activePanel == "Tower"
 		then UITheme.Webtoon.Colors.PanelDarkElevated
 		else UITheme.Webtoon.Colors.SystemCyanDeep
 	tutorialStagesNav.face.BackgroundColor3 = if activePanel == "Story" then PLAQUE_LIT else PLAQUE_REST
@@ -2209,7 +2210,7 @@ challengeButton.Activated:Connect(function()
 	end
 end)
 
-PanelRouter.opener(towerButton, "Tower")
+PanelRouter.opener(towerButton, TOWER_HUB_PANEL)
 PanelRouter.opener(heroesNav.button, "Heroes")
 PanelRouter.opener(summonButton, "SummoningHall")
 PanelRouter.opener(todayNav.button, AgendaConfig.PANEL_NAME)
@@ -2229,7 +2230,7 @@ local function tryOpenInitialTower()
 		return
 	end
 	openedInitialTower = true
-	PanelRouter.open("Tower")
+	PanelRouter.open(TOWER_HUB_PANEL)
 end
 
 PanelRouter.onChanged(function()

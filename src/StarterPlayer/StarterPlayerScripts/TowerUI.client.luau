@@ -30,7 +30,7 @@ local TextSize = UITheme.Webtoon.TextSize
 local Actions = TowerRemotes.Actions
 
 local PANEL_NAME = "Tower"
-local CLIMB_PANEL = "TowerClimb"
+local HUB_PANEL = "TowerHub"
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 
@@ -173,7 +173,7 @@ WebtoonPanel.caption(hub, {
 PanelRouter.opener(route(hub, "Storyline", "Storyline", 106, 0, "impact"), "Storyline")
 PanelRouter.opener(route(hub, "SummoningHall", "Summoning Hall", 106, 1, "paper"), "SummoningHall")
 PanelRouter.opener(route(hub, "Heroes", "Heroes", 162, 0, "paper"), "Heroes")
-PanelRouter.opener(route(hub, "WeeklyClimb", "Weekly Climb", 162, 1, "system"), CLIMB_PANEL)
+PanelRouter.opener(route(hub, "WeeklyClimb", "Weekly Climb", 162, 1, "system"), PANEL_NAME)
 
 label(hub, "SIDE MODES", {
 	Name = "SideModes",
@@ -425,14 +425,14 @@ end
 
 attemptButton.Activated:Connect(function()
 	local s = snapshot
-	if PanelRouter.isOpen(CLIMB_PANEL) and s and s.nextFloor and not s.fighting and cooldownLeft(s) <= 0 then
+	if PanelRouter.isOpen(PANEL_NAME) and s and s.nextFloor and not s.fighting and cooldownLeft(s) <= 0 then
 		actionRemote:FireServer(Actions.Attempt)
 	end
 end)
 
 sweepButton.Activated:Connect(function()
 	local s = snapshot
-	if PanelRouter.isOpen(CLIMB_PANEL) and s and s.sweepFloor and not s.fighting then
+	if PanelRouter.isOpen(PANEL_NAME) and s and s.sweepFloor and not s.fighting then
 		actionRemote:FireServer(Actions.Sweep)
 	end
 end)
@@ -441,15 +441,15 @@ syncRemote.OnClientEvent:Connect(function(newSnapshot: Snapshot, notice: TowerRe
 	local wasFighting = snapshot ~= nil and snapshot.fighting
 	snapshot = newSnapshot
 	render()
-	if newSnapshot.fighting and not wasFighting and PanelRouter.isOpen(CLIMB_PANEL) then
+	if newSnapshot.fighting and not wasFighting and PanelRouter.isOpen(PANEL_NAME) then
 		-- The floor is fought in the arena: step aside so it can be watched.
 		steppedAside = true
-		PanelRouter.close(CLIMB_PANEL)
+		PanelRouter.close(PANEL_NAME)
 	elseif wasFighting and not newSnapshot.fighting and steppedAside then
 		-- Come back with the result, unless the player has opened something else meanwhile.
 		steppedAside = false
 		if PanelRouter.current() == PanelRouter.NONE then
-			PanelRouter.open(CLIMB_PANEL)
+			PanelRouter.open(PANEL_NAME)
 		end
 	end
 	if notice then
@@ -460,7 +460,7 @@ end)
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	elapsed += dt
-	if elapsed < 1 or not PanelRouter.isOpen(CLIMB_PANEL) then
+	if elapsed < 1 or not PanelRouter.isOpen(PANEL_NAME) then
 		return
 	end
 	elapsed = 0
@@ -476,11 +476,11 @@ screenGui.Parent = playerGui
 showSubtitle()
 render()
 
-PanelRouter.register(PANEL_NAME, {
+PanelRouter.register(HUB_PANEL, {
 	roots = { hubShade },
 	close = { hubBack, hubShade },
 })
-PanelRouter.register(CLIMB_PANEL, {
+PanelRouter.register(PANEL_NAME, {
 	roots = { shade },
 	close = { closeButton, shade },
 	onOpen = openClimb,
@@ -489,7 +489,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if processed or (input.KeyCode ~= Enum.KeyCode.ButtonB and input.KeyCode ~= Enum.KeyCode.Escape) then
 		return
 	end
-	if PanelRouter.isOpen(PANEL_NAME) or PanelRouter.isOpen(CLIMB_PANEL) then
+	if PanelRouter.isOpen(HUB_PANEL) or PanelRouter.isOpen(PANEL_NAME) then
 		PanelRouter.close()
 	end
 end)

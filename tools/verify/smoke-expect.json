@@ -49,14 +49,14 @@
 		"MurimArena/Root/BottomNav/Story"
 	],
 	"buttonOpens": {
-		"MurimArena/Root/BottomNav/Tower": "Tower",
+		"MurimArena/Root/BottomNav/Tower": "TowerHub",
 		"MurimArena/Root/BottomNav/Heroes": "Heroes"
 	},
 	"hubButtonOpens": {
 		"Storyline": "Storyline",
 		"SummoningHall": "SummoningHall",
 		"Heroes": "Heroes",
-		"WeeklyClimb": "TowerClimb",
+		"WeeklyClimb": "Tower",
 		"Rankings": "Rankings",
 		"BossRush": "BossRush",
 		"Duels": "Duels",
