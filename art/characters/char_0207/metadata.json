@@ -12,11 +12,11 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Zeke, teal Wellston blazer over a white shirt and dark tie with dark trousers, swept slate-blue hair, green eyes, empty fists in a three-quarter right-facing high guard. Match approved Gun Park sprite (char_0001): 2.5 heads tall, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
+    "direction": "Single full-body Zeke, teal Wellston blazer over a white shirt and dark tie with dark trousers, swept slate-blue hair, green eyes, empty fists in a three-quarter right-facing high guard. Match approved Gun Park sprite (char_0001): head about 40% of figure height, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
   },
   "export": {
     "sourceFile": "source/export.png",
-    "sourcePreparation": "Fixed palette preserves the original iris accents; unprocessed generation is retained separately.",
+    "sourcePreparation": "Remove the exterior white background and use a fixed palette to preserve iris accents.",
     "nativeSize": [
       128,
       128

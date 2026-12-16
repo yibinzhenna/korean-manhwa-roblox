@@ -12,9 +12,11 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Isen, teal Wellston blazer over a loose white school shirt and dark trousers, tousled orange hair with darker roots, amber eyes, empty fists in a low three-quarter right-facing guard. Match approved Gun Park sprite (char_0001): 2.5 heads tall, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
+    "direction": "Single full-body Isen, teal Wellston blazer over a loose white school shirt and dark trousers, tousled orange hair with darker roots, amber eyes, empty fists in a low three-quarter right-facing guard. Match approved Gun Park sprite (char_0001): head about 40% of figure height, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
   },
   "export": {
+    "sourceFile": "source/export.png",
+    "sourcePreparation": "Remove the exterior white background; unprocessed generation is retained separately.",
     "nativeSize": [
       128,
       128
