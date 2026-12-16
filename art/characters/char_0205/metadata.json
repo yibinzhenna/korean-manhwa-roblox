@@ -1,0 +1,38 @@
+{
+  "artId": "char_0205",
+  "displayName": "Kai Ryu",
+  "seriesDisplayName": "Original Fighters",
+  "approvalStatus": "pending_sprite_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Kai Ryu, silver undercut, red hoodie, dark jeans and focused dark eyes; planted bent-knee three-quarter right-facing guard with empty raised fists. Match approved Gun Park sprite (char_0001): head about 42% of figure height, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
+  },
+  "export": {
+    "sourceFile": "source/export.png",
+    "sourcePreparation": "Use generated alpha at the standard threshold to clear the background. In the first native export, recolor 2 exposed perimeter pixels to the existing dominant near-black ink. Upscale that prepared frame by nearest neighbor for the unchanged exporter. No detached pixels found; raw generation retained.",
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park sample and export contract",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Approved Gun Park rendering; sole style image input",
+      "path": "art/characters/char_0001/source/generated.png"
+    }
+  ]
+}
