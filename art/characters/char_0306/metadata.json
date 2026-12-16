@@ -16,7 +16,7 @@
       1024,
       1024
     ],
-    "direction": "The younger Shin Yoosung with a dark bob, light blouse and pleated skirt. One hand raised in a beast-tamer's call. Enlarge the head to match Gun Park's approved chibi proportions while preserving the pose, costume and identity. Full-body three-quarter right-facing combat idle, approximately 2.5 heads tall, stepped dark pixel outlines, restrained 16-bit palette, upper-left light, transparent background and no text."
+    "direction": "The younger Shin Yoosung with a dark bob, light blouse and pleated skirt. Plant both feet with bent knees, rear hand guarding and forward hand casting to the right. Keep the small green orb outlined and attached to her palm; no floating sparkles. Full-body three-quarter right-facing combat idle, approximately 2.5 heads tall, stepped dark pixel outlines, restrained 16-bit palette, upper-left light, transparent background and no text."
   },
   "export": {
     "nativeSize": [
@@ -38,12 +38,16 @@
   },
   "references": [
     {
-      "purpose": "Approved Gun Park head proportions and pixel style; used as image input",
+      "purpose": "Approved Gun Park head proportions and pixel style",
       "file": "../char_0001/source/generated.png",
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
     },
     {
-      "purpose": "Previous generation of this character; used as image input",
+      "purpose": "Previous larger-head generation of this character",
+      "file": "source/generated-v2.png"
+    },
+    {
+      "purpose": "First generation of this character",
       "file": "source/generated-v1.png"
     },
     {
