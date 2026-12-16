@@ -7,12 +7,17 @@
   "robloxAssetId": null,
   "nativeFile": "idle.png",
   "uploadCandidateFile": "idle@4x.png",
-  "sourceFile": "source/generated.png",
+  "sourceFile": "source/prepared.png",
+  "sourcePreparation": {
+    "rawSourceFile": "source/generated.png",
+    "alphaThreshold": 200,
+    "operation": "Threshold source alpha to binary and zero RGB in transparent pixels before the unchanged export pipeline."
+  },
   "generation": {
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Cha Hae-In: blonde bob and bangs, violet-gray eyes, burgundy hunter uniform, silver-and-gold wing-shaped shoulder armor, dark belt and boots, metal gauntlets. Hold one dark straight sword with silver edge and gold guard angled upward, off hand ready near waist. Match approved Gun Park and supplied lineup: modest 2.5-head chibi proportions, three-quarter right-facing combat idle, stepped dark outlines, discrete 16-bit shade clusters, upper-left light, transparent background, no labels, shield or external effects."
+    "direction": "QA redraw using Gun Park's sprite as a strict proportions and pose template: simple blonde bob, violet-gray eyes, burgundy hunter tunic and trousers, dark belt, plain dark gauntlets and boots, small silver shoulder pads with a single gold rim. Remove layered pauldrons and repeated fine trim. Short narrow steel sword held close beside the head, rear fist tucked, bent elbows and knees in a planted three-quarter right-leading guard. Target approximately 42% head height, continuous near-black stepped outlines, three broad shades per material, transparent background, no labels or detached effects."
   },
   "export": {
     "nativeSize": [128, 128],
@@ -30,7 +35,7 @@
       "localFile": "art/characters/char_0001/idle@4x.png"
     },
     {
-      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "purpose": "Chibi proportions and pose style supplied by yibin; visual target guide",
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {

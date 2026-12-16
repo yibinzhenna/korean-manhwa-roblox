@@ -7,12 +7,17 @@
   "robloxAssetId": null,
   "nativeFile": "idle.png",
   "uploadCandidateFile": "idle@4x.png",
-  "sourceFile": "source/generated.png",
+  "sourceFile": "source/prepared.png",
+  "sourcePreparation": {
+    "rawSourceFile": "source/generated.png",
+    "alphaThreshold": 200,
+    "operation": "Threshold source alpha to binary and zero RGB in transparent pixels before the unchanged export pipeline."
+  },
   "generation": {
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Beru as a chibi shadow ant: oversized angular black insect head, curved antennae, cyan eyes and mandible grin, dark segmented chitin, shoulder spikes, two clawed arms in a compact guard and two digitigrade legs. Cyan highlights stay inside the silhouette. Match approved Gun Park and supplied lineup: 2.5-head proportions, three-quarter right-facing idle, dark stepped outlines, restrained 16-bit shade clusters, upper-left light, transparent background, no text, wings or external aura."
+    "direction": "QA redraw using Gun Park's sprite as a strict proportions and pose template: broad rounded black insect head, short backward antennae, right-pointing snout, asymmetrical cyan eyes and grouped chest/knuckle accents instead of edge tracing. Compact dark chitin planes, short bent legs, planted clawed feet and a distinct right-leading guard with front fist raised and rear fist tucked. Target approximately 42% head height, continuous near-black stepped outlines, three shades per material, transparent background, no text, wings or detached effects."
   },
   "export": {
     "nativeSize": [128, 128],
@@ -30,7 +35,7 @@
       "localFile": "art/characters/char_0001/idle@4x.png"
     },
     {
-      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "purpose": "Chibi proportions and pose style supplied by yibin; visual target guide",
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {

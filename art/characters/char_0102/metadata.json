@@ -7,12 +7,17 @@
   "robloxAssetId": null,
   "nativeFile": "idle.png",
   "uploadCandidateFile": "idle@4x.png",
-  "sourceFile": "source/generated.png",
+  "sourceFile": "source/prepared.png",
+  "sourcePreparation": {
+    "rawSourceFile": "source/generated.png",
+    "alphaThreshold": 200,
+    "operation": "Threshold source alpha to binary and zero RGB in transparent pixels before the unchanged export pipeline."
+  },
   "generation": {
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Igris in sealed dark navy-black plate armor: oversized pointed helmet with cyan visor, red backward-swept plume, layered pauldrons, gauntlets, greaves and short tattered cape. One broad straight steel sword angled upward in a relaxed guard. Match approved Gun Park and supplied lineup: compact 2.5-head chibi proportions, three-quarter right-facing combat idle, dark stepped outlines, cyan-purple edge shade clusters, upper-left light, transparent background, no lettering or external aura."
+    "direction": "QA redraw using Gun Park's sprite as a strict proportions and pose template: broad sealed dark navy helmet, one cyan visor slit, short red crest hugging the helmet, small simple pauldrons and three broad armor shade planes without cyan edge tracery. Remove cape and ragged cloth; replace oversized diagonal blade with a short narrow steel sword held beside the head in a tight right-leading guard. Rear fist tucked, compact bent knees and planted boots. Target approximately 42% head height, continuous near-black stepped outlines, transparent background, no lettering or effects."
   },
   "export": {
     "nativeSize": [128, 128],
@@ -30,7 +35,7 @@
       "localFile": "art/characters/char_0001/idle@4x.png"
     },
     {
-      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "purpose": "Chibi proportions and pose style supplied by yibin; visual target guide",
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {
