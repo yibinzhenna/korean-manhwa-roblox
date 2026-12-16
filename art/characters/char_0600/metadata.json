@@ -1,0 +1,48 @@
+{
+  "artId": "char_0600",
+  "displayName": "Yu",
+  "seriesDisplayName": "The Boxer",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Yu, pale skin, upright spiky black hair, dark under-eye shadows, blank half-lidded eyes, lean shirtless torso, charcoal boxing trunks with blue-gray waistband and red side piping, dark boxing gloves, black shoes. Three-quarter right-facing compact guard. Match the approved Gun Park sample and supplied lineup: approximately 2.5 heads tall, stepped dark pixel outlines, restrained 16-bit palette, upper-left light. Transparent background; no text, aura, shadow or extra characters."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park sample and shared export contract; idle@4x.png used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identity and appearance",
+      "url": "https://the-boxer.fandom.com/wiki/Yu"
+    },
+    {
+      "purpose": "Face, upright hair and under-eye shadows; used as image input",
+      "url": "https://cdn.myanimelist.net/images/characters/3/486712.jpg"
+    },
+    {
+      "purpose": "Boxing costume, gloves and shirtless physique; used as image input",
+      "url": "https://superherojacked.b-cdn.net/wp-content/uploads/2023/08/Yu-The-Boxer-Transformation-Workout-2.jpg"
+    }
+  ]
+}
