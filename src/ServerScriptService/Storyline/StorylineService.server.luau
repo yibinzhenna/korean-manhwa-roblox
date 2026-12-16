@@ -555,7 +555,74 @@ local function onPlayerRemoving(player: Player)
 	fighting[player] = nil
 end
 
+local function createBridge()
+	local bridge = ServerStorage:FindFirstChild("StorylineBridge")
+	if not bridge then
+		bridge = Instance.new("Folder")
+		bridge.Name = "StorylineBridge"
+		bridge.Parent = ServerStorage
+	end
+	assert(bridge, "StorylineBridge folder missing")
+
+	local existingGet = bridge:FindFirstChild("GetAwakeningContext")
+	local getContext: BindableFunction
+	if existingGet and existingGet:IsA("BindableFunction") then
+		getContext = existingGet
+	else
+		getContext = Instance.new("BindableFunction")
+		getContext.Name = "GetAwakeningContext"
+		getContext.Parent = bridge
+	end
+	getContext.OnInvoke = function(player: Player): ({ [string]: number }, { [string]: boolean })
+		local towerState = towerStates[player]
+		if not towerState then
+			return {}, {}
+		end
+		local requirements: { [string]: boolean } = {
+			legendTrialCleared = towerState.clearedStages["world_lookism_6"] == true,
+		}
+		return table.clone(towerState.awakeningMaterials), requirements
+	end
+
+	local existingSpend = bridge:FindFirstChild("SpendAwakeningMaterial")
+	local spendMaterial: BindableFunction
+	if existingSpend and existingSpend:IsA("BindableFunction") then
+		spendMaterial = existingSpend
+	else
+		spendMaterial = Instance.new("BindableFunction")
+		spendMaterial.Name = "SpendAwakeningMaterial"
+		spendMaterial.Parent = bridge
+	end
+	spendMaterial.OnInvoke = function(player: Player, materialId: unknown, amount: unknown): boolean
+		if
+			typeof(materialId) ~= "string"
+			or typeof(amount) ~= "number"
+			or amount ~= math.floor(amount)
+			or amount <= 0
+		then
+			return false
+		end
+		local towerState = towerStates[player]
+		if not towerState then
+			return false
+		end
+		local owned = towerState.awakeningMaterials[materialId] or 0
+		if owned < amount then
+			return false
+		end
+		local remaining = owned - amount
+		if remaining > 0 then
+			towerState.awakeningMaterials[materialId] = remaining
+		else
+			towerState.awakeningMaterials[materialId] = nil
+		end
+		sync(player)
+		return true
+	end
+end
+
 createRemotes()
+createBridge()
 PlayerData.registerSection(SECTION_NAME, writeProfile)
 actionRemote.OnServerEvent:Connect(onAction)
 Players.PlayerAdded:Connect(onPlayerAdded)

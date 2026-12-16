@@ -27,6 +27,7 @@ local Characters = require(ReplicatedStorage.Shared.Characters)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local GearConfig = require(ReplicatedStorage.GearConfig)
+local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
@@ -78,6 +79,7 @@ export type Profile = {
 	summoning: SummoningConfig.Summoning,
 	limitedSummoning: SummoningConfig.LimitedSave?,
 	heroes: LineupSaveData.SaveData?,
+	awakenedHeroes: { [string]: boolean },
 	heroGear: GearConfig.Armory,
 	stages: StageConfig.SaveData,
 	storyline: StorylineConfig.Progress,
@@ -152,6 +154,7 @@ function ProfileSchema.createDefault(): Profile
 		sect = SectConfig.createDefault(),
 		alchemy = AlchemyConfig.createDefault(),
 		summoning = SummoningConfig.createDefault(),
+		awakenedHeroes = {},
 		heroGear = GearConfig.createDefault(),
 		stages = StageConfig.createDefault(),
 		storyline = StorylineConfig.createDefault(),
@@ -259,6 +262,19 @@ local function isKnownEpisode(episodeId: string): boolean
 	return StoryActs.getEpisode(episodeId) ~= nil
 end
 
+local function readAwakenedHeroes(value: any): { [string]: boolean }
+	local awakened: { [string]: boolean } = {}
+	if typeof(value) ~= "table" then
+		return awakened
+	end
+	for heroId, flag in value do
+		if typeof(heroId) == "string" and flag == true and HeroRoster.getAwakening(heroId) ~= nil then
+			awakened[heroId] = true
+		end
+	end
+	return awakened
+end
+
 -- Returns a sanitized profile at the current VERSION, plus whether this server may write it back.
 -- Data written by a newer schema version is loaded read-only so an older server never downgrades it.
 function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
@@ -301,6 +317,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		-- Optional key added without a version bump; missing data gets the starter Edict grant.
 		summoning = SummoningConfig.sanitize(data.summoning, os.time()),
 		limitedSummoning = SummoningConfig.sanitizeLimited(data.limitedSummoning),
+		-- Optional 6* S+ Awakening evolution key added without a version bump; missing data means none awakened.
+		awakenedHeroes = readAwakenedHeroes(data.awakenedHeroes),
 		-- Optional hero gear key; missing data starts an empty armory.
 		heroGear = GearConfig.sanitize(data.heroGear),
 		-- Optional Story Stage / idle spoils key; missing data starts at stage 1 with an empty pot.

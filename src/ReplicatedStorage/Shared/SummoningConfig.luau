@@ -112,7 +112,7 @@ local function addToPool(pool: Pool, rarity: string, heroId: string)
 	table.insert(list, heroId)
 end
 
-for _, hero in HeroRoster.Heroes do
+for _, hero in HeroRoster.LaunchHeroes do
 	local exclusive = HeroRoster.isLimitedExclusive(hero.id)
 	local limitedIds = SummoningConfig.LIMITED_HERO_IDS
 	if exclusive or not limitedIds or table.find(limitedIds, hero.id) then
@@ -120,6 +120,12 @@ for _, hero in HeroRoster.Heroes do
 	end
 	if not exclusive then
 		addToPool(heroesByRarity, hero.rarity, hero.id)
+	end
+end
+
+for _, hero in HeroRoster.Heroes do
+	if HeroRoster.isLimitedExclusive(hero.id) then
+		addToPool(limitedPool, hero.rarity, hero.id)
 	end
 end
 

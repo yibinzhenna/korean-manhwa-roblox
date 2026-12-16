@@ -508,6 +508,27 @@ do
 	equal(malformed.towerCampaign.awakeningMaterials.boxer_tape, 1e6, "awakening material clamped to ceiling")
 end
 
+-- 6* S+ Awakening evolutions: optional sanitized key defaulting to empty, keeping only valid Awakening paths.
+do
+	local oldSave = Schema.migrate({ coins = 500 })
+	equal(next(oldSave.awakenedHeroes), nil, "old save defaults awakenedHeroes to empty")
+	local evolved = Schema.migrate({
+		awakenedHeroes = {
+			char_0003 = true,
+			char_0600 = true,
+			char_0001 = true,
+			char_0002 = false,
+			unknown_hero = true,
+		},
+	})
+	local roundTrip = Schema.migrate(Schema.clone(evolved))
+	equal(roundTrip.awakenedHeroes.char_0003, true, "valid awakened hero Goo Kim survives round trip")
+	equal(roundTrip.awakenedHeroes.char_0600, true, "valid awakened hero Yu survives round trip")
+	equal(roundTrip.awakenedHeroes.char_0001, nil, "hero without awakening path is stripped")
+	equal(roundTrip.awakenedHeroes.char_0002, nil, "false awakening flag is stripped")
+	equal(roundTrip.awakenedHeroes.unknown_hero, nil, "unknown hero id is stripped from awakenedHeroes")
+end
+
 -- Starter Recruit Draft: brand-new saves are pending, existing players are skipped, rejoin preserves choices.
 do
 	local fresh = Schema.migrate({})

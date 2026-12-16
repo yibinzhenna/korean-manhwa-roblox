@@ -80,6 +80,8 @@ AnalyticsFunnel.Events = {
 	FormationSet = "FormationSet",
 	-- 散功 A hero was reset to Lv 1 for a refund. Value: the level it was reset from.
 	HeroReset = "HeroReset",
+	-- 6* S+ Awakening evolution completed. Value: target star tier reached.
+	HeroAwakened = "HeroAwakened",
 	-- A 經脈 acupoint was opened. Value: acupoints open afterwards.
 	MeridianOpened = "MeridianOpened",
 	-- A 秘境 Secret Realm floor was won. Value: the floor.

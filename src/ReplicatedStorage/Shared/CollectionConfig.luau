@@ -10,7 +10,8 @@ local BondConfig = require(ReplicatedStorage.BondConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 
 local CollectionConfig = {
-	BONUS_PER_HERO = 0.005,
+	BONUS_PER_HERO = 0.001,
+	MAX_HEROES = #HeroRoster.Heroes + #HeroRoster.LaunchHeroes,
 	STATS = { "ATK", "HP", "DEF" },
 }
 
@@ -19,7 +20,7 @@ function CollectionConfig.bonus(owned: unknown): number
 	if type(owned) ~= "number" or owned ~= owned or owned <= 0 then
 		return 0
 	end
-	return math.min(math.floor(owned), #HeroRoster.Heroes) * CollectionConfig.BONUS_PER_HERO
+	return math.min(math.floor(owned), CollectionConfig.MAX_HEROES) * CollectionConfig.BONUS_PER_HERO
 end
 
 -- Scales each deployed hero's STATS in place and recomputes the team totals and CP.

@@ -4197,7 +4197,8 @@ do
 		local built: { [string]: any } = {}
 		asClient(function()
 			assets = requireModule(assetsModule)
-			rosterSize = #requireModule(rosterModule).Heroes
+			local rosterData = requireModule(rosterModule)
+			rosterSize = #rosterData.Heroes + #rosterData.LaunchHeroes
 			for _, id in ARC_IV do
 				built[id] = assets.CreateHeroFigure(id, "MountHua", { zIndex = 4 })
 				built[id .. ":locked"] = assets.CreateHeroFigure(id, "MountHua", { locked = true })
