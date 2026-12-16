@@ -1,0 +1,57 @@
+{
+  "artId": "char_0305",
+  "displayName": "Lee Gilyoung",
+  "seriesDisplayName": "Omniscient Reader's Viewpoint",
+  "approvalStatus": "pending_character_approval",
+  "styleReferencePr": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "Pillow",
+    "sourceSize": [
+      128,
+      128
+    ],
+    "direction": "Brown hair with an antenna tuft, backward navy snapback and green hoodie. A small green insect perches on his raised hand."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved pixel style sample",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Hair, snapback, expression and insect affinity",
+      "url": "https://omniscient-readers-viewpoint.fandom.com/wiki/Lee_Gilyoung"
+    },
+    {
+      "purpose": "Image reference for cap and green costume cues",
+      "url": "https://danbooru.donmai.us/posts/12532387"
+    }
+  ]
+}
