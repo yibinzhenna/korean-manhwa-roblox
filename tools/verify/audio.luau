@@ -113,7 +113,9 @@ local AudioConfig = loadModule("src/ReplicatedStorage/AudioConfig.luau", {
 	},
 })
 
-local ARENA = { "sword_hit", "crit_hit", "crit_impact", "boss_clear", "gong", "thunder", "breakthrough", "webtoon_panel_open" }
+local ARENA = {
+	"sword_hit", "crit_hit", "crit_impact", "boss_clear", "wave_clear", "gong", "thunder", "breakthrough", "webtoon_panel_open",
+}
 for _, name in ARENA do
 	local cue = AudioConfig.Cues[name]
 	check(cue ~= nil and cue.arena == true, `cue {name} must be marked arena so the intro gate silences it`)
@@ -130,6 +132,16 @@ check(hit.jitter and math.abs(hit.jitterSpread - 0.08) < 1e-6, "sword_hit pitch 
 check(hit.minInterval >= 0.1 and hit.maxVoices <= 2, "sword_hit needs a cooldown and a voice cap")
 local crit = AudioConfig.Cues.crit_hit
 check(crit.pitch < hit.pitch and crit.volume > hit.volume, "crit_hit must be lower and louder than sword_hit")
+local wave, waveIds = AudioConfig.resolve("wave_clear")
+local bossClear = AudioConfig.Cues.boss_clear
+check(wave ~= bossClear and bossClear.minInterval == 2, "wave clears must not share the boss-clear cooldown")
+check(wave.minInterval > 0 and wave.minInterval <= 1.6 / 3, "wave cue must allow the 3x idle wave cadence")
+check(wave.maxVoices == 1 and #waveIds > 0, "wave cue needs a default sample and a one-voice cap")
+local combatFX = fs.readFile("src/StarterPlayer/StarterPlayerScripts/CombatFeelFX.luau")
+check(
+	string.find(combatFX, 'if kind == "wave" then\n\t\tAudioConfig.cue("wave_clear")', 1, true) ~= nil,
+	"idle victory stamps must dispatch the dedicated wave cue"
+)
 
 local FOLEY = {
 	"ui_click",

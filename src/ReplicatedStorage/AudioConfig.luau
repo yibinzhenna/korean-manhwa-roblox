@@ -233,6 +233,12 @@ AudioConfig.Cues = {
 		jitter = false,
 		arena = true,
 	}),
+	wave_clear = cue("rbxasset://sounds/electronicpingshort.wav", 0.22, 0.45, 1, {
+		fallback = "ui_confirm",
+		pitch = 1.08,
+		jitter = false,
+		arena = true,
+	}),
 	summon_reveal = cue("rbxasset://sounds/unsheath.wav", 0.26, 0.15, 2),
 	loot_collect = cue(asset("CoinDrop"), 0.22, 0.4, 1, { fallback = "ui_confirm", pitch = 1.12, jitter = false }),
 	breakthrough = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.8, jitter = false, arena = true }),

@@ -1116,7 +1116,7 @@ function CombatFeelFX.stamp(kind: "wave" | "stage" | "broken" | "resisted")
 	parts.scale.Scale = if still then rest else rest * 1.7
 	plate.Visible = true
 	if kind == "wave" then
-		AudioConfig.cue("boss_clear")
+		AudioConfig.cue("wave_clear")
 	end
 	tween(plate, duration * 0.12, { GroupTransparency = 0 })
 	if not still then
