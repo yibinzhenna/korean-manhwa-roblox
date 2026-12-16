@@ -17,7 +17,7 @@
       1024,
       1024
     ],
-    "direction": "Iron-fan dancer in plum and gold layered robes, with long tied-back hair and a gold iron fan. Full-body murim chibi with a larger head and compact limbs. Match the reference pixel style: dark stepped outline, upper-left shading, three-quarter combat idle and transparent background."
+    "direction": "Iron-fan dancer in plum and gold layered robes, with long tied-back hair and a gold iron fan. Use plain gold trim on the fan, cuffs and robe, with the off-hand tucked in and the shoulders and lead knee turned right. Match the Gun Park head proportion and the reference pixel style on a transparent background."
   },
   "export": {
     "nativeSize": [
@@ -51,7 +51,7 @@
         1024,
         1024
       ],
-      "direction": "Edit Mu-jin Cha's own base sprite, retaining its pose and proportions. Add restrained metallic trim and upgraded iron fan. Keep the dark outline unbroken and the background transparent, with no glow halo or detached sparks.",
+      "direction": "Edit Mu-jin Cha's own base sprite, retaining its turned shoulders, lead knee, tucked off-hand and proportions. Keep plain trim on the cuffs, robe and upgraded iron fan. Retain the dark outline and transparent background, with no glow halo or detached sparks.",
       "inputSourceFile": "source/generated.png"
     }
   },
