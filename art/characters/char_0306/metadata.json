@@ -1,0 +1,75 @@
+{
+  "artId": "char_0306",
+  "displayName": "Shin Yoosung",
+  "seriesDisplayName": "Omniscient Reader's Viewpoint",
+  "approvalStatus": "pending_character_approval",
+  "styleReferencePr": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "The younger Shin Yoosung with a dark bob, light blouse and pleated skirt. Plant both feet with bent knees, rear hand guarding and forward hand casting to the right. Keep the small green orb outlined and attached to her palm; no floating sparkles. Full-body three-quarter right-facing combat idle, approximately 2.5 heads tall, stepped dark pixel outlines, restrained 16-bit palette, upper-left light, transparent background and no text."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park head proportions and pixel style",
+      "file": "../char_0001/source/generated.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Previous larger-head generation of this character",
+      "file": "source/generated-v2.png"
+    },
+    {
+      "purpose": "First generation of this character",
+      "file": "source/generated-v1.png"
+    },
+    {
+      "purpose": "Approved Gun Park pixel style; used as image input for the previous generation",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Approved roster, including the ORV trio; used as image input for the previous generation",
+      "url": "https://app.devin.ai/attachments/7f78e304-fb05-43aa-807d-5c57d8ff4d56/roster-so-far.png"
+    },
+    {
+      "purpose": "Original chibi style reference supplied by yibin; used as image input for the previous generation",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Younger incarnation, webtoon hair and eye colors",
+      "url": "https://omniscient-readers-viewpoint.fandom.com/wiki/Shin_Yoosung"
+    },
+    {
+      "purpose": "Image reference for the main-timeline child and casual cardigan outfit",
+      "url": "https://donmai.moe/wiki_pages/shin_yoosung"
+    }
+  ]
+}
