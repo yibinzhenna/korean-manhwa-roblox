@@ -1,0 +1,72 @@
+{
+  "artId": "char_0201",
+  "form": "evolved",
+  "baseDisplayName": "John Doe",
+  "evolvedFormName": "John (Berserk)",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "approved_style_pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "evolved.png",
+  "uploadCandidateFile": "evolved@4x.png",
+  "sourceFile": "source/evolved-palette-ready.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Same John Doe: tousled spiky black hair, burnt-gold eyes, fair warm skin, same face, charcoal trousers and black shoes. Evolved: wilder hair, blazer gone, torn gray V-neck vest and white shirt, ripped navy tie, blazing gold eyes with a manic grin, thin golden energy-crack veins on forearms and one cheek, scraped knuckles, aggressive forward-leaning brawler stance.",
+    "styleDirection": "Match the base sprite (input image 1) and the approved Gun Park sprite (input image 2): 16-bit chibi pixel art, approximately 2.5 heads tall, large head and compact limbs, dark charcoal stepped 1-2px outlines, 3-4 shades per material, upper-left light, three-quarter right-facing full-body pose. No antialiasing, gradients or dithering. Fully transparent background; no text, aura, glow cloud, ground shadow, scenery or extra figures.",
+    "imageInputs": [
+      "art/characters/char_0201/idle@4x.png",
+      "art/characters/char_0001/idle@4x.png"
+    ],
+    "rawSourceFile": "source/evolved-generated.png"
+  },
+  "export": {
+    "tool": "tools/export_evolved_sprites.py (wraps unchanged tools/export_character_sprite.py)",
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Base sprite this form evolves; used as image input",
+      "file": "idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/199"
+    },
+    {
+      "purpose": "Approved style anchor; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    }
+  ],
+  "sourcePreparation": {
+    "tool": "tools/export_evolved_sprites.py",
+    "accent": "Gold eye glow and energy veins",
+    "accentPaletteSlots": 4,
+    "totalPaletteColors": 32,
+    "alphaThreshold": 200,
+    "dither": "none",
+    "reason": "Keep the small signature accent through the unchanged exporter's 32-color median cut."
+  }
+}
