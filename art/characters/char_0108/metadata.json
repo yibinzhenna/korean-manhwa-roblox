@@ -1,0 +1,52 @@
+{
+  "artId": "char_0108",
+  "displayName": "E-Rank Hunter",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "An E-Rank Hunter in a worn olive field jacket, headband and practical boots, holding a short blade. Match the approved Gun Park sprite: full-body three-quarter right-facing chibi idle, dark pixel outlines, discrete 16-bit shade clusters, upper-left lighting, transparent background, no lettering. Reduce the head height toward Gun Park's 42% head-to-figure ratio while preserving the planted, bent-knee guard."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park idle@4x sprite used as generation style input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/348f82b203d5df15fd2fa89f2bb19d65cca122f9/art/characters/char_0001/idle%404x.png"
+    },
+    {
+      "purpose": "Setting reference for the low-rank hunter archetype",
+      "url": "https://www.crunchyroll.com/news/features/2024/2/6/solo-leveling-episode-5-recap"
+    }
+  ]
+}

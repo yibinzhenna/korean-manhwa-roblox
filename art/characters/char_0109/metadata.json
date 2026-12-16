@@ -1,0 +1,52 @@
+{
+  "artId": "char_0109",
+  "displayName": "Guild Porter",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "A Hunters Guild porter with an orange headlamp hard hat, work clothes, a large olive pack and a pickaxe. Plant the feet wide, bend the knees and raise the forward fist in a three-quarter right-facing guard. Use the approved Gun Park sprite as the proportion and style reference: stepped near-black outlines, discrete 16-bit shades, upper-left lighting, transparent background and no lettering. Reduce the head height toward Gun Park's 42% head-to-figure ratio without lowering the forward fist."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved Gun Park idle@4x sprite used as generation style input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/348f82b203d5df15fd2fa89f2bb19d65cca122f9/art/characters/char_0001/idle%404x.png"
+    },
+    {
+      "purpose": "Setting reference for the guild porter archetype",
+      "url": "https://sololeveling-anime.net/story/?id=17"
+    }
+  ]
+}
