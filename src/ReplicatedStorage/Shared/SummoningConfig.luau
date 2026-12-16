@@ -22,6 +22,7 @@
 -- tier. The tier rates and the counter are unchanged; a forced summon that rolls a higher tier is untouched.
 
 local HeroRoster = require(script.Parent.Parent.HeroRoster)
+local TowerConfig = require(script.Parent.TowerConfig)
 
 export type Summoning = {
 	edicts: number,
@@ -36,6 +37,17 @@ export type Roll = {
 	heroId: string,
 	rarity: string,
 	pity: boolean,
+}
+
+export type LimitedSave = { pity: number, totalPulls: number }
+type Pool = { [string]: { string } }
+export type LimitedBanner = { id: string, startsAt: number, endsAt: number, featuredHeroId: string? }
+export type Odds = {
+	base: { [string]: number },
+	multiFloor: { [string]: number },
+	pity: { [string]: number },
+	featuredShare: number,
+	featuredTierSize: number?,
 }
 
 local SummoningConfig = {
@@ -58,6 +70,12 @@ local SummoningConfig = {
 	FEATURED_SHARE = 0.5,
 	-- Tiers a favoured hero is drawn from, in the order the weeks walk through them.
 	FEATURED_RARITIES = { "Legendary", "Mythic" },
+	LIMITED_ENABLED = true,
+	LIMITED_FEATURED_SHARE = 0.75,
+	-- nil uses the standard pool. An explicit list restricts the limited base pool by HeroRoster id.
+	LIMITED_HERO_IDS = nil :: { string }?,
+	-- Limited-only HeroRoster ids featured in the weekly rotation.
+	LIMITED_EXCLUSIVE_HERO_IDS = { "luo_jing", "qiao_ren" },
 }
 
 -- Percent chance per summon, keyed by HeroRoster rarity id. Must sum to 100.
@@ -76,17 +94,37 @@ SummoningConfig.DuplicateShards = {
 	Mythic = 20,
 } :: { [string]: number }
 
-local heroesByRarity: { [string]: { string } } = {}
-for _, hero in HeroRoster.Heroes do
-	if HeroRoster.isLimitedExclusive(hero.id) then
-		continue
+local heroesByRarity: Pool = {}
+local limitedPool: Pool = {}
+local limitedFeaturedHeroes: { string } = {}
+for _, id in SummoningConfig.LIMITED_EXCLUSIVE_HERO_IDS do
+	if HeroRoster.isLimitedExclusive(id) then
+		table.insert(limitedFeaturedHeroes, id)
 	end
-	local list = heroesByRarity[hero.rarity]
+end
+
+local function addToPool(pool: Pool, rarity: string, heroId: string)
+	local list = pool[rarity]
 	if not list then
 		list = {}
-		heroesByRarity[hero.rarity] = list
+		pool[rarity] = list
 	end
-	table.insert(list, hero.id)
+	table.insert(list, heroId)
+end
+
+for _, hero in HeroRoster.Heroes do
+	local exclusive = HeroRoster.isLimitedExclusive(hero.id)
+	local limitedIds = SummoningConfig.LIMITED_HERO_IDS
+	if exclusive or not limitedIds or table.find(limitedIds, hero.id) then
+		addToPool(limitedPool, hero.rarity, hero.id)
+	end
+	if not exclusive then
+		addToPool(heroesByRarity, hero.rarity, hero.id)
+	end
+end
+
+function SummoningConfig.isStandardHero(heroId: string): boolean
+	return HeroRoster.isHero(heroId) and not HeroRoster.isLimitedExclusive(heroId)
 end
 
 local featuredHeroes: { string } = {}
@@ -105,6 +143,50 @@ function SummoningConfig.featuredFor(weekId: unknown): string?
 		return nil
 	end
 	return featuredHeroes[math.floor(math.abs(weekId)) % #featuredHeroes + 1]
+end
+
+-- IDs identify the exact UTC rotation quoted to the player. Pity carries across these rotations only.
+function SummoningConfig.limitedBanner(now: number): LimitedBanner?
+	if not SummoningConfig.LIMITED_ENABLED then
+		return nil
+	end
+	local pityTier = HeroRoster.Rarities[SummoningConfig.PITY_MIN_RARITY]
+	local hasPityTier = false
+	for rarity in limitedPool do
+		if HeroRoster.Rarities[rarity].order >= pityTier.order and (SummoningConfig.Rates[rarity] or 0) > 0 then
+			hasPityTier = true
+			break
+		end
+	end
+	if not hasPityTier then
+		return nil
+	end
+	local weekId = TowerConfig.getWeekId(now)
+	local endsAt = TowerConfig.getResetTime(now)
+	local startsAt = endsAt - TowerConfig.SECONDS_PER_WEEK
+	if now < startsAt or now >= endsAt then
+		return nil
+	end
+	local featured = if #limitedFeaturedHeroes > 0
+		then limitedFeaturedHeroes[weekId % #limitedFeaturedHeroes + 1]
+		else SummoningConfig.featuredFor(weekId)
+	local hero = if featured then HeroRoster.getHero(featured) else nil
+	local tier = if hero then limitedPool[hero.rarity] else nil
+	if featured and (not tier or not table.find(tier, featured)) then
+		featured = nil
+	end
+	return { id = `limited:{weekId}`, startsAt = startsAt, endsAt = endsAt, featuredHeroId = featured }
+end
+
+function SummoningConfig.resolveBanner(id: unknown, now: number): (boolean, LimitedBanner?)
+	if id == nil then
+		return true, nil
+	end
+	local limited = SummoningConfig.limitedBanner(now)
+	if limited and id == limited.id then
+		return true, limited
+	end
+	return false, nil
 end
 
 -- The heroes a player may name as destined: standard PITY_MIN_RARITY heroes, in roster order.
@@ -177,6 +259,17 @@ function SummoningConfig.sanitize(raw: unknown, now: number): Summoning
 	return summoning
 end
 
+function SummoningConfig.sanitizeLimited(raw: unknown): LimitedSave?
+	if typeof(raw) ~= "table" then
+		return nil
+	end
+	local data = raw :: any
+	return {
+		pity = readInteger(data.pity, 0, 0, SummoningConfig.PITY_THRESHOLD - 1),
+		totalPulls = readInteger(data.totalPulls, 0, 0, SummoningConfig.MAX_TOTAL_PULLS),
+	}
+end
+
 -- Adds Edicts earned since `accrualAt`. Time spent at or above the cap is not banked.
 function SummoningConfig.accrue(summoning: Summoning, now: number)
 	if summoning.accrualAt <= 0 or summoning.accrualAt > now then
@@ -207,39 +300,43 @@ function SummoningConfig.secondsUntilNext(summoning: Summoning, now: number): nu
 end
 
 -- Picks a rarity whose order is at least `minOrder`, using Rates renormalized over that subset.
-local function rollRarity(random: () -> number, minOrder: number): string
+local function rate(pool: Pool, rarityId: string, minOrder: number): number
+	return if rarityOrder(rarityId) >= minOrder and pool[rarityId] then SummoningConfig.Rates[rarityId] or 0 else 0
+end
+
+local function totalRate(pool: Pool, minOrder: number): number
 	local total = 0
 	for _, rarityId in HeroRoster.RarityOrder do
-		if rarityOrder(rarityId) >= minOrder and heroesByRarity[rarityId] then
-			total += SummoningConfig.Rates[rarityId] or 0
-		end
+		total += rate(pool, rarityId, minOrder)
 	end
-	local roll = random() * total
+	return total
+end
+
+local function rollRarity(random: () -> number, minOrder: number, pool: Pool): string
+	local roll = random() * totalRate(pool, minOrder)
 	local chosen = HeroRoster.RarityOrder[1]
 	for _, rarityId in HeroRoster.RarityOrder do
-		if rarityOrder(rarityId) >= minOrder and heroesByRarity[rarityId] then
-			local rate = SummoningConfig.Rates[rarityId] or 0
-			if rate > 0 then
-				chosen = rarityId
-				roll -= rate
-				if roll < 0 then
-					break
-				end
+		local weight = rate(pool, rarityId, minOrder)
+		if weight > 0 then
+			chosen = rarityId
+			roll -= weight
+			if roll < 0 then
+				break
 			end
 		end
 	end
 	return chosen
 end
 
-local function pickHero(random: () -> number, rarityId: string, featured: string?): string
-	local pool = heroesByRarity[rarityId]
-	if featured and #pool > 1 and table.find(pool, featured) then
-		if random() < SummoningConfig.FEATURED_SHARE then
+local function pickHero(random: () -> number, pool: { string }, featured: string?, share: number): string
+	local featuredIndex = if featured then table.find(pool, featured) else nil
+	if featured and featuredIndex and #pool > 1 then
+		if random() < share then
 			return featured
 		end
 		-- One of the others, each as likely as the next.
 		local index = math.clamp(math.floor(random() * (#pool - 1)) + 1, 1, #pool - 1)
-		if index >= (table.find(pool, featured) :: number) then
+		if index >= featuredIndex then
 			index += 1
 		end
 		return pool[index]
@@ -319,7 +416,7 @@ local function pickDistinct(
 		end
 	end
 	if not chosen then
-		return pickHero(random, rarityId), rarityId
+		return pickFrom(random, heroesByRarity[rarityId]), rarityId
 	end
 	return pickFrom(random, unusedIn(chosen, used)), chosen
 end
@@ -332,13 +429,15 @@ end
 -- `featured` is the week's favoured hero id (featuredFor); omit it for plain equal shares. The first-multi
 -- spread ignores it.
 -- `wish` is the player's destined hero (Summoning.wish); a pity-forced PITY_MIN_RARITY summon is that hero.
-function SummoningConfig.rollBatch(
+local function rollBatch(
 	random: () -> number,
 	pity: number,
 	count: number,
 	totalPulls: number?,
 	featured: string?,
-	wish: string?
+	wish: string?,
+	pool: Pool,
+	featuredShare: number
 ): ({ Roll }, number)
 	local rolls: { Roll } = {}
 	local pityOrder = rarityOrder(SummoningConfig.PITY_MIN_RARITY)
@@ -358,7 +457,7 @@ function SummoningConfig.rollBatch(
 		if isFirstMulti and index == count and not hasLegendary then
 			minOrder = pityOrder
 		end
-		local rarityId = rollRarity(random, minOrder)
+		local rarityId = rollRarity(random, minOrder, pool)
 		local heroId: string
 		if isFirstMulti then
 			heroId, rarityId = pickDistinct(random, rarityId, minOrder, used)
@@ -366,7 +465,7 @@ function SummoningConfig.rollBatch(
 		elseif forcedByPity and rarityId == SummoningConfig.PITY_MIN_RARITY and SummoningConfig.isValidWish(wish) then
 			heroId = wish :: string
 		else
-			heroId = pickHero(random, rarityId, featured)
+			heroId = pickHero(random, pool[rarityId], featured, featuredShare)
 		end
 		local order = rarityOrder(rarityId)
 		if order >= floorOrder then
@@ -381,6 +480,59 @@ function SummoningConfig.rollBatch(
 		table.insert(rolls, { heroId = heroId, rarity = rarityId, pity = forcedByPity })
 	end
 	return rolls, pity
+end
+
+function SummoningConfig.rollBatch(
+	random: () -> number,
+	pity: number,
+	count: number,
+	totalPulls: number?,
+	featured: string?,
+	wish: string?
+): ({ Roll }, number)
+	return rollBatch(random, pity, count, totalPulls, featured, wish, heroesByRarity, SummoningConfig.FEATURED_SHARE)
+end
+
+function SummoningConfig.rollLimited(
+	random: () -> number,
+	pity: number,
+	count: number,
+	banner: LimitedBanner
+): ({ Roll }, number)
+	return rollBatch(
+		random,
+		pity,
+		count,
+		nil,
+		banner.featuredHeroId,
+		nil,
+		limitedPool,
+		SummoningConfig.LIMITED_FEATURED_SHARE
+	)
+end
+
+function SummoningConfig.getOdds(featuredHeroId: string?, limited: boolean, firstMulti: boolean?): Odds
+	local pool = if limited then limitedPool else heroesByRarity
+	local function percentages(minOrder: number): { [string]: number }
+		local total = totalRate(pool, minOrder)
+		local result = {}
+		for _, rarityId in HeroRoster.RarityOrder do
+			result[rarityId] = rate(pool, rarityId, minOrder) / total * 100
+		end
+		return result
+	end
+	local hero = if featuredHeroId then HeroRoster.getHero(featuredHeroId) else nil
+	local tier = if hero then pool[hero.rarity] else nil
+	local share = if limited then SummoningConfig.LIMITED_FEATURED_SHARE else SummoningConfig.FEATURED_SHARE
+	return {
+		base = percentages(0),
+		multiFloor = percentages(
+			rarityOrder(if firstMulti then SummoningConfig.PITY_MIN_RARITY else SummoningConfig.MULTI_FLOOR_RARITY)
+		),
+		pity = percentages(rarityOrder(SummoningConfig.PITY_MIN_RARITY)),
+		featuredShare = if tier and #tier == 1 then 1 else share,
+		featuredTierSize = if tier then #tier else nil,
+	}
 end
 
 return SummoningConfig
