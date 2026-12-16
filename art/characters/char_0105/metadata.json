@@ -9,13 +9,13 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "Pillow (hand-drawn pixel shapes)",
-    "modelReported": null,
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Center-parted ash-blond hair, dark Association suit and black tie, raised fists in a close guard. Three-quarter right-facing chibi idle, upper-left lighting, dark pixel outlines, transparent background, and no lettering."
+    "direction": "Woo Jinchul in a dark Hunter Association suit with a white shirt and tie, swept-back ash-blond hair and both fists raised. Match the approved Gun Park sprite: full-body three-quarter right-facing chibi idle, dark pixel outlines, discrete 16-bit shade clusters, upper-left lighting, transparent background, no lettering."
   },
   "export": {
     "nativeSize": [
@@ -41,11 +41,11 @@
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {
-      "purpose": "Approved Gun Park sprite",
-      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+      "purpose": "Approved Gun Park idle@4x sprite used as generation style input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/348f82b203d5df15fd2fa89f2bb19d65cca122f9/art/characters/char_0001/idle%404x.png"
     },
     {
-      "purpose": "Character appearance or setting reference",
+      "purpose": "Character appearance image used as generation input",
       "url": "https://sololeveling-anime.net/assets/img/character/c8_main1.png"
     }
   ]

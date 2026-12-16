@@ -9,13 +9,13 @@
   "uploadCandidateFile": "idle@4x.png",
   "sourceFile": "source/generated.png",
   "generation": {
-    "tool": "Pillow (hand-drawn pixel shapes)",
-    "modelReported": null,
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Original Hunters Guild porter archetype with a headlamp, work gloves, orange work layers and an oversized loaded green pack. Three-quarter right-facing chibi idle, upper-left lighting, dark pixel outlines, transparent background, and no lettering."
+    "direction": "A Hunters Guild porter in an orange hard hat with a headlamp, rugged work clothes and a large olive pack. Match the approved Gun Park sprite: full-body three-quarter right-facing chibi idle, dark pixel outlines, discrete 16-bit shade clusters, upper-left lighting, transparent background, no lettering."
   },
   "export": {
     "nativeSize": [
@@ -41,11 +41,11 @@
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     },
     {
-      "purpose": "Approved Gun Park sprite",
-      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+      "purpose": "Approved Gun Park idle@4x sprite used as generation style input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/348f82b203d5df15fd2fa89f2bb19d65cca122f9/art/characters/char_0001/idle%404x.png"
     },
     {
-      "purpose": "Character appearance or setting reference",
+      "purpose": "Setting reference for the guild porter archetype",
       "url": "https://sololeveling-anime.net/story/?id=17"
     }
   ]
