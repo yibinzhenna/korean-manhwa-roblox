@@ -1,0 +1,60 @@
+{
+  "artId": "char_0600",
+  "displayName": "Yu",
+  "seriesDisplayName": "The Boxer",
+  "form": "base",
+  "tier": "B",
+  "stars": 3,
+  "evolvedMetadataFile": "evolved.metadata.json",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Strict style-match correction using approved Gun Park as the primary image input: copy its pixel scale, approximately 2.5-head proportions, compact bent limbs, blocky fists and shoes, stepped dark contour, three-tone material clusters and upper-left highlights. Single full-body scrawny pre-training Yu: narrow torso, oversized charcoal school blazer, white shirt and loose black tie, dark trousers and school shoes; large head, messy long black fringe, pale face, tired half-lidded eyes and under-eye shadows. Bare fists in a tentative three-quarter right-facing guard. Convey scrawniness through narrow shoulders and loose clothing, not long wiry limbs. Readable slate highlight planes on clothing and clustered hair highlights. Approved evolved Yu provides facial identity; supplied chibi lineup provides overall style; canonical pre-training Yu provides uniform and fringe only. Transparent background; no text, aura, shadow, weapons or extra characters."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Primary approved style master and shared export contract; char_0001/idle@4x.png used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identity and appearance",
+      "url": "https://the-boxer.fandom.com/wiki/Yu"
+    },
+    {
+      "purpose": "Approved evolved Yu facial identity, not physique or spikes; char_0600/evolved@4x.png used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/198"
+    },
+    {
+      "purpose": "Appearance research: pre-training face, long fringe and tired eyes",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/1/10/Yu_DP_%281%29.png/revision/latest?cb=20200611195442"
+    },
+    {
+      "purpose": "Untrained bare-fist guard and school uniform; used as image input",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/6/64/Yu_fists_up_%288%29.png/revision/latest?cb=20200615224554"
+    },
+    {
+      "purpose": "Appearance research: thin frame, oversized dark blazer, loose tie and trousers",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/8/83/Yu_%2810%29.png/revision/latest?cb=20200615231945"
+    }
+  ]
+}
