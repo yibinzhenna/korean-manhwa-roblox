@@ -1,0 +1,47 @@
+{
+  "artId": "char_0011",
+  "displayName": "Gong Taesik",
+  "originalDesign": true,
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Original fighter: sturdy judo heavyweight with a big head, dark buzz cut, thick brows, chin scar, navy judo gi in three flat shade tones with black belt, bare feet, compact hands and feet, staggered right-facing grappling stance with lead open hand forward. Match art/characters/char_0001 (Gun Park): 2.5-head chibi, head about 42% of figure height, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text or extra characters."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved style sample; used as image input for style only",
+      "url": "art/characters/char_0001/source/generated.png"
+    }
+  ]
+}

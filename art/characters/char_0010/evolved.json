@@ -1,0 +1,38 @@
+{
+  "artId": "char_0010",
+  "form": "evolved",
+  "displayName": "Bae Minho (Iron Knuckle)",
+  "baseDisplayName": "Bae Minho",
+  "originalDesign": true,
+  "nativeFile": "evolved.png",
+  "uploadCandidateFile": "evolved@4x.png",
+  "sourceFile": "source/evolved-generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "inputImage": "source/generated.png",
+    "direction": "Edit of the base sprite keeping identity and proportions, turned into a staggered right-facing guard: short black headband with short tails, sleeveless charcoal training vest with red sash, white forearm bandages with orange knuckle wraps, black training pants, black shoes with red straps, cheek scar. Continuous dark outline, transparent background, no aura, no text."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  }
+}
