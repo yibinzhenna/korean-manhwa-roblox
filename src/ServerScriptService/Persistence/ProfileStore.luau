@@ -13,6 +13,7 @@ local ProfileSchema = require(script.Parent.ProfileSchema)
 local STORE_NAME = "MurimPlayerProfiles"
 local MAX_ATTEMPTS = 3
 local RETRY_BASE_DELAY = 1
+local LOCK_TTL = 180
 -- Studio playtests should never sit on a stalled DataStore queue before the game can start.
 local STUDIO_MAX_ATTEMPTS = 2
 local STUDIO_RETRY_BASE_DELAY = 0.5
@@ -24,6 +25,8 @@ local IS_STUDIO = RunService:IsStudio()
 
 local cachedStore: DataStore? = nil
 local useMemoryStore = false
+-- Pin existing Studio sessions to the backend that granted their lock.
+local studioSessions: { [string]: boolean } = {}
 
 local function enableMemoryStore(reason: any)
 	if useMemoryStore then
@@ -64,48 +67,176 @@ local function keyFor(userId: number): string
 	return `player_{userId}`
 end
 
-local function withRetry(label: string, callback: () -> any): (boolean, any)
+local function withRetry(label: string, callback: () -> boolean): boolean
 	local maxAttempts = if IS_STUDIO then STUDIO_MAX_ATTEMPTS else MAX_ATTEMPTS
 	local baseDelay = if IS_STUDIO then STUDIO_RETRY_BASE_DELAY else RETRY_BASE_DELAY
 	for attempt = 1, maxAttempts do
 		local ok, result = pcall(callback)
-		if ok then
-			return true, result
+		if ok and result then
+			return true
+		elseif not ok then
+			if IS_STUDIO and isStudioAccessError(result) then
+				enableMemoryStore(result)
+				return false
+			end
+			warn(`[ProfileStore] {label} failed (attempt {attempt}/{maxAttempts}): {result}`)
 		end
-		if IS_STUDIO and isStudioAccessError(result) then
-			enableMemoryStore(result)
-			return false, nil
-		end
-		warn(`[ProfileStore] {label} failed (attempt {attempt}/{maxAttempts}): {result}`)
 		if attempt < maxAttempts then
 			task.wait(baseDelay * 2 ^ (attempt - 1))
 		end
 	end
-	return false, nil
+	return false
 end
 
--- Returns (ok, rawData). rawData is nil for a brand-new player.
-function ProfileStore.load(userId: number): (boolean, unknown)
-	local store = if useMemoryStore then nil else getStore()
-	if not store then
-		if useMemoryStore then
-			return true, PlayerDataMemoryStore.get(keyFor(userId))
-		end
-		return false, nil
+local function update(store: DataStore?, userId: number, transform: (any) -> any)
+	local key = keyFor(userId)
+	if store then
+		store:UpdateAsync(key, transform)
+	else
+		PlayerDataMemoryStore.update(key, transform)
 	end
-	local function fetch(): (boolean, any)
-		return withRetry(`load {userId}`, function()
-			return (store:GetAsync(keyFor(userId)))
+end
+
+local function isNewer(stored: any): boolean
+	return typeof(stored) == "table" and typeof(stored.version) == "number" and stored.version > ProfileSchema.VERSION
+end
+
+local function lockFor(stored: any): any
+	if typeof(stored) == "table" and typeof(stored._sessionLock) == "table" then
+		return stored._sessionLock
+	end
+	return nil
+end
+
+local function withoutLock(stored: any): any
+	if typeof(stored) ~= "table" then
+		return stored
+	end
+	local copy = table.clone(stored)
+	copy._sessionLock = nil
+	return copy
+end
+
+local function modifyLock(
+	store: DataStore?,
+	userId: number,
+	sessionToken: string,
+	expectedRevision: number,
+	profile: ProfileSchema.Profile?,
+	release: boolean
+): (boolean, boolean)
+	local lostLock = false
+	local proposedRenewal = false
+	local ok = withRetry(if profile then `save {userId}` else `release {userId}`, function()
+		local retryingRenewal = proposedRenewal
+		update(store, userId, function(stored: any): any
+			local lock = lockFor(stored)
+			lostLock = isNewer(stored) or not lock or lock.id ~= sessionToken
+			if lostLock then
+				return nil
+			end
+			if retryingRenewal and lock.revision == expectedRevision + 1 then
+				return nil
+			end
+			if lock.revision ~= expectedRevision then
+				lostLock = true
+				return nil
+			end
+			local result: any = table.clone(if profile then profile else stored)
+			result._sessionLock = { expiresAt = 0, revision = expectedRevision + 1 }
+			if not release then
+				result._sessionLock.id = sessionToken
+				result._sessionLock.expiresAt = os.time() + LOCK_TTL
+				proposedRenewal = true
+			end
+			return result
 		end)
+		return true
+	end)
+	return ok and not lostLock, ok and lostLock
+end
+
+function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, unknown, number, boolean)
+	local store = if useMemoryStore then nil else getStore()
+	if not store and not useMemoryStore then
+		return false, nil, 0, false
 	end
-	local ok, raw
+
+	local cancelled = false
+	local function acquireFrom(backend: DataStore?): (boolean, unknown, number, boolean)
+		local raw: unknown = nil
+		local revision = 0
+		local readOnly = false
+		local acquired = false
+		local ok = withRetry(`acquire {userId}`, function()
+			if cancelled and backend then
+				return true
+			end
+			update(backend, userId, function(stored: any): any
+				acquired = false
+				readOnly = false
+				if cancelled and backend then
+					return nil
+				end
+				if isNewer(stored) then
+					raw = withoutLock(stored)
+					readOnly = true
+					return nil
+				end
+				local lock = lockFor(stored)
+				local now = os.time()
+				if
+					lock
+					and lock.id ~= nil
+					and lock.id ~= sessionToken
+					and typeof(lock.expiresAt) == "number"
+					and now < lock.expiresAt
+				then
+					return nil
+				end
+				local previous = if lock and typeof(lock.revision) == "number" then lock.revision else 0
+				revision = previous + 1
+				raw = withoutLock(stored)
+				local result: any = if typeof(stored) == "table"
+					then table.clone(stored)
+					else { version = ProfileSchema.VERSION }
+				result._sessionLock = { id = sessionToken, expiresAt = now + LOCK_TTL, revision = revision }
+				acquired = true
+				return result
+			end)
+			return acquired or readOnly or cancelled
+		end)
+		if ok and acquired then
+			return true, raw, revision, false
+		elseif ok and readOnly then
+			return true, raw, 0, true
+		end
+		return false, nil, 0, false
+	end
+
+	local function acquireInMemory(): (boolean, unknown, number, boolean)
+		local ok, raw, revision, readOnly = acquireFrom(nil)
+		if ok and not readOnly then
+			studioSessions[sessionToken] = true
+		end
+		return ok, raw, revision, readOnly
+	end
+	if not store then
+		return acquireInMemory()
+	end
 	if IS_STUDIO then
+		local ok, raw, revision, readOnly
 		local done = false
 		task.spawn(function()
-			local fetched, value = fetch()
-			if not done then
+			local acquired, value, nextRevision, lockedReadOnly = acquireFrom(store)
+			if cancelled then
+				-- A write proposed before the timeout can still commit.
+				if acquired and not lockedReadOnly then
+					modifyLock(store, userId, sessionToken, nextRevision, nil, true)
+				end
+			else
+				ok, raw, revision, readOnly = acquired, value, nextRevision, lockedReadOnly
 				done = true
-				ok, raw = fetched, value
 			end
 		end)
 		local deadline = os.clock() + STUDIO_LOAD_TIMEOUT
@@ -113,43 +244,51 @@ function ProfileStore.load(userId: number): (boolean, unknown)
 			task.wait()
 		end
 		if not done then
-			done = true
+			cancelled = true
 			enableMemoryStore(`load timed out after {STUDIO_LOAD_TIMEOUT}s`)
-			ok, raw = false, nil
 		end
-	else
-		ok, raw = fetch()
+		if ok then
+			if not readOnly then
+				studioSessions[sessionToken] = false
+			end
+			return true, raw, revision, readOnly
+		end
+		if useMemoryStore then
+			return acquireInMemory()
+		end
+		return false, nil, 0, false
 	end
-	if not ok and useMemoryStore then
-		return true, PlayerDataMemoryStore.get(keyFor(userId))
-	end
-	return ok, raw
+	return acquireFrom(store)
 end
 
-function ProfileStore.save(userId: number, profile: ProfileSchema.Profile): boolean
-	local store = if useMemoryStore then nil else getStore()
-	if not store then
-		if useMemoryStore then
-			PlayerDataMemoryStore.set(keyFor(userId), profile)
-			return true
-		end
+function ProfileStore.save(
+	userId: number,
+	profile: ProfileSchema.Profile,
+	sessionToken: string,
+	expectedRevision: number,
+	releaseLock: boolean?
+): (boolean, number, boolean)
+	local inMemory = studioSessions[sessionToken]
+	if (IS_STUDIO and inMemory == nil) or (not inMemory and not cachedStore) then
+		return false, expectedRevision, true
+	end
+	local store = if inMemory then nil else cachedStore
+	local ok, lostLock = modifyLock(store, userId, sessionToken, expectedRevision, profile, releaseLock == true)
+	if lostLock or (ok and releaseLock) then
+		studioSessions[sessionToken] = nil
+	end
+	return ok, if ok then expectedRevision + 1 else expectedRevision, lostLock
+end
+
+function ProfileStore.releaseLock(userId: number, sessionToken: string, expectedRevision: number): boolean
+	local inMemory = studioSessions[sessionToken]
+	if (IS_STUDIO and inMemory == nil) or (not inMemory and not cachedStore) then
 		return false
 	end
-	local ok = withRetry(`save {userId}`, function()
-		store:UpdateAsync(keyFor(userId), function(stored: any): any
-			-- Never overwrite data written by a newer schema version.
-			if typeof(stored) == "table" and typeof(stored.version) == "number" then
-				if stored.version > ProfileSchema.VERSION then
-					return nil
-				end
-			end
-			return profile
-		end)
-		return true
-	end)
-	if not ok and useMemoryStore then
-		PlayerDataMemoryStore.set(keyFor(userId), profile)
-		return true
+	local store = if inMemory then nil else cachedStore
+	local ok, lostLock = modifyLock(store, userId, sessionToken, expectedRevision, nil, true)
+	if ok or lostLock then
+		studioSessions[sessionToken] = nil
 	end
 	return ok
 end
