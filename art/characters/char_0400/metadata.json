@@ -12,7 +12,8 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body human Kayden Break. Dark navy-black high ponytail and loose face-framing strands, narrowed dark blue eyes, confident smirk. Classic white open-collar shirt with rolled sleeves, black trousers, belt and dress shoes. Empty-hand right-facing three-quarter combat idle. Match the approved Gun Park sprite and supplied lineup: approximately 2.5 heads tall, dark stepped pixel outline, compact limbs, upper-left light, restrained 16-bit material ramps. True transparent background; no aura, particles, shadow, text, weapons or additional characters.",
+    "direction": "Redraw human Kayden Break against the approved Gun Park sprite, retaining its large skull/face mass and compact body. Dark navy-black swept-back hair with one compact tied ponytail behind the skull, broad stepped masses and no detached wisps; narrowed dark blue eyes and confident smirk. White open-collar shirt with rolled sleeves, black belt, trousers and dress shoes. Two closed fists in a tight right-facing three-quarter guard, widely planted feet and bent knees. Continuous near-black outer contour, broad three-shade clusters, upper-left light. True transparent background; no aura, particles, shadow, text, weapons or additional characters.",
+    "revisionInputs": "Approved Gun Park sprite, the prior Kayden sprite at git revision b1e430283a7ab632ed25c260852be0a1f52df1ac, and the linked human face reference.",
     "styleSpriteInput": "../char_0001/idle@4x.png"
   },
   "export": {

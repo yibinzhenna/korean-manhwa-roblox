@@ -12,7 +12,8 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body human Kartein. Pale elegant male, shoulder-length center-parted platinum-white hair, blue eyes, composed haughty expression. Ivory white suit with cream waistcoat, gold accents, white trousers and pale shoes, deep navy open overcoat draped around shoulders with gold rose-shaped button accents. Empty raised palm in right-facing three-quarter combat idle. Match the approved Gun Park sprite and supplied lineup: approximately 2.5 heads tall, dark stepped pixel outline, compact limbs, upper-left light, restrained 16-bit material ramps. True transparent background; no magic, wings, particles, shadow, text, weapons or additional characters.",
+    "direction": "Redraw human Kartein against the approved Gun Park sprite, matching its large head and compact bent-knee fighter proportions. Pale male, blue eyes, center-parted shoulder-length platinum hair simplified into a few broad locks and silver shadow planes. Ivory white suit with cream waistcoat and small gold buttons; navy open overcoat simplified into broad short cape panels and plain lapels, without scrollwork. Closed fists in a right-facing three-quarter guard, short bent legs and widely planted feet instead of a presentation pose. Continuous near-black outer contour, broad three-shade clusters, upper-left light. True transparent background; no magic, wings, particles, shadow, text, weapons or additional characters.",
+    "revisionInputs": "Approved Gun Park sprite, the prior Kartein sprite at git revision b1e430283a7ab632ed25c260852be0a1f52df1ac, and the linked human face reference.",
     "styleSpriteInput": "../char_0001/idle@4x.png"
   },
   "export": {
