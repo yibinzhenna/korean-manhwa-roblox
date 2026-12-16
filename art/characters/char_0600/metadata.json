@@ -2,6 +2,10 @@
   "artId": "char_0600",
   "displayName": "Yu",
   "seriesDisplayName": "The Boxer",
+  "form": "base",
+  "tier": "B",
+  "stars": 3,
+  "evolvedMetadataFile": "evolved.metadata.json",
   "approvalStatus": "pending_character_review",
   "runtimeHeroId": null,
   "robloxAssetId": null,
@@ -12,7 +16,7 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Yu, pale skin, upright spiky black hair, dark under-eye shadows, blank half-lidded eyes, lean shirtless torso, charcoal boxing trunks with blue-gray waistband and red side piping, dark boxing gloves, black shoes. Three-quarter right-facing compact guard. Match the approved Gun Park sample and supplied lineup: approximately 2.5 heads tall, stepped dark pixel outlines, restrained 16-bit palette, upper-left light. Transparent background; no text, aura, shadow or extra characters."
+    "direction": "Single full-body scrawny pre-training Yu, narrow slumped shoulders, thin limbs, pale tired face, long unkempt straight black fringe partly hiding dull eyes, oversized dark school blazer, white collared shirt, loose black tie, dark trousers and school shoes. Empty bare fists in a hesitant three-quarter right-facing guard; no muscular torso or boxing gloves. Match the approved Gun Park sample, J and supplied lineup: approximately 2.5 heads tall, dark stepped pixel outlines, restrained 16-bit palette, upper-left light. Transparent background; no text, aura, shadow or extra characters."
   },
   "export": {
     "nativeSize": [128, 128],
@@ -37,12 +41,20 @@
       "url": "https://the-boxer.fandom.com/wiki/Yu"
     },
     {
-      "purpose": "Face, upright hair and under-eye shadows; used as image input",
-      "url": "https://cdn.myanimelist.net/images/characters/3/486712.jpg"
+      "purpose": "Companion J sprite for consistent scale and outline density; char_0601/idle@4x.png used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/198"
     },
     {
-      "purpose": "Boxing costume, gloves and shirtless physique; used as image input",
-      "url": "https://superherojacked.b-cdn.net/wp-content/uploads/2023/08/Yu-The-Boxer-Transformation-Workout-2.jpg"
+      "purpose": "Pre-training face, long fringe and tired eyes; used as image input",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/1/10/Yu_DP_%281%29.png/revision/latest?cb=20200611195442"
+    },
+    {
+      "purpose": "Untrained bare-fist guard and school uniform; used as image input",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/6/64/Yu_fists_up_%288%29.png/revision/latest?cb=20200615224554"
+    },
+    {
+      "purpose": "Thin frame, oversized dark blazer, loose tie and trousers; used as image input",
+      "url": "https://static.wikia.nocookie.net/the_boxer/images/8/83/Yu_%2810%29.png/revision/latest?cb=20200615231945"
     }
   ]
 }
