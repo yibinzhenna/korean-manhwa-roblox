@@ -1,0 +1,46 @@
+{
+  "artId": "char_0300",
+  "displayName": "Kim Dokja",
+  "seriesDisplayName": "Omniscient Reader's Viewpoint",
+  "approvalStatus": "pending_character_approval",
+  "styleReferencePr": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Visual-QA redraw using Gun Park as the anatomical and pose template: approximately 42% head height, short thick limbs, both knees visibly bent, lowered hips and shoulders turned three-quarter right. Kim Dokja has pale skin, short black crossed bangs, alert eyes looking right, white long coat over a charcoal shirt, dark trousers and boots. Lead elbow bent with a compact phone raised as a guard focus, screen facing outward rather than being checked; rear fist raised at ribs. Broad material clusters, near-black stepped contour, upper-left light, transparent background; no text, aura or shadow."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved pixel style sample; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Original chibi style reference supplied by yibin; embodied by the Gun Park image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://omniscient-readers-viewpoint.fandom.com/wiki/Kim_Dokja"
+    },
+    {
+      "purpose": "Webtoon face, black bangs, white coat, shirt and trousers; used as image input",
+      "url": "https://static.wikia.nocookie.net/omniscient-readers-viewpoint/images/c/c4/Kim_dokja.jpg/revision/latest?cb=20260611135343"
+    }
+  ]
+}

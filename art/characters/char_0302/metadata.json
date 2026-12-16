@@ -1,0 +1,46 @@
+{
+  "artId": "char_0302",
+  "displayName": "Han Sooyoung",
+  "seriesDisplayName": "Omniscient Reader's Viewpoint",
+  "approvalStatus": "pending_character_approval",
+  "styleReferencePr": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Visual-QA redraw using Gun Park as the anatomical and pose template, then refining the generated draft against Gun Park again to correct the head to approximately 42% of total height. Han Sooyoung has a short black bob in broad shade clusters, pale skin, gray-violet eyes, beauty mark and smirk, muted blue-violet combat suit, cropped dark jacket with simple pale trim, black belt and squat boots. Short thick thighs and shins, both knees deeply bent, hips lowered and body turned three-quarter right. Rear fist raised at ribs; leading elbow bent with one short knife in a chest-height forward-right guard. Near-black stepped contour, upper-left light, transparent background; no text, detached hair pixels, aura or shadow."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved pixel style sample; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Original chibi style reference supplied by yibin; embodied by the Gun Park image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://omniscient-readers-viewpoint.fandom.com/wiki/Han_Sooyoung"
+    },
+    {
+      "purpose": "Webtoon bob haircut, beauty mark, blue-violet combat suit, pale jacket trim and dagger; image input for the draft refined into this source",
+      "url": "https://static.wikia.nocookie.net/omniscient-readers-viewpoint/images/6/65/Hsy_174.png/revision/latest?cb=20250531234502"
+    }
+  ]
+}
