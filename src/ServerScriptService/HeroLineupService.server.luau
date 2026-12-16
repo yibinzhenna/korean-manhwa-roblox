@@ -959,20 +959,27 @@ local function exchange(player: Player, state: PlayerState, heroId: unknown)
 		return
 	end
 	local owned = state.shards[heroId] or 0
-	local coins = HeroRoster.getShardExchange(heroId, owned)
+	local path = HeroRoster.getAwakening(heroId)
+	local reserve = if path and not state.awakened[heroId] then path.shardCost else 0
+	local sellable = math.max(0, owned - reserve)
+	local coins = HeroRoster.getShardExchange(heroId, sellable)
 	if coins <= 0 then
-		reply(player, false, `No {heroName(heroId)} shards to exchange.`)
+		if reserve > 0 and owned > 0 then
+			reply(player, false, `{heroName(heroId)} needs {reserve} shards reserved for Awakening.`)
+		else
+			reply(player, false, `No {heroName(heroId)} shards to exchange.`)
+		end
 		return
 	end
 	-- Taken before the payment, given back if it fails: the same shards are never paid twice.
-	state.shards[heroId] = 0
+	state.shards[heroId] = owned - sellable
 	if not grantCoins(player, coins) then
-		state.shards[heroId] = (state.shards[heroId] or 0) + owned
+		state.shards[heroId] = (state.shards[heroId] or 0) + sellable
 		reply(player, false, "The exchange could not be paid. Try again.")
 		return
 	end
-	AnalyticsHook.record(player, "ShardExchange", owned)
-	reply(player, true, `Exchanged {owned} {heroName(heroId)} shards for {coins} Coins.`)
+	AnalyticsHook.record(player, "ShardExchange", sellable)
+	reply(player, true, `Exchanged {sellable} {heroName(heroId)} shards for {coins} Coins.`)
 end
 
 -- 散功 Reset: a hero goes back to Lv 1 and the Coins its levels cost are returned in full. Stars, gear and
