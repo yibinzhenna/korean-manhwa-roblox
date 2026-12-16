@@ -17,11 +17,12 @@
       1024,
       1024
     ],
-    "direction": "Same second-body Daniel Park: side-parted black curtain hair, same face, no glasses, navy uniform trousers and black shoes. Evolved: blazer removed, white shirt with rolled sleeves and open collar, loosened navy tie, loose strands over the forehead, blank pale silver-white Ultra Instinct eyes with a calm expression, relaxed open-handed counter stance.",
-    "styleDirection": "Match the base sprite (input image 1) and the approved Gun Park sprite (input image 2): 16-bit chibi pixel art, approximately 2.5 heads tall, large head and compact limbs, dark charcoal stepped 1-2px outlines, 3-4 shades per material, upper-left light, three-quarter right-facing full-body pose. No antialiasing, gradients or dithering. Fully transparent background; no text, aura, glow cloud, ground shadow, scenery or extra figures.",
+    "direction": "Evolved Daniel Park (Big Ultra Instinct): same fists-up guard; navy blazer removed, leaving a crisp white dress shirt with rolled sleeves and slightly loosened navy tie; pale silver-white irises with a calm, emotionless look.",
+    "styleDirection": "Edit of the approved base sprite (input image 1): keep its exact pose, stance, proportions, head size, chunky pixel size, dark charcoal stepped outlines, flat 3-4-shade shading, face and costume, and match the clean low-detail look of the approved Gun Park sprite (input image 2) and yibin's chibi reference sheet (input image 3). Change only the evolved-form details. One character, fully transparent background; no text, aura, glow cloud, shadow or scenery.",
     "imageInputs": [
       "art/characters/char_0002/idle@4x.png",
-      "art/characters/char_0001/idle@4x.png"
+      "art/characters/char_0001/idle@4x.png",
+      "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     ],
     "rawSourceFile": "source/evolved-generated.png"
   },

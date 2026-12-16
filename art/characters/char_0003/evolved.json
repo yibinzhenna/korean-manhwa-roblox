@@ -17,11 +17,12 @@
       1024,
       1024
     ],
-    "direction": "Same Goo Kim: swept-up bleached blond hair with dark undercut roots, black rectangular clear-lens glasses, golden-yellow striped shirt, brown suspenders, black belt, charcoal trousers and black dress shoes. Evolved: open collar, higher-rolled sleeves with battle tears, sharp grin, narrowed eyes, and a pale silver moonlight-blue katana with a white edge highlight and crescent tsuba, held low in a two-handed iaido stance.",
-    "styleDirection": "Match the base sprite (input image 1) and the approved Gun Park sprite (input image 2): 16-bit chibi pixel art, approximately 2.5 heads tall, large head and compact limbs, dark charcoal stepped 1-2px outlines, 3-4 shades per material, upper-left light, three-quarter right-facing full-body pose. No antialiasing, gradients or dithering. Fully transparent background; no text, aura, glow cloud, ground shadow, scenery or extra figures.",
+    "direction": "Evolved Goo Kim (50 Technique Moonlight): same pose with katana raised diagonally in the forward hand; blade becomes pale moonlight silver-blue steel with a white edge highlight and small crescent guard; open shirt collar; confident sharp smirk.",
+    "styleDirection": "Edit of the approved base sprite (input image 1): keep its exact pose, stance, proportions, head size, chunky pixel size, dark charcoal stepped outlines, flat 3-4-shade shading, face and costume, and match the clean low-detail look of the approved Gun Park sprite (input image 2) and yibin's chibi reference sheet (input image 3). Change only the evolved-form details. One character, fully transparent background; no text, aura, glow cloud, shadow or scenery.",
     "imageInputs": [
       "art/characters/char_0003/idle@4x.png",
-      "art/characters/char_0001/idle@4x.png"
+      "art/characters/char_0001/idle@4x.png",
+      "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
     ],
     "rawSourceFile": "source/evolved-generated.png"
   },
