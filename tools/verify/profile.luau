@@ -506,6 +506,433 @@ do
 	equal(prologueSave.starterDraft.status, "skipped", "pre-draft prologue save skips starter draft")
 end
 
+local function fakeDatabase(initial: any): any
+	local database: any = { value = initial, calls = 0 }
+	function database:UpdateAsync(key: string, transform: (any) -> any)
+		equal(key, "player_42", "profile key")
+		self.calls += 1
+		if self.beforeUpdate then
+			self.beforeUpdate()
+		end
+		local result = transform(Schema.clone(self.value))
+		if result ~= nil then
+			self.value = Schema.clone(result)
+			if self.afterCommit then
+				self.afterCommit()
+			end
+		end
+	end
+	return database
+end
+
+local fakeJobs = 0
+local function bootPersistence(database: any, studio: boolean?): any
+	fakeJobs += 1
+	local jobId = `fake-job-{fakeJobs}`
+	local persistence = ServerScriptService.Persistence
+	local modules: { [any]: any } = {}
+	local players = { PlayerAdded = signal(), PlayerRemoving = signal(), GetPlayers = Players.GetPlayers }
+	local close: () -> ()
+	local elapsed = 0
+	local pending: { [thread]: number } = {}
+	local function resume(thread: thread, ...: any)
+		local ok, delay = coroutine.resume(thread, ...)
+		assert(ok, tostring(delay))
+		if coroutine.status(thread) ~= "dead" then
+			pending[thread] = elapsed + delay
+		end
+	end
+	local function spawn(callback: (...any) -> (), ...: any)
+		resume(coroutine.create(callback), ...)
+	end
+	local function waitFor(seconds: number?)
+		coroutine.yield(seconds or 0.05)
+	end
+	local function advance(seconds: number)
+		local deadline = elapsed + seconds
+		while true do
+			local nextThread: thread? = nil
+			local nextTime = deadline
+			for thread, at in pending do
+				if at <= nextTime then
+					nextThread, nextTime = thread, at
+				end
+			end
+			if not nextThread then
+				break
+			end
+			elapsed = nextTime
+			pending[nextThread] = nil
+			resume(nextThread)
+		end
+		elapsed = deadline
+	end
+	local services: { [string]: any } = {
+		DataStoreService = {
+			GetDataStore = function()
+				return database
+			end,
+		},
+		ReplicatedStorage = ReplicatedStorage,
+		Players = players,
+		RunService = {
+			IsStudio = function()
+				return studio == true
+			end,
+		},
+		ServerScriptService = {
+			GetAttribute = function()
+				return nil
+			end,
+		},
+	}
+	local warnings: { string } = {}
+	local function requireModule(target: any): any
+		if target.Parent ~= persistence then
+			if target.Name == "AnalyticsHook" then
+				return { record = function() end }
+			end
+			return load(target)
+		end
+		if target == persistence.ProfileSchema then
+			return Schema
+		end
+		if modules[target] == nil then
+			modules[target] = luau.load(fs.readFile(target.__path), {
+				debugName = target.__path,
+				environment = {
+					script = target,
+					require = requireModule,
+					Instance = Instance,
+					os = {
+						time = fakeOs.time,
+						clock = function()
+							return elapsed
+						end,
+					},
+					game = {
+						JobId = jobId,
+						GetService = function(_, name: string)
+							return services[name]
+						end,
+						BindToClose = function(_, callback: () -> ())
+							close = callback
+						end,
+					},
+					task = {
+						wait = waitFor,
+						spawn = spawn,
+						delay = function(seconds: number, callback: () -> ())
+							spawn(function()
+								waitFor(seconds)
+								callback()
+							end)
+						end,
+					},
+					warn = function(message: string)
+						table.insert(warnings, message)
+					end,
+				},
+			})()
+		end
+		return modules[target]
+	end
+	return {
+		store = requireModule(persistence.ProfileStore),
+		memory = requireModule(persistence.PlayerDataMemoryStore),
+		playerData = function()
+			return requireModule(persistence.PlayerData)
+		end,
+		spawn = spawn,
+		wait = waitFor,
+		advance = advance,
+		warnings = warnings,
+		close = function(callback: () -> ())
+			spawn(function()
+				close()
+				callback()
+			end)
+		end,
+		join = function()
+			local player = { UserId = 42, Parent = players }
+			players.PlayerAdded.fire(player)
+			return player
+		end,
+		leave = function(player: any)
+			player.Parent = nil
+			players.PlayerRemoving.fire(player)
+		end,
+	}
+end
+
+clock = 1800000000
+
+do
+	local db = fakeDatabase(nil)
+	local a = bootPersistence(db).store
+	local b = bootPersistence(db)
+	local ok, raw, revision, readOnly = a.acquire(42, "a")
+	check(ok and not readOnly, "a new profile acquires a write lock")
+	equal(raw, nil, "a new profile returns nil to migrate")
+	equal(revision, 1, "first acquisition revision")
+	equal(db.value.version, Schema.VERSION, "a new row has the current version")
+	local blocked: boolean? = nil
+	b.spawn(function()
+		blocked = b.store.acquire(42, "b")
+	end)
+	b.advance(4)
+	equal(blocked, false, "an active foreign lock blocks another server")
+	equal(db.calls, 4, "the foreign lock is retried a bounded number of times")
+	equal(db.value._sessionLock.id, "a", "retries didn't steal the lock")
+
+	local snapshot = Schema.createDefault()
+	snapshot.coins = 123
+	local saved, nextRevision = a.save(42, snapshot, "a", revision, true)
+	check(saved, "server A saves and releases")
+	equal(nextRevision, revision + 1, "final save bumps the revision")
+	equal(db.value._sessionLock.id, nil, "final save clears the owner")
+	local rejoined, newest, afterRelease = b.store.acquire(42, "b")
+	check(rejoined, "rejoining server acquires the released profile")
+	equal(newest.coins, 123, "rejoining server sees the final snapshot")
+	equal(newest._sessionLock, nil, "the snapshot excludes lock metadata")
+	equal(afterRelease, nextRevision + 1, "rejoin bumps the released revision")
+end
+
+do
+	local db = fakeDatabase({ coins = 91 })
+	local a = bootPersistence(db)
+	local data = a.playerData()
+	local player = a.join()
+	local originalLock = db.value._sessionLock
+	equal(originalLock.expiresAt, clock + 180, "acquire starts a 180-second lease")
+	data.waitForProfile(player).coins = 999
+	clock += 180
+	local b = bootPersistence(db).store
+	local ok, raw, revision = b.acquire(42, "b")
+	check(ok, "server B can take over on expiry")
+	raw.coins = 222
+	local saved = b.save(42, raw, "b", revision)
+	check(saved, "server B saves after takeover")
+	local stale, staleRevision, lostLock = a.store.save(42, raw, originalLock.id, originalLock.revision)
+	check(not stale and lostLock, "server A's stale revision cannot save")
+	equal(staleRevision, originalLock.revision, "fencing returns the expected revision")
+	check(not a.store.releaseLock(42, originalLock.id, originalLock.revision), "stale release cannot clear B's lock")
+	a.advance(60)
+	check(string.find(a.warnings[1] or "", "lost profile lock", 1, true), "autosave warns on loss of ownership")
+	local calls = db.calls
+	a.leave(player)
+	equal(db.calls, calls, "leaving after lock loss does not retry a save")
+	equal(db.value.coins, 222, "server B retains its snapshot")
+	equal(db.value._sessionLock.id, "b", "B retains ownership")
+end
+
+do
+	local db = fakeDatabase({ coins = 67 })
+	local server = bootPersistence(db)
+	local data = server.playerData()
+	db.beforeUpdate = function()
+		error("DataStore request budget exhausted")
+	end
+	local player = server.join()
+	server.advance(4)
+	equal(data.waitForProfile(player).coins, defaults.coins, "load failure falls back to session defaults")
+	local calls = db.calls
+	db.beforeUpdate = nil
+	server.leave(player)
+	equal(db.calls, calls, "a failed load never attempts to save defaults")
+	equal(db.value.coins, 67, "load failure retains stored data")
+	equal(db.value._sessionLock, nil, "load failure did not acquire a lock")
+
+	local retry = bootPersistence(db)
+	local retryData = retry.playerData()
+	local rejoined = retry.join()
+	retryData.waitForProfile(rejoined).coins = 99
+	local lock = db.value._sessionLock
+	db.beforeUpdate = function()
+		error("transient DataStore error")
+	end
+	retry.advance(64)
+	equal(db.value._sessionLock.revision, lock.revision, "failed autosave leaves the revision unchanged")
+	equal(db.value._sessionLock.id, lock.id, "failed autosave keeps ownership")
+	db.beforeUpdate = nil
+	retry.advance(60)
+	equal(db.value.coins, 99, "later autosave retries cleanly")
+	equal(db.value._sessionLock.revision, lock.revision + 1, "successful autosave advances the revision")
+end
+
+do
+	local db = fakeDatabase({ coins = 65 })
+	local server = bootPersistence(db)
+	local data = server.playerData()
+	local player = server.join()
+	local profile = data.waitForProfile(player)
+	local lock = db.value._sessionLock
+	local calls = db.calls
+	local committed: any
+	db.afterCommit = function()
+		db.afterCommit = nil
+		committed = db.value
+		error("DataStore response timed out after committing")
+	end
+	local save = server.store.save
+	local ok, revision, lostLock
+	server.store.save = function(...: any)
+		ok, revision, lostLock = save(...)
+		return ok, revision, lostLock
+	end
+	profile.coins = 85
+	server.advance(62)
+	equal(db.calls, calls + 2, "the unacknowledged autosave retries once")
+	equal(db.value, committed, "the retry acknowledges the committed snapshot without rewriting it")
+	equal(ok, true, "the retry reports success")
+	equal(revision, lock.revision + 1, "the retry reports the committed revision")
+	equal(lostLock, false, "the retry does not report lock loss")
+
+	local stale, _, lost = save(42, profile, lock.id, lock.revision)
+	check(not stale and lost, "a separate stale save cannot claim the committed revision")
+	profile.coins = 95
+	server.advance(60)
+	equal(db.value.coins, 95, "PlayerData keeps saving after the late acknowledgment")
+	equal(db.value._sessionLock.revision, lock.revision + 2, "the next autosave advances the committed revision")
+end
+
+do
+	local db = fakeDatabase({ coins = 75, lastSeen = clock - 60, futureFlag = true })
+	local server = bootPersistence(db)
+	local data = server.playerData()
+	db.beforeUpdate = function()
+		db.beforeUpdate = nil
+		server.wait(2)
+	end
+	local player = server.join()
+	server.leave(player)
+	server.advance(3)
+	equal(data.waitForProfile(player), nil, "a player who left mid-load gets no profile")
+	equal(db.value.coins, 75, "mid-load release does not save defaults")
+	equal(db.value.lastSeen, clock - 60, "mid-load release does not reset lastSeen")
+	equal(db.value.futureFlag, true, "mid-load release preserves unknown data")
+	equal(db.value._sessionLock.id, nil, "mid-load release clears the acquired lock")
+	equal(db.value._sessionLock.expiresAt, 0, "mid-load release clears the expiry")
+	equal(db.value._sessionLock.revision, 2, "mid-load release advances the revision")
+end
+
+do
+	local db = fakeDatabase({ coins = 11 })
+	local server = bootPersistence(db)
+	local data = server.playerData()
+	local liveCoins = 122
+	data.registerSection("coins", function(_, profile: any)
+		profile.coins = liveCoins
+	end)
+	server.join()
+	db.beforeUpdate = function()
+		db.beforeUpdate = nil
+		server.wait(2)
+	end
+	server.advance(60)
+	liveCoins = 345
+	local closed = false
+	server.close(function()
+		closed = true
+	end)
+	check(not closed, "shutdown waits for the autosave in flight and its queued final save")
+	server.advance(3)
+	check(closed, "shutdown completes after writing")
+	equal(db.value.coins, 345, "shutdown saves the latest section, not the in-flight autosave")
+	equal(db.value._sessionLock.id, nil, "shutdown releases the lock")
+	equal(db.value._sessionLock.revision, 3, "shutdown serializes two saves")
+end
+
+do
+	local db = fakeDatabase({ coins = 12 })
+	local server = bootPersistence(db)
+	local ok, raw, revision = server.store.acquire(42, "a")
+	check(ok, "a legacy save with no lock can be acquired")
+	equal(Schema.migrate(raw).coins, 12, "legacy data still migrates")
+	local olderWrite = Schema.clone(Schema.migrate(db.value))
+	equal(olderWrite._sessionLock.id, "a", "older schema carries the lock owner unchanged")
+	equal(olderWrite._sessionLock.revision, revision, "older schema carries the revision unchanged")
+	olderWrite.coins = 13
+	db.value = olderWrite
+	check(server.store.releaseLock(42, "a", revision), "a carried lock can still be released")
+	equal(db.value.coins, 13, "release preserves the older server's write")
+
+	db.value.version = Schema.VERSION + 1
+	local before = db.value
+	local read, newer, readRevision, readOnly = server.store.acquire(42, "b")
+	check(read and readOnly, "a newer save loads read-only")
+	equal(readRevision, 0, "a read-only load has no revision")
+	equal(newer.coins, 13, "a read-only load retains the newer data")
+	equal(newer._sessionLock, nil, "a read-only load strips the lock")
+	local data = server.playerData()
+	local player = server.join()
+	equal(data.waitForProfile(player).coins, 13, "PlayerData exposes read-only saves")
+	data.waitForProfile(player).coins = 90
+	server.leave(player)
+	db.value._sessionLock = { id = "a", revision = revision, expiresAt = clock + 180 }
+	local saved, _, lost = server.store.save(42, Schema.createDefault(), "a", revision)
+	check(not saved and lost, "even a matching lock cannot overwrite a newer version")
+	equal(db.value, before, "newer data never gets written")
+end
+
+do
+	local db = fakeDatabase({ coins = 20 })
+	db.beforeUpdate = function()
+		error("Studio access to APIs is not allowed")
+	end
+	local server = bootPersistence(db, true)
+	local ok, raw, revision = server.store.acquire(42, "memory")
+	check(ok and raw == nil, "Studio fallback acquires a new memory profile")
+	local snapshot = Schema.createDefault()
+	snapshot.coins = 80
+	local saved, savedRevision = server.store.save(42, snapshot, "memory", revision)
+	check(saved, "Studio fallback saves to memory")
+	check(server.store.releaseLock(42, "memory", savedRevision), "Studio fallback releases the memory lock")
+	local rejoined, newest = server.store.acquire(42, "memory2")
+	check(rejoined, "Studio memory can be reacquired")
+	equal(newest.coins, 80, "Studio memory preserves the latest save")
+	equal(db.value.coins, 20, "Studio fallback does not change real data")
+	equal(db.calls, 1, "Studio fallback stops requesting the unavailable store")
+
+	local value = { nested = { count = 1 } }
+	server.memory.set("copy", value)
+	local copied = server.memory.update("copy", function(current: any)
+		current.nested.count = 2
+		return nil
+	end)
+	equal(copied.nested.count, 1, "cancelled memory update cannot mutate stored tables")
+	local result = server.memory.update("copy", function()
+		return value
+	end)
+	value.nested.count = 3
+	result.nested.count = 4
+	equal(server.memory.get("copy").nested.count, 1, "memory update copies the result in and out")
+end
+
+do
+	local db = fakeDatabase({ coins = 22 })
+	local server = bootPersistence(db, true)
+	local finished = false
+	db.afterCommit = function()
+		db.afterCommit = nil
+		server.wait(6)
+	end
+	server.spawn(function()
+		local ok, raw, revision = server.store.acquire(42, "late")
+		check(ok and raw == nil, "Studio timeout selects the memory store")
+		local saved = server.store.save(42, Schema.createDefault(), "late", revision, true)
+		check(saved, "timed-out Studio session saves only to memory")
+		local stale = server.store.save(42, Schema.createDefault(), "late", revision)
+		check(not stale, "a released memory session cannot use the pending real lock")
+		finished = true
+	end)
+	server.advance(5.5)
+	check(finished, "Studio fallback does not wait on a stalled DataStore")
+	server.advance(1)
+	equal(db.value._sessionLock.id, nil, "a late Studio acquisition is released")
+	equal(db.value.coins, 22, "cleaning up a late Studio acquisition preserves real data")
+end
+
 if #failures > 0 then
 	for index, failure in failures do
 		if index > 40 then

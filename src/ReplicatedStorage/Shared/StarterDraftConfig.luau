@@ -61,6 +61,9 @@ function StarterDraftConfig.isExclusiveHero(heroId: string, excluded: { [string]
 	if excluded and excluded[heroId] then
 		return true
 	end
+	if listContains((HeroRoster :: any).EXCLUSIVE_IDS, heroId) then
+		return true
+	end
 	local summoning = SummoningConfig :: any
 	if typeof(summoning.isStandardHero) == "function" and summoning.isStandardHero(heroId) == false then
 		return true
