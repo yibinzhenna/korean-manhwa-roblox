@@ -1,0 +1,64 @@
+{
+  "artId": "char_0007",
+  "displayName": "Mu-jin Cha",
+  "seriesDisplayName": "Original",
+  "approvalStatus": "pending_style_approval",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "exportSourceFile": "source/export_source.png",
+  "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Iron-fan dancer in plum and gold layered robes, with long tied-back hair and a gold iron fan. Use plain gold trim on the fan, cuffs and robe, with the off-hand tucked in and the shoulders and lead knee turned right. Match the Gun Park head proportion and the reference pixel style on a transparent background."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "evolved": {
+    "displayName": "Mu-jin Cha (Ascended)",
+    "nativeFile": "evolved.png",
+    "uploadCandidateFile": "evolved@4x.png",
+    "sourceFile": "source/evolved_generated.png",
+    "exportSourceFile": "source/evolved_export_source.png",
+    "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
+    "generation": {
+      "tool": "generate_image",
+      "modelReported": "gpt-image-2.6-flare",
+      "sourceSize": [
+        1024,
+        1024
+      ],
+      "direction": "Edit Mu-jin Cha's own base sprite, retaining its turned shoulders, lead knee, tucked off-hand and proportions. Keep plain trim on the cuffs, robe and upgraded iron fan. Retain the dark outline and transparent background, with no glow halo or detached sparks.",
+      "inputSourceFile": "source/generated.png"
+    }
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    }
+  ]
+}

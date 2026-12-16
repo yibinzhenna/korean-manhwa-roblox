@@ -1,0 +1,64 @@
+{
+  "artId": "char_0006",
+  "displayName": "Taeseok Bang",
+  "seriesDisplayName": "Original",
+  "approvalStatus": "pending_style_approval",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "exportSourceFile": "source/export_source.png",
+  "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Staff-wielding monk in saffron and brown robes, with a topknot and wooden prayer beads. Match the Gun Park prototype's head proportion and the reference pixel style: dark stepped outline, upper-left shading, three-quarter combat idle and transparent background."
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "evolved": {
+    "displayName": "Taeseok Bang (Ascended)",
+    "nativeFile": "evolved.png",
+    "uploadCandidateFile": "evolved@4x.png",
+    "sourceFile": "source/evolved_generated.png",
+    "exportSourceFile": "source/evolved_export_source.png",
+    "sourcePreparation": "Preserved eye accents, removed detached pixels and finished the near-black contour on the native pixel grid.",
+    "generation": {
+      "tool": "generate_image",
+      "modelReported": "gpt-image-2.6-flare",
+      "sourceSize": [
+        1024,
+        1024
+      ],
+      "direction": "Edit Taeseok Bang's own base sprite, retaining its pose and proportions. Add restrained metallic trim and upgraded staff. Keep the dark outline unbroken and the background transparent, with no glow halo or detached sparks.",
+      "inputSourceFile": "source/generated.png"
+    }
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    }
+  ]
+}
