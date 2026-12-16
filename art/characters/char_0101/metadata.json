@@ -1,0 +1,47 @@
+{
+  "artId": "char_0101",
+  "displayName": "Beru",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Beru as a chibi shadow ant: oversized angular black insect head, curved antennae, cyan eyes and mandible grin, dark segmented chitin, shoulder spikes, two clawed arms in a compact guard and two digitigrade legs. Cyan highlights stay inside the silhouette. Match approved Gun Park and supplied lineup: 2.5-head proportions, three-quarter right-facing idle, dark stepped outlines, restrained 16-bit shade clusters, upper-left light, transparent background, no text, wings or external aura."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel style and unchanged export pipeline; sprite used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "localFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://solo-leveling.fandom.com/wiki/Beru"
+    },
+    {
+      "purpose": "Official A-1 Pictures shadow design: antennae, angular black chitin and cyan features; used as image input",
+      "url": "https://www.zerochan.net/4449805",
+      "originalPublicationUrl": "https://x.com/sololeveling_pr/status/1906005679954911574/photo/1",
+      "imageUrl": "https://static.zerochan.net/Beru.%28Solo.Leveling%29.full.4449805.jpg"
+    }
+  ]
+}

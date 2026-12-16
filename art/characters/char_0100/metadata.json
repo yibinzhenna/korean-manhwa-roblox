@@ -1,0 +1,46 @@
+{
+  "artId": "char_0100",
+  "displayName": "Sung Jinwoo",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Sung Jinwoo: tousled black hair, blue eyes, open slate-blue hooded jacket with pale zipper trim over a dark shirt, dark trousers and sneakers, two short silver-blue daggers in a compact three-quarter right-facing combat guard. Match the approved Gun Park sprite and supplied lineup: 2.5-head chibi proportions, stepped dark outlines, discrete 16-bit shade clusters, upper-left lighting, transparent background, no text or external effects."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel style and unchanged export pipeline; sprite used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "localFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://solo-leveling.fandom.com/wiki/Sung_Jinwoo"
+    },
+    {
+      "purpose": "Official character design: black hair, blue eyes and slate-blue jacket; used as image input",
+      "url": "https://sololeveling-anime.net/character/?chara=shun",
+      "imageUrl": "https://sololeveling-anime.net/assets/img/character/c1_main1-2.png"
+    }
+  ]
+}

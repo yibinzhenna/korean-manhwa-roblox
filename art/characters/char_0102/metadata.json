@@ -1,0 +1,47 @@
+{
+  "artId": "char_0102",
+  "displayName": "Igris",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Igris in sealed dark navy-black plate armor: oversized pointed helmet with cyan visor, red backward-swept plume, layered pauldrons, gauntlets, greaves and short tattered cape. One broad straight steel sword angled upward in a relaxed guard. Match approved Gun Park and supplied lineup: compact 2.5-head chibi proportions, three-quarter right-facing combat idle, dark stepped outlines, cyan-purple edge shade clusters, upper-left light, transparent background, no lettering or external aura."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel style and unchanged export pipeline; sprite used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "localFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://solo-leveling.fandom.com/wiki/Igris"
+    },
+    {
+      "purpose": "Official A-1 Pictures shadow knight design: sealed pointed helmet, red plume and cyan armor accents; used as image input",
+      "url": "https://www.zerochan.net/4410782",
+      "originalPublicationUrl": "https://x.com/sololeveling_pr/status/1889600337029550141/photo/1",
+      "imageUrl": "https://static.zerochan.net/Igris.full.4410782.jpg"
+    }
+  ]
+}

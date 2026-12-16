@@ -1,0 +1,47 @@
+{
+  "artId": "char_0103",
+  "displayName": "Cha Hae-In",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "Single full-body Cha Hae-In: blonde bob and bangs, violet-gray eyes, burgundy hunter uniform, silver-and-gold wing-shaped shoulder armor, dark belt and boots, metal gauntlets. Hold one dark straight sword with silver edge and gold guard angled upward, off hand ready near waist. Match approved Gun Park and supplied lineup: modest 2.5-head chibi proportions, three-quarter right-facing combat idle, stepped dark outlines, discrete 16-bit shade clusters, upper-left light, transparent background, no labels, shield or external effects."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel style and unchanged export pipeline; sprite used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "localFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Chibi proportions and pose style supplied by yibin; used as image input",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://solo-leveling.fandom.com/wiki/Cha_Hae-In"
+    },
+    {
+      "purpose": "Official A-1 Pictures design: blonde bob, burgundy uniform and silver-gold shoulder armor; used as image input",
+      "url": "https://www.zerochan.net/4404277",
+      "originalPublicationUrl": "https://x.com/sololeveling_pr/status/1887063627620053376/photo/1",
+      "imageUrl": "https://static.zerochan.net/Cha.Hae-in.full.4404277.jpg"
+    }
+  ]
+}
