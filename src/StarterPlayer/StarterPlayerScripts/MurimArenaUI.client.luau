@@ -15,11 +15,14 @@ local Workspace = game:GetService("Workspace")
 
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
+local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
+local StarterDraftConfig = require(ReplicatedStorage.Shared.StarterDraftConfig)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local Economy = require(ReplicatedStorage.Shared.Economy)
@@ -1334,7 +1337,7 @@ nav.AnchorPoint = Vector2.new(0.5, 1)
 nav.Name = "BottomNav"
 nav.ZIndex = 45
 
-type NavPlaque = { button: TextButton, face: Frame }
+type NavPlaque = { button: TextButton, face: GuiObject }
 local function navPlaque(parent: Instance, props: { [string]: any }, glyph: string, caption: string): NavPlaque
 	props.BackgroundTransparency = 1
 	props.Text = ""
@@ -1351,7 +1354,13 @@ local function navPlaque(parent: Instance, props: { [string]: any }, glyph: stri
 	return { button = button, face = face }
 end
 
-local storylineNav = navPlaque(nav, { Name = "Storyline" }, "傳", "Storyline")
+local towerButton: TextButton = make("TextButton", {
+	Name = "Tower",
+	Text = "Tower",
+	ZIndex = 46,
+}, nav)
+WebtoonPanel.button(towerButton, { surface = "system", minTouch = false })
+local towerNav: NavPlaque = { button = towerButton, face = towerButton }
 local heroesNav = navPlaque(nav, { Name = "Heroes" }, "將", "Heroes")
 -- The onboarding focus resolves the existing Summon and Story instance names.
 local hallNav = navPlaque(root, {
@@ -1366,24 +1375,23 @@ local moreNav = navPlaque(nav, { Name = "More" }, "…", "More")
 
 local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "關", "Stages")
 local primaryNav = {
-	{ plaque = storylineNav, panel = "Storyline" },
 	{ plaque = heroesNav, panel = "Heroes" },
 	{ plaque = hallNav, panel = "SummoningHall" },
 	{ plaque = todayNav, panel = AgendaConfig.PANEL_NAME },
 }
 
 local nextStep = label(
-	storylineNav.button,
+	towerButton,
 	"NEXT STEP",
 	UDim2.new(1, 0, 0, 18),
 	UDim2.fromOffset(0, -22),
-	TextSize.Caption,
-	C.Espresso,
-	BOLD_FONT,
+	UITheme.Webtoon.TextSize.Caption,
+	UITheme.Webtoon.Colors.Ink,
+	UITheme.Webtoon.Faces.Caption,
 	49
 )
 nextStep.Name = "NextStep"
-nextStep.BackgroundColor3 = C.Parchment
+nextStep.BackgroundColor3 = UITheme.Webtoon.Colors.SystemCyan
 nextStep.BackgroundTransparency = 0
 round(nextStep, 4)
 
@@ -1398,6 +1406,9 @@ local function refreshNav()
 	for _, entry in primaryNav do
 		entry.plaque.face.BackgroundColor3 = if activePanel == entry.panel then PLAQUE_LIT else PLAQUE_REST
 	end
+	towerButton.BackgroundColor3 = if activePanel == "Tower" or activePanel == "TowerClimb"
+		then UITheme.Webtoon.Colors.PanelDarkElevated
+		else UITheme.Webtoon.Colors.SystemCyanDeep
 	tutorialStagesNav.face.BackgroundColor3 = if activePanel == "Story" then PLAQUE_LIT else PLAQUE_REST
 	moreNav.face.BackgroundColor3 = if dockOpen then PLAQUE_LIT else PLAQUE_REST
 	nextStep.Visible = activePanel == PanelRouter.NONE and not dockOpen and onboardingStep() == nil
@@ -1485,7 +1496,7 @@ local function layoutChrome()
 	-- Center the primary row in the safe space between the arena controls and audio toggles.
 	local step = onboardingStep()
 	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story"
-	local order = { storylineNav, heroesNav, hallNav, todayNav }
+	local order = { towerNav, heroesNav, hallNav, todayNav }
 	if tutorialStagesNav.button.Visible then
 		table.insert(order, tutorialStagesNav)
 	end
@@ -2198,20 +2209,42 @@ challengeButton.Activated:Connect(function()
 	end
 end)
 
-PanelRouter.opener(storylineNav.button, "Storyline")
+PanelRouter.opener(towerButton, "Tower")
 PanelRouter.opener(heroesNav.button, "Heroes")
 PanelRouter.opener(summonButton, "SummoningHall")
 PanelRouter.opener(todayNav.button, AgendaConfig.PANEL_NAME)
 PanelRouter.opener(tutorialStagesNav.button, "Story")
 
+local openedInitialTower = false
+local function tryOpenInitialTower()
+	if openedInitialTower or PanelRouter.current() ~= PanelRouter.NONE or not IntroGate.isOpen(player) then
+		return
+	end
+	local step = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
+	if type(step) ~= "number" or step < IntroGate.FIRST_PLAY_STEP then
+		return
+	end
+	local status = player:GetAttribute(StarterDraftConfig.ATTRIBUTE)
+	if status ~= "claimed" and status ~= "skipped" then
+		return
+	end
+	openedInitialTower = true
+	PanelRouter.open("Tower")
+end
+
 PanelRouter.onChanged(function()
 	MurimFrame.setDockOpen(false)
 	refreshNav()
+	tryOpenInitialTower()
 end)
+for _, attribute in { IntroGate.ATTRIBUTE, OnboardingConfig.ATTRIBUTE, StarterDraftConfig.ATTRIBUTE } do
+	player:GetAttributeChangedSignal(attribute):Connect(tryOpenInitialTower)
+end
 refreshNav()
 
 -- Render the courtyard first; BattleRemotes.get waits on the server's remotes folder.
 gui.Parent = playerGui
+tryOpenInitialTower()
 
 -- On a phone the farm stages open in a near-fullscreen sheet under the unscaled ScreenGui.
 PhoneSheet.attach({
