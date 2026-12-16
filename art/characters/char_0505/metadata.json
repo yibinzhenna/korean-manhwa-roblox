@@ -7,14 +7,22 @@
   "robloxAssetId": null,
   "nativeFile": "idle.png",
   "uploadCandidateFile": "idle@4x.png",
-  "sourceFile": "source/generated.png",
+  "sourceFile": "source/palette-ready.png",
   "generation": {
-    "tool": "Hand-drawn pixel shapes (Pillow)",
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [
-      128,
-      128
+      1024,
+      1024
     ],
-    "direction": "Original generic Xyrus Academy student with a simplified ivory-and-navy uniform, gilded teal primer and open casting hand."
+    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster: 2.5 heads tall, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text or extra characters. Generic Xyrus Academy apprentice in a navy and ivory uniform with gold trim, holding a spellbook in a three-quarter casting stance."
+  },
+  "sourcePreparation": {
+    "rawSourceFile": "source/generated.png",
+    "paletteColors": 32,
+    "reason": "Preserve eye accents lost during direct median-cut export.",
+    "alphaThreshold": 200,
+    "dither": "none"
   },
   "export": {
     "nativeSize": [
@@ -38,11 +46,15 @@
     {
       "purpose": "Approved Gun Park pixel rendering, proportions and pose",
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
-      "repositoryFile": "art/characters/char_0001/idle@4x.png"
+      "repositoryFile": "art/characters/char_0001/source/generated.png"
     },
     {
       "purpose": "Style lineup supplied by yibin",
       "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved roster and TBATE style reference",
+      "url": "https://app.devin.ai/attachments/7f78e304-fb05-43aa-807d-5c57d8ff4d56/roster-so-far.png"
     },
     {
       "purpose": "Setting and academy background",
