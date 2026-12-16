@@ -48,7 +48,7 @@ python tools/export_character_sprite.py \
   art/characters/char_0001
 ```
 
-Source filenames select the output form: `generated.png` writes `idle.png` and
+CLI source filenames select the output form: `generated.png` writes `idle.png` and
 `idle@4x.png`; sources beginning with `evolved-` write `evolved.png` and
 `evolved@4x.png`. This also covers processed sources such as
 `evolved-palette-ready.png`. Keep this prefix when preparing an evolved source.
@@ -59,6 +59,10 @@ python tools/export_character_sprite.py \
   art/characters/char_0600/source/evolved-generated.png \
   art/characters/char_0600
 ```
+
+Python callers keep the existing `idle` filenames by default (used by batch
+export scratch directories); pass `output_name="evolved"` to export that form
+directly from Python.
 
 The exporter thresholds source alpha at 200/255 to remove faint generated
 fringes, crops to the silhouette, fits it within 108×108, resamples with nearest

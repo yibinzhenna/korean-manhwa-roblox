@@ -7,10 +7,8 @@ from pathlib import Path
 from PIL import Image
 
 
-def export(source: Path, destination: Path) -> None:
-    # Evolved sources (including palette-ready intermediates) must never replace
-    # the base idle sprites when re-exported into the same character directory.
-    output_name = "evolved" if source.stem.startswith("evolved-") else "idle"
+def export(source: Path, destination: Path, *, output_name: str = "idle") -> None:
+    """Export a named form; keep idle filenames by default for existing callers."""
     image = Image.open(source).convert("RGBA")
     # Generated alpha has faint fringe pixels; never bake them into game art.
     alpha = image.getchannel("A").point(lambda value: 255 if value >= 200 else 0)
@@ -44,4 +42,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.destination.is_dir():
         parser.error("destination must be an existing directory")
-    export(args.source, args.destination)
+    # Route evolved CLI inputs safely while retaining the Python API's default
+    # idle filenames, which batch wrappers use in their scratch directories.
+    output_name = "evolved" if args.source.stem.startswith("evolved-") else "idle"
+    export(args.source, args.destination, output_name=output_name)
