@@ -1,7 +1,7 @@
 {
   "artId": "char_0204",
-  "displayName": "Blyke",
-  "seriesDisplayName": "unOrdinary",
+  "displayName": "Dae Moon",
+  "seriesDisplayName": "Original Fighters",
   "approvalStatus": "pending_sprite_review",
   "runtimeHeroId": null,
   "robloxAssetId": null,
@@ -12,52 +12,26 @@
     "tool": "generate_image",
     "modelReported": "gpt-image-2.6-flare",
     "sourceSize": [1024, 1024],
-    "direction": "Single full-body Blyke, teal Wellston blazer, white shirt and dark tie with dark trousers, spiky crimson hair, golden eyes, empty fists in a three-quarter right-facing guard. Match approved Gun Park sprite (char_0001): head about 40% of figure height, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
+    "direction": "Single full-body Dae Moon, buzz cut, olive bomber jacket, black cargo pants, boots and dark eyes; planted bent-knee three-quarter right-facing guard with empty raised fists. Match approved Gun Park sprite (char_0001): head about 42% of figure height, stepped dark pixel outline, restrained 16-bit palette, upper-left light. Transparent background; no text, weapons or extra characters."
   },
   "export": {
-    "sourceFile": "source/export.png",
-    "sourcePreparation": "Remove the exterior white background and use a fixed palette to preserve iris accents.",
-    "nativeSize": [
-      128,
-      128
-    ],
-    "uploadSize": [
-      512,
-      512
-    ],
+    "sourcePreparation": "Use generated alpha at the standard threshold to clear the background. No outline or stray-pixel cleanup needed.",
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
     "resampling": "nearest",
     "alphaThreshold": 200,
     "maxOpaqueColors": 32,
-    "figureFit": [
-      108,
-      108
-    ],
+    "figureFit": [108, 108],
     "feetBottomExclusive": 118
   },
   "references": [
-    {
-      "purpose": "Style reference supplied by yibin",
-      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
-    },
     {
       "purpose": "Approved Gun Park sample and export contract",
       "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
     },
     {
-      "purpose": "Approved Gun Park rendering; used as style image input",
-      "url": "https://github.com/yibinzhenna/murim-idle-roblox/blob/348f82b203d5df15fd2fa89f2bb19d65cca122f9/art/characters/char_0001/source/generated.png"
-    },
-    {
-      "purpose": "Character identification and appearance",
-      "url": "https://unordinary.fandom.com/wiki/Blyke"
-    },
-    {
-      "purpose": "Original Webtoon appearance reference",
-      "url": "https://www.webtoons.com/en/super-hero/unordinary/episode-154/viewer?episode_no=160&title_no=679"
-    },
-    {
-      "purpose": "School uniform design",
-      "url": "https://unordinary.fandom.com/wiki/Wellston_Private_High_School"
+      "purpose": "Approved Gun Park rendering; sole style image input",
+      "path": "art/characters/char_0001/source/generated.png"
     }
   ]
 }
