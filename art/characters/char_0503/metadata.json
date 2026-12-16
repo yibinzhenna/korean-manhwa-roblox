@@ -1,0 +1,68 @@
+{
+  "artId": "char_0503",
+  "displayName": "Jasmine Flamesworth",
+  "seriesDisplayName": "The Beginning After the End",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/palette-ready.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Single full-body chibi sprite matching Gun Park and the approved roster, with a crown-to-chin height of 41–44% of the figure. Stepped dark pixel outline, restrained 16-bit palette and upper-left light; no text or extra characters. Jasmine Flamesworth with black half-up hair, a green ribbon, red eyes, and a dark adventurer outfit with broad shading and simplified seams. Both daggers are held low in a planted three-quarter right-facing guard."
+  },
+  "sourcePreparation": {
+    "rawSourceFile": "source/generated.png",
+    "paletteColors": 32,
+    "reason": "Remove the near-white backdrop, including the gaps around the hair and forearm, preserve red eye accents with a fixed palette, and restore the stepped near-black contour.",
+    "alphaThreshold": 200,
+    "dither": "none"
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel rendering, proportions and pose",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "repositoryFile": "art/characters/char_0001/source/generated.png"
+    },
+    {
+      "purpose": "Style lineup supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved roster and TBATE style reference",
+      "url": "https://app.devin.ai/attachments/7f78e304-fb05-43aa-807d-5c57d8ff4d56/roster-so-far.png"
+    },
+    {
+      "purpose": "Official anime character design: black hair and green-trimmed outfit",
+      "url": "https://saikyo2dome-tbate.com/en/character/jasmine"
+    },
+    {
+      "purpose": "Eye color, hair ribbon and twin daggers",
+      "url": "https://tbate.fandom.com/wiki/Jasmine_Flamesworth"
+    }
+  ]
+}
