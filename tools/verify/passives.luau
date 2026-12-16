@@ -754,7 +754,14 @@ local EXPECTED_LEVELS = { 25, 100, 200 }
 local statPassiveCount = 0
 local effectPassiveCount = 0
 
-for _, hero in HeroRoster.Heroes do
+local allHeroes = table.clone(HeroRoster.Heroes)
+for _, hero in HeroRoster.LaunchHeroes do
+	table.insert(allHeroes, hero)
+end
+for _, path in HeroRoster.Awakenings do
+	table.insert(allHeroes, path.evolved)
+end
+for _, hero in allHeroes do
 	local id = hero.id
 	check(#hero.passives == 3, `{id}: expected 3 passives, got {#hero.passives}`)
 	for i, expectedLevel in EXPECTED_LEVELS do
@@ -860,6 +867,19 @@ end
 
 local function heroJson(id: string, level: number, slot: number?): any
 	return { slot = slot or 1, heroId = id, level = level }
+end
+
+-- Both forms use the normal passive pipeline without special battle hooks.
+for _, id in { "char_0600", "char_0600_awakened" } do
+	for _, level in { 24, 25, 100, 200 } do
+		local allies = BattleConfig.buildSquad({ heroTemplate(id, 1000, 100, 50, 125) }, 1)
+		local unit = allies[1]
+		local pstate = HeroPassives.applyToSquad(allies, { [id] = level }, 1)
+		local expectedSpd = if level < 25 then 125 elseif level < 200 then 131 elseif id == "char_0600" then 141 else 143
+		local expectedHP = if level < 100 then 1000 else 1070
+		check(unit.spd == expectedSpd and unit.maxHp == expectedHP, `{id} level {level}: crossover passive stats`)
+		check(#pstate.byOwner[unit.uid] == HeroRoster.getUnlockedPassiveCount(level), `{id} level {level}: passive thresholds`)
+	end
 end
 
 local harness = bootAutoBattle(42)
@@ -1247,5 +1267,5 @@ if #failures > 0 then
 end
 
 print(
-	`passives: {#HeroRoster.Heroes} heroes ({statPassiveCount} stat, {effectPassiveCount} effect), {checks} checks passed`
+	`passives: {#allHeroes} heroes ({statPassiveCount} stat, {effectPassiveCount} effect), {checks} checks passed`
 )

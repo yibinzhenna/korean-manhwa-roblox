@@ -1,0 +1,65 @@
+{
+  "artId": "char_0201",
+  "displayName": "John Doe",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "John Doe from unOrdinary: tousled spiky black hair (not gelled), burnt-gold eyes, fair warm skin, focused expression. Open teal Wellston blazer, gray V-neck sweater vest, white shirt, navy necktie, dark charcoal trousers and black shoes. Both empty fists raised in a close martial-arts guard, wide grounded stance. No mask or powers.",
+    "styleDirection": "Match the approved Gun Park sprite and supplied lineup: 16-bit pixel art, approximately 2.5 heads tall, dark stepped outlines, three-quarter right-facing combat idle, upper-left light, restrained palette and compact limbs. One isolated full-body character, clear margins and both shoes visible. True transparent background; no antialiasing, gradients, dithering, text, aura, shadow, scenery or extra figures.",
+    "styleImageInputs": [
+      "art/characters/char_0001/idle@4x.png",
+      "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    ]
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved sprite style and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://unordinary.fandom.com/wiki/John"
+    },
+    {
+      "purpose": "Tousled black hairstyle, amber eyes and full Wellston uniform with gray vest; image input",
+      "url": "https://static.wikia.nocookie.net/unordinary6344/images/7/73/Unordinary_John_Season1.png/revision/latest?cb=20210304085125"
+    },
+    {
+      "purpose": "Face and gold eyes; image input, not gelled-hairstyle reference",
+      "url": "https://static.wikia.nocookie.net/unordinary6344/images/7/7f/UnOrdinary_John_Doe.png/revision/latest?cb=20161030233052"
+    }
+  ]
+}

@@ -30,7 +30,7 @@ HeroSpriteAssets.Sprites = {
 	tang_yu = "rbxassetid://85734087788959",
 	general_wei = "rbxassetid://78862409490642",
 	sovereign_xuan = "rbxassetid://140679767634572",
-}
+} :: { [string]: string }
 
 -- Sprites are drawn facing right (toward the enemy line); set true for any that face left instead.
 HeroSpriteAssets.FacesLeft = {
@@ -103,12 +103,40 @@ for _, hero in HeroRoster.Heroes do
 	rosterFactions[normalize(hero.name)] = hero.faction
 end
 
+local artKeys: { [string]: string } = {}
+local artPaths: { [string]: string } = {}
+local function addArtKey(hero: HeroRoster.Hero)
+	local key = hero.artKey
+	if key then
+		artKeys[normalize(hero.id)] = key
+		artKeys[normalize(hero.name)] = key
+		local baseId = hero.awakensFrom
+		artPaths[key] = if baseId then `art/characters/{baseId}/evolved.png` else `art/characters/{hero.id}/idle.png`
+	end
+end
+for _, hero in HeroRoster.LaunchHeroes do
+	addArtKey(hero)
+end
+for _, path in HeroRoster.Awakenings do
+	addArtKey(path.evolved)
+end
+
+function HeroSpriteAssets.GetArtKey(heroIdOrName: string?): string?
+	return if heroIdOrName then artKeys[normalize(heroIdOrName)] else nil
+end
+
+function HeroSpriteAssets.GetArtPath(heroIdOrName: string?): string?
+	local key = HeroSpriteAssets.GetArtKey(heroIdOrName)
+	return if key then artPaths[key] else nil
+end
+
 -- Sprite key ("lin_mei", ...) for a hero that has its own uploaded sprite, else nil.
 function HeroSpriteAssets.GetExactKey(heroIdOrName: string?): string?
 	if heroIdOrName == nil or heroIdOrName == "" then
 		return nil
 	end
-	return aliasLookup[normalize(heroIdOrName)]
+	local key = HeroSpriteAssets.GetArtKey(heroIdOrName)
+	return if key and HeroSpriteAssets.Sprites[key] then key else aliasLookup[normalize(heroIdOrName)]
 end
 
 -- Sprite key for the hero, falling back to the faction's representative sprite, else nil.
@@ -116,6 +144,9 @@ function HeroSpriteAssets.GetSpriteKey(heroIdOrName: string?, faction: string?):
 	local exact = HeroSpriteAssets.GetExactKey(heroIdOrName)
 	if exact then
 		return exact
+	end
+	if HeroSpriteAssets.GetArtKey(heroIdOrName) then
+		return nil
 	end
 	local resolved = if heroIdOrName then rosterFactions[normalize(heroIdOrName)] or faction else faction
 	if resolved == nil or resolved == "" then

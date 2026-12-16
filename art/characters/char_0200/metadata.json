@@ -1,0 +1,65 @@
+{
+  "artId": "char_0200",
+  "displayName": "Seraphina",
+  "seriesDisplayName": "unOrdinary",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/generated.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Seraphina from unOrdinary: magenta layered hair with pale lime-green/yellow streaks and shoulder-length extensions; cyan-blue eyes; fair warm skin; confident expression. Open teal Wellston blazer, white collared blouse, loose navy bow, navy pleated skirt, black thigh-high socks and dark school shoes. Compact right-facing empty-hand combat guard. No phone or powers.",
+    "styleDirection": "Match the approved Gun Park sprite and supplied lineup: 16-bit pixel art, approximately 2.5 heads tall, dark stepped outlines, three-quarter right-facing combat idle, upper-left light, restrained palette and compact limbs. One isolated full-body character, clear margins and both shoes visible. True transparent background; no antialiasing, gradients, dithering, text, aura, shadow, scenery or extra figures.",
+    "styleImageInputs": [
+      "art/characters/char_0001/idle@4x.png",
+      "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    ]
+  },
+  "export": {
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Approved sprite style and unchanged export pipeline",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://unordinary.fandom.com/wiki/Seraphina"
+    },
+    {
+      "purpose": "Teal Wellston uniform, skirt, bow and magenta/lime hair; image input",
+      "url": "https://static.wikia.nocookie.net/unordinary6344/images/0/0b/Seraphina%27s_Attire_%281%29.png/revision/latest?cb=20210427212308"
+    },
+    {
+      "purpose": "Hair highlights, extensions, cyan eyes and face; image input",
+      "url": "https://static.wikia.nocookie.net/unordinary6344/images/a/aa/Unordinary_Ch80_22.png/revision/latest?cb=20210330054949"
+    }
+  ]
+}

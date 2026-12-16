@@ -1,9 +1,10 @@
 --!strict
 
--- Murim Heroes: 19 martial artists across four factions, their art specs and progression math.
+-- Hero definitions, art specs and progression math.
 -- Pure data + formulas shared by HeroLineupService (authoritative) and HeroesLineupUI (display only).
 
 local HeroUpgradeConfig = require(script.Parent.HeroUpgradeConfig)
+local Techniques = require(script.Parent.Shared.Techniques)
 
 export type StatKey = "ATK" | "HP" | "DEF" | "SPD"
 export type Stats = { ATK: number, HP: number, DEF: number, SPD: number }
@@ -67,6 +68,11 @@ export type Visual = {
 export type Hero = {
 	id: string,
 	name: string,
+	series: string?,
+	stars: number?,
+	tier: string?,
+	artKey: string?,
+	awakensFrom: string?,
 	chineseName: string,
 	-- Signature technique shown by the arena callout banner (display only).
 	techniqueName: string,
@@ -1329,6 +1335,403 @@ HeroRoster.Heroes = {
 	},
 } :: { Hero }
 
+HeroRoster.TierByStars = table.freeze({ "D", "C", "B", "A", "S", "S+" })
+
+local SERIES: { [string]: string } = {
+	Lookism = "Lookism",
+	SoloLeveling = "Solo Leveling",
+	UnOrdinary = "unOrdinary",
+	ORV = "Omniscient Reader's Viewpoint",
+	Eleceed = "Eleceed",
+	TBATE = "The Beginning After the End",
+	Boxer = "The Boxer",
+}
+
+local SERIES_FACTION: { [string]: string } = {
+	Lookism = "Wudang",
+	SoloLeveling = "Blood",
+	UnOrdinary = "Tang",
+	ORV = "MountHua",
+	Eleceed = "Tang",
+	TBATE = "MountHua",
+	Boxer = "Wudang",
+}
+
+-- Combat rarity continues to drive existing summons and shards. Launch rank is distinct from saved Star Up.
+local RARITY_BY_STARS = { "Rare", "Rare", "Epic", "Legendary", "Mythic", "Mythic" }
+
+type CombatProfile = { style: string, roles: string, weapon: WeaponShape, stats: Stats }
+
+local PROFILES: { [string]: CombatProfile } = {
+	Brawler = {
+		style = "Bastion",
+		roles = "Fists / Duelist",
+		weapon = "Claw",
+		stats = { ATK = 126, HP = 940, DEF = 54, SPD = 101 },
+	},
+	Duelist = {
+		style = "Swift",
+		roles = "Fists / Duelist",
+		weapon = "Claw",
+		stats = { ATK = 138, HP = 835, DEF = 44, SPD = 115 },
+	},
+	Boxer = {
+		style = "Swift",
+		roles = "Gloves / Duelist",
+		weapon = "Claw",
+		stats = { ATK = 134, HP = 865, DEF = 49, SPD = 112 },
+	},
+	Swordsman = {
+		style = "Swift",
+		roles = "Blade / Duelist",
+		weapon = "Saber",
+		stats = { ATK = 142, HP = 850, DEF = 50, SPD = 106 },
+	},
+	Caster = {
+		style = "Arcane",
+		roles = "Power / Mage",
+		weapon = "Claw",
+		stats = { ATK = 140, HP = 850, DEF = 48, SPD = 105 },
+	},
+	Ranged = {
+		style = "Arcane",
+		roles = "Power / Archer",
+		weapon = "Claw",
+		stats = { ATK = 137, HP = 840, DEF = 48, SPD = 110 },
+	},
+	Support = {
+		style = "Arcane",
+		roles = "Power / Support",
+		weapon = "Claw",
+		stats = { ATK = 119, HP = 960, DEF = 54, SPD = 100 },
+	},
+	Tank = {
+		style = "Command",
+		roles = "Guard / Vanguard",
+		weapon = "Claw",
+		stats = { ATK = 112, HP = 1070, DEF = 60, SPD = 96 },
+	},
+}
+
+local function statPassive(level: number, name: string, stat: StatKey, percent: number): PassiveSkill
+	return {
+		name = name,
+		description = `+{percent}% {stat}.`,
+		unlockLevel = level,
+		stat = string.lower(stat),
+		pct = percent / 100,
+	}
+end
+
+local function crossoverPassives(style: string, awakened: boolean): { PassiveSkill }
+	local primary: StatKey = if style == "Swift" then "SPD" elseif style == "Command" then "DEF" else "ATK"
+	return passives(
+		statPassive(25, "Fighting Spirit", primary, 5),
+		statPassive(100, "Battle Conditioning", "HP", 7),
+		statPassive(
+			200,
+			if awakened then "Awakened Resolve" else "Veteran's Resolve",
+			primary,
+			if awakened then 10 else 8
+		)
+	)
+end
+
+local function crossoverHero(
+	id: string,
+	name: string,
+	series: string,
+	stars: number,
+	profile: CombatProfile,
+	clothes: Color3,
+	hair: Color3,
+	accent: Color3
+): Hero
+	local technique = assert(Techniques.ByHero[id], `Missing signature technique for {id}`)
+	return {
+		id = id,
+		name = name,
+		series = SERIES[series],
+		stars = stars,
+		tier = HeroRoster.TierByStars[stars],
+		artKey = id,
+		chineseName = "",
+		techniqueName = technique.english,
+		techniqueHanzi = "",
+		title = SERIES[series],
+		faction = SERIES_FACTION[series],
+		rarity = RARITY_BY_STARS[stars],
+		roles = profile.roles,
+		style = profile.style,
+		base = table.clone(profile.stats),
+		active = { name = technique.english, description = Techniques.describeKind(technique) },
+		passives = crossoverPassives(profile.style, false),
+		visual = {
+			robe = clothes,
+			trim = accent,
+			sash = accent,
+			skin = rgb(223, 177, 146),
+			hair = hair,
+			aura = accent,
+			ribbon = accent,
+			weapon = profile.weapon,
+			weaponColor = rgb(202, 209, 219),
+			headgear = "Hood",
+		},
+	}
+end
+
+local function addCrossover(
+	id: string,
+	name: string,
+	series: string,
+	stars: number,
+	profile: string,
+	clothes: Color3,
+	hair: Color3,
+	accent: Color3
+): Hero
+	return crossoverHero("char_" .. id, name, series, stars, PROFILES[profile], clothes, hair, accent)
+end
+
+-- Crossover launch lineup. Heroes remains the legacy pool for recruits and collection bonuses.
+HeroRoster.LaunchHeroes = table.freeze({
+	-- Lookism
+	addCrossover("0001", "Gun Park", "Lookism", 5, "Brawler", rgb(237, 234, 236), rgb(32, 31, 44), rgb(61, 66, 92)),
+	addCrossover(
+		"0002",
+		"Daniel Park (Big)",
+		"Lookism",
+		5,
+		"Duelist",
+		rgb(37, 54, 87),
+		rgb(31, 34, 45),
+		rgb(128, 152, 200)
+	),
+	addCrossover(
+		"0003",
+		"Goo Kim",
+		"Lookism",
+		5,
+		"Swordsman",
+		rgb(217, 157, 67),
+		rgb(240, 200, 101),
+		rgb(247, 218, 140)
+	),
+	addCrossover(
+		"0004",
+		"Daniel Park (Little)",
+		"Lookism",
+		3,
+		"Brawler",
+		rgb(142, 131, 130),
+		rgb(35, 35, 42),
+		rgb(206, 172, 140)
+	),
+	addCrossover("0005", "Johan Seong", "Lookism", 3, "Duelist", rgb(53, 71, 99), rgb(133, 84, 65), rgb(146, 177, 229)),
+	addCrossover("0006", "Vasco", "Lookism", 3, "Brawler", rgb(59, 104, 126), rgb(38, 31, 36), rgb(209, 154, 74)),
+	addCrossover("0007", "Zack Lee", "Lookism", 3, "Duelist", rgb(24, 33, 56), rgb(25, 29, 40), rgb(95, 124, 191)),
+	addCrossover("0008", "Eli Jang", "Lookism", 3, "Brawler", rgb(75, 108, 97), rgb(42, 33, 38), rgb(146, 200, 171)),
+	addCrossover("0009", "Jay Hong", "Lookism", 2, "Duelist", rgb(58, 72, 95), rgb(225, 187, 104), rgb(180, 198, 214)),
+	addCrossover("0010", "Warren Chae", "Lookism", 2, "Brawler", rgb(39, 60, 70), rgb(41, 34, 46), rgb(140, 195, 190)),
+	addCrossover("0011", "Doo Lee", "Lookism", 1, "Brawler", rgb(107, 79, 88), rgb(35, 32, 42), rgb(202, 165, 139)),
+	addCrossover("0012", "Logan Lee", "Lookism", 1, "Tank", rgb(90, 68, 69), rgb(41, 32, 41), rgb(197, 141, 113)),
+	addCrossover("0013", "Samuel Seo", "Lookism", 4, "Brawler", rgb(124, 66, 80), rgb(39, 33, 40), rgb(197, 115, 134)),
+	-- Solo Leveling
+	addCrossover(
+		"0100",
+		"Sung Jinwoo",
+		"SoloLeveling",
+		5,
+		"Swordsman",
+		rgb(38, 34, 55),
+		rgb(33, 30, 47),
+		rgb(157, 117, 249)
+	),
+	addCrossover("0101", "Beru", "SoloLeveling", 4, "Duelist", rgb(41, 36, 58), rgb(27, 24, 40), rgb(151, 101, 207)),
+	addCrossover(
+		"0102",
+		"Igris",
+		"SoloLeveling",
+		4,
+		"Swordsman",
+		rgb(133, 43, 67),
+		rgb(50, 36, 56),
+		rgb(230, 105, 134)
+	),
+	addCrossover(
+		"0103",
+		"Cha Hae-In",
+		"SoloLeveling",
+		4,
+		"Swordsman",
+		rgb(241, 219, 195),
+		rgb(232, 191, 99),
+		rgb(255, 240, 160)
+	),
+	addCrossover(
+		"0104",
+		"Choi Jong-In",
+		"SoloLeveling",
+		3,
+		"Caster",
+		rgb(120, 43, 59),
+		rgb(176, 79, 48),
+		rgb(255, 152, 81)
+	),
+	addCrossover(
+		"0105",
+		"Woo Jinchul",
+		"SoloLeveling",
+		3,
+		"Tank",
+		rgb(55, 56, 73),
+		rgb(172, 102, 71),
+		rgb(205, 155, 106)
+	),
+	addCrossover(
+		"0106",
+		"Yoo Jinho",
+		"SoloLeveling",
+		2,
+		"Tank",
+		rgb(110, 117, 137),
+		rgb(91, 55, 42),
+		rgb(195, 204, 217)
+	),
+	addCrossover("0107", "Iron", "SoloLeveling", 2, "Tank", rgb(67, 58, 86), rgb(36, 32, 52), rgb(184, 161, 215)),
+	addCrossover(
+		"0108",
+		"E-Rank Hunter",
+		"SoloLeveling",
+		1,
+		"Swordsman",
+		rgb(76, 91, 98),
+		rgb(71, 56, 45),
+		rgb(169, 178, 173)
+	),
+	addCrossover(
+		"0109",
+		"Guild Porter",
+		"SoloLeveling",
+		1,
+		"Support",
+		rgb(134, 118, 78),
+		rgb(71, 53, 42),
+		rgb(224, 184, 120)
+	),
+	-- unOrdinary
+	addCrossover(
+		"0200",
+		"Seraphina",
+		"UnOrdinary",
+		5,
+		"Caster",
+		rgb(75, 66, 109),
+		rgb(203, 104, 143),
+		rgb(235, 155, 208)
+	),
+	addCrossover("0201", "John Doe", "UnOrdinary", 5, "Brawler", rgb(36, 40, 54), rgb(35, 31, 41), rgb(186, 146, 91)),
+	addCrossover("0202", "Arlo", "UnOrdinary", 4, "Tank", rgb(65, 96, 134), rgb(225, 189, 112), rgb(243, 207, 119)),
+	addCrossover("0203", "Remi", "UnOrdinary", 3, "Caster", rgb(88, 67, 101), rgb(212, 135, 172), rgb(249, 187, 232)),
+	addCrossover("0204", "Blyke", "UnOrdinary", 3, "Ranged", rgb(90, 48, 59), rgb(186, 78, 79), rgb(255, 140, 128)),
+	addCrossover("0205", "Isen", "UnOrdinary", 3, "Duelist", rgb(106, 73, 56), rgb(186, 112, 62), rgb(238, 170, 103)),
+	addCrossover("0206", "Cecile", "UnOrdinary", 2, "Caster", rgb(49, 94, 87), rgb(63, 105, 101), rgb(127, 199, 170)),
+	addCrossover("0207", "Zeke", "UnOrdinary", 2, "Duelist", rgb(70, 85, 139), rgb(85, 121, 174), rgb(164, 182, 236)),
+	addCrossover("0208", "Turf Guard", "UnOrdinary", 1, "Tank", rgb(64, 90, 64), rgb(51, 46, 44), rgb(162, 162, 110)),
+	-- Omniscient Reader's Viewpoint
+	addCrossover("0300", "Kim Dokja", "ORV", 4, "Swordsman", rgb(216, 213, 207), rgb(40, 38, 50), rgb(196, 179, 224)),
+	addCrossover("0301", "Yoo Joonghyuk", "ORV", 4, "Swordsman", rgb(40, 43, 54), rgb(36, 33, 43), rgb(128, 122, 171)),
+	addCrossover("0302", "Han Sooyoung", "ORV", 3, "Caster", rgb(68, 56, 86), rgb(47, 38, 58), rgb(173, 130, 208)),
+	addCrossover("0303", "Jung Heewon", "ORV", 3, "Swordsman", rgb(111, 57, 70), rgb(74, 51, 58), rgb(255, 155, 109)),
+	addCrossover("0304", "Lee Hyunsung", "ORV", 3, "Tank", rgb(76, 87, 69), rgb(37, 43, 49), rgb(175, 197, 166)),
+	addCrossover("0305", "Lee Gilyoung", "ORV", 2, "Caster", rgb(107, 120, 62), rgb(52, 46, 41), rgb(183, 194, 122)),
+	addCrossover("0306", "Shin Yoosung", "ORV", 2, "Support", rgb(139, 100, 85), rgb(104, 75, 54), rgb(229, 183, 132)),
+	addCrossover("0307", "Subway Survivor", "ORV", 1, "Brawler", rgb(85, 81, 97), rgb(79, 64, 58), rgb(167, 163, 173)),
+	-- Eleceed
+	addCrossover("0400", "Kayden Break", "Eleceed", 5, "Caster", rgb(48, 68, 83), rgb(41, 41, 49), rgb(112, 214, 239)),
+	addCrossover(
+		"0401",
+		"Kartein",
+		"Eleceed",
+		3,
+		"Support",
+		rgb(235, 224, 191),
+		rgb(237, 218, 152),
+		rgb(255, 240, 176)
+	),
+	addCrossover(
+		"0402",
+		"Jiwoo Seo",
+		"Eleceed",
+		4,
+		"Duelist",
+		rgb(224, 181, 100),
+		rgb(186, 147, 77),
+		rgb(255, 243, 166)
+	),
+	addCrossover("0403", "Jisuk Yoo", "Eleceed", 3, "Caster", rgb(60, 99, 103), rgb(184, 148, 81), rgb(155, 214, 195)),
+	addCrossover("0404", "Subin Lee", "Eleceed", 3, "Caster", rgb(47, 85, 123), rgb(48, 43, 56), rgb(160, 227, 250)),
+	addCrossover("0405", "Wooin", "Eleceed", 3, "Ranged", rgb(61, 83, 74), rgb(39, 34, 43), rgb(155, 170, 119)),
+	addCrossover("0406", "Sucheon Kang", "Eleceed", 2, "Tank", rgb(74, 60, 94), rgb(42, 38, 50), rgb(184, 160, 212)),
+	addCrossover(
+		"0407",
+		"Academy Rookie",
+		"Eleceed",
+		1,
+		"Brawler",
+		rgb(76, 89, 112),
+		rgb(79, 65, 64),
+		rgb(168, 177, 187)
+	),
+	-- The Beginning After the End
+	addCrossover(
+		"0500",
+		"Arthur Leywin",
+		"TBATE",
+		4,
+		"Swordsman",
+		rgb(49, 56, 64),
+		rgb(150, 84, 70),
+		rgb(213, 173, 95)
+	),
+	addCrossover(
+		"0501",
+		"Tessia Eralith",
+		"TBATE",
+		3,
+		"Caster",
+		rgb(97, 149, 141),
+		rgb(180, 184, 197),
+		rgb(195, 240, 200)
+	),
+	addCrossover("0502", "Sylvie", "TBATE", 3, "Support", rgb(180, 153, 101), rgb(228, 212, 171), rgb(255, 240, 174)),
+	addCrossover(
+		"0503",
+		"Jasmine Flamesworth",
+		"TBATE",
+		3,
+		"Swordsman",
+		rgb(98, 52, 68),
+		rgb(107, 61, 61),
+		rgb(225, 128, 128)
+	),
+	addCrossover("0504", "Elijah Knight", "TBATE", 2, "Caster", rgb(94, 77, 85), rgb(61, 52, 56), rgb(203, 148, 117)),
+	addCrossover(
+		"0505",
+		"Xyrus Apprentice",
+		"TBATE",
+		1,
+		"Ranged",
+		rgb(71, 100, 122),
+		rgb(107, 83, 65),
+		rgb(168, 184, 203)
+	),
+	-- The Boxer
+	addCrossover("0600", "Yu", "Boxer", 3, "Boxer", rgb(178, 171, 163), rgb(35, 34, 42), rgb(127, 154, 180)),
+	addCrossover("0601", "J", "Boxer", 4, "Boxer", rgb(231, 188, 73), rgb(240, 203, 105), rgb(255, 241, 184)),
+})
+
 local heroesById: { [string]: Hero } = {}
 local exclusiveIds: { string } = {}
 for _, hero in HeroRoster.Heroes do
@@ -1338,6 +1741,73 @@ for _, hero in HeroRoster.Heroes do
 	end
 end
 HeroRoster.EXCLUSIVE_IDS = table.freeze(exclusiveIds)
+
+for _, hero in HeroRoster.LaunchHeroes do
+	heroesById[hero.id] = hero
+end
+
+export type AwakeningRequirement = "legendTrialCleared"
+export type Awakening = {
+	baseId: string,
+	evolved: Hero,
+	requirement: AwakeningRequirement?,
+}
+
+local awakenings: { [string]: Awakening } = {}
+local function addAwakening(
+	baseId: string,
+	name: string,
+	accent: Color3,
+	targetStars: number?,
+	requirement: AwakeningRequirement?
+)
+	local baseHero = heroesById[baseId]
+	local id = baseId .. "_awakened"
+	local technique = Techniques.ByHero[id]
+	local stars = targetStars or (assert(baseHero.stars, `Missing launch stars for {baseId}`) + 1)
+	local evolved = table.clone(baseHero)
+	evolved.id = id
+	evolved.name = name
+	evolved.stars = stars
+	evolved.tier = HeroRoster.TierByStars[stars]
+	evolved.rarity = RARITY_BY_STARS[stars]
+	evolved.artKey = baseId .. "_evolved"
+	evolved.awakensFrom = baseId
+	evolved.techniqueName = technique.english
+	evolved.active = { name = technique.english, description = Techniques.describeKind(technique) }
+	evolved.passives = crossoverPassives(baseHero.style, true)
+	evolved.visual = table.clone(baseHero.visual)
+	evolved.visual.trim = accent
+	evolved.visual.sash = accent
+	evolved.visual.aura = accent
+	heroesById[id] = evolved
+	awakenings[baseId] = table.freeze({ baseId = baseId, evolved = evolved, requirement = requirement })
+end
+
+addAwakening("char_0003", "Goo Kim (50 Technique Moonlight)", rgb(255, 241, 188), 6)
+addAwakening("char_0002", "Daniel Park (Big Ultra Instinct)", rgb(186, 199, 245), 6)
+addAwakening("char_0201", "John (Berserk)", rgb(240, 139, 173), 6)
+addAwakening("char_0005", "Johan Seong (Legend)", rgb(166, 210, 255), 6, "legendTrialCleared")
+addAwakening("char_0009", "Jay Hong (Systema)", rgb(189, 224, 211))
+addAwakening("char_0006", "Vasco (Justice)", rgb(240, 187, 111))
+addAwakening("char_0008", "Eli Jang (Hostel)", rgb(144, 224, 174))
+addAwakening("char_0010", "Warren Chae (Manager's Disciple)", rgb(155, 232, 234), 5)
+addAwakening("char_0600", "Yu (Awakened)", rgb(132, 125, 238), 6)
+addAwakening("char_0004", "Daniel Park (Trained)", rgb(183, 218, 220), 6)
+HeroRoster.Awakenings = table.freeze(awakenings)
+
+function HeroRoster.getAwakening(heroId: string): Awakening?
+	return awakenings[heroId]
+end
+
+function HeroRoster.canAwaken(heroId: string, completed: { [string]: boolean }?): boolean
+	local path = awakenings[heroId]
+	if not path then
+		return false
+	end
+	local requirement = path.requirement
+	return requirement == nil or (completed ~= nil and completed[requirement] == true)
+end
 
 function HeroRoster.getHero(heroId: string): Hero?
 	return heroesById[heroId]

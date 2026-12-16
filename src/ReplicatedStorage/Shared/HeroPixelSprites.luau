@@ -8,8 +8,10 @@
 
 	HeroSpriteAssets.CreateHeroFigure returns one of these for a hero id listed here, so every hero view
 	(Heroes panel, Summoning Hall, arena) shows it without knowing the difference. An uploaded sprite can
-	replace one later: register the id in HeroSpriteAssets.Sprites and delete its entry here.
+	replace one later by registering its art key in HeroSpriteAssets.Sprites.
 ]]
+
+local HeroRoster = require(script.Parent.Parent.HeroRoster)
 
 local HeroPixelSprites = {}
 
@@ -365,6 +367,79 @@ HeroPixelSprites.Sprites = {
 		},
 	},
 } :: { [string]: Sprite }
+
+local function crossoverSprite(hero: HeroRoster.Hero): Sprite
+	local visual = hero.visual
+	local palette = {
+		O = Color3.fromRGB(27, 24, 34),
+		H = visual.hair,
+		S = visual.skin,
+		C = visual.robe,
+		A = visual.trim,
+	}
+	local width, height = HeroPixelSprites.WIDTH, HeroPixelSprites.HEIGHT
+	local grid: { { string } } = {}
+	for y = 1, height do
+		grid[y] = table.create(width, ".")
+	end
+	local function block(left: number, top: number, right: number, bottom: number, ink: string)
+		for y = top, bottom do
+			for x = left, right do
+				grid[y][x] = ink
+			end
+		end
+	end
+	local slim = hero.id == "char_0600" or hero.id == "char_0004_awakened"
+	local shoulder = if slim then 13 else 10
+	local boxer = hero.roles == "Gloves / Duelist"
+	local torso = if hero.id == "char_0600_awakened" then "S" else "C"
+	block(13, 35, 20, 46, "O")
+	block(23, 35, 30, 46, "O")
+	block(14, 35, 19, 42, "C")
+	block(24, 35, 29, 42, "C")
+	block(12, 44, 20, 47, "O")
+	block(23, 44, 32, 47, "O")
+	block(shoulder, 22, 33, 38, "O")
+	block(shoulder + 1, 23, 32, 35, torso)
+	block(shoulder + 1, 35, 32, 36, "A")
+	block(7, 25, shoulder + 4, 32, "O")
+	block(8, 26, shoulder + 3, 30, if boxer then "A" else "S")
+	block(28, 25, 36, 31, "O")
+	block(29, 26, 35, 29, if boxer then "A" else "S")
+	if visual.weapon == "Saber" then
+		palette.W = visual.weaponColor
+		block(35, 9, 38, 25, "O")
+		block(36, 10, 37, 24, "W")
+		block(34, 25, 39, 26, "O")
+	end
+	block(14, 5, 28, 7, "O")
+	block(11, 8, 31, 22, "O")
+	block(12, 8, 30, 14, "H")
+	block(13, 19, 29, 23, "S")
+	block(15, 12, 30, 20, "S")
+	block(13, 11, 25, 14, "H")
+	block(23, 16, 24, 17, "O")
+	block(28, 16, 29, 17, "O")
+	if hero.awakensFrom then
+		block(4, 16, 5, 19, "A")
+		block(3, 17, 6, 18, "A")
+		block(37, 33, 38, 36, "A")
+		block(36, 34, 39, 35, "A")
+	end
+	local rows: { string } = {}
+	for y, row in grid do
+		rows[y] = table.concat(row)
+	end
+	return { rows = rows, palette = palette, aura = visual.aura }
+end
+
+for _, hero in HeroRoster.LaunchHeroes do
+	HeroPixelSprites.Sprites[hero.id] = crossoverSprite(hero)
+end
+for _, path in HeroRoster.Awakenings do
+	local hero = path.evolved
+	HeroPixelSprites.Sprites[hero.id] = crossoverSprite(hero)
+end
 
 type Run = { x: number, y: number, w: number, h: number, color: Color3 }
 

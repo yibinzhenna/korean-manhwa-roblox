@@ -22,6 +22,7 @@ script.Parent:WaitForChild("SummonReveal")
 local SummonReveal = require(script.Parent.SummonReveal)
 
 type Snapshot = SummoningRemotes.Snapshot
+type Banner = SummoningRemotes.Banner
 type Result = SummoningRemotes.Result
 type Notice = SummoningRemotes.Notice
 
@@ -61,11 +62,14 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local snapshot: Snapshot? = nil
 local isOpen = false
 local pending = false
+local requestToken = 0
 local revealing = false
 local skipAnimation = false
 local noticeToken = 0
 local nextEdictAt: number? = nil
 local lastResultCount = SummoningConfig.SINGLE_COUNT
+local lastResultBannerId: string? = nil
+local showLimited = false
 
 -- Helpers ----------------------------------------------------------------------------------------
 
@@ -323,14 +327,14 @@ label(scroll, "Edict of Recruitment", {
 local EDICT_TEXT = "Masters of the jianghu answer when the Hall's seal is pressed. Each Edict calls one hero."
 local edictText = label(scroll, EDICT_TEXT, {
 	Position = UDim2.fromOffset(112, 64),
-	Size = UDim2.fromOffset(164, 96),
+	Size = UDim2.fromOffset(164, 126),
 	FontFace = SERIF,
 	TextSize = 15,
 	TextColor3 = C.InkSoft,
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
 local seal = frame(scroll, {
-	Position = UDim2.fromOffset(200, 176),
+	Position = UDim2.fromOffset(200, 199),
 	Size = UDim2.fromOffset(48, 48),
 	BackgroundColor3 = C.Seal,
 	Rotation = -6,
@@ -351,13 +355,14 @@ frame(scroll, {
 	BackgroundColor3 = C.Lacquer,
 	BackgroundTransparency = 0.5,
 })
-label(scroll, "SUMMON RATES", {
+label(scroll, "BASE / 10× FLOOR / PITY", {
 	Position = UDim2.fromOffset(28, 262),
 	Size = UDim2.new(1, -56, 0, 22),
 	FontFace = SANS_BOLD,
 	TextSize = 15,
 	TextColor3 = C.InkSoft,
 })
+local rateLabels: { [string]: TextLabel } = {}
 for index = #HeroRoster.RarityOrder, 1, -1 do
 	local rarityId = HeroRoster.RarityOrder[index]
 	local rarity = HeroRoster.Rarities[rarityId]
@@ -376,27 +381,23 @@ for index = #HeroRoster.RarityOrder, 1, -1 do
 		TextSize = 17,
 		TextColor3 = C.Ink,
 	})
-	label(scroll, `{SummoningConfig.Rates[rarityId] or 0}%`, {
-		Position = UDim2.fromOffset(160, y),
-		Size = UDim2.fromOffset(110, 26),
+	rateLabels[rarityId] = label(scroll, "—", {
+		Position = UDim2.fromOffset(125, y),
+		Size = UDim2.fromOffset(145, 26),
 		FontFace = SANS_BOLD,
 		TextSize = 15,
 		TextColor3 = C.Ink,
 		TextXAlignment = Enum.TextXAlignment.Right,
 	})
 end
-label(
-	scroll,
-	`Ten summons call at least one {SummoningConfig.MULTI_FLOOR_RARITY} or finer hero. A hero you already lead returns as shards for Star Up.`,
-	{
-		Position = UDim2.fromOffset(28, 412),
-		Size = UDim2.new(1, -56, 0, 66),
-		FontFace = SERIF,
-		TextSize = 15,
-		TextColor3 = C.InkSoft,
-		TextYAlignment = Enum.TextYAlignment.Top,
-	}
-)
+local guaranteeText = label(scroll, "", {
+	Position = UDim2.fromOffset(28, 408),
+	Size = UDim2.new(1, -56, 0, 72),
+	FontFace = SERIF,
+	TextSize = 15,
+	TextColor3 = C.InkSoft,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
 
 -- Right column: treasury, pity thread, summon buttons --------------------------------------------
 
@@ -513,14 +514,45 @@ local totalLabel = label(fate, "", {
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
-local requestSummon: (number) -> ()
+local requestSummon: (number, string?) -> ()
+local render: () -> ()
+
+local bannerButton = lacquerButton(column, UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, 266), function()
+	if pending or revealing or not snapshot then
+		return
+	end
+	showLimited = not showLimited
+	render()
+end)
+local bannerCaption = label(bannerButton, "Standard Banner", {
+	TextXAlignment = Enum.TextXAlignment.Center,
+	FontFace = SANS_BOLD,
+	TextSize = 15,
+	TextColor3 = C.GoldPale,
+})
+
+local function currentBanner(state: Snapshot): Banner?
+	if showLimited then
+		return state.limited
+	end
+	return state.standard
+end
+
+local function available(banner: Banner?): boolean
+	local endsAt = if banner then banner.endsAt else nil
+	return banner ~= nil and (not endsAt or Workspace:GetServerTimeNow() < endsAt)
+end
 
 local function summonButton(x: UDim, count: number, title: string, caption: string): (TextButton, TextLabel)
-	local b = lacquerButton(column, UDim2.new(0.5, -10, 0, 96), UDim2.new(x, UDim.new(0, 290)), function()
-		requestSummon(count)
+	local b = lacquerButton(column, UDim2.new(0.5, -10, 0, 80), UDim2.new(x, UDim.new(0, 316)), function()
+		local state = snapshot
+		local banner = if state then currentBanner(state) else nil
+		if available(banner) then
+			requestSummon(count, if banner then banner.id else nil)
+		end
 	end)
 	local heading = label(b, title, {
-		Position = UDim2.fromOffset(0, 14),
+		Position = UDim2.fromOffset(0, 7),
 		Size = UDim2.new(1, 0, 0, 34),
 		FontFace = SERIF_BOLD,
 		TextSize = 26,
@@ -529,7 +561,7 @@ local function summonButton(x: UDim, count: number, title: string, caption: stri
 	})
 	outline(heading, 2)
 	local sub = label(b, caption, {
-		Position = UDim2.fromOffset(10, 52),
+		Position = UDim2.fromOffset(10, 42),
 		Size = UDim2.new(1, -20, 0, 30),
 		FontFace = SANS_BOLD,
 		TextSize = 15,
@@ -540,15 +572,8 @@ local function summonButton(x: UDim, count: number, title: string, caption: stri
 	return b, sub
 end
 
-local singleCost = SummoningConfig.getCost(SummoningConfig.SINGLE_COUNT)
-local multiCost = SummoningConfig.getCost(SummoningConfig.MULTI_COUNT)
-local singleButton = summonButton(UDim.new(0, 0), SummoningConfig.SINGLE_COUNT, "Summon ×1", `{singleCost} Edict`)
-local multiButton = summonButton(
-	UDim.new(0.5, 10),
-	SummoningConfig.MULTI_COUNT,
-	"Summon ×10",
-	`{multiCost} Edicts · {SummoningConfig.MULTI_FLOOR_RARITY}+ assured`
-)
+local singleButton, singleCaption = summonButton(UDim.new(0, 0), SummoningConfig.SINGLE_COUNT, "Summon ×1", "—")
+local multiButton, multiCaption = summonButton(UDim.new(0.5, 10), SummoningConfig.MULTI_COUNT, "Summon ×10", "—")
 
 local skipRow = new("TextButton", {
 	Name = "SkipAnimation",
@@ -635,12 +660,11 @@ end
 -- Results ----------------------------------------------------------------------------------------
 
 local refreshResults: () -> ()
-local render: () -> ()
 local reveal = SummonReveal.mount(body, function(playing)
 	revealing = playing
 	render()
 end, function()
-	requestSummon(lastResultCount)
+	requestSummon(lastResultCount, lastResultBannerId)
 end)
 
 local function showResult(result: Result)
@@ -667,33 +691,87 @@ render = function()
 	local state = snapshot
 	local edicts = if state then state.edicts else 0
 	edictCount.Text = if state then tostring(edicts) else "—"
+	local banner = if state then currentBanner(state) else nil
+	local idle = state ~= nil and not pending and not revealing
+	local canSummon = idle and available(banner)
+	local cost = if banner then banner.costPerPull else math.huge
+	bannerCaption.Text = if showLimited
+		then "Limited Banner   •   View Standard"
+		else "Standard Banner   •   View Limited"
+	setButtonEnabled(bannerButton, idle)
 
-	if state then
-		-- 貴客 Favoured hero: the server names this week's; the shares are SummoningConfig's.
-		local featured = if type(state.featuredHeroId) == "string"
-			then HeroRoster.getHero(state.featuredHeroId)
-			else nil
+	if state and banner then
+		local featuredId = if showLimited then banner.featuredHeroId else state.featuredHeroId
+		local featured = if featuredId then HeroRoster.getHero(featuredId) else nil
+		local share = math.floor(banner.odds.featuredShare * 100 + 0.5)
 		edictText.Text = if featured
-			then `This week {featured.name} answers {math.floor(SummoningConfig.FEATURED_SHARE * 100 + 0.5)}% of all {featured.rarity} summons. Each Edict calls one hero.`
+			then `{featured.name}: {share}% of {featured.rarity} rolls*. Earn Edicts over time or through play.`
 			else EDICT_TEXT
-		local threshold = state.pityThreshold
-		local remaining = math.max(1, threshold - state.pity)
+		local endsAt = banner.endsAt
+		local startsAt = banner.startsAt
+		if startsAt and endsAt then
+			edictText.Text ..= `\n{os.date("!%d %b", startsAt)}–{os.date("!%d %b", endsAt)} UTC, 00:00`
+			if not available(banner) then
+				edictText.Text ..= "\nRotation ended"
+			end
+		end
+		for rarityId, rateLabel in rateLabels do
+			rateLabel.Text = string.format(
+				"%.3g / %.3g / %.3g%%",
+				banner.odds.base[rarityId],
+				banner.odds.multiFloor[rarityId],
+				banner.odds.pity[rarityId]
+			)
+		end
+		guaranteeText.Text = if banner.firstMultiSpread
+			then `First 10×: ten distinct heroes, {banner.pityRarity}+. *Favoured share does not apply to this batch or a Legendary Wish.`
+			elseif
+				showLimited
+			then `10×: {banner.multiFloorRarity}+. Limited pity carries to the next rotation. *Remaining heroes split their tier evenly.`
+			else `10×: {banner.multiFloorRarity}+. *Remaining heroes split their tier evenly; Legendary pity honours your Wish.`
+		local threshold = banner.pityThreshold
+		local remaining = math.max(1, threshold - banner.pity)
 		pityHeadline.Text = if remaining == 1
-			then `Next summon: {SummoningConfig.PITY_MIN_RARITY} or finer, assured`
-			else `{SummoningConfig.PITY_MIN_RARITY} or finer assured within {remaining} summons`
-		pityCount.Text = `Thread {state.pity} / {threshold}`
-		totalLabel.Text = `Summons recorded: {state.totalPulls}`
+			then `Next summon: {banner.pityRarity} or finer, assured`
+			else `{banner.pityRarity} or finer assured within {remaining} summons`
+		pityCount.Text = `Thread {banner.pity} / {threshold}`
+		totalLabel.Text = if showLimited then "Limited thread" else `Summons recorded: {state.totalPulls}`
 		local destined = if type(state.wishHeroId) == "string" then HeroRoster.getHero(state.wishHeroId) else nil
-		wishButton.Text = if destined then `Destined hero: {destined.name}` else WISH_NONE
-		TweenService:Create(pityFill, FADE, { Size = UDim2.fromScale(math.clamp(state.pity / threshold, 0, 1), 1) })
+		wishButton.Text = if showLimited
+			then "Wish applies to Standard only"
+			elseif destined then `Destined hero: {destined.name}`
+			else WISH_NONE
+		TweenService:Create(pityFill, FADE, { Size = UDim2.fromScale(math.clamp(banner.pity / threshold, 0, 1), 1) })
 			:Play()
+		singleCaption.Text = `{cost} Edict`
+		multiCaption.Text = `{cost * SummoningConfig.MULTI_COUNT} Edicts · {banner.multiFloorRarity}+ assured`
+	elseif state then
+		edictText.Text = "No limited rotation is available."
+		pityHeadline.Text = "Limited Banner unavailable"
+		pityFill.Size = UDim2.fromScale(0, 1)
+		pityCount.Text = ""
+		totalLabel.Text = ""
+		guaranteeText.Text = ""
+		wishButton.Text = "Wish applies to Standard only"
+		singleCaption.Text = "Unavailable"
+		multiCaption.Text = "Unavailable"
+		for _, rateLabel in rateLabels do
+			rateLabel.Text = "—"
+		end
 	end
 
-	local idle = state ~= nil and not pending and not revealing
-	setButtonEnabled(singleButton, idle and edicts >= singleCost)
-	setButtonEnabled(multiButton, idle and edicts >= multiCost)
-	local resultCost = SummoningConfig.getCost(lastResultCount)
-	reveal.setActions(not pending, idle and edicts >= resultCost, resultCost)
+	setButtonEnabled(wishButton, idle and not showLimited)
+	setButtonEnabled(singleButton, canSummon and edicts >= cost)
+	setButtonEnabled(multiButton, canSummon and edicts >= cost * SummoningConfig.MULTI_COUNT)
+	local repeatBanner = if not state then nil elseif lastResultBannerId then state.limited else state.standard
+	local resultCost = if repeatBanner
+		then repeatBanner.costPerPull * lastResultCount
+		else SummoningConfig.getCost(lastResultCount)
+	local canRepeat = repeatBanner ~= nil
+		and repeatBanner.id == lastResultBannerId
+		and available(repeatBanner)
+		and edicts >= resultCost
+	reveal.setActions(not pending, idle and canRepeat, resultCost)
 	skipCheck.Visible = skipAnimation
 end
 
@@ -713,23 +791,34 @@ end
 
 wishButton.Activated:Connect(function()
 	local state = snapshot
-	if pending or revealing or not state then
+	if pending or revealing or not state or showLimited then
 		return
 	end
 	send(Actions.Wish, SummoningConfig.nextWish(state.wishHeroId))
 end)
 
-requestSummon = function(count: number)
+requestSummon = function(count: number, bannerId: string?)
 	local state = snapshot
-	if pending or revealing or not state or state.edicts < SummoningConfig.getCost(count) then
+	local banner = if not state then nil elseif bannerId then state.limited else state.standard
+	if
+		pending
+		or revealing
+		or not state
+		or not banner
+		or banner.id ~= bannerId
+		or not available(banner)
+		or state.edicts < banner.costPerPull * count
+	then
 		return
 	end
 	pending = true
+	requestToken += 1
+	local token = requestToken
 	render()
-	send(Actions.Summon, count)
+	send(Actions.Summon, count, bannerId, state.revision)
 	-- Safety net: re-enable if the server never answers (e.g. rate-limited request).
 	task.delay(4, function()
-		if pending then
+		if pending and requestToken == token then
 			pending = false
 			render()
 		end
@@ -782,6 +871,7 @@ end)
 resultRemote.OnClientEvent:Connect(function(result: Result)
 	pending = false
 	if isOpen then
+		lastResultBannerId = result.bannerId
 		showResult(result)
 	end
 end)
@@ -793,8 +883,13 @@ task.spawn(function()
 		if isOpen then
 			updateTimer()
 			local due = nextEdictAt
-			if due and os.clock() >= due + 1 and not requested then
+			local state = snapshot
+			local expired = state ~= nil and state.limited ~= nil and not available(state.limited)
+			if not requested and (expired or (due and os.clock() >= due + 1)) then
 				requested = true
+				if expired then
+					render()
+				end
 				send(Actions.Sync)
 				task.delay(5, function()
 					requested = false
