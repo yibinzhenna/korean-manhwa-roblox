@@ -1,0 +1,73 @@
+{
+  "artId": "char_0003",
+  "form": "evolved",
+  "baseDisplayName": "Goo Kim",
+  "evolvedFormName": "Goo Kim (50 Technique Moonlight)",
+  "seriesDisplayName": "Lookism",
+  "approvalStatus": "approved_style_pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "evolved.png",
+  "uploadCandidateFile": "evolved@4x.png",
+  "sourceFile": "source/evolved-palette-ready.png",
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [
+      1024,
+      1024
+    ],
+    "direction": "Evolved Goo Kim (50 Technique Moonlight): same pose with katana raised diagonally in the forward hand; blade becomes pale moonlight silver-blue steel with a white edge highlight and small crescent guard; open shirt collar; confident sharp smirk.",
+    "styleDirection": "Edit of the approved base sprite (input image 1): keep its exact pose, stance, proportions, head size, chunky pixel size, dark charcoal stepped outlines, flat 3-4-shade shading, face and costume, and match the clean low-detail look of the approved Gun Park sprite (input image 2) and yibin's chibi reference sheet (input image 3). Change only the evolved-form details. One character, fully transparent background; no text, aura, glow cloud, shadow or scenery.",
+    "imageInputs": [
+      "art/characters/char_0003/idle@4x.png",
+      "art/characters/char_0001/idle@4x.png",
+      "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    ],
+    "rawSourceFile": "source/evolved-generated.png"
+  },
+  "export": {
+    "tool": "tools/export_evolved_sprites.py (wraps unchanged tools/export_character_sprite.py)",
+    "nativeSize": [
+      128,
+      128
+    ],
+    "uploadSize": [
+      512,
+      512
+    ],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [
+      108,
+      108
+    ],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Base sprite this form evolves; used as image input",
+      "file": "idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/202"
+    },
+    {
+      "purpose": "Approved style anchor; used as image input",
+      "file": "../char_0001/idle@4x.png",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197"
+    },
+    {
+      "purpose": "Chibi style reference supplied by yibin",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    }
+  ],
+  "sourcePreparation": {
+    "tool": "tools/export_evolved_sprites.py",
+    "accent": "Moonlight katana steel (blue-silver)",
+    "accentPaletteSlots": 5,
+    "totalPaletteColors": 32,
+    "alphaThreshold": 200,
+    "dither": "none",
+    "reason": "Keep the small signature accent through the unchanged exporter's 32-color median cut."
+  }
+}
