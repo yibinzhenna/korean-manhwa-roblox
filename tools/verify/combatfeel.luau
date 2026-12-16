@@ -13,12 +13,23 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local Feel = luau.load(fs.readFile("src/ReplicatedStorage/Shared/CombatFeel.luau"), { debugName = "CombatFeel" })()
 local Techniques =
 	luau.load(fs.readFile("src/ReplicatedStorage/Shared/Techniques.luau"), { debugName = "Techniques" })()
 local CastStyles = luau.load(fs.readFile("src/StarterPlayer/StarterPlayerScripts/SignatureCastStyles.luau"), {
 	debugName = "SignatureCastStyles",
+})()
+local VFX = luau.load(fs.readFile("src/ReplicatedStorage/CombatVFXConfig.luau"), {
+	debugName = "CombatVFXConfig",
+	environment = {
+		Color3 = roblox.Color3,
+		script = { Parent = { HeroRoster = {} } },
+		require = function(module: any)
+			return module
+		end,
+	},
 })()
 
 local failures: { string } = {}
@@ -182,6 +193,23 @@ equal(
 	"none",
 	"gate wins"
 )
+
+-- Each strike reads as a small set of directional cuts, or one stationary mark in ReduceMotion.
+for id, style in VFX.Styles do
+	local cuts = VFX.impactCuts(style.shape, false)
+	local still = VFX.impactCuts(style.shape, true)
+	check(#cuts >= 2 and #cuts <= 3, `{id}: animated impacts need 2–3 cuts`)
+	check(#still == 1 and still[1] == cuts[1], `{id}: reduced motion retains the lead cut only`)
+	for _, cut in cuts do
+		check(cut.length > 0 and cut.length <= 1 and math.abs(cut.angle) <= 45, `{id}: cut geometry is bounded`)
+	end
+end
+check(VFX.MAX_ARCS_PER_ACTION <= 5 and VFX.MAX_ACTIVE_EFFECTS <= 18, "webtoon impacts retain the arena budgets")
+check(VFX.duration(VFX.Timing.SLASH_SECONDS, 3) >= 0.09, "3x impacts are still readable")
+equal(VFX.Callouts.crit.text, "CRITICAL!", "critical hit caption is English")
+equal(VFX.Callouts.ultimate.text, "FINISHER!", "finisher caption is English")
+equal(VFX.SkillCaptions.boss, "BOSS", "boss caption is English")
+equal(VFX.SkillCaptions.hero, "SKILL", "hero skill caption is English")
 
 -- Damage numbers.
 local normal = Feel.numberStyle("hit", false, false)

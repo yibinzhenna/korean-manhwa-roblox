@@ -80,10 +80,22 @@ for _, template in BattleConfig.StarterSquad do
 end
 
 local kindsUsed: { [string]: boolean } = {}
+local crossoverCount, awakenedCount = 0, 0
 for id, technique in Techniques.ByHero do
 	kindsUsed[technique.kind] = true
 	check(KINDS[technique.kind] == true, `{id}: unknown kind {technique.kind}`)
-	check(utf8.len(technique.hanzi) ~= nil and #technique.hanzi >= 6, `{id}: hanzi name is missing`)
+	if string.match(id, "^char_%d%d%d%d") then
+		crossoverCount += 1
+		check(technique.hanzi == "", `{id}: crossover technique must use English display text`)
+		if string.match(id, "_awakened$") then
+			awakenedCount += 1
+			local baseId = string.gsub(id, "_awakened$", "")
+			local base = Techniques.get(baseId)
+			check(base and base.english ~= technique.english, `{id}: evolved technique must differ from base`)
+		end
+	else
+		check(utf8.len(technique.hanzi) ~= nil and #technique.hanzi >= 6, `{id}: hanzi name is missing`)
+	end
 	check(not string.find(technique.hanzi, "[%w%s]"), `{id}: hanzi name holds latin text`)
 	check(#technique.english >= 4 and #technique.english <= 28, `{id}: english name length`)
 	check(
@@ -103,6 +115,7 @@ for id, technique in Techniques.ByHero do
 		`{id}: {technique.kind} power {technique.power} outside {low}..{high}`
 	)
 end
+check(crossoverCount == 56 + 10 and awakenedCount == 10, "all crossover fighters have techniques")
 for kind in KINDS do
 	check(kindsUsed[kind], `no hero uses the {kind} kind`)
 end

@@ -35,7 +35,7 @@ export type Target = {
 }
 
 type NumberSlot = { holder: Frame, scale: UIScale, text: TextLabel, line: UIStroke, key: string? }
-type SparkSlot = { holder: Frame, disc: Frame, across: Frame, down: Frame }
+type SparkSlot = { holder: Frame, core: Frame, cuts: { Frame } }
 type Banner = {
 	plate: CanvasGroup,
 	scale: UIScale,
@@ -43,7 +43,7 @@ type Banner = {
 	trim: UIStroke,
 	inner: UIStroke,
 	sealGlyph: TextLabel,
-	petals: Frame,
+	bossSlashes: Frame,
 	hanzi: TextLabel,
 	english: TextLabel,
 	streak: Frame,
@@ -62,6 +62,8 @@ type Telegraph = {
 type Stamp = { plate: CanvasGroup, scale: UIScale, hanzi: TextLabel, text: TextLabel }
 
 local Colors = UITheme.Colors
+local W = UITheme.Webtoon
+local P = CombatVFXConfig.Palette
 local rgb = Color3.fromRGB
 local WHITE = Color3.new(1, 1, 1)
 
@@ -72,25 +74,24 @@ local NUMBER_COLORS: { [string]: Color3 } = {
 	ember = rgb(255, 160, 84),
 }
 local FLASH_TINTS: { [string]: Color3 } = {
-	tint = rgb(255, 205, 196),
-	crimson = rgb(255, 128, 112),
-	white = rgb(255, 150, 130),
+	tint = rgb(214, 233, 255),
+	crimson = P.Signal,
+	white = P.Paper,
 }
 local BANNER_STYLES = {
 	hero = {
-		top = Colors.CinnabarBright,
-		bottom = rgb(112, 30, 26),
-		trim = Colors.Gold,
-		ink = Colors.HanziInk,
-		english = Colors.TextGold,
+		top = W.Colors.PanelDarkElevated,
+		bottom = P.Ink,
+		trim = P.Cyan,
+		ink = P.Ink,
+		english = P.Paper,
 	},
-	-- Blood lotus: near-black blood lacquer, duller trim, lotus petals behind the seal.
 	boss = {
-		top = rgb(74, 14, 18),
-		bottom = rgb(26, 6, 9),
-		trim = Colors.GoldMuted,
-		ink = rgb(64, 8, 12),
-		english = Colors.GoldPale,
+		top = rgb(64, 26, 51),
+		bottom = P.Ink,
+		trim = P.Signal,
+		ink = P.Ink,
+		english = P.Paper,
 	},
 }
 -- Per-kind flourish of a signature technique. A strike has none: the banner and the blow carry it.
@@ -104,7 +105,7 @@ local FLOURISH_STYLES: { [string]: { color: Color3, ring: boolean, petals: boole
 local TELEGRAPH_CRIMSON = rgb(196, 44, 40)
 local BANNER_REST = UDim2.new(0.5, 0, 0.05, 0)
 local STAMP_REST = UDim2.new(0.5, 0, 0.3, 0)
-local LOTUS_GLYPH = "蓮"
+local SPARK_ANGLES = { -16, 68, -41, 25 }
 
 local CombatFeelFX = {}
 
@@ -244,20 +245,25 @@ local function buildSpark(parent: Frame): SparkSlot
 		Visible = false,
 		ZIndex = 6,
 	}, parent)
-	local function piece(name: string, rotation: number): Frame
+	local function piece(name: string, color: Color3): Frame
 		local part: Frame = make("Frame", {
 			Name = name,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			BackgroundColor3 = WHITE,
+			BackgroundColor3 = color,
 			BorderSizePixel = 0,
-			Rotation = rotation,
 			ZIndex = 6,
 		}, holder)
-		round(part)
 		return part
 	end
-	return { holder = holder, disc = piece("Disc", 0), across = piece("Across", -18), down = piece("Down", 72) }
+	local core = piece("ImpactDiamond", P.Ink)
+	core.Rotation = 45
+	make("UIStroke", { Color = P.Signal, Thickness = 2 }, core)
+	local cuts = {}
+	for index in SPARK_ANGLES do
+		cuts[index] = piece(`SpeedLine{index}`, if index % 2 == 0 then P.Paper else P.Signal)
+	end
+	return { holder = holder, core = core, cuts = cuts }
 end
 
 local function buildWash(parent: Frame): Frame
@@ -284,7 +290,7 @@ local function buildWash(parent: Frame): Frame
 end
 
 -- { y offset, thickness, share of the field's width, sweep delay as a share of the sweep }.
-local STREAK_STROKES = { { 0, 26, 1, 0 }, { -22, 7, 0.8, 0.12 }, { 20, 4, 0.9, 0.2 } }
+local STREAK_STROKES = { { 0, 14, 1, 0 }, { -22, 5, 0.8, 0.12 }, { 20, 3, 0.9, 0.2 } }
 
 local function buildBanner(parent: Frame): Banner
 	local streak: Frame = make("Frame", {
@@ -309,8 +315,6 @@ local function buildBanner(parent: Frame): Banner
 			BorderSizePixel = 0,
 			ZIndex = 4,
 		}, streak)
-		round(frame)
-		-- A brush mark with a dry, tapering tail; the gradient's offset drags it across the field.
 		local wipe: UIGradient = make("UIGradient", {
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
@@ -337,10 +341,8 @@ local function buildBanner(parent: Frame): Banner
 		ZIndex = 12,
 	}, parent)
 	local scale: UIScale = make("UIScale", {}, plate)
-	round(plate, UDim.new(0, 8))
 	local trim: UIStroke = make("UIStroke", { Color = Colors.Gold, Thickness = 2.5 }, plate)
 	local fill = lacquer(plate, 11)
-	-- Incised inner line of the lacquer board.
 	local groove: Frame = make("Frame", {
 		Name = "Groove",
 		Size = UDim2.new(1, -12, 1, -12),
@@ -349,11 +351,10 @@ local function buildBanner(parent: Frame): Banner
 		BorderSizePixel = 0,
 		ZIndex = 12,
 	}, plate)
-	round(groove, UDim.new(0, 5))
 	local inner: UIStroke = make("UIStroke", { Color = Colors.Gold, Thickness = 1, Transparency = 0.45 }, groove)
 
-	local petals: Frame = make("Frame", {
-		Name = "LotusPetals",
+	local bossSlashes: Frame = make("Frame", {
+		Name = "BossSlashes",
 		Size = UDim2.fromOffset(64, 64),
 		Position = UDim2.fromOffset(16, 16),
 		BackgroundTransparency = 1,
@@ -361,29 +362,26 @@ local function buildBanner(parent: Frame): Banner
 		Visible = false,
 		ZIndex = 12,
 	}, plate)
-	for index = 1, 6 do
-		local petal: Frame = make("Frame", {
-			Size = UDim2.fromOffset(26, 78),
-			Position = UDim2.fromScale(0.5, 0.5),
+	for index = 1, 3 do
+		make("Frame", {
+			Size = UDim2.fromOffset(5, 66),
+			Position = UDim2.new(0.5, (index - 2) * 22, 0.5, 0),
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = rgb(128, 24, 30),
+			BackgroundColor3 = P.Signal,
 			BackgroundTransparency = 0.35,
 			BorderSizePixel = 0,
-			Rotation = index * 30,
+			Rotation = 32,
 			ZIndex = 12,
-		}, petals)
-		round(petal)
+		}, bossSlashes)
 	end
 	local seal: Frame = make("Frame", {
 		Name = "Seal",
 		Size = UDim2.fromOffset(56, 56),
 		Position = UDim2.fromOffset(20, 20),
-		BackgroundColor3 = Colors.Lacquer,
+		BackgroundColor3 = P.Ink,
 		BorderSizePixel = 0,
 		ZIndex = 13,
 	}, plate)
-	round(seal)
-	make("UIStroke", { Color = Colors.Gold, Thickness = 2 }, seal)
 	local sealGlyph: TextLabel = make("TextLabel", {
 		Name = "Glyph",
 		Size = UDim2.fromScale(1, 1),
@@ -391,12 +389,14 @@ local function buildBanner(parent: Frame): Banner
 		Text = "",
 		ZIndex = 14,
 	}, seal)
-	UITheme.applyHanzi(sealGlyph, UITheme.TextSize.Hanzi)
+	sealGlyph.TextSize = 20
+	sealGlyph.Font = Enum.Font.GothamBold
+	sealGlyph.TextColor3 = P.Paper
 
 	local hanzi: TextLabel = make("TextLabel", {
 		Name = "Hanzi",
-		Size = UDim2.new(1, -100, 0, 50),
-		Position = UDim2.fromOffset(88, 10),
+		Size = UDim2.new(1, -100, 0, 32),
+		Position = UDim2.fromOffset(88, 56),
 		BackgroundTransparency = 1,
 		Text = "",
 		ZIndex = 13,
@@ -404,14 +404,14 @@ local function buildBanner(parent: Frame): Banner
 	UITheme.applyHanzi(hanzi, CombatFeel.BANNER_HANZI_SIZE)
 	local english: TextLabel = make("TextLabel", {
 		Name = "English",
-		Size = UDim2.new(1, -100, 0, 24),
-		Position = UDim2.fromOffset(88, 62),
+		Size = UDim2.new(1, -100, 0, 40),
+		Position = UDim2.fromOffset(88, 12),
 		BackgroundTransparency = 1,
 		Text = "",
-		TextSize = UITheme.TextSize.Button,
+		TextSize = W.TextSize.ChapterTitle,
 		TextColor3 = Colors.TextGold,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		FontFace = UITheme.Faces.Title,
+		FontFace = W.Faces.Heading,
 		ZIndex = 13,
 	}, plate)
 	make("UIStroke", { Color = Colors.InkStroke, Thickness = 1.5 }, english)
@@ -423,7 +423,7 @@ local function buildBanner(parent: Frame): Banner
 		trim = trim,
 		inner = inner,
 		sealGlyph = sealGlyph,
-		petals = petals,
+		bossSlashes = bossSlashes,
 		hanzi = hanzi,
 		english = english,
 		streak = streak,
@@ -798,7 +798,7 @@ function CombatFeelFX.number(
 	task.delay(duration, releaseNumber, slot, token)
 end
 
-local function spark(at: UDim2, tier: number)
+local function spark(at: UDim2, tier: number, facing: number)
 	local slot, token = sparkPool.acquire(false)
 	if not slot then
 		return
@@ -808,13 +808,26 @@ local function spark(at: UDim2, tier: number)
 	local reach = 46 + tier * 14
 	parts.holder.Position = body(at)
 	parts.holder.Visible = true
-	parts.disc.Size = UDim2.fromOffset(14, 14)
-	parts.disc.BackgroundTransparency = 0.15
-	tween(parts.disc, duration, { Size = UDim2.fromOffset(reach * 0.7, reach * 0.7), BackgroundTransparency = 1 })
-	for _, line in { parts.across, parts.down } do
-		line.Size = UDim2.fromOffset(12, 3)
-		line.BackgroundTransparency = 0
-		tween(line, duration, { Size = UDim2.fromOffset(reach * 2, 1), BackgroundTransparency = 1 })
+	parts.core.Size = UDim2.fromOffset(18, 18)
+	parts.core.BackgroundTransparency = 0.2
+	local outline = parts.core:FindFirstChildOfClass("UIStroke")
+	if outline then
+		outline.Transparency = 0
+		tween(outline, duration, { Transparency = 1 })
+	end
+	tween(parts.core, duration, { BackgroundTransparency = 1 })
+	for index, line in parts.cuts do
+		local angle = SPARK_ANGLES[index] * facing
+		local dx, dy = math.cos(math.rad(angle)), math.sin(math.rad(angle))
+		local direction = if index <= 2 then facing else -facing
+		line.Rotation = angle
+		line.Position = UDim2.new(0.5, dx * direction * 23, 0.5, dy * direction * 23)
+		line.Size = UDim2.fromOffset(reach * (if index <= 2 then 0.58 else 0.36), 3)
+		line.BackgroundTransparency = 0.1
+		tween(line, duration, {
+			Position = UDim2.new(0.5, dx * direction * reach, 0.5, dy * direction * reach),
+			BackgroundTransparency = 1,
+		})
 	end
 	task.delay(duration + 0.02, function()
 		if sparkPool.release(slot, token) then
@@ -835,7 +848,7 @@ function CombatFeelFX.impact(target: Target, blow: CombatFeel.Blow, facing: numb
 	figure.GroupColor3 = FLASH_TINTS[result.flash]
 	tween(figure, seconds(CombatFeel.FLASH_SECONDS), { GroupColor3 = WHITE })
 	if result.flash == "white" then
-		spark(target.home, result.tier)
+		spark(target.home, result.tier, facing)
 	end
 	local hold = if result.hitStop > 0 then CombatVFX.hitStop(result.hitStop, true) else 0
 	if result.knockback > 0 then
@@ -855,10 +868,8 @@ function CombatFeelFX.impact(target: Target, blow: CombatFeel.Blow, facing: numb
 	return hold
 end
 
--- Skill moment: an ink-brush streak across the arena and the technique's hanzi on a lacquer banner for
--- about a second. `kind` "boss" is the darker blood-lotus board. Raised only by a real cast (a hero's
--- signature technique or a boss skill); a new cast replaces whatever is showing.
-function CombatFeelFX.skill(kind: CombatFeel.BannerKind, hanzi: string, english: string, glyph: string, facing: number)
+-- A new cast replaces the current skill panel and its speed lines.
+function CombatFeelFX.skill(kind: CombatFeel.BannerKind, hanzi: string, english: string, _glyph: string, facing: number)
 	local parts = banner
 	if not parts or not parts.plate.Parent or not gateOpen() then
 		return
@@ -873,8 +884,8 @@ function CombatFeelFX.skill(kind: CombatFeel.BannerKind, hanzi: string, english:
 	parts.fill.Color = ColorSequence.new(look.top, look.bottom)
 	parts.trim.Color = look.trim
 	parts.inner.Color = look.trim
-	parts.petals.Visible = kind == "boss"
-	parts.sealGlyph.Text = if kind == "boss" then LOTUS_GLYPH else glyph
+	parts.bossSlashes.Visible = kind == "boss"
+	parts.sealGlyph.Text = CombatVFXConfig.SkillCaptions[kind]
 	parts.hanzi.Text = hanzi
 	parts.english.Text = english
 	parts.english.TextColor3 = look.english
@@ -1085,7 +1096,7 @@ function CombatFeelFX.dissolve(figure: CanvasGroup, scale: UIScale?, at: UDim2, 
 	CombatVFX.dissolve(figure, scale, at, onDone, duration)
 end
 
--- Gold stamp for a cleared idle wave ("wave", with the gong) or a won story stage ("stage").
+-- Stamp for a cleared idle wave, a won stage or a status callout.
 function CombatFeelFX.stamp(kind: "wave" | "stage" | "broken" | "resisted")
 	local parts = stamp
 	if not parts or not parts.plate.Parent or not gateOpen() then
@@ -1105,7 +1116,7 @@ function CombatFeelFX.stamp(kind: "wave" | "stage" | "broken" | "resisted")
 	parts.scale.Scale = if still then rest else rest * 1.7
 	plate.Visible = true
 	if kind == "wave" then
-		AudioConfig.cue("gong")
+		AudioConfig.cue("wave_clear")
 	end
 	tween(plate, duration * 0.12, { GroupTransparency = 0 })
 	if not still then
