@@ -1,0 +1,52 @@
+{
+  "artId": "char_0101",
+  "displayName": "Beru",
+  "seriesDisplayName": "Solo Leveling",
+  "approvalStatus": "pending_character_review",
+  "runtimeHeroId": null,
+  "robloxAssetId": null,
+  "nativeFile": "idle.png",
+  "uploadCandidateFile": "idle@4x.png",
+  "sourceFile": "source/prepared.png",
+  "sourcePreparation": {
+    "rawSourceFile": "source/generated.png",
+    "alphaThreshold": 200,
+    "operation": "Threshold source alpha to binary and zero RGB in transparent pixels before the unchanged export pipeline."
+  },
+  "generation": {
+    "tool": "generate_image",
+    "modelReported": "gpt-image-2.6-flare",
+    "sourceSize": [1024, 1024],
+    "direction": "QA redraw using Gun Park's sprite as a strict proportions and pose template: broad rounded black insect head, short backward antennae, right-pointing snout, asymmetrical cyan eyes and grouped chest/knuckle accents instead of edge tracing. Compact dark chitin planes, short bent legs, planted clawed feet and a distinct right-leading guard with front fist raised and rear fist tucked. Target approximately 42% head height, continuous near-black stepped outlines, three shades per material, transparent background, no text, wings or detached effects."
+  },
+  "export": {
+    "nativeSize": [128, 128],
+    "uploadSize": [512, 512],
+    "resampling": "nearest",
+    "alphaThreshold": 200,
+    "maxOpaqueColors": 32,
+    "figureFit": [108, 108],
+    "feetBottomExclusive": 118
+  },
+  "references": [
+    {
+      "purpose": "Approved Gun Park pixel style and unchanged export pipeline; sprite used as image input",
+      "url": "https://github.com/yibinzhenna/murim-idle-roblox/pull/197",
+      "localFile": "art/characters/char_0001/idle@4x.png"
+    },
+    {
+      "purpose": "Chibi proportions and pose style supplied by yibin; visual target guide",
+      "url": "https://app.devin.ai/attachments/fc3d7931-08cb-4951-b0cf-36ce6e9e9d20/IMG_5494.png"
+    },
+    {
+      "purpose": "Character identification and appearance",
+      "url": "https://solo-leveling.fandom.com/wiki/Beru"
+    },
+    {
+      "purpose": "Official A-1 Pictures shadow design: antennae, angular black chitin and cyan features; used as image input",
+      "url": "https://www.zerochan.net/4449805",
+      "originalPublicationUrl": "https://x.com/sololeveling_pr/status/1906005679954911574/photo/1",
+      "imageUrl": "https://static.zerochan.net/Beru.%28Solo.Leveling%29.full.4449805.jpg"
+    }
+  ]
+}
