@@ -1427,7 +1427,7 @@ local function layoutChrome()
 		cpSeal.Size = UDim2.fromOffset(26, 26)
 		cpSeal.Position = UDim2.new(0, -4, 0.5, -13)
 		ribbon.Size = UDim2.fromOffset(badgeWidth - 8, 15)
-		ribbon.Position = UDim2.fromOffset(4, 48)
+		ribbon.Position = UDim2.fromOffset(4, playerBadge.Size.Y.Offset - ribbon.Size.Y.Offset)
 	else
 		playerBadge.Size = UDim2.fromOffset(280, 92)
 		nameLabel.Position = UDim2.fromOffset(74, 0)

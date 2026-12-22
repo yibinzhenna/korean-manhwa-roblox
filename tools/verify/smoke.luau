@@ -2308,10 +2308,7 @@ do
 						fireIfExists(
 							game:GetService("UserInputService"),
 							"InputBegan",
-							{
-								KeyCode = roblox.Enum.KeyCode.ButtonB,
-								UserInputType = roblox.Enum.UserInputType.Gamepad1,
-							},
+							{ KeyCode = roblox.Enum.KeyCode.ButtonB, UserInputType = roblox.Enum.UserInputType.Gamepad1 },
 							false
 						)
 					end)
@@ -2879,10 +2876,7 @@ do
 				fail(where, `NextEdictTimer did not surface countdown ({timerLabel.Text})`)
 			end
 			if not gBody or not string.find(gBody.Text, "First Standard 10", 1, true) then
-				fail(
-					where,
-					`GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`
-				)
+				fail(where, `GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`)
 			end
 			if not string.find(pityCount.Text, "4 / 50", 1, true) then
 				fail(where, `Standard pity mismatch ({pityCount.Text})`)
