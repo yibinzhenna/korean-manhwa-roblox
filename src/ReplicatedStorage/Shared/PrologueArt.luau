@@ -166,9 +166,9 @@ PrologueArt.Beats = table.freeze({
 -- Fill an individual slot with an uploaded Roblox image URL. The built-in illustration is always
 -- present behind it, so the film runs without uploads and never pauses for an image load.
 PrologueArt.ASSET_IDS = {
-	SubwayPlatform = "",
-	BlueRift = "",
-	TowerRises = "",
+	SubwayPlatform = "rbxassetid://119093199241867",
+	BlueRift = "rbxassetid://72551095498258",
+	TowerRises = "rbxassetid://95637097707784",
 } :: { [string]: string }
 
 function PrologueArt.draw(parent: Frame, name: string): Frame
