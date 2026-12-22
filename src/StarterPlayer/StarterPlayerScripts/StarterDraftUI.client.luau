@@ -4,7 +4,7 @@
 -- current roll and optional banked alternate, with bounded free rerolls, explicit claim, and
 -- post-claim receipt retention.
 -- Display only: every action goes to StarterDraftAction; StarterDraftSync is the truth.
--- Opens via PanelRouter ("StarterDraft") after the intro or on rejoin while pending.
+-- Offers the draft after the intro and leaves an arena shortcut while it is pending.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -46,7 +46,7 @@ local MARGIN = 18
 local actionRemote: RemoteEvent? = nil
 local snapshot: Snapshot? = nil
 local pending = false
-local autoOpened = false
+local offered = false
 local noticeText = ""
 local noticeOk = true
 
@@ -764,28 +764,55 @@ end)
 
 -- Panel registration & auto-open handoff ----------------------------------------------------------
 
-local function tryAutoOpen(force: boolean?)
-	if autoOpened and not force then
-		return
-	end
+local function canOpenDraft(): boolean
 	local state = snapshot
-	if not state or state.status ~= "pending" then
-		return
+	return state ~= nil
+		and state.status == "pending"
+		and IntroGate.isOpen(player)
+		and PanelRouter.current() == PanelRouter.NONE
+end
+
+local resumeButton = makeButton(screenGui, "Starter Draft", "system", function()
+	if canOpenDraft() then
+		PanelRouter.open(PANEL_NAME)
 	end
-	if not IntroGate.isOpen(player) then
-		return
+end)
+resumeButton.Name = "ResumeStarterDraft"
+resumeButton.Size = UDim2.fromOffset(128, Viewport.TOUCH_MIN)
+resumeButton.AnchorPoint = Vector2.new(1, 0)
+resumeButton.Visible = false
+
+local function positionResumeButton()
+	if Viewport.class() == "desktop" then
+		-- Beside the idle chest, below the wallet.
+		resumeButton.Position = UDim2.new(1, -114, 0, 64)
+	else
+		-- Use the space beside Roblox's menu, above the compact wallet row.
+		local inset = Viewport.insets()
+		local topbar = Viewport.topbar()
+		local safeRight = Viewport.safeSize().X - Viewport.GAP_MIN
+		local right = topbar.Max.X - inset.left - Viewport.GAP_MIN
+		resumeButton.Position = UDim2.fromOffset(if right > 128 then math.min(right, safeRight) else safeRight, 4)
 	end
-	if PanelRouter.current() ~= PanelRouter.NONE then
-		return
+end
+Viewport.onChanged(positionResumeButton)
+positionResumeButton()
+
+local function refreshHandoff()
+	local canOpen = canOpenDraft()
+	resumeButton.Visible = canOpen and offered
+	if canOpen and not offered then
+		offered = true
+		PanelRouter.open(PANEL_NAME)
 	end
-	autoOpened = true
-	PanelRouter.open(PANEL_NAME)
 end
 
 PanelRouter.register(PANEL_NAME, {
 	roots = { panel, backdrop },
 	close = { closeButton, backdrop },
 	onOpen = function()
+		offered = true
+		resumeButton.Visible = false
 		updateScale()
 		render()
 		if actionRemote and not snapshot then
@@ -803,9 +830,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	end
 end)
 
-player:GetAttributeChangedSignal(IntroGate.ATTRIBUTE):Connect(function()
-	tryAutoOpen(false)
-end)
+player:GetAttributeChangedSignal(IntroGate.ATTRIBUTE):Connect(refreshHandoff)
+PanelRouter.onChanged(refreshHandoff)
 
 -- Remote binding (non-blocking so the panel still registers when the server is absent) ------------
 
@@ -826,16 +852,9 @@ task.spawn(function()
 		end
 		render()
 		if nextSnapshot.status == "skipped" then
-			if PanelRouter.isOpen(PANEL_NAME) then
-				PanelRouter.close(PANEL_NAME)
-			end
-		elseif nextSnapshot.status == "pending" then
-			if nextSnapshot.autoOpen then
-				tryAutoOpen(true)
-			else
-				tryAutoOpen(false)
-			end
+			PanelRouter.close(PANEL_NAME)
 		end
+		refreshHandoff()
 	end)
 
 	action:FireServer(Actions.Sync)
