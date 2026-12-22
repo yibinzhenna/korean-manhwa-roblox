@@ -1,14 +1,12 @@
 --!strict
 
 --[[
-	Code-authored pixel-art sprites for roster heroes that have no uploaded sprite, in
+	Asset-free renderers for authored character art and procedural hero sprites. The procedural art is in
 	the BossSprites format: a 40x48 grid drawn facing right, one character per pixel, "." transparent and
 	every other character a key into that sprite's palette. `render` draws the grid with plain Frames (runs
 	of one colour are merged), so no asset id or EditableImage is needed.
 
-	HeroSpriteAssets.CreateHeroFigure returns one of these for a hero id listed here, so every hero view
-	(Heroes panel, Summoning Hall, arena) shows it without knowing the difference. An uploaded sprite can
-	replace one later by registering its art key in HeroSpriteAssets.Sprites.
+	HeroSpriteAssets selects the representation for each hero figure.
 ]]
 
 local HeroRoster = require(script.Parent.Parent.HeroRoster)
@@ -33,6 +31,112 @@ export type RenderOptions = {
 
 HeroPixelSprites.WIDTH = 40
 HeroPixelSprites.HEIGHT = 48
+
+type AuthoredStrip = {
+	x: number,
+	y: number,
+	width: number,
+	color: ColorSequence,
+	transparency: NumberSequence?,
+}
+
+local authoredCache: { [string]: { AuthoredStrip }? } = {}
+
+local function compileStrip(source: { x: number, y: number, pixels: string }, palette: { Color3 }): AuthoredStrip
+	local width = #source.pixels
+	local colors = {}
+	local transparency = {}
+	local hasGap = false
+	local x = 1
+	while x <= width do
+		local ink = string.byte(source.pixels, x)
+		local stop = x
+		while string.byte(source.pixels, stop + 1) == ink do
+			stop += 1
+		end
+		local clear = ink == string.byte(".")
+		hasGap = hasGap or clear
+		local color = palette[ink - string.byte("A") + 1] or Color3.new()
+		-- Keep transitions narrower than a pixel in the source grid.
+		local first = if x == 1 then 0 else (x - 1 + 0.015) / width
+		local last = if stop == width then 1 else (stop - 0.015) / width
+		table.insert(colors, ColorSequenceKeypoint.new(first, color))
+		table.insert(colors, ColorSequenceKeypoint.new(last, color))
+		table.insert(transparency, NumberSequenceKeypoint.new(first, if clear then 1 else 0))
+		table.insert(transparency, NumberSequenceKeypoint.new(last, if clear then 1 else 0))
+		x = stop + 1
+	end
+	return {
+		x = source.x,
+		y = source.y,
+		width = width,
+		color = ColorSequence.new(colors),
+		transparency = if hasGap then NumberSequence.new(transparency) else nil,
+	}
+end
+
+-- Each authored figure uses at most 32 UI strips. Reuse compiled sequences on subsequent renders.
+function HeroPixelSprites.renderAuthored(key: string, parent: Instance, options: RenderOptions): boolean
+	local data = require(script.Parent.AuthoredHeroSpriteData)[key]
+	if not data then
+		return false
+	end
+
+	local strips = authoredCache[key]
+	if not strips then
+		local palette = {}
+		for offset = 1, #data.palette, 6 do
+			table.insert(palette, Color3.fromHex(string.sub(data.palette, offset, offset + 5)))
+		end
+		local compiled: { AuthoredStrip } = {}
+		for index, source in data.strips do
+			compiled[index] = compileStrip(source, palette)
+		end
+		authoredCache[key] = compiled
+		strips = compiled
+	end
+
+	local size = data.size
+	local flip = options.flipX == true
+	local zIndex = options.zIndex or 1
+	local figure = Instance.new("Frame")
+	figure.Name = "AuthoredHeroSprite"
+	figure.AnchorPoint = Vector2.new(0.5, 1)
+	figure.Position = UDim2.fromScale(0.5, 1)
+	figure.Size = UDim2.fromScale(1, 1)
+	figure.BackgroundTransparency = 1
+	figure.BorderSizePixel = 0
+	figure.ZIndex = zIndex
+	local ratio = Instance.new("UIAspectRatioConstraint")
+	ratio.AspectRatio = 1
+	ratio.Parent = figure
+
+	for _, strip in assert(strips) do
+		local row = Instance.new("Frame")
+		local x = if flip then size - strip.x - strip.width else strip.x
+		row.Position = UDim2.fromScale(x / size, strip.y / size)
+		row.Size = UDim2.fromScale(strip.width / size, 1 / size)
+		row.BackgroundColor3 = options.tint or Color3.new(1, 1, 1)
+		row.BackgroundTransparency = options.transparency or 0
+		row.BorderSizePixel = 0
+		row.ZIndex = zIndex
+
+		if options.tint == nil or strip.transparency then
+			local gradient = Instance.new("UIGradient")
+			gradient.Rotation = if flip then 180 else 0
+			if not options.tint then
+				gradient.Color = strip.color
+			end
+			if strip.transparency then
+				gradient.Transparency = strip.transparency
+			end
+			gradient.Parent = row
+		end
+		row.Parent = figure
+	end
+	figure.Parent = parent
+	return true
+end
 
 local sprites = {
 	-- Mei Lan 梅蘭: jade guard coat over white, blade at the hip, jade petals off the open palm.
