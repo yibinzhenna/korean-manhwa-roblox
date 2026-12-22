@@ -72,6 +72,9 @@ root.HeroUpgradeConfig = load("src/ReplicatedStorage/HeroUpgradeConfig.luau")
 root.Shared.Techniques = load("src/ReplicatedStorage/Shared/Techniques.luau")
 root.HeroRoster = load("src/ReplicatedStorage/HeroRoster.luau")
 root.Shared.UITheme = load("src/ReplicatedStorage/Shared/UITheme.luau")
+root.Shared.Parent = root
+env.script = { Parent = root.Shared }
+root.Shared.RosterPortraits = load("src/ReplicatedStorage/Shared/RosterPortraits.luau")
 root.HeroSpriteAssets = {
 	CreateHeroFigure = function(id: string, _faction: any, options: any)
 		assert(id == "char_0001" and options.exact, "the guide must use Gun Park's exact roster figure")
@@ -292,9 +295,9 @@ assert(not find("SingleSummon").Active and not find("MultiSummon").Active, "expi
 
 phone = true
 reveal.Visible = false
-local phoneSize = sheetOptions.measure(roblox.Vector2.new(320, 310))
+local phoneSize = sheetOptions.measure(roblox.Vector2.new(300, 310))
 local feature, controls, terms = find("FeaturedRoster"), find("Altar"), find("BannerPanel")
-assert(phoneSize.X == 320 and feature.Position.Y.Offset + feature.Size.Y.Offset < controls.Position.Y.Offset)
+assert(phoneSize.X == 300 and feature.Position.Y.Offset + feature.Size.Y.Offset < controls.Position.Y.Offset)
 assert(controls.Position.Y.Offset + controls.Size.Y.Offset < terms.Position.Y.Offset, "phone sections overlap")
 for _, name in { "SingleSummon", "MultiSummon", "SkipAnimation", "DestinedHero" } do
 	assert(find(name).Size.Y.Offset >= 44, name .. " is under the phone touch minimum")

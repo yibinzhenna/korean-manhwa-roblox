@@ -15,6 +15,7 @@ local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
+local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -46,7 +47,6 @@ local WText = UITheme.Webtoon.TextSize
 local SUMMON_TITLE = "Recruitment Hall"
 local SHELL_BLUE = Color3.fromRGB(13, 27, 48)
 local GUIDE_HERO_ID = "char_0001"
-local GUIDE_PORTRAIT_ASSET: string? = nil -- An uploaded rbxassetid:// URI can replace the roster figure.
 
 local PANEL_SIZE = Vector2.new(920, 600)
 local HEADER_HEIGHT = 54
@@ -56,6 +56,7 @@ local FEATURE_HEIGHT = 170
 local BANNER_HEIGHT = 336
 local PHONE_MAX_WIDTH = 580
 local PHONE_FEATURE_HEIGHT = 136
+local PHONE_BANNER_HEIGHT = 368
 local PHONE_COLUMN_HEIGHT = 510
 local PHONE_GAP = 12
 local FADE = TweenInfo.new(UITheme.Webtoon.Motion.FadeDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -298,8 +299,8 @@ local portraitArea = frame(portraitSlot, {
 	Size = UDim2.new(1, 0, 1, -24),
 	BackgroundTransparency = 1,
 })
-local guide = assert(HeroRoster.getHero(GUIDE_HERO_ID), "Recruitment Hall guide must be in the roster")
-local guideFigure = HeroSpriteAssets.CreateHeroFigure(guide.id, nil, {
+local guide = assert(RosterPortraits.resolve(GUIDE_HERO_ID), "Recruitment Hall guide must be in the roster")
+local guideFigure = HeroSpriteAssets.CreateHeroFigure(GUIDE_HERO_ID, nil, {
 	name = "GuideFigure",
 	exact = true,
 	size = UDim2.fromScale(0.94, 0.94),
@@ -308,12 +309,12 @@ local guideFigure = HeroSpriteAssets.CreateHeroFigure(guide.id, nil, {
 if guideFigure then
 	guideFigure.Parent = portraitArea
 end
-if GUIDE_PORTRAIT_ASSET then
+if guide.image then
 	local portrait: ImageLabel = new("ImageLabel", {
 		Name = "GuidePortrait",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		Image = GUIDE_PORTRAIT_ASSET,
+		Image = guide.image,
 		ScaleType = Enum.ScaleType.Crop,
 		ZIndex = 2,
 	}, portraitArea)
@@ -1109,7 +1110,7 @@ end)
 local function layoutPanel(room: Vector2): Vector2
 	local phone = Viewport.isPhone()
 	local size = PANEL_SIZE
-	local phoneWidth = math.min(PHONE_MAX_WIDTH, math.max(320, math.floor(room.X)))
+	local phoneWidth = math.min(PHONE_MAX_WIDTH, math.max(1, math.floor(room.X)))
 	local pad = 14
 	local controlsY = if phone then 14 + PHONE_FEATURE_HEIGHT + PHONE_GAP else 14
 	featuredPanel.Position = UDim2.fromOffset(if phone then pad else 18, 14)
@@ -1127,14 +1128,16 @@ local function layoutPanel(room: Vector2): Vector2
 	treasury.Position = UDim2.fromOffset(0, if phone then 208 else 56)
 	fate.Position = UDim2.fromOffset(0, if phone then 324 else 172)
 	local bannerY = if phone then controlsY + PHONE_COLUMN_HEIGHT + PHONE_GAP else 14 + FEATURE_HEIGHT + PHONE_GAP
+	local bannerHeight = if phone then PHONE_BANNER_HEIGHT else BANNER_HEIGHT
 	bannerPanel.Position = if phone then UDim2.fromOffset(pad, bannerY) else UDim2.fromOffset(18, bannerY)
 	bannerPanel.Size = if phone
-		then UDim2.new(1, -pad * 2, 0, BANNER_HEIGHT)
-		else UDim2.fromOffset(LEFT_WIDTH, BANNER_HEIGHT)
+		then UDim2.new(1, -pad * 2, 0, bannerHeight)
+		else UDim2.fromOffset(LEFT_WIDTH, bannerHeight)
+	guaranteeBox.root.Size = UDim2.new(1, -24, 0, if phone then 140 else 108)
 	local resultWidth = if phone then phoneWidth else PANEL_SIZE.X
 	local resultHeight = reveal.layout(resultWidth, phone)
 	if phone then
-		local height = bannerY + BANNER_HEIGHT + 16
+		local height = bannerY + bannerHeight + 16
 		if reveal.view.Visible then
 			height = resultHeight
 		end
