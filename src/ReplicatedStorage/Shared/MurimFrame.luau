@@ -599,12 +599,16 @@ end
 
 -- More menu --------------------------------------------------------------------------------------------
 
-local DOCK_COLUMNS = 4
-local DOCK_ROWS = 3
-local DOCK_PLAQUE = Vector2.new(84, 62)
+local WebtoonPanel = require(script.Parent.WebtoonPanel)
+local dockTheme = UITheme.Webtoon
+local DOCK_COUNT = 12
+local DOCK_TILE = Vector2.new(104, 56)
 local DOCK_GAP = Viewport.GAP_MIN
 local DOCK_PAD = 12
-local DOCK_HEADER = 56
+local DOCK_HEADER = 62
+local DOCK_SURFACE = Color3.fromRGB(16, 29, 48)
+local DOCK_TILE_COLOR = Color3.fromRGB(28, 47, 70)
+local DOCK_BORDER = Color3.fromRGB(63, 92, 122)
 local DOCK_SLOTS = {
 	Stages = 1,
 	Bounty = 2,
@@ -625,8 +629,43 @@ local dockBackdrop: TextButton? = nil
 local dockClose: TextButton? = nil
 local dockOpen = false
 local dockFocus: GuiObject? = nil
-local dockPlaques: { [number]: TextButton } = {}
+local dockButtons: { [number]: TextButton } = {}
 local dockListeners: { (open: boolean) -> () } = {}
+
+local function layoutDock()
+	local board = dockBoard
+	if not board then
+		return
+	end
+	local safe = Viewport.safeSize()
+	local columns = if safe.X < 360 and safe.Y >= 300 then 3 else 4
+	local rows = math.ceil(DOCK_COUNT / columns)
+	local widthPadding = DOCK_PAD * 2 + DOCK_GAP * (columns - 1)
+	local heightPadding = DOCK_HEADER + DOCK_PAD + DOCK_GAP * (rows - 1)
+	local width =
+		math.clamp(math.floor((safe.X - DOCK_GAP * 2 - widthPadding) / columns), Viewport.TOUCH_MIN, DOCK_TILE.X)
+	local height =
+		math.clamp(math.floor((safe.Y - DOCK_GAP * 2 - heightPadding) / rows), Viewport.TOUCH_MIN, DOCK_TILE.Y)
+	board.Size = UDim2.fromOffset(columns * width + widthPadding, rows * height + heightPadding)
+
+	for index, button in dockButtons do
+		local column = (index - 1) % columns
+		local row = (index - 1) // columns
+		button.Size = UDim2.fromOffset(width, height)
+		button.TextSize = if width < 68 then 15 else 18
+		button.Position =
+			UDim2.fromOffset(DOCK_PAD + column * (width + DOCK_GAP), DOCK_HEADER + row * (height + DOCK_GAP))
+		-- Clear old links when the column count changes. Roblox's definitions omit the nil default.
+		local selection = button :: any
+		selection.NextSelectionLeft = if column > 0 then dockButtons[index - 1] else nil
+		selection.NextSelectionRight = if column < columns - 1 then dockButtons[index + 1] else nil
+		selection.NextSelectionUp = if row == 0 then dockClose else dockButtons[index - columns]
+		selection.NextSelectionDown = dockButtons[index + columns]
+	end
+	if dockClose then
+		dockClose.NextSelectionDown = dockButtons[columns] or dockButtons[1]
+	end
+end
 
 function MurimFrame.setDockOpen(open: boolean)
 	local board, backdrop = dockBoard, dockBackdrop
@@ -638,13 +677,13 @@ function MurimFrame.setDockOpen(open: boolean)
 	board.Visible = open
 	backdrop.Visible = open
 	if open then
-		dockFocus = selected
+		dockFocus = if selected and not selected:IsDescendantOf(board) then selected else nil
 		if selected then
-			GuiService.SelectedObject = dockPlaques[1] or dockClose
+			GuiService.SelectedObject = dockButtons[1] or dockClose
 		end
 	else
-		if dockFocus and (not selected or selected:IsDescendantOf(board)) then
-			GuiService.SelectedObject = dockFocus
+		if not selected or selected:IsDescendantOf(board) then
+			GuiService.SelectedObject = if dockFocus and dockFocus.Parent then dockFocus else nil
 		end
 		dockFocus = nil
 	end
@@ -679,8 +718,8 @@ local function ensureDockBoard(playerGui: Instance): Frame
 	local backdrop: TextButton = make("TextButton", {
 		Name = "Backdrop",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Colors.Ink,
-		BackgroundTransparency = 0.45,
+		BackgroundColor3 = dockTheme.Colors.Page,
+		BackgroundTransparency = 0.38,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
@@ -693,13 +732,7 @@ local function ensureDockBoard(playerGui: Instance): Frame
 	local board: Frame = make("Frame", {
 		Name = "Board",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(
-			DOCK_COLUMNS * DOCK_PLAQUE.X + (DOCK_COLUMNS - 1) * DOCK_GAP + DOCK_PAD * 2,
-			DOCK_ROWS * DOCK_PLAQUE.Y + (DOCK_ROWS - 1) * DOCK_GAP + DOCK_HEADER + DOCK_PAD
-		),
 		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundColor3 = Colors.Lacquer,
-		BorderSizePixel = 0,
 		Active = true,
 		Visible = false,
 		ZIndex = 2,
@@ -709,120 +742,87 @@ local function ensureDockBoard(playerGui: Instance): Frame
 		SelectionBehaviorLeft = Enum.SelectionBehavior.Stop,
 		SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 	}, gui)
-	corner(board, MurimFrame.BUTTON_RADIUS)
-	make("UIStroke", { Color = MurimFrame.BRASS_DARK, Thickness = 2 }, board)
-	local title: TextLabel = make("TextLabel", {
+	WebtoonPanel.dress(board, { surface = "dark", borderColor = DOCK_BORDER, radius = 8 })
+	board.BackgroundColor3 = DOCK_SURFACE
+	make("TextLabel", {
 		Name = "Title",
-		Size = UDim2.new(1, -80, 0, DOCK_HEADER),
+		Size = UDim2.new(1, -80, 0, 56),
 		Position = UDim2.fromOffset(DOCK_PAD, 0),
 		BackgroundTransparency = 1,
 		Text = "More",
-		TextSize = UITheme.TextSize.Heading,
-		FontFace = Faces.Button,
-		TextColor3 = Colors.Text,
+		TextSize = 24,
+		FontFace = dockTheme.Faces.Heading,
+		TextColor3 = dockTheme.Colors.TextLight,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, board)
-	MurimFrame.inkStroke(title)
+	make("Frame", {
+		Name = "HeaderDivider",
+		Position = UDim2.fromOffset(DOCK_PAD, 55),
+		Size = UDim2.new(1, -DOCK_PAD * 2, 0, 1),
+		BackgroundColor3 = DOCK_BORDER,
+		BorderSizePixel = 0,
+	}, board)
 	local close: TextButton = make("TextButton", {
 		Name = "Close",
 		Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
 		Position = UDim2.new(1, -DOCK_PAD - Viewport.TOUCH_MIN, 0, 6),
-		Text = UITheme.Glyphs.Close,
-		TextSize = UITheme.TextSize.Heading,
-		FontFace = Faces.Button,
+		ZIndex = 3,
 	}, board)
-	MurimFrame.closeSeal(close)
+	WebtoonPanel.button(close, { surface = "system", text = UITheme.Glyphs.Close, minTouch = false, radius = 6 })
 	close.Activated:Connect(closeDock)
 	dockClose = close
 	dockBoard = board
+	Viewport.onChanged(layoutDock)
+	layoutDock()
 	return board
 end
 
--- The feature registers the returned plaque with PanelRouter.
+local function refreshDockButton(button: TextButton)
+	local active = button:GetAttribute("DockActive") == true
+	local focused = GuiService.SelectedObject == button
+	button.BackgroundColor3 = if active then dockTheme.Colors.SystemCyanDeep else DOCK_TILE_COLOR
+	local border = button:FindFirstChildOfClass("UIStroke")
+	if border then
+		border.Color = if focused then dockTheme.Colors.SystemCyan else DOCK_BORDER
+	end
+end
+
+-- The feature registers the returned button with PanelRouter.
 function MurimFrame.dockButton(
 	_screenGui: ScreenGui,
 	playerGui: Instance,
 	slotName: string,
-	hanzi: string,
+	_hanzi: string,
 	caption: string
 ): TextButton
 	local slot = DOCK_SLOTS[slotName]
 	assert(slot, `unknown dock slot {slotName}`)
 	local board = ensureDockBoard(playerGui)
 
-	local column = (slot - 1) % DOCK_COLUMNS
-	local row = (slot - 1) // DOCK_COLUMNS
 	local button: TextButton = make("TextButton", {
 		Name = slotName .. "Button",
-		Size = UDim2.fromOffset(DOCK_PLAQUE.X, DOCK_PLAQUE.Y),
-		Position = UDim2.fromOffset(
-			DOCK_PAD + column * (DOCK_PLAQUE.X + DOCK_GAP),
-			DOCK_HEADER + row * (DOCK_PLAQUE.Y + DOCK_GAP)
-		),
-		BackgroundColor3 = Colors.LacquerLight,
-		Text = "",
-		ZIndex = 2,
+		Text = caption,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 3,
 	}, board)
 	button:SetAttribute("MurimDock", true)
-	MurimFrame.button(button, { color = Colors.LacquerHover })
-	local edges: { UIStroke } = {}
-	for _, child in button:GetChildren() do
-		if child:IsA("UIStroke") then
-			child.Color = MurimFrame.BRASS_DARK
-			table.insert(edges, child)
-		end
-	end
-
-	local seal: TextLabel = make("TextLabel", {
-		Name = "Seal",
-		Size = UDim2.new(1, 0, 0, 36),
-		Position = UDim2.fromOffset(0, 3),
-		BackgroundTransparency = 1,
-		Text = hanzi,
-		ZIndex = 3,
-	}, button)
-	UITheme.applyHanzi(seal, UITheme.TextSize.Hanzi + 2)
-	local name: TextLabel = make("TextLabel", {
-		Name = "Caption",
-		Size = UDim2.new(1, 0, 0, 18),
-		Position = UDim2.new(0, 0, 1, -22),
-		BackgroundTransparency = 1,
-		Text = caption,
-		TextSize = 15,
-		FontFace = Faces.Button,
-		TextColor3 = Colors.Text,
-		ZIndex = 3,
-	}, button)
-	MurimFrame.inkStroke(name)
-
-	-- Hover lifts the glyph and brightens the gold edge; pressing sinks it like a bevelled tile.
-	local function pose(lift: number, color: Color3)
-		seal.Position = UDim2.fromOffset(0, 3 - lift)
-		name.Position = UDim2.new(0, 0, 1, -22 - lift)
-		for _, edge in edges do
-			edge.Color = color
-		end
-	end
-	button.MouseEnter:Connect(function()
-		pose(2, MurimFrame.BRASS)
+	WebtoonPanel.button(button, { surface = "dark", textSize = 18, minTouch = false, radius = 6 })
+	WebtoonPanel.bindPress(button, dockTheme.Colors.SystemCyan)
+	button.SelectionGained:Connect(function()
+		refreshDockButton(button)
 	end)
-	button.MouseLeave:Connect(function()
-		pose(0, MurimFrame.BRASS_DARK)
+	button.SelectionLost:Connect(function()
+		refreshDockButton(button)
 	end)
-	button.MouseButton1Down:Connect(function()
-		pose(-2, MurimFrame.BRASS)
-	end)
-	button.MouseButton1Up:Connect(function()
-		pose(0, MurimFrame.BRASS_DARK)
-	end)
-
-	dockPlaques[slot] = button
+	dockButtons[slot] = button
+	refreshDockButton(button)
+	layoutDock()
 	return button
 end
 
--- Lights a dock plaque while its panel is open.
 function MurimFrame.setDockActive(button: TextButton, active: boolean)
-	button.BackgroundColor3 = if active then Colors.Cinnabar else Colors.LacquerHover
+	button:SetAttribute("DockActive", active)
+	refreshDockButton(button)
 end
 
 return MurimFrame
