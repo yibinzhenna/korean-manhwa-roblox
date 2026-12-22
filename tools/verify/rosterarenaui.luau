@@ -32,7 +32,12 @@ local function node(path: string): any
 	})
 end
 local modules: { [string]: any } = {
-	[`{root}/Shared/UITheme`] = { Webtoon = { Faces = { Heading = roblox.Font.fromEnum(roblox.Enum.Font.Oswald) } } },
+	[`{root}/Shared/UITheme`] = {
+		Webtoon = {
+			Faces = { Heading = roblox.Font.fromEnum(roblox.Enum.Font.Oswald) },
+			TextSize = { Min = 15 },
+		},
+	},
 }
 local function load(target: any): any
 	local path = target.path
