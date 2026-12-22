@@ -1810,6 +1810,7 @@ do
 		seal = {},
 		actTitle = {},
 		progressLabel = {},
+		closeButton = {},
 		headerRule = {},
 		campaignBar = {},
 		tabBar = {},
@@ -1859,6 +1860,12 @@ do
 			size.X < fixture.screen.X and size.Y <= room.Y,
 			"portrait uses the inner act list as its vertical scroller"
 		)
+		local bodyWidth = size.X + layout.body.Size.X.Offset
+		local titleRight = layout.actTitle.Position.X.Offset + bodyWidth + layout.actTitle.Size.X.Offset
+		local closeLeft = bodyWidth + layout.closeButton.Position.X.Offset
+		local helpLeft = closeLeft - layout.Viewport.GAP_MIN - layout.Viewport.TOUCH_MIN
+		equal(layout.closeButton.Size.X.Offset, 44, "portrait Close keeps its touch width")
+		check(titleRight < helpLeft, "portrait title clears the help and close controls")
 		local bodyHeight = size.Y + layout.body.Size.Y.Offset
 		local listTop = layout.towerList.Position.Y.Offset
 		local listHeight = bodyHeight + layout.towerList.Size.Y.Offset

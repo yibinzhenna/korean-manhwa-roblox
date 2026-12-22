@@ -1,6 +1,6 @@
 --!strict
 
--- Storyline stage-select scroll (one tab per act) and scene flow.
+-- Storyline stage selection for Manhwa Worlds and Murim Chronicles, plus their scene flow.
 -- Display only: challenges are StorylineAction requests; StorylineSync / StorylineResult are the truth.
 -- Opens when LocalPlayer.ActivePanel == "Storyline" (the Act I button in MurimArenaUI's stage modal).
 
@@ -10,7 +10,6 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -52,22 +51,22 @@ local PANEL_NAME = StorylineRemotes.PANEL_NAME
 local STORYLINE_CAMPAIGN_INTENT = StorylineRemotes.CAMPAIGN_INTENT_ATTRIBUTE
 
 local C = {
-	Parchment = UITheme.Colors.Parchment,
-	ParchmentDeep = UITheme.Colors.ParchmentDeep,
-	ParchmentShade = UITheme.Colors.ParchmentShade,
-	Lacquer = UITheme.Colors.LacquerLight,
-	Gold = UITheme.Colors.Gold,
-	GoldPale = UITheme.Colors.GoldPale,
-	Ink = UITheme.Colors.Ink,
-	InkSoft = UITheme.Colors.InkSoft,
-	Seal = UITheme.Colors.Cinnabar,
-	Jade = UITheme.Colors.Jade,
-	Cream = UITheme.Colors.Text,
+	Backdrop = Color3.fromRGB(5, 12, 24),
+	Canvas = Color3.fromRGB(13, 30, 49),
+	Surface = Color3.fromRGB(22, 48, 72),
+	Recessed = Color3.fromRGB(18, 37, 57),
+	Border = Color3.fromRGB(64, 108, 140),
+	TitlePanel = Color3.fromRGB(202, 236, 255),
+	TitleInk = Color3.fromRGB(16, 45, 70),
+	Text = UITheme.Webtoon.Colors.TextLight,
+	Muted = Color3.fromRGB(162, 194, 219),
+	Cyan = Color3.fromRGB(121, 224, 255),
+	Selected = Color3.fromRGB(24, 92, 127),
+	Warning = Color3.fromRGB(255, 174, 163),
 }
-local SERIF = UITheme.Faces.Serif
-local SERIF_BOLD = UITheme.Faces.Title
+local HEADING = UITheme.Webtoon.Faces.Heading
 local SANS = UITheme.Faces.Body
-local SANS_BOLD = UITheme.Faces.Button
+local SANS_BOLD = UITheme.Webtoon.Faces.Action
 
 local PANEL_SIZE = Vector2.new(600, 640)
 local MODE_WIDTH = 84
@@ -124,7 +123,7 @@ local function text(parent: Instance, props: { [string]: any }): TextLabel
 		Text = "",
 		FontFace = SANS,
 		TextSize = 15,
-		TextColor3 = C.Ink,
+		TextColor3 = C.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, parent)
@@ -219,7 +218,7 @@ local shade: TextButton = new("TextButton", {
 	Text = "",
 	AutoButtonColor = false,
 	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = C.Ink,
+	BackgroundColor3 = C.Backdrop,
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	Active = true,
@@ -234,57 +233,83 @@ local panel: CanvasGroup = new("CanvasGroup", {
 }, gui)
 local panelScale = new("UIScale", {}, panel)
 
--- Hanging scroll: lacquer rods with gold finials around a parchment sheet.
-local body = new("Frame", {
-	Size = UDim2.fromOffset(PANEL_SIZE.X - 60, PANEL_SIZE.Y - 40),
-	Position = UDim2.fromOffset(30, 20),
-	BackgroundColor3 = C.Parchment,
-}, panel)
-MurimFrame.dress(body, { rollers = false })
-MurimFrame.roller(panel, UDim2.fromOffset(0, 6), nil, 2)
-MurimFrame.roller(panel, UDim2.new(0, 0, 1, -6), Vector2.new(0, 1), 2)
+local body = WebtoonPanel.frame(panel, {
+	name = "StorylineWindow",
+	size = UDim2.fromOffset(PANEL_SIZE.X - 24, PANEL_SIZE.Y - 24),
+	position = UDim2.fromOffset(12, 12),
+	surface = "dark",
+	borderColor = C.Border,
+	radius = 18,
+})
+body.BackgroundColor3 = C.Canvas
 
 local seal = new("Frame", {
+	Name = "ChapterBadge",
 	Size = UDim2.fromOffset(56, 56),
 	Position = UDim2.fromOffset(22, 26),
-	BackgroundColor3 = C.Seal,
+	BackgroundColor3 = C.TitlePanel,
+	BorderSizePixel = 0,
 }, body)
-corner(seal, 6)
-stroke(seal, C.Gold, 1.5)
+corner(seal, 12)
 local sealGlyph = text(seal, {
 	Size = UDim2.fromScale(1, 1),
 	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = C.TitleInk,
+	FontFace = HEADING,
+	TextSize = 20,
 })
-UITheme.applyHanzi(sealGlyph, 26)
 local actTitle = text(body, {
-	Size = UDim2.fromOffset(360, 32),
+	Name = "ChapterTitle",
+	Size = UDim2.new(1, -198, 0, 32),
 	Position = UDim2.fromOffset(92, 24),
-	FontFace = SERIF_BOLD,
-	TextSize = 26,
+	FontFace = HEADING,
+	TextSize = 28,
 })
 local progressLabel = text(body, {
-	Size = UDim2.fromOffset(380, 20),
+	Name = "ChapterProgress",
+	Size = UDim2.new(1, -114, 0, 20),
 	Position = UDim2.fromOffset(92, 60),
-	TextColor3 = C.InkSoft,
+	TextColor3 = C.Muted,
 })
 local closeButton: TextButton = new("TextButton", {
+	Name = "Close",
 	Size = UDim2.fromOffset(34, 34),
-	Position = UDim2.new(1, -52, 0, 26),
-	BackgroundColor3 = C.Lacquer,
-	Text = UITheme.Glyphs.Close,
-	FontFace = SANS_BOLD,
-	TextSize = 16,
-	TextColor3 = C.GoldPale,
+	Position = UDim2.new(1, -56, 0, 24),
+	Text = "×",
 }, body)
-MurimFrame.closeSeal(closeButton)
-InfoTip.attachBeside(closeButton, "Storyline")
-MurimFrame.plaque(actTitle)
-actTitle.TextXAlignment = Enum.TextXAlignment.Center
-actTitle.TextSize = 22
+local function styleButton(button: TextButton, textSize: number?)
+	WebtoonPanel.dress(button, { surface = "dark", borderColor = C.Border, borderThickness = 1, radius = 9 })
+	button.BackgroundColor3 = C.Surface
+	button.FontFace = SANS_BOLD
+	button.TextSize = textSize or 15
+	button.TextColor3 = C.Text
+end
+styleButton(closeButton, 22)
+
+local infoButton = InfoTip.attachBeside(closeButton, "Storyline")
+if infoButton then
+	local glow = infoButton:FindFirstChild("Glow")
+	if glow and glow:IsA("Frame") then
+		glow.BackgroundColor3 = C.Cyan
+	end
+	local infoSeal = infoButton:FindFirstChild("Seal")
+	if infoSeal and infoSeal:IsA("Frame") then
+		infoSeal.BackgroundColor3 = C.Surface
+		local rim = infoSeal:FindFirstChild("Rim")
+		if rim and rim:IsA("UIStroke") then
+			rim.Color = C.Border
+		end
+		local glyph = infoSeal:FindFirstChild("Glyph")
+		if glyph and glyph:IsA("TextLabel") then
+			glyph.TextColor3 = C.Cyan
+			glyph.FontFace = SANS_BOLD
+		end
+	end
+end
 local headerRule = new("Frame", {
 	Size = UDim2.new(1, -44, 0, 1),
 	Position = UDim2.fromOffset(22, 96),
-	BackgroundColor3 = C.Gold,
+	BackgroundColor3 = C.Border,
 	BorderSizePixel = 0,
 }, body)
 
@@ -310,7 +335,7 @@ local towerCampaignTab: TextButton = new("TextButton", {
 	TextSize = 15,
 	Text = "Manhwa Worlds",
 }, campaignBar)
-MurimFrame.button(towerCampaignTab, { textStroke = false })
+styleButton(towerCampaignTab)
 towerCampaignTab.Activated:Connect(function()
 	if not busy then
 		userPickedCampaign = true
@@ -326,7 +351,7 @@ local legacyCampaignTab: TextButton = new("TextButton", {
 	TextSize = 15,
 	Text = "Murim Chronicles",
 }, campaignBar)
-MurimFrame.button(legacyCampaignTab, { textStroke = false })
+styleButton(legacyCampaignTab)
 legacyCampaignTab.Activated:Connect(function()
 	if not busy then
 		userPickedCampaign = true
@@ -353,7 +378,7 @@ new("UIListLayout", {
 }, tabBar)
 local tabs: { [number]: TextButton } = {}
 
--- 險境 Hard mode switch, at the end of the act tabs. The server decides what Hard allows.
+-- Hard mode switch, at the end of the act tabs. The server decides what Hard allows.
 local hardMode = false
 local modeButton: TextButton = new("TextButton", {
 	Name = "Mode",
@@ -364,7 +389,7 @@ local modeButton: TextButton = new("TextButton", {
 	TextSize = 15,
 	Text = "Normal",
 }, body)
-MurimFrame.button(modeButton, { textStroke = false })
+styleButton(modeButton)
 modeButton.Activated:Connect(function()
 	if not busy then
 		hardMode = not hardMode
@@ -379,7 +404,7 @@ for _, act in StorylineConfig.Acts do
 		TextSize = 15,
 		Text = `Act {act.numeral}`,
 	}, tabBar)
-	MurimFrame.button(tab, { textStroke = false })
+	styleButton(tab)
 	tab.Activated:Connect(function()
 		selectedAct = act.number
 		render()
@@ -420,7 +445,7 @@ local list: ScrollingFrame = new("ScrollingFrame", {
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 5,
-	ScrollBarImageColor3 = C.Lacquer,
+	ScrollBarImageColor3 = C.Cyan,
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 }, body)
@@ -449,7 +474,7 @@ new(
 local notice = text(body, {
 	Size = UDim2.new(1, -44, 0, 24),
 	Position = UDim2.new(0, 22, 1, -36),
-	TextColor3 = C.Seal,
+	TextColor3 = C.Warning,
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
 
@@ -479,17 +504,17 @@ for _, episode in StorylineConfig.Episodes do
 		Size = UDim2.new(1, -8, 0, 26),
 		Position = UDim2.fromOffset(4, 4),
 		Text = `{episode.label or "Episode"} {episode.number} · {episode.title}`,
-		FontFace = SERIF_BOLD,
+		FontFace = HEADING,
 		TextSize = 20,
-		TextColor3 = C.Lacquer,
+		TextColor3 = C.Cyan,
 	})
 	text(header, {
 		Size = UDim2.new(1, -8, 0, 18),
 		Position = UDim2.fromOffset(4, 30),
 		Text = episode.synopsis,
-		FontFace = SERIF,
+		FontFace = SANS,
 		TextSize = 17,
-		TextColor3 = C.InkSoft,
+		TextColor3 = C.Muted,
 	})
 
 	for index = episode.firstStage, episode.lastStage do
@@ -498,19 +523,33 @@ for _, episode in StorylineConfig.Episodes do
 		local row = new("Frame", {
 			Name = `Stage{index}`,
 			Size = UDim2.new(1, 0, 0, 72),
-			BackgroundColor3 = C.ParchmentDeep,
+			BackgroundColor3 = C.Surface,
 			LayoutOrder = order,
 		}, list)
-		MurimFrame.carve(row)
-		MurimFrame.waxSeal(row, tostring(StorylineConfig.stageNumberInAct(index)), 44, UDim2.fromOffset(12, 14))
+		WebtoonPanel.dress(row, { surface = "dark", borderColor = C.Border, borderThickness = 1, radius = 12 })
+		row.BackgroundColor3 = C.Surface
+		local badge = text(row, {
+			Name = "StageBadge",
+			Size = UDim2.fromOffset(44, 44),
+			Position = UDim2.fromOffset(12, 14),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = C.Recessed,
+			BorderSizePixel = 0,
+			FontFace = HEADING,
+			Text = tostring(StorylineConfig.stageNumberInAct(index)),
+			TextColor3 = C.Cyan,
+			TextSize = 18,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		corner(badge, 9)
 		local title = text(row, {
 			Size = UDim2.new(1, -200, 0, 24),
 			Position = UDim2.fromOffset(68, 6),
 			Text = stage.name,
-			FontFace = SERIF_BOLD,
+			FontFace = HEADING,
 			TextSize = 18,
 		})
-		-- 相剋 The sect whose heroes deal more to this boss, so the team can be chosen before the fight.
+		-- The sect whose heroes deal more to this boss, so the team can be chosen before the fight.
 		local hint = BattleConfig.counterHint(stage.boss.faction)
 		local weakness = if hint then ` · {hint}` else ""
 		local normalPower =
@@ -520,7 +559,7 @@ for _, episode in StorylineConfig.Episodes do
 			Position = UDim2.fromOffset(68, 30),
 			Text = normalPower,
 			TextSize = 15,
-			TextColor3 = C.InkSoft,
+			TextColor3 = C.Muted,
 		})
 		local status = text(row, {
 			Size = UDim2.new(1, -200, 0, 16),
@@ -536,7 +575,7 @@ for _, episode in StorylineConfig.Episodes do
 			FontFace = SANS_BOLD,
 			TextSize = 16,
 		}, row)
-		MurimFrame.button(button)
+		styleButton(button, 16)
 		button.Activated:Connect(function()
 			onChallenge(index)
 		end)
@@ -639,7 +678,7 @@ do
 			TextColor3 = UITheme.webtoonTextOn("dark"),
 			Text = world.code,
 		}, worldBar)
-		corner(tab, 4)
+		corner(tab, 8)
 		tab.Activated:Connect(function()
 			if not busy then
 				needsTowerProgressFocus = false
@@ -697,7 +736,7 @@ do
 		Size = UDim2.new(1, 0, 0, 36),
 		Text = `Win for one star\n+1 in {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds or fewer · +1 if all allies survive`,
 		TextWrapped = true,
-		TextColor3 = C.InkSoft,
+		TextColor3 = C.Muted,
 		Visible = false,
 	})
 
@@ -720,7 +759,7 @@ do
 				BackgroundColor3 = WT.Colors.PanelDarkElevated,
 				BorderSizePixel = 0,
 			}, card)
-			corner(badge, 4)
+			corner(badge, 9)
 			stroke(badge, if stage.isWorldBoss then WT.Colors.CaptionAccent else world.accent, 1.5)
 			new("TextLabel", {
 				Size = UDim2.fromScale(1, 1),
@@ -768,7 +807,7 @@ do
 				TextColor3 = UITheme.webtoonTextOn("dark"),
 				Text = "Challenge",
 			}, card)
-			corner(button, 4)
+			corner(button, 9)
 			stroke(button, WT.Colors.BorderLight, 1.5)
 			button.Activated:Connect(function()
 				onChallengeTower(world.id, stage.id)
@@ -862,15 +901,17 @@ local function measureStoryline(room: Vector2): Vector2
 	local tabsTop = if narrow then 160 else 140
 	local listTop = if narrow then 212 else 182
 	local listBottom = if narrow then 64 else 48
-	body.Position = if narrow then UDim2.fromOffset(12, 12) else UDim2.fromOffset(30, 20)
-	body.Size = if narrow then UDim2.new(1, -24, 1, -24) else UDim2.new(1, -60, 1, -40)
+	body.Size = UDim2.new(1, -24, 1, -24)
+	local closeSize = if phone then Viewport.TOUCH_MIN else 34
+	closeButton.Size = UDim2.fromOffset(closeSize, closeSize)
+	closeButton.Position = UDim2.new(1, -horizontalInset - closeSize, 0, if narrow then 14 else 24)
 	seal.Visible = not narrow
 	actTitle.Position = if narrow then UDim2.fromOffset(12, 12) else UDim2.fromOffset(92, 24)
-	actTitle.Size = if narrow then UDim2.new(1, -112, 0, 42) else UDim2.fromOffset(360, 32)
-	actTitle.TextSize = if narrow then 18 else 22
+	actTitle.Size = if narrow then UDim2.new(1, -128, 0, 42) else UDim2.new(1, if phone then -218 else -206, 0, 32)
+	actTitle.TextSize = if narrow then 21 else 28
 	actTitle.TextWrapped = narrow
 	progressLabel.Position = if narrow then UDim2.fromOffset(12, 58) else UDim2.fromOffset(92, 60)
-	progressLabel.Size = if narrow then UDim2.new(1, -24, 0, 40) else UDim2.fromOffset(380, 20)
+	progressLabel.Size = if narrow then UDim2.new(1, -24, 0, 40) else UDim2.new(1, -114, 0, 20)
 	progressLabel.TextWrapped = narrow
 	headerRule.Position = UDim2.fromOffset(horizontalInset, if narrow then 102 else 96)
 	headerRule.Size = UDim2.new(1, -2 * horizontalInset, 0, 1)
@@ -1016,10 +1057,10 @@ render = function()
 	local s = snapshot
 	local isTower = selectedCampaign == "tower"
 	local WT = UITheme.Webtoon
-	towerCampaignTab.BackgroundColor3 = if isTower then WT.Colors.PanelDark else C.ParchmentDeep
-	towerCampaignTab.TextColor3 = if isTower then WT.Colors.SystemCyan else C.Ink
-	legacyCampaignTab.BackgroundColor3 = if not isTower then C.Lacquer else C.ParchmentDeep
-	legacyCampaignTab.TextColor3 = if not isTower then C.GoldPale else C.Ink
+	towerCampaignTab.BackgroundColor3 = if isTower then C.TitlePanel else C.Surface
+	towerCampaignTab.TextColor3 = if isTower then C.TitleInk else C.Muted
+	legacyCampaignTab.BackgroundColor3 = if isTower then C.Surface else C.TitlePanel
+	legacyCampaignTab.TextColor3 = if isTower then C.Muted else C.TitleInk
 
 	tabBar.Visible = not isTower
 	modeButton.Visible = not isTower
@@ -1046,7 +1087,7 @@ render = function()
 	local teamPower = if s then s.teamPower else 0
 	local act = StorylineConfig.getAct(selectedAct) :: Act
 	local actOpen = s ~= nil and StorylineConfig.isActUnlocked(s, act.number)
-	sealGlyph.Text = act.glyph
+	sealGlyph.Text = act.numeral
 	actTitle.Text = `Act {act.numeral} · {act.title}`
 	local actCleared = math.clamp(highest - act.firstStage + 1, 0, act.lastStage - act.firstStage + 1)
 	local actTotal = act.lastStage - act.firstStage + 1
@@ -1059,8 +1100,8 @@ render = function()
 		actCleared = math.clamp(hardHighest - act.firstStage + 1, 0, actTotal)
 	end
 	modeButton.Text = if hard then "Hard" else "Normal"
-	modeButton.BackgroundColor3 = if hard then C.Seal elseif hardOpen then C.Lacquer else C.ParchmentShade
-	modeButton.TextColor3 = if hardOpen then C.Cream else C.InkSoft
+	modeButton.BackgroundColor3 = if hard then C.TitlePanel elseif hardOpen then C.Selected else C.Recessed
+	modeButton.TextColor3 = if hard then C.TitleInk elseif hardOpen then C.Text else C.Muted
 	progressLabel.Text = if hard
 		then `Hard · Cleared {actCleared} / {actTotal}  ·  Team power {formatNumber(teamPower)}`
 		elseif actOpen then `Cleared {actCleared} / {actTotal}  ·  Team power {formatNumber(teamPower)}`
@@ -1069,8 +1110,8 @@ render = function()
 	for number, tab in tabs do
 		local selected = number == selectedAct
 		local open = s ~= nil and StorylineConfig.isActUnlocked(s, number)
-		tab.BackgroundColor3 = if selected then C.Lacquer else C.ParchmentDeep
-		tab.TextColor3 = if selected then C.GoldPale elseif open then C.Ink else C.InkSoft
+		tab.BackgroundColor3 = if selected then C.Selected else C.Surface
+		tab.TextColor3 = if selected then C.Cyan elseif open then C.Text else C.Muted
 	end
 	revealSelectedAct()
 	for header, actNumber in episodeHeaders do
@@ -1088,29 +1129,29 @@ render = function()
 			local open = StorylineConfig.isHardStageUnlocked(s, index)
 			local needed = StorylineConfig.hardRecommendedPower(index)
 			row.button.Text = if cleared then "Replay" elseif open then "Challenge" else "Locked"
-			row.button.BackgroundColor3 = if cleared then C.Lacquer elseif open then C.Seal else C.ParchmentShade
-			row.button.TextColor3 = if open then C.Cream else C.InkSoft
+			row.button.BackgroundColor3 = if cleared then C.Surface elseif open then C.Selected else C.Recessed
+			row.button.TextColor3 = if open then C.Text else C.Muted
 			row.button.AutoButtonColor = open and not busy
 			row.status.Text = if cleared
 				then "Hard cleared"
 				elseif index > highest then "Clear it on Normal first"
 				else `Hard clear: {rewardText(StorylineConfig.hardRewards(index))}`
-			row.status.TextColor3 = if cleared then C.Jade else C.Seal
+			row.status.TextColor3 = if cleared then C.Cyan else C.Warning
 			row.power.Text = `{stage.boss.name} · Hard power {formatNumber(needed)}{row.weakness}`
-			row.power.TextColor3 = if open and not cleared and teamPower < needed then C.Seal else C.InkSoft
+			row.power.TextColor3 = if open and not cleared and teamPower < needed then C.Warning else C.Muted
 			continue
 		end
 		row.power.Text = row.normalPower
 		local cleared = index <= highest
 		local open = s ~= nil and StorylineConfig.isStageUnlocked(s, index)
 		row.button.Text = if cleared then "Replay" elseif open then "Challenge" else "Locked"
-		row.button.BackgroundColor3 = if cleared then C.Lacquer elseif open then C.Seal else C.ParchmentShade
-		row.button.TextColor3 = if open then C.Cream else C.InkSoft
+		row.button.BackgroundColor3 = if cleared then C.Surface elseif open then C.Selected else C.Recessed
+		row.button.TextColor3 = if open then C.Text else C.Muted
 		row.button.AutoButtonColor = open and not busy
 		row.status.Text = if cleared then "Cleared" else `First clear: {rewardText(stage.rewards)}`
-		row.status.TextColor3 = if cleared then C.Jade else C.Seal
+		row.status.TextColor3 = if cleared then C.Cyan else C.Warning
 		local weak = open and not cleared and teamPower < StorylineConfig.recommendedPower(index)
-		row.power.TextColor3 = if weak then C.Seal else C.InkSoft
+		row.power.TextColor3 = if weak then C.Warning else C.Muted
 	end
 end
 
@@ -1438,6 +1479,7 @@ PhoneSheet.attach({
 	measure = measureStoryline,
 	scale = panelScale,
 	title = "Storyline",
+	style = "webtoon",
 	hide = closeButton,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
