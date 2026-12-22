@@ -119,7 +119,7 @@ local function page(name: string, title: string, tag: string, contentHeight: num
 	limit.MaxSize = Vector2.new(520, headerHeight + contentHeight)
 	limit.Parent = root
 
-	label(root, tag, {
+	local tagLabel = label(root, tag, {
 		Name = "Tag",
 		Position = UDim2.fromOffset(14, 8),
 		Size = UDim2.new(1, -124, 0, 20),
@@ -147,7 +147,7 @@ local function page(name: string, title: string, tag: string, contentHeight: num
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.Parent = root
-	return shade, root, scroll, back
+	return shade, root, scroll, back, tagLabel
 end
 
 local function route(
@@ -225,7 +225,7 @@ end
 player:GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE):Connect(renderAgenda)
 renderAgenda()
 
-local shade, climb, board, closeButton = page("Climb", "Weekly Climb", "TOWER SYSTEM", 474, 104)
+local shade, climb, board, closeButton, climbTag = page("Climb", "Weekly Climb", "THE TOWER", 474, 104)
 InfoTip.attach(climb, "Tower", UDim2.new(1, -56, 0, 80))
 local subtitle = label(climb, "", {
 	Name = "Notice",
@@ -235,11 +235,11 @@ local subtitle = label(climb, "", {
 	TextWrapped = true,
 })
 
-local function strip(name: string, y: number, height: number): Frame
+local function strip(name: string, y: number, height: number, borderColor: Color3?): Frame
 	local panel = WebtoonPanel.frame(board, {
 		name = name,
 		surface = "dark" :: WebtoonPanel.Surface,
-		borderColor = Colors.Gutter,
+		borderColor = borderColor or Colors.Gutter,
 		position = UDim2.fromOffset(10, y),
 		size = UDim2.new(1, -20, 0, height),
 	})
@@ -263,19 +263,28 @@ local function row(index: number, caption: string): TextLabel
 	})
 end
 
-local floorValue = row(1, "Floor this week")
+local floorValue = row(1, "Floors cleared")
 local powerValue = row(2, "Next enemy power")
 local rewardValue = row(3, "Next reward")
 local cooldownValue = row(4, "Next attempt")
 local resetValue = row(5, "Week resets in")
 floorValue.TextColor3 = Colors.SystemCyan
 
-local trialStrip = strip("Trial", 240, 83)
+local TRIAL_ACCENTS: { [string]: Color3 } = {
+	iron = Colors.BorderLight,
+	frenzy = Colors.ImpactBright,
+	tide = Colors.SystemCyan,
+	gale = Colors.CaptionAccent,
+}
+
+local trialStrip = strip("Trial", 240, 83, Colors.SystemCyan)
+local trialBorder = trialStrip:FindFirstChildWhichIsA("UIStroke")
 local trialName = label(trialStrip, "", {
 	Name = "TrialName",
 	Position = UDim2.fromOffset(10, 4),
 	Size = UDim2.new(1, -20, 0, 22),
-	TextColor3 = GOLD,
+	FontFace = Faces.Heading,
+	TextSize = TextSize.Speaker,
 })
 local trialText = label(trialStrip, "", {
 	Name = "TrialText",
@@ -369,7 +378,7 @@ local function render()
 		floorValue.Text = "..."
 		powerValue.Text = "..."
 		rewardValue.Text = "..."
-		trialName.Text = "This week's trial"
+		trialName.Text = "Weekly trial"
 		trialText.Text = "..."
 		sweepButton.Visible = false
 		renderClock()
@@ -385,7 +394,12 @@ local function render()
 		sweepButton.Text = `Swift Ascent to {sweepFloor}`
 	end
 	local trial = TowerConfig.weekTrial(s.weekId)
-	trialName.Text = `This week's trial: {trial.name}`
+	local accent = TRIAL_ACCENTS[trial.id] or Colors.SystemCyan
+	climbTag.TextColor3 = accent
+	if trialBorder then
+		trialBorder.Color = accent
+	end
+	trialName.Text = `Trial · {trial.name}`
 	trialText.Text = trial.text
 	local nextFloor = s.nextFloor
 	if nextFloor then
@@ -401,7 +415,7 @@ local function render()
 end
 
 local function showSubtitle()
-	subtitle.Text = "Progress resets every Monday."
+	subtitle.Text = "Resets Monday at 00:00 UTC."
 	subtitle.TextColor3 = DIM
 end
 
