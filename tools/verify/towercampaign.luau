@@ -1684,6 +1684,173 @@ do
 		end
 	end
 
+	local layoutStart = assert(string.find(uiSrc, "local function layoutStageCard", 1, true))
+	local layoutEnd = assert(string.find(uiSrc, "-- Rendering", layoutStart, true))
+	local phone = true
+	local legacyRow = { frame = {}, button = {}, title = {}, status = {}, power = {} }
+	local layout = {
+		panel = {},
+		body = {},
+		seal = {},
+		actTitle = {},
+		progressLabel = {},
+		headerRule = {},
+		campaignBar = {},
+		tabBar = {},
+		worldBar = {},
+		modeButton = {},
+		list = {},
+		towerList = {},
+		notice = {},
+		worldHeader = { root = {} },
+		towerStarObjectives = {},
+		rows = { legacyRow },
+		towerRows = cards,
+		Viewport = {
+			TOUCH_MIN = 44,
+			GAP_MIN = 8,
+			isPhone = function()
+				return phone
+			end,
+		},
+	}
+	local measure = luau.load(
+		assert(string.match(uiSrc, "local PANEL_SIZE = [^\n]+"))
+			.. "\n"
+			.. assert(string.match(uiSrc, "local MODE_WIDTH = [^\n]+"))
+			.. "\n"
+			.. assert(string.match(uiSrc, "local NARROW_CARD_HEIGHT = [^\n]+"))
+			.. "\n"
+			.. assert(string.match(uiSrc, "local NARROW_ACTION_Y = [^\n]+"))
+			.. "\n"
+			.. assert(string.match(uiSrc, "local TOWER_RULE_HEIGHT = [^\n]+"))
+			.. "\nlocal narrowStoryline = false\n"
+			.. string.sub(uiSrc, layoutStart, layoutEnd - 1)
+			.. "\nreturn measureStoryline",
+		{ debugName = "Storyline safe geometry", environment = makeBaseEnv(layout) }
+	)()
+	for _, fixture in
+		{
+			{ screen = roblox.Vector2.new(390, 844), safe = roblox.Vector2.new(366, 788) },
+			{ screen = roblox.Vector2.new(320, 568), safe = roblox.Vector2.new(320, 526) },
+		}
+	do
+		-- PhoneSheet subtracts its margin on both axes, plus the header and footer from the height.
+		local room = fixture.safe - roblox.Vector2.new(16, 88)
+		local size = measure(room)
+		equal(size.X, room.X, "portrait panel follows the safe width with sheet margins")
+		check(
+			size.X < fixture.screen.X and size.Y <= room.Y,
+			"portrait uses the inner act list as its vertical scroller"
+		)
+		local bodyHeight = size.Y + layout.body.Size.Y.Offset
+		local listTop = layout.towerList.Position.Y.Offset
+		local listHeight = bodyHeight + layout.towerList.Size.Y.Offset
+		local listBottom = listTop + listHeight
+		local campaignBottom = layout.campaignBar.Position.Y.Offset + layout.campaignBar.Size.Y.Offset
+		for _, bar in { layout.tabBar, layout.worldBar } do
+			check(
+				bar.Position.Y.Offset >= campaignBottom + 8 and bar.Size.Y.Offset >= 44,
+				"campaign pickers clear each other"
+			)
+			check(bar.Position.Y.Offset + bar.Size.Y.Offset < listTop, "tabs clear the inner scroll")
+		end
+		check(listHeight >= 96, "inner act list has room to scroll")
+		check(listBottom <= bodyHeight + layout.notice.Position.Y.Offset, "act list clears its notices")
+		equal(layout.modeButton.Size.Y.Offset, 44, "legacy difficulty remains tappable")
+		for _, row in { legacyRow, cards.world_boxer_6, cards.world_sololeveling_1 } do
+			local cardWidth = size.X + layout.body.Size.X.Offset + layout.towerList.Size.X.Offset - 8
+			local button = row.button
+			local left = cardWidth + button.Position.X.Offset
+			local top = button.Position.Y.Offset - button.Size.Y.Offset / 2
+			check(left >= 0 and left + button.Size.X.Offset <= cardWidth, "portrait Challenge fits the card width")
+			equal(button.Size.Y.Offset, 44, "portrait Challenge keeps its touch height")
+			check(row.status.Position.Y.Offset + row.status.Size.Y.Offset <= top, "rewards clear the action")
+			check(top + button.Size.Y.Offset < row.frame.Size.Y.Offset, "last action fits the scrollable row")
+			if row.rule then
+				check(row.rule.Position.Y.Offset > top + button.Size.Y.Offset, "rule preview clears the action")
+			end
+		end
+	end
+	local landscape = measure(roblox.Vector2.new(734, 281))
+	equal(landscape, roblox.Vector2.new(600, 640), "wide phone restores the landscape design size")
+	equal(cards.world_boxer_6.rule.Position.Y.Offset, 78, "landscape restores existing World Rule layout")
+	equal(legacyRow.button.Size.Y.Offset, 44, "landscape legacy Challenge keeps its touch height")
+	phone = false
+	equal(measure(roblox.Vector2.new(1024, 768)), roblox.Vector2.new(600, 640), "desktop design size is preserved")
+	equal(cards.world_boxer_6.button.Size.Y.Offset, 38, "desktop retains its prior Challenge dimensions")
+
+	local actTabsStart = assert(string.find(uiSrc, "local TAB_GAP = ", 1, true))
+	local actTabsEnd = assert(string.find(uiSrc, "tabBar:GetPropertyChangedSignal", actTabsStart, true))
+	local actStrip = {}
+	local actTabs = { {}, {}, {} }
+	local fitAct = luau.load(string.sub(uiSrc, actTabsStart, actTabsEnd - 1) .. [[
+		return function(act, width)
+			selectedAct = act
+			tabBar.AbsoluteSize = Vector2.new(width, 44)
+			fitTabs()
+		end
+	]], {
+		debugName = "Storyline legacy act tab visibility",
+		environment = makeBaseEnv({ tabBar = actStrip, tabs = actTabs, panelScale = { Scale = 1 } }),
+	})()
+	phone = true
+	local narrowSize = measure(roblox.Vector2.new(304, 438))
+	local narrowTabWidth = narrowSize.X + layout.body.Size.X.Offset + layout.tabBar.Size.X.Offset
+	for _, act in { 2, 3 } do
+		fitAct(act, narrowTabWidth)
+		equal(
+			actStrip.CanvasPosition.X,
+			(act - 1) * (actTabs[act].Size.X.Offset + 8),
+			"one-tab strip shows the selected act"
+		)
+		equal(actTabs[act].Size.X.Offset, narrowTabWidth, "320px portrait fits one complete act tab")
+	end
+	fitAct(3, 260)
+	equal(
+		actStrip.CanvasPosition.X,
+		actTabs[3].Size.X.Offset + 8,
+		"wider legacy strip keeps the preceding tab as context"
+	)
+
+	local worldStart = assert(string.find(uiSrc, "local lastWorldInView", 1, true))
+	local worldEnd = assert(string.find(uiSrc, "worldBar:GetPropertyChangedSignal", worldStart, true))
+	local worldStrip = {
+		Visible = true,
+		AbsoluteSize = roblox.Vector2.new(256, 44),
+		CanvasPosition = roblox.Vector2.zero,
+	}
+	local fitWorld = luau.load(
+		string.match(uiSrc, "local TAB_GAP = [^\n]+")
+			.. "\n"
+			.. string.match(uiSrc, "local WORLD_TAB_WIDTH = [^\n]+")
+			.. "\n"
+			.. string.sub(uiSrc, worldStart, worldEnd - 1)
+			.. [[
+			return function(world, narrow)
+				selectedWorld = world
+				narrowStoryline = narrow
+				revealSelectedWorld()
+			end
+		]],
+		{
+			debugName = "Storyline Manhwa world tab visibility",
+			environment = makeBaseEnv({ worldBar = worldStrip, TowerCampaignConfig = TowerCampaign }),
+		}
+	)()
+	fitWorld(7, true)
+	equal(worldStrip.CanvasPosition.X, 380, "narrow World strip reveals the last world without overscroll")
+	fitWorld(2, true)
+	equal(worldStrip.CanvasPosition.X, 92, "selecting an earlier world reveals it")
+	worldStrip.CanvasPosition = roblox.Vector2.zero
+	fitWorld(2, true)
+	equal(worldStrip.CanvasPosition.X, 0, "same-world refresh preserves manual scrolling")
+	fitWorld(7, false)
+	equal(worldStrip.CanvasPosition.X, 0, "wide World strip retains its previous scrolling behavior")
+	worldStrip.AbsoluteSize = roblox.Vector2.new(302, 44)
+	fitWorld(7, true)
+	equal(worldStrip.CanvasPosition.X, 334, "390px notched portrait also reveals the last world")
+
 	local start = assert(string.find(uiSrc, "local function renderTower", 1, true))
 	local finish = assert(string.find(uiSrc, "render = function()", start, true))
 	local source = string.sub(uiSrc, start, finish - 1)

@@ -507,7 +507,10 @@ for _, phone in { true, false } do
 	local snapshot = { towerCampaign = historicalClear, teamPower = 100 }
 	render(snapshot)
 	check(not objectives.Visible and not best.Visible, "old sync hides star objectives and labels")
-	check(challenge.Position.Y.Scale == 0.5, "old sync centers the replay button")
+	check(
+		challenge.Position.Y.Scale == 0 and challenge.Position.Y.Offset == card.size.Y.Offset / 2,
+		"old sync centers the replay button in the controls area above the rule preview"
+	)
 	snapshot.towerCampaignBestStars = {}
 	render(snapshot)
 	check(objectives.Visible and best.Visible and best.Text == "Best 1/3 stars", "empty score map shows historic clear")
