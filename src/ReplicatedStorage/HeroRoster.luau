@@ -1837,6 +1837,10 @@ addAwakening("char_0008", "Eli Jang (Hostel)", rgb(144, 224, 174))
 addAwakening("char_0010", "Warren Chae (Manager's Disciple)", rgb(155, 232, 234), 5)
 addAwakening("char_0600", "Yu (Awakened)", rgb(132, 125, 238), 6)
 addAwakening("char_0004", "Daniel Park (Trained)", rgb(183, 218, 220), 6)
+addAwakening("char_0100", "Sung Jinwoo (Shadow Monarch)", rgb(168, 132, 255), 6)
+addAwakening("char_0300", "Kim Dokja (Demon King)", rgb(199, 181, 242), 6)
+addAwakening("char_0400", "Kayden Break (Awakened)", rgb(138, 227, 255), 6)
+addAwakening("char_0500", "Arthur Leywin (Aether Core)", rgb(225, 177, 255), 6)
 HeroRoster.Awakenings = table.freeze(awakenings)
 
 function HeroRoster.getAwakening(heroId: string): Awakening?

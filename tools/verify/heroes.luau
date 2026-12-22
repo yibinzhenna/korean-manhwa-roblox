@@ -59,6 +59,7 @@ local SummoningConfig = load(`{ROOT}/Shared/SummoningConfig`)
 local HeroPixelSprites = load(`{ROOT}/Shared/HeroPixelSprites`)
 local HeroSpriteAssets = load(`{ROOT}/HeroSpriteAssets`)
 local BattleConfig = load(`{ROOT}/BattleConfig`)
+local TowerCampaignConfig = load(`{ROOT}/Shared/TowerCampaignConfig`)
 
 local failures: { string } = {}
 local checks = 0
@@ -79,7 +80,7 @@ local LEGACY_IDS = {
 	"mei_lan", "ah_yu", "wuchen", "luo_jing", "qiao_ren",
 }
 local LAUNCH_SIZE = 56
-local AWAKENING_COUNT = 10
+local AWAKENING_COUNT = 14
 local POOLS = { Rare = 18, Epic = 21, Legendary = 10, Mythic = 7 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
@@ -162,9 +163,14 @@ local expectedAwakenings = {
 	char_0008 = { "Eli Jang (Hostel)", 4 },
 	char_0009 = { "Jay Hong (Systema)", 3 },
 	char_0010 = { "Warren Chae (Manager's Disciple)", 5 },
+	char_0100 = { "Sung Jinwoo (Shadow Monarch)", 6 },
 	char_0201 = { "John (Berserk)", 6 },
+	char_0300 = { "Kim Dokja (Demon King)", 6 },
+	char_0400 = { "Kayden Break (Awakened)", 6 },
+	char_0500 = { "Arthur Leywin (Aether Core)", 6 },
 	char_0600 = { "Yu (Awakened)", 6 },
 }
+local sixStarByMaterial: { [string]: boolean } = {}
 local awakeningCount = 0
 for baseId, expected in expectedAwakenings do
 	local path = assert(HeroRoster.getAwakening(baseId), `missing Awakening for {baseId}`)
@@ -176,6 +182,12 @@ for baseId, expected in expectedAwakenings do
 	equal(evolved.name, expected[1], `{baseId}: evolved name`)
 	equal(evolved.stars, expected[2], `{baseId}: evolved stars`)
 	equal(evolved.tier, TIER_BY_STARS[evolved.stars], `{baseId}: evolved tier`)
+	equal(path.materialId, HeroRoster.AWAKENING_MATERIAL_BY_SERIES[base.series], `{baseId}: series material`)
+	if evolved.stars == 6 then
+		equal(path.materialCost, 3, `{baseId}: six-star material cost`)
+		equal(path.shardCost, 30, `{baseId}: six-star shard cost`)
+		sixStarByMaterial[path.materialId] = true
+	end
 	equal(HeroRoster.getAwakening(evolved.id), nil, `{baseId}: no recursive Awakening`)
 	check(table.find(HeroRoster.Heroes, evolved) == nil, `{baseId}: evolved hero appears in the recruit list`)
 	equal(path.requirement, if baseId == "char_0005" then "legendTrialCleared" else nil, `{baseId}: requirement`)
@@ -188,6 +200,10 @@ for baseId in HeroRoster.Awakenings do
 	check(expectedAwakenings[baseId] ~= nil, `{baseId}: unexpected Awakening`)
 end
 equal(awakeningCount, AWAKENING_COUNT, "Awakening paths")
+for _, world in TowerCampaignConfig.Worlds do
+	local materialId = world.stages[6].firstClearRewards.awakeningMaterialId
+	check(materialId and sixStarByMaterial[materialId], `{world.id}: Act 6 pays for a six-star Awakening`)
+end
 check(not HeroRoster.canAwaken("char_0005", {}), "Legend requires its completed trial")
 check(not HeroRoster.canAwaken("char_0005", { legendTrialCleared = false }), "a failed trial does not unlock Legend")
 check(HeroRoster.canAwaken("char_0005", { legendTrialCleared = true }), "a cleared trial unlocks Legend")
