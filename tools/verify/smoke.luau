@@ -2206,6 +2206,13 @@ do
 				fail(where, `{name} opened {activePanel() or "Battle"}, expected {destination}`)
 			end
 			checkPanels(where, destination)
+			if destination == "Storyline" then
+				local storyline = findGui("StorylineUI")
+				local worlds = storyline and METHODS.FindFirstChild(storyline, "TowerCampaignList", true)
+				if not worlds or not isShown(worlds) then
+					fail(where, "Tower campaign route did not show Manhwa Worlds")
+				end
+			end
 			if destination == "Tower" then
 				press(climbBack)
 				checkPanels("weekly climb backs out to Battle", nil)
@@ -2244,7 +2251,10 @@ do
 						fireIfExists(
 							game:GetService("UserInputService"),
 							"InputBegan",
-							{ KeyCode = roblox.Enum.KeyCode.ButtonB, UserInputType = roblox.Enum.UserInputType.Gamepad1 },
+							{
+								KeyCode = roblox.Enum.KeyCode.ButtonB,
+								UserInputType = roblox.Enum.UserInputType.Gamepad1,
+							},
 							false
 						)
 					end)
@@ -2812,7 +2822,10 @@ do
 				fail(where, `NextEdictTimer did not surface countdown ({timerLabel.Text})`)
 			end
 			if not gBody or not string.find(gBody.Text, "First Standard 10", 1, true) then
-				fail(where, `GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`)
+				fail(
+					where,
+					`GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`
+				)
 			end
 			if not string.find(pityCount.Text, "4 / 50", 1, true) then
 				fail(where, `Standard pity mismatch ({pityCount.Text})`)
