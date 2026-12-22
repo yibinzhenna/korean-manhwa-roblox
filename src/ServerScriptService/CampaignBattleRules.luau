@@ -3,21 +3,25 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 
-export type RuleId = "boxer_ring_tempo" | "solo_shadow_wave"
+export type RuleId = "boxer_ring_tempo" | "lookism_crew_tag_in" | "solo_shadow_wave"
 
 local CampaignBattleRules = {}
 local BOXER_PRESSURE_DAMAGE_MULTIPLIER = 1.15
 local BOXER_RECOVERY_DAMAGE_MULTIPLIER = 1.15
+local CREW_TAG_IN_DAMAGE_MULTIPLIER = 1.15
 local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
-	if ruleId ~= "boxer_ring_tempo" and ruleId ~= "solo_shadow_wave" then
+	if ruleId ~= "boxer_ring_tempo" and ruleId ~= "lookism_crew_tag_in" and ruleId ~= "solo_shadow_wave" then
 		return
 	end
 
 	-- Campaign enemy construction puts the act boss in slot one, including Acts 1–5.
 	local boss = battle.byUid.e1
 	if not boss or boss.side ~= "enemy" or not boss.isBoss then
+		return
+	end
+	if ruleId == "lookism_crew_tag_in" and string.sub(boss.id, 1, 8) ~= "lookism_" then
 		return
 	end
 	local shadowEscorts: { [BattleConfig.Unit]: boolean } = {}
@@ -33,6 +37,19 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 	end
 
 	local hooks: BattleConfig.CombatHooks = battle.hooks or {}
+	local tagInRound: number? = nil
+	if ruleId == "lookism_crew_tag_in" then
+		local onWound = hooks.onWound
+		hooks.onWound = function(target, lost)
+			if onWound then
+				onWound(target, lost)
+			end
+			if target == boss and lost > 0 and boss.hp <= 0 and battle.round > 0 and not tagInRound then
+				-- Wait until the next round so every surviving crew member gets the same window.
+				tagInRound = battle.round + 1
+			end
+		end
+	end
 	local modifyDamage = hooks.modifyDamage
 	hooks.modifyDamage = function(actor, target, amount, isSkill)
 		if ruleId == "boxer_ring_tempo" and battle.round > 0 then
@@ -40,6 +57,17 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 				amount *= BOXER_PRESSURE_DAMAGE_MULTIPLIER
 			elseif battle.round % 2 == 0 and target == boss and actor.side == "ally" then
 				amount *= BOXER_RECOVERY_DAMAGE_MULTIPLIER
+			end
+		elseif ruleId == "lookism_crew_tag_in" then
+			if
+				battle.round == tagInRound
+				and actor.side == "enemy"
+				and actor.slot > 1
+				and not actor.isBoss
+				and actor.hp > 0
+				and target.side == "ally"
+			then
+				amount *= CREW_TAG_IN_DAMAGE_MULTIPLIER
 			end
 		elseif
 			ruleId == "solo_shadow_wave"
