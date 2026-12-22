@@ -98,14 +98,15 @@ for _, bond in bonds.SeriesBonds do
 		assert(active.tierCount == tier.count and active.bonus == tier.bonus, `{bond.key}: active tier`)
 		assert(active.nextCount == (nextTier and nextTier.count), `{bond.key}: next tier`)
 		for stat, bonus in tier.bonus do
-			assert(table.find(roster.STAT_ORDER, stat) and bonus > 0 and bonus <= 0.08, `{bond.key}: {stat} bonus`)
+			local cap = if bond.id == "series_solo_leveling" then 0.28 else 0.08
+			assert(table.find(roster.STAT_ORDER, stat) and bonus > 0 and bonus <= cap, `{bond.key}: {stat} bonus`)
 		end
 	end
 end
 for series in members do
 	assert(seenSeries[series], `Missing bond for {series}`)
 end
-assert(#bonds.getProgress({}) == #bonds.Bonds + #bonds.SeriesBonds, "Bonds popup row coverage")
+assert(#bonds.getProgress({}) == #bonds.Bonds + #bonds.SeriesBonds + 1, "Bonds popup row coverage")
 
 local boxer = "series_the_boxer"
 local yu, j = table.unpack(members["The Boxer"])
@@ -137,7 +138,10 @@ for _, stat in roster.STAT_ORDER do
 		expectedBase += raw
 		expectedTotal += boosted
 	end
-	assert(team.baseStats[stat] == expectedBase and team.stats[stat] == expectedTotal, `Incorrect team totals for {stat}`)
+	assert(
+		team.baseStats[stat] == expectedBase and team.stats[stat] == expectedTotal,
+		`Incorrect team totals for {stat}`
+	)
 end
 for _, stats in team.heroStats do
 	expectedCP += roster.computeCP(stats)
@@ -149,4 +153,49 @@ for _, bond in bonds.evaluate({ "ah_yu", "lin_mei", "mei_lan" }) do
 end
 assert(findBond(bonds.evaluate({ "ah_yu", "lin_mei", "mei_lan" }), "witness_and_keeper"), "Legacy sworn bond missing")
 
-print(`seriessynergy: {#bonds.SeriesBonds} series, reachable tiers, distinct forms, preview/team math and legacy bonds OK`)
+for _, entry in bonds.getProgress(roster.RIFT_STARTERS) do
+	if entry.bond.kind == "Faction" or entry.bond.kind == "Sworn" then
+		assert(entry.count == 0 and entry.activeTier == nil, `Crossover starters counted toward {entry.bond.id}`)
+	end
+end
+local legacy = computeTeam(roster.STARTERS)
+assert(legacy.cp == 9196, "Legacy starter CP changed")
+assert(legacy.multipliers.ATK == 1.12 and legacy.multipliers.DEF == 1.15 and legacy.multipliers.SPD == 1.10)
+assert(progress({ "lin_mei", "char_0306", "char_0505" }, "mount_hua_sword_pact").count == 1)
+assert(progress({ "lin_mei", "elder_yun", "char_0306" }, "mount_hua_sword_pact").activeTier.count == 2)
+assert(progress({ "lin_mei", "mei_lan", "char_0306" }, "witness_and_keeper").count == 2)
+assert(progress({ yu, awakened }, "swift_pursuit").count == 1, "An awakened alias duplicated its fighting style")
+assert(findBond(bonds.evaluate({ "char_0306", "char_0505" }), "celestial_arts"), "Cross-series fighting styles lost")
+
+local alliance = bonds.RiftAlliance.id
+assert(progress(roster.STARTERS, alliance).count == 0)
+assert(progress({ yu, awakened, j, "char_0100", "elder_shen", "unknown" }, alliance).count == 2)
+assert(not findBond(bonds.evaluate({ yu, awakened, j, "char_0100", "elder_shen" }), alliance))
+local mix = { "char_0100", "char_0101", yu, "char_0201", "elder_shen" }
+local lowerAlliance = assert(findBond(bonds.evaluate(mix), alliance))
+assert(lowerAlliance.count == 3 and lowerAlliance.tierCount == 3 and lowerAlliance.nextCount == 5)
+assert(lowerAlliance.bonus.DEF == 0.10 and lowerAlliance.bonus.ATK == nil)
+local higherAlliance = assert(findBond(bonds.evaluate(roster.RIFT_STARTERS), alliance))
+assert(higherAlliance.count == 5 and higherAlliance.tierCount == 5 and higherAlliance.nextCount == nil)
+assert(higherAlliance.bonus.ATK == 0.12 and higherAlliance.bonus.DEF == 0.10)
+local fourSeries = table.move(roster.RIFT_STARTERS, 1, 4, 1, {})
+table.insert(fourSeries, "elder_shen")
+local atFour = assert(findBond(bonds.evaluate(fourSeries), alliance))
+assert(atFour.count == 4 and atFour.tierCount == 3 and atFour.bonus == lowerAlliance.bonus)
+local fresh = computeTeam(roster.RIFT_STARTERS)
+assert(math.abs(fresh.multipliers.ATK - 1.22) < 1e-9 and fresh.multipliers.DEF == 1.10)
+assert(bonds.CAMPAIGN_STARTING_ENERGY == 15)
+
+local solo = "series_solo_leveling"
+local soloPair = assert(findBond(bonds.evaluate(mix), solo))
+assert(soloPair.tierCount == 2 and soloPair.bonus.ATK == 0.05 and soloPair.bonus.HP == 0.15)
+local sameSeries = { "char_0100", "char_0101", "char_0102", "char_0103" }
+local soloFour = assert(findBond(bonds.evaluate(sameSeries), solo))
+assert(
+	soloFour.tierCount == 4 and soloFour.bonus.ATK == 0.28 and soloFour.bonus.HP == 0.20 and soloFour.bonus.DEF == 0.05
+)
+assert(progress(sameSeries, alliance).count == 1, "Mono-series allies do not gain Rift Alliance")
+
+print(
+	`seriessynergy: {#bonds.SeriesBonds} series, Rift Alliance tiers, distinct forms, preview/team math and legacy bonds OK`
+)

@@ -827,7 +827,12 @@ do
 	for _, fixture in
 		{
 			{ roster = rootFake.HeroRoster.STARTERS, levels = { 61, 63, 65 } },
-			{ roster = { "char_0100", "char_0101", "char_0600", "char_0201", "elder_shen" }, levels = { 57, 58, 60 } },
+			{
+				roster = { "char_0100", "char_0101", "char_0600", "char_0201", "elder_shen" },
+				levels = { 57, 58, 60 },
+				-- The legacy faction mix won 47/64 at level 57. Removing it without series compensation won 3/64.
+				minimumWins = { 47, 64, 64 },
+			},
 		}
 	do
 		local roster = fixture.roster
@@ -845,6 +850,9 @@ do
 			local wins, quickWins, intactWins, timeouts, waveWins =
 				simulate("world_sololeveling_6", level, "solo_shadow_wave", 64, lineup, heroLevels)
 			check(wins >= baselineWins - 3, "Shadow Wave preserves late-campaign clear rates")
+			if fixture.minimumWins then
+				check(wins >= fixture.minimumWins[index], "Series bonds preserve the mixed Shadow Wave clear rates")
+			end
 			if baselineWins >= 61 then
 				check(timeouts <= baselineTimeouts, "Shadow Wave adds no timeout to a reliable lineup")
 			end
