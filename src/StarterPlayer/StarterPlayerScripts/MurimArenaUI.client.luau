@@ -53,16 +53,8 @@ local function hex(value: string): Color3
 end
 
 local C = {
-	FloorA = UITheme.Colors.StoneLight,
-	FloorB = UITheme.Colors.StoneDark,
-	Grout = UITheme.Colors.StoneGrout,
 	Step = hex("#A48B66"),
-	Wall = hex("#5B1812"),
-	WallDark = hex("#3E120E"),
-	Shoji = hex("#F1E3C3"),
-	Lattice = hex("#6B3A22"),
 	Parchment = UITheme.Colors.Parchment,
-	ParchmentDeep = UITheme.Colors.ParchmentDeep,
 	Espresso = UITheme.Colors.Lacquer,
 	Trim = UITheme.Colors.GoldMuted,
 	Crimson = UITheme.Colors.CinnabarBright,
@@ -80,6 +72,16 @@ local C = {
 	Wood = hex("#6B4A2E"),
 	Crit = hex("#FFD44D"),
 	Heal = hex("#8FE0A4"),
+}
+
+local HUD = {
+	Paper = hex("#ECF7FF"),
+	Light = hex("#D5EAF9"),
+	Track = hex("#A9CCE8"),
+	Border = hex("#5689B5"),
+	Ink = hex("#152F4C"),
+	Action = hex("#185984"),
+	Active = hex("#67D7FF"),
 }
 
 local FACTIONS: { [string]: { robe: Color3, trim: Color3 } } = {
@@ -257,7 +259,7 @@ local gui: ScreenGui = make("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 })
 
-local root = frame(gui, UDim2.fromScale(1, 1), UDim2.new(), C.FloorA)
+local root = frame(gui, UDim2.fromScale(1, 1), UDim2.new(), HUD.Track)
 root.Name = "Root"
 local rootScale: UIScale = make("UIScale", {}, root)
 
@@ -272,43 +274,12 @@ local function rescale()
 	root.Size = UDim2.fromOffset(viewport.X / scale, viewport.Y / scale)
 end
 
--- Courtyard backdrop --------------------------------------------------------------------------------
+-- Arena backdrop ------------------------------------------------------------------------------------
 
 local WALL_HEIGHT = 0.36
 local NAV_HEIGHT = 118
 
-local BANNERS = {
-	{ x = 0.25, color = FACTIONS.jade.robe, glyph = "武" },
-	{ x = 0.75, color = FACTIONS.azure.robe, glyph = "義" },
-	{ x = 0.17, color = hex("#B8873A"), glyph = "龍" },
-	{ x = 0.83, color = FACTIONS.crimson.robe, glyph = "劍" },
-}
-
-local function buildBanner(parent: Instance, spec: { x: number, color: Color3, glyph: string })
-	local banner = frame(parent, UDim2.fromOffset(46, 150), UDim2.new(spec.x, -23, 0, 20), spec.color, 3)
-	banner.Name = "Banner"
-	banner.ClipsDescendants = true
-	stroke(banner, C.Trim, 1.5)
-	local notch = frame(banner, UDim2.fromOffset(32, 32), UDim2.new(0.5, -16, 1, -14), C.Wall, 4)
-	notch.Rotation = 45
-	local seal = frame(banner, UDim2.fromOffset(40, 40), UDim2.new(0.5, -20, 0, 20), C.Cream, 4)
-	round(seal)
-	local glyph =
-		label(seal, spec.glyph, UDim2.fromScale(1, 1), UDim2.new(), TextSize.HanziMin, C.Espresso, TITLE_FONT, 5)
-	UITheme.applyHanzi(glyph, TextSize.HanziMin, true)
-	local rod = frame(parent, UDim2.fromOffset(60, 6), UDim2.new(spec.x, -30, 0, 17), C.Trim, 4)
-	round(rod, 3)
-end
-
 local scenery = ArenaScenery.build(root, WALL_HEIGHT)
-do
-	local hall = root:FindFirstChild("PalaceWall") :: Frame
-	local banners = frame(hall, UDim2.fromScale(1, 1), UDim2.new(), nil, 7)
-	banners.Name = "Banners"
-	for _, spec in BANNERS do
-		buildBanner(banners, spec)
-	end
-end
 
 local field = frame(root, UDim2.new(1, 0, 1 - WALL_HEIGHT - 0.02, -NAV_HEIGHT), UDim2.fromScale(0, WALL_HEIGHT + 0.02))
 field.Name = "Field"
@@ -482,6 +453,7 @@ type UnitView = {
 	hpFill: Frame,
 	-- Inner Energy (內力) meter; only heroes with a signature technique have one.
 	energyFill: Frame?,
+	energyShare: number?,
 	-- Bosses: true while gathering force (the telegraph is up).
 	charging: boolean,
 	home: UDim2,
@@ -521,7 +493,15 @@ local function setEnergy(view: UnitView, ratio: unknown)
 		return
 	end
 	local share = math.clamp(ratio, 0, 1)
-	tween(fill, 0.2, { Size = UDim2.fromScale(share, 1) })
+	if view.energyShare ~= share then
+		view.energyShare = share
+		local size = UDim2.fromScale(share, 1)
+		if WebtoonPanel.isReducedMotion() then
+			fill.Size = size
+		elseif fill.Size ~= size then
+			tween(fill, 0.2, { Size = size })
+		end
+	end
 	if not view.charging then
 		fill.BackgroundColor3 = if share >= 1 then UITheme.Colors.Gold else C.Jade
 	end
@@ -556,12 +536,7 @@ local function spawnUnit(snapshot: UnitSnapshot)
 	if snapshot.isBoss then
 		local aura = frame(container, UDim2.fromOffset(96, 26), UDim2.new(0.5, -48, 1, -22))
 		round(aura)
-		local ring = stroke(aura, C.Trim, 2, 0.3)
-		TweenService:Create(
-			ring,
-			TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-			{ Transparency = 0.8 }
-		):Play()
+		stroke(aura, HUD.Active, 2, 0.4)
 	end
 
 	local figure = buildFigure(container, {
@@ -631,19 +606,10 @@ local playerBadge = frame(root, UDim2.fromOffset(280, 92), UDim2.fromOffset(BADG
 playerBadge.Name = "PlayerBadge"
 playerBadge.ZIndex = 30
 do
-	-- Carved wooden name-board: dark rosewood, brass edge, an incised inner line and two brass nails.
-	local board = frame(playerBadge, UDim2.new(1, 14, 1, 14), UDim2.fromOffset(-8, -6), Color3.new(1, 1, 1), 30)
+	local board = frame(playerBadge, UDim2.new(1, 14, 1, 14), UDim2.fromOffset(-8, -6), HUD.Light, 30)
 	board.Name = "NameBoard"
-	round(board, 8)
-	stroke(board, C.Trim, 2)
-	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(hex("#5A2F1E"), hex("#34180F")) }, board)
-	local groove = frame(board, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), nil, 30)
-	round(groove, 5)
-	stroke(groove, C.Espresso, 1.5, 0.3)
-	for _, x in { 0, 1 } do
-		local nail = frame(board, UDim2.fromOffset(6, 6), UDim2.new(x, if x == 0 then 9 else -15, 1, -15), C.Trim, 31)
-		round(nail)
-	end
+	WebtoonPanel.dress(board, { surface = "paper", borderColor = HUD.Border })
+	board.BackgroundColor3 = HUD.Light
 end
 
 -- HUD chrome is drawn in arena units; on a phone each piece carries the inverse of the arena scale so its
@@ -654,13 +620,13 @@ local function chrome(piece: GuiObject)
 end
 chrome(playerBadge)
 
-local avatarRing = frame(playerBadge, UDim2.fromOffset(64, 64), UDim2.new(), C.Espresso, 31)
+local avatarRing = frame(playerBadge, UDim2.fromOffset(64, 64), UDim2.new(), HUD.Ink, 31)
 round(avatarRing)
-stroke(avatarRing, C.Jade, 4)
+stroke(avatarRing, HUD.Border, 3)
 do
 	local rim = frame(avatarRing, UDim2.new(1, 12, 1, 12), UDim2.fromOffset(-6, -6), nil, 31)
 	round(rim)
-	stroke(rim, hex("#BFEBD3"), 1.5, 0.25)
+	stroke(rim, HUD.Paper, 1.5, 0.25)
 end
 local avatar: ImageLabel = make("ImageLabel", {
 	Size = UDim2.new(1, -6, 1, -6),
@@ -684,57 +650,30 @@ local nameLabel = label(
 	UDim2.fromOffset(220, 24),
 	UDim2.fromOffset(74, 0),
 	TextSize.PlayerName,
-	C.Cream,
-	BOLD_FONT,
+	HUD.Ink,
+	UITheme.Webtoon.Faces.Action,
 	31
 )
 nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-outline(nameLabel)
 
-local cpBar = frame(playerBadge, UDim2.fromOffset(190, 30), UDim2.fromOffset(74, 28), C.Crimson, 31)
+local cpBar = frame(playerBadge, UDim2.fromOffset(190, 30), UDim2.fromOffset(74, 28), HUD.Action, 31)
 round(cpBar)
-stroke(cpBar, C.Trim, 1.5)
-local cpSeal = frame(cpBar, UDim2.fromOffset(36, 36), UDim2.new(0, -6, 0.5, -18), C.Espresso, 32)
+stroke(cpBar, HUD.Border, 1.5)
+local cpSeal = frame(cpBar, UDim2.fromOffset(36, 36), UDim2.new(0, -6, 0.5, -18), HUD.Ink, 32)
 round(cpSeal)
-stroke(cpSeal, C.Trim, 1.5)
-label(cpSeal, "CP", UDim2.fromScale(1, 1), UDim2.new(), 15, C.Trim, BOLD_FONT, 33)
+stroke(cpSeal, HUD.Border, 1.5)
+label(cpSeal, "CP", UDim2.fromScale(1, 1), UDim2.new(), 15, HUD.Paper, UITheme.Webtoon.Faces.Caption, 33)
 local cpValue =
-	label(cpBar, "0", UDim2.new(1, -36, 1, 0), UDim2.fromOffset(32, 0), TextSize.CP, C.Cream, NUMBER_FONT, 32)
-outline(cpValue)
+	label(cpBar, "0", UDim2.new(1, -36, 1, 0), UDim2.fromOffset(32, 0), TextSize.CP, HUD.Paper, NUMBER_FONT, 32)
 
-local ribbon = frame(playerBadge, UDim2.fromOffset(264, 26), UDim2.fromOffset(4, 70), C.Parchment, 31)
+local ribbon = frame(playerBadge, UDim2.fromOffset(264, 26), UDim2.fromOffset(4, 70), HUD.Paper, 31)
 ribbon.Name = "Ribbon"
 round(ribbon, 4)
-stroke(ribbon, C.Espresso, 1.5)
-local ribbonText = label(
-	ribbon,
-	"Lv 1 · Wandering Blade",
-	UDim2.fromScale(1, 1),
-	UDim2.new(),
-	TextSize.LevelLine,
-	C.Espresso,
-	BOLD_FONT,
-	32
-)
-local xpTrack = frame(ribbon, UDim2.new(1, -8, 0, 2), UDim2.new(0, 4, 1, -3), C.ParchmentDeep, 32)
-local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), C.Jade, 33)
-
-local RANK_TITLES = {
-	{ level = 20, title = "Murim Overlord" },
-	{ level = 15, title = "Martial Lord" },
-	{ level = 10, title = "Sect Champion" },
-	{ level = 5, title = "Sworn Blade" },
-	{ level = 1, title = "Wandering Blade" },
-}
-
-local function rankTitle(level: number): string
-	for _, rank in RANK_TITLES do
-		if level >= rank.level then
-			return rank.title
-		end
-	end
-	return RANK_TITLES[#RANK_TITLES].title
-end
+stroke(ribbon, HUD.Border, 1.5)
+local ribbonText =
+	label(ribbon, "Level 1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.LevelLine, HUD.Ink, BOLD_FONT, 32)
+local xpTrack = frame(ribbon, UDim2.new(1, -8, 0, 2), UDim2.new(0, 4, 1, -3), HUD.Track, 32)
+local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Action, 33)
 
 -- Currency pills
 
@@ -776,23 +715,13 @@ local function ironIcon(parent: Instance, z: number)
 end
 
 local function currencyPill(order: number, icon: (Instance, number) -> ()): TextLabel
-	local pill = frame(wallet, UDim2.fromOffset(132, 36), UDim2.new(), C.Espresso, 31)
+	local pill = frame(wallet, UDim2.fromOffset(132, 36), UDim2.new(), HUD.Paper, 31)
 	pill.LayoutOrder = order
 	table.insert(walletPills, pill)
-	pill.BackgroundColor3 = Color3.new(1, 1, 1)
-	round(pill, 8)
-	stroke(pill, C.Trim, 2)
-	-- Black lacquer with a wet highlight along the top edge.
-	make("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, hex("#5C3A30")),
-			ColorSequenceKeypoint.new(0.22, hex("#2A1512")),
-			ColorSequenceKeypoint.new(1, hex("#160B0A")),
-		}),
-	}, pill)
+	WebtoonPanel.dress(pill, { surface = "paper", borderColor = HUD.Border })
+	pill.BackgroundColor3 = HUD.Paper
 	icon(pill, 32)
-	local value = label(pill, "0", UDim2.new(1, -26, 1, 0), UDim2.fromOffset(20, 0), 18, C.Cream, NUMBER_FONT, 32)
+	local value = label(pill, "0", UDim2.new(1, -26, 1, 0), UDim2.fromOffset(20, 0), 18, HUD.Ink, NUMBER_FONT, 32)
 	value.Name = "Value"
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	value.TextScaled = true
@@ -825,72 +754,53 @@ local vsHeader: CanvasGroup = make("CanvasGroup", {
 	ZIndex = 31,
 }, stagePanel)
 
-local plaque = frame(idleHeader, UDim2.fromOffset(240, 40), UDim2.new(0.5, -120, 0, 2), C.Crimson, 2)
-round(plaque, 6)
-stroke(plaque, C.Trim, 2)
-make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), hex("#B8B8B8")) }, plaque)
-do
-	local rod = frame(idleHeader, UDim2.fromOffset(264, 6), UDim2.new(0.5, -132, 0, 0), C.Trim, 3)
-	round(rod, 3)
-	stroke(rod, C.Espresso, 1)
-	for _, side in { -1, 1 } do
-		local cord = frame(idleHeader, UDim2.fromOffset(2, 26), UDim2.new(0.5, side * 126 - 1, 0, 6), C.Trim, 3)
-		cord.Name = "Cord"
-		local knot = frame(idleHeader, UDim2.fromOffset(10, 10), UDim2.new(0.5, side * 126 - 5, 0, 30), C.Crimson, 3)
-		knot.Rotation = 45
-		stroke(knot, C.Trim, 1)
-		local tassel = frame(idleHeader, UDim2.fromOffset(6, 20), UDim2.new(0.5, side * 126 - 3, 0, 40), C.Crimson, 3)
-		make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0, 0.6) }, tassel)
-	end
-end
-local stageTitle =
-	label(plaque, "Stage 1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.StageTitle, C.Cream, TITLE_FONT, 3)
-outline(stageTitle)
+local stageCard = frame(idleHeader, UDim2.fromOffset(240, 40), UDim2.new(0.5, -120, 0, 2), HUD.Paper, 2)
+stageCard.Name = "StageCard"
+WebtoonPanel.dress(stageCard, { surface = "paper", borderColor = HUD.Border })
+stageCard.BackgroundColor3 = HUD.Paper
+local stageTitle = label(
+	stageCard,
+	"Stage 1",
+	UDim2.fromScale(1, 1),
+	UDim2.new(),
+	TextSize.StageTitle,
+	HUD.Ink,
+	UITheme.Webtoon.Faces.Heading,
+	3
+)
 
 -- Pieces of the idle header a phone drops to keep the banner short.
 local stageExtras: { GuiObject } = {}
 local function stageNode(x: number): TextLabel
-	local node = frame(idleHeader, UDim2.fromOffset(30, 30), UDim2.new(0.5, x - 15, 0, 46), C.Espresso, 3)
+	local node = frame(idleHeader, UDim2.fromOffset(30, 30), UDim2.new(0.5, x - 15, 0, 46), HUD.Light, 3)
 	table.insert(stageExtras, node)
 	round(node)
-	stroke(node, C.Trim, 1.5)
-	return label(node, "1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, C.Cream, NUMBER_FONT, 4)
+	stroke(node, HUD.Border, 1.5)
+	return label(node, "1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, NUMBER_FONT, 4)
 end
 
-local progressTrack = frame(idleHeader, UDim2.fromOffset(250, 10), UDim2.new(0.5, -125, 0, 56), C.Espresso, 2)
+local progressTrack = frame(idleHeader, UDim2.fromOffset(250, 10), UDim2.new(0.5, -125, 0, 56), HUD.Ink, 2)
 table.insert(stageExtras, progressTrack)
 round(progressTrack)
-stroke(progressTrack, C.Trim, 1)
-local progressFill = frame(progressTrack, UDim2.fromScale(0, 1), UDim2.new(), C.Coin, 3)
+stroke(progressTrack, HUD.Border, 1)
+local progressFill = frame(progressTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 3)
 round(progressFill)
 local stageFrom = stageNode(-140)
 local stageTo = stageNode(140)
 
-local waveBar = frame(idleHeader, UDim2.fromOffset(238, 26), UDim2.new(0.5, -170, 0, 84), C.BarBack, 2)
-waveBar.BackgroundColor3 = C.Ink
+local waveBar = frame(idleHeader, UDim2.fromOffset(238, 26), UDim2.new(0.5, -170, 0, 84), HUD.Ink, 2)
 round(waveBar, 13)
--- A brush stroke: loaded with ink where the brush lands, dry and broken where it lifts.
-local BRUSH = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.05),
-	NumberSequenceKeypoint.new(0.72, 0.1),
-	NumberSequenceKeypoint.new(0.86, 0.45),
-	NumberSequenceKeypoint.new(0.93, 0.25),
-	NumberSequenceKeypoint.new(1, 0.85),
-})
-make("UIGradient", { Transparency = BRUSH }, waveBar)
-local waveFill = frame(waveBar, UDim2.fromScale(1, 1), UDim2.new(), C.HpEnemy, 3)
+local waveFill = frame(waveBar, UDim2.fromScale(1, 1), UDim2.new(), HUD.Action, 3)
 round(waveFill, 13)
-make("UIGradient", { Transparency = BRUSH }, waveFill)
-local waveText = label(waveBar, "Wave 1/5", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, C.Cream, BOLD_FONT, 4)
-outline(waveText)
+local waveText = label(waveBar, "Wave 1/5", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Paper, BOLD_FONT, 4)
 
-local rewardPill = frame(idleHeader, UDim2.fromOffset(104, 28), UDim2.new(0.5, 80, 0, 83), C.Parchment, 2)
+local rewardPill = frame(idleHeader, UDim2.fromOffset(104, 28), UDim2.new(0.5, 80, 0, 83), HUD.Paper, 2)
 table.insert(stageExtras, rewardPill)
 round(rewardPill)
-stroke(rewardPill, C.Espresso, 1.5)
+stroke(rewardPill, HUD.Border, 1.5)
 coinIcon(rewardPill, 3)
 local rewardText =
-	label(rewardPill, "+0", UDim2.new(1, -22, 1, 0), UDim2.fromOffset(20, 0), TextSize.Bar, C.Espresso, NUMBER_FONT, 4)
+	label(rewardPill, "+0", UDim2.new(1, -22, 1, 0), UDim2.fromOffset(20, 0), TextSize.Bar, HUD.Ink, NUMBER_FONT, 4)
 local rewardCaption = label(
 	idleHeader,
 	"Clear reward",
@@ -923,15 +833,15 @@ end
 local squadFill, squadName, squadHp = vsBar(-196, C.HpAlly, Enum.TextXAlignment.Left)
 local bossFill, bossName, bossHp = vsBar(36, C.HpEnemy, Enum.TextXAlignment.Right)
 squadName.Text = player.DisplayName
-local vsSeal = frame(vsHeader, UDim2.fromOffset(40, 40), UDim2.new(0.5, -20, 0, 10), C.Crimson, 5)
+local vsSeal = frame(vsHeader, UDim2.fromOffset(40, 40), UDim2.new(0.5, -20, 0, 10), HUD.Action, 5)
 round(vsSeal)
-stroke(vsSeal, C.Trim, 2)
-label(vsSeal, "VS", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Button, C.Cream, TITLE_FONT, 6)
-local roundPill = frame(vsHeader, UDim2.fromOffset(136, 26), UDim2.new(0.5, -68, 0, 58), C.Parchment, 2)
+stroke(vsSeal, HUD.Border, 2)
+label(vsSeal, "VS", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Button, HUD.Paper, UITheme.Webtoon.Faces.Heading, 6)
+local roundPill = frame(vsHeader, UDim2.fromOffset(136, 26), UDim2.new(0.5, -68, 0, 58), HUD.Paper, 2)
 round(roundPill)
-stroke(roundPill, C.Espresso, 1.5)
+stroke(roundPill, HUD.Border, 1.5)
 local roundText =
-	label(roundPill, "Round 1/15", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, C.Espresso, BOLD_FONT, 3)
+	label(roundPill, "Round 1/15", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, BOLD_FONT, 3)
 local vsStageText =
 	label(vsHeader, "", UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 90), TextSize.Body, C.Cream, TITLE_FONT, 3)
 outline(vsStageText)
@@ -940,16 +850,17 @@ local challengeButton: TextButton = make("TextButton", {
 	Name = "ChallengeBoss",
 	Size = UDim2.fromOffset(190, 34),
 	Position = UDim2.new(0.5, -95, 0, 138),
-	BackgroundColor3 = C.Crimson,
+	BackgroundColor3 = HUD.Action,
 	Text = "Challenge Boss",
-	TextColor3 = C.Cream,
+	TextColor3 = HUD.Paper,
 	TextSize = TextSize.Button,
-	FontFace = BOLD_FONT,
+	FontFace = UITheme.Webtoon.Faces.Action,
 	AutoButtonColor = true,
 	ZIndex = 33,
 }, stagePanel)
-round(challengeButton)
-local challengeStroke = stroke(challengeButton, C.Trim, 2)
+local challengeStroke = WebtoonPanel.dress(challengeButton, { surface = "system", borderColor = HUD.Border })
+challengeButton.BackgroundColor3 = HUD.Action
+WebtoonPanel.bindPress(challengeButton, HUD.Active)
 
 -- Overlays: toasts, damage numbers --------------------------------------------------------------------
 
@@ -1168,12 +1079,6 @@ local dialogueButton: TextButton = make("TextButton", {
 	ZIndex = 57,
 }, dialogue)
 
-TweenService:Create(
-	advanceMark,
-	TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-	{ Position = UDim2.new(1, -30, 1, -20) }
-):Play()
-
 type DialogueState = {
 	lines: { DialogueLine },
 	index: number,
@@ -1303,15 +1208,13 @@ make("UIListLayout", {
 local function controlButton(text: string): TextButton
 	local button: TextButton = make("TextButton", {
 		Size = UDim2.fromOffset(76, 36),
-		BackgroundColor3 = C.Espresso,
 		Text = text,
-		TextColor3 = C.Parchment,
-		TextSize = TextSize.Button,
-		FontFace = BOLD_FONT,
 		ZIndex = 46,
 	}, controls)
-	round(button, 4)
-	stroke(button, C.Trim, 1.5)
+	WebtoonPanel.button(button, { surface = "paper", minTouch = false })
+	button.BackgroundColor3 = HUD.Paper
+	button.TextColor3 = HUD.Ink
+	WebtoonPanel.bindPress(button, HUD.Action)
 	return button
 end
 
@@ -1853,7 +1756,7 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 	CombatFeelFX.setSpeed(payload.speed)
 	speedButton.Text = `{payload.speed}x`
 	cpValue.Text = formatNumber(payload.teamPower)
-	ribbonText.Text = `Lv {payload.level} · {rankTitle(payload.level)}`
+	ribbonText.Text = `Level {payload.level}`
 	tween(xpFill, 0.3, { Size = UDim2.fromScale(math.clamp(payload.xp / payload.xpNext, 0, 1), 1) })
 
 	stageTitle.Text = `Stage {payload.currentStage}`
@@ -1862,7 +1765,7 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 	tween(progressFill, 0.3, { Size = UDim2.fromScale(payload.wavesCleared / payload.wavesPerStage, 1) })
 	local ready = payload.wavesCleared >= payload.wavesPerStage
 	challengeButton.Text = if ready then "Challenge Boss!" else "Challenge Boss"
-	challengeStroke.Color = if ready then C.Coin else C.Trim
+	challengeStroke.Color = if ready then HUD.Active else HUD.Border
 	challengeStroke.Thickness = if ready then 3 else 2
 
 	if PanelRouter.isOpen("Story") then

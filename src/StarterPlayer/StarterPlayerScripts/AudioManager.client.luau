@@ -519,10 +519,10 @@ player:GetAttributeChangedSignal(IntroGate.ATTRIBUTE):Connect(applyIntroGate)
 -- SFX / BGM toggle ----------------------------------------------------------------------------------
 
 local Palette = {
-	Parchment = Color3.fromHex("#F7E7C4"),
-	Espresso = Color3.fromHex("#3A1E14"),
-	Trim = Color3.fromHex("#C99E52"),
-	Crimson = Color3.fromHex("#B93728"),
+	Light = Color3.fromHex("#ECF7FF"),
+	Ink = Color3.fromHex("#152F4C"),
+	Border = Color3.fromHex("#5689B5"),
+	MutedMark = Color3.fromHex("#9AD9FC"),
 }
 local BOLD_FONT = Enum.Font.GothamBold
 local REF_HEIGHT = 720
@@ -552,16 +552,16 @@ local function toggleButton(parent: Instance, text: string, attribute: string, z
 	slash.Size = UDim2.fromOffset(34, 2)
 	slash.Rotation = -24
 	slash.BorderSizePixel = 0
-	slash.BackgroundColor3 = Palette.Crimson
+	slash.BackgroundColor3 = Palette.MutedMark
 	slash.ZIndex = z + 1
 	slash.Parent = button
 
 	local function render()
 		local muted = player:GetAttribute(attribute) == true
-		button.BackgroundColor3 = if muted then Palette.Espresso else Palette.Parchment
-		button.TextColor3 = if muted then Palette.Parchment else Palette.Espresso
-		button.TextTransparency = if muted then 0.4 else 0
-		stroke.Color = if muted then Palette.Trim else Palette.Espresso
+		button.BackgroundColor3 = if muted then Palette.Ink else Palette.Light
+		button.TextColor3 = if muted then Palette.Light else Palette.Ink
+		button.TextTransparency = 0
+		stroke.Color = Palette.Border
 		slash.Visible = muted
 	end
 	render()

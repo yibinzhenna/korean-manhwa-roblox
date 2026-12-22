@@ -25,8 +25,8 @@ export type Theme = {
 
 local DEFAULT_THEME: Theme = {
 	kind = "default",
-	sky = ColorSequence.new(rgb(19, 24, 46), rgb(83, 122, 159)),
-	floor = ColorSequence.new(rgb(87, 114, 146), rgb(39, 53, 76)),
+	sky = ColorSequence.new(rgb(139, 185, 227), rgb(213, 236, 251)),
+	floor = ColorSequence.new(rgb(139, 176, 204), rgb(77, 111, 147)),
 	accent = P.Cyan,
 }
 
@@ -138,12 +138,12 @@ local function buildSkyline(hall: Frame)
 	sky.ClipsDescendants = true
 	gradient(sky, 90, DEFAULT_THEME.sky)
 
-	local gate = frame(sky, UDim2.fromScale(0.28, 0.85), UDim2.fromScale(0.36, 0.08), rgb(24, 38, 65), 2)
+	local gate = frame(sky, UDim2.fromScale(0.28, 0.85), UDim2.fromScale(0.36, 0.08), rgb(64, 105, 145), 2)
 	gate.Name = "BreachGate"
-	gradient(gate, 30, ColorSequence.new(rgb(32, 49, 82), rgb(23, 29, 50)))
-	stroke(gate, P.Cyan, 2, 0.35)
+	gradient(gate, 30, ColorSequence.new(rgb(77, 127, 171), rgb(34, 71, 110)))
+	stroke(gate, rgb(189, 232, 252), 2, 0.25)
 	local aperture = frame(gate, UDim2.fromScale(0.73, 0.78), UDim2.fromScale(0.135, 0.11), P.Cyan, 2)
-	gradient(aperture, 90, ColorSequence.new(rgb(83, 196, 240), rgb(27, 55, 89)))
+	gradient(aperture, 90, ColorSequence.new(rgb(151, 214, 243), rgb(65, 119, 170)))
 	stroke(aperture, P.Paper, 1.5, 0.5)
 	for _, x in { 0.08, 0.91 } do
 		local lamp = frame(gate, UDim2.new(0, 2, 0.46, 0), UDim2.fromScale(x, 0.29), P.Cyan, 2)
@@ -153,14 +153,15 @@ local function buildSkyline(hall: Frame)
 	for _, base in { 0, 0.66 } do
 		for index, height in { 0.26, 0.58, 0.36, 0.48, 0.22 } do
 			local x = base + (index - 1) * 0.069
-			local block = frame(sky, UDim2.fromScale(0.077, height), UDim2.fromScale(x, 1 - height), P.Ink, 3)
+			local block =
+				frame(sky, UDim2.fromScale(0.077, height), UDim2.fromScale(x, 1 - height), rgb(61, 94, 131), 3)
 			for row = 1, 3 do
 				local window = frame(block, UDim2.new(0.6, 0, 0, 2), UDim2.fromScale(0.2, row / 4), P.Cyan, 3)
 				window.BackgroundTransparency = 0.72
 			end
 		end
 	end
-	frame(hall, UDim2.new(1, 0, 0, 6), UDim2.new(0, 0, 1, -6), P.Ink, 3)
+	frame(hall, UDim2.new(1, 0, 0, 4), UDim2.new(0, 0, 1, -4), rgb(52, 84, 117), 3)
 end
 
 local function buildFloor(root: Instance, wallHeight: number)
@@ -171,7 +172,7 @@ local function buildFloor(root: Instance, wallHeight: number)
 	for row = 1, 5 do
 		local y = (row / 5) ^ 1.7 * 0.94
 		local join = frame(floor, UDim2.new(1, 0, 0, 2), UDim2.fromScale(0, y), P.Ink, 2)
-		join.BackgroundTransparency = 0.5
+		join.BackgroundTransparency = 0.74
 	end
 	for _, x in { 0.1, 0.24, 0.5, 0.76, 0.9 } do
 		local lane = frame(floor, UDim2.new(0, 2, 1.15, 0), UDim2.fromScale(x, 0.5), P.Paper, 2)
