@@ -72,6 +72,7 @@ local function loadModule(path: string, parent: { [string]: any }): any
 end
 root.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", root)
 shared.Techniques = loadModule("src/ReplicatedStorage/Shared/Techniques.luau", shared)
+shared.RosterImageIds = loadModule("src/ReplicatedStorage/Shared/RosterImageIds.luau", shared)
 root.HeroRoster = loadModule("src/ReplicatedStorage/HeroRoster.luau", root)
 local authoredPath = "src/ReplicatedStorage/Shared/AuthoredHeroSpriteData.luau"
 if fs.isFile(authoredPath) then
@@ -81,17 +82,10 @@ shared.HeroPixelSprites = loadModule("src/ReplicatedStorage/Shared/HeroPixelSpri
 local sprites = loadModule("src/ReplicatedStorage/HeroSpriteAssets.luau", root)
 local guide = assert(root.HeroRoster.getHero(config.GUIDE.heroId))
 assert(guide.id == "char_0001" and guide.name == "Gun Park", "the guide is not Gun Park from the roster")
-local figure = assert(sprites.CreateHeroFigure(guide.id, nil, { exact = true }), "the guide needs a fallback figure")
-local sprite = sprites.GetExactSprite(guide.id)
-if sprite then
-	assert(figure.Image == sprite, "the guide displayed a different uploaded sprite")
-else
-	assert(
-		figure:GetAttribute("SpriteKey") == guide.id and #figure:GetDescendants() > 1,
-		"the guide needs its roster pixels"
-	)
-end
-figure:Destroy()
+local label = assert(sprites.CreateSpriteLabel(guide.id, nil, { exact = true }), "the guide needs its uploaded image")
+assert(label.Image == shared.RosterImageIds[guide.artKey], "the guide displayed a different uploaded sprite")
+assert(shared.HeroPixelSprites.has(guide.id), "the guide needs a local fallback figure")
+label:Destroy()
 
 local steps = {
 	{ id = "welcome", kind = "ack", targets = { "self:primary" }, primary = true },

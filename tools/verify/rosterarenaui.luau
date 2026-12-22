@@ -58,15 +58,32 @@ local function load(target: any): any
 end
 
 local portraits = load(node(`{root}/Shared/RosterPortraits`))
-assert(next(portraits.Images) == nil, "release must start with no artwork URIs")
+local ids = load(node(`{root}/Shared/RosterImageIds`))
+local roster = load(node(`{root}/HeroRoster`))
+assert(portraits.Images == ids, "portrait registry does not use the shared uploaded art")
+local seen = {}
+for _, hero in roster.LaunchHeroes do
+	local image = assert(ids[hero.artKey], hero.id)
+	assert(image:match("^rbxassetid://[1-9]%d+$") and not seen[image], hero.id)
+	assert(portraits.resolve(hero.id).image == image, hero.id)
+	seen[image] = true
+end
+for key, image in ids do
+	assert(seen[image] and assert(roster.getHero(key)).artKey == key, key)
+end
 local gun = assert(portraits.resolve("char_0001"))
 local jinwoo = assert(portraits.resolve("char_0100"))
-assert(gun.name == "Gun Park" and gun.series == "Lookism" and gun.initials == "GP" and gun.image == nil)
+assert(
+	gun.name == "Gun Park"
+		and gun.series == "Lookism"
+		and gun.initials == "GP"
+		and gun.image == "rbxassetid://107658834231435"
+)
 assert(
 	jinwoo.name == "Sung Jinwoo"
 		and jinwoo.series == "Solo Leveling"
 		and jinwoo.initials == "SJ"
-		and jinwoo.image == nil
+		and jinwoo.image == ids.char_0100
 )
 assert(portraits.resolve("fake_hero") == nil, "unknown hero resolved")
 
@@ -74,9 +91,8 @@ local color = roblox.Color3.new(1, 1, 1)
 local holder = portraits.create("char_0001", color, color, 10)
 local artwork, placeholder = instances[2], instances[3]
 assert(holder.HeroId == "char_0001" and artwork.Parent == holder and placeholder.Parent == holder)
-assert(artwork.Image == "" and placeholder.Text == "GP" and placeholder.Visible)
-local uri = "rbxasset://textures/ui/GuiImagePlaceholder.png"
-artwork.Image = uri
+assert(artwork.Image == gun.image and placeholder.Text == "GP" and placeholder.Visible)
+artwork.Image = jinwoo.image
 artwork.callbacks.Image()
 assert(placeholder.Visible, "placeholder disappeared before artwork loaded")
 artwork.IsLoaded = true
@@ -86,10 +102,13 @@ artwork.Image = ""
 artwork.callbacks.Image()
 assert(placeholder.Visible, "empty artwork did not restore the placeholder")
 
-portraits.Images.char_0600 = uri
-assert(portraits.resolve("char_0600_awakened").image == uri, "base artwork did not carry to the awakened hero")
-portraits.Images.char_0600_awakened = ""
+assert(
+	portraits.resolve("char_0600_awakened").image == ids.char_0600,
+	"base artwork did not carry to the awakened hero"
+)
+ids.char_0600_evolved = ""
 assert(portraits.resolve("char_0600_awakened").image == nil, "empty awakening override did not restore placeholder")
+ids.char_0600_evolved = nil
 
 -- Full routing and actual viewport geometry are exercised by smoke.luau.
 local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")
