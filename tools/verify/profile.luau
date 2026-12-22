@@ -546,10 +546,17 @@ do
 	}
 	local legacy = Schema.migrate({ towerCampaign = towerCampaign })
 	equal(next(legacy.towerCampaignBestStars), nil, "old campaign has no recorded attempt scores")
+	equal(next(legacy.towerCampaignDifficultyStars.hard), nil, "old campaign has no Hard scores")
+	equal(next(legacy.towerCampaignDifficultyStars.nightmare), nil, "old campaign has no Nightmare scores")
 	equal(legacy.towerCampaign.clearedStages.world_boxer_1, true, "old campaign clear is kept")
 	local stored = {
 		towerCampaign = towerCampaign,
 		towerCampaignBestStars = { world_boxer_1 = 3, world_boxer_2 = 2, world_boxer_4 = 3, unknown = 3 },
+		towerCampaignDifficultyStars = {
+			hard = { world_boxer_1 = 2, world_boxer_2 = "3", world_boxer_4 = 3, unknown = 3 },
+			nightmare = { world_boxer_1 = 1, world_boxer_2 = 3, world_boxer_4 = 3, unknown = 3 },
+			normal = { world_boxer_1 = 1 },
+		},
 	}
 	local migrated = Schema.migrate(stored)
 	local reloaded = Schema.migrate(Schema.clone(migrated))
@@ -558,12 +565,27 @@ do
 	equal(reloaded.towerCampaignBestStars.world_boxer_4, nil, "an orphaned score cannot survive migration")
 	equal(reloaded.towerCampaignBestStars.unknown, nil, "an unknown act cannot have a score")
 	equal(reloaded.towerCampaign.awakeningMaterials.boxer_tape, 5, "materials are kept beside the scores")
+	local difficultyStars = reloaded.towerCampaignDifficultyStars
+	equal(difficultyStars.hard.world_boxer_1, 2, "valid Hard score survives save and reload")
+	equal(difficultyStars.nightmare.world_boxer_1, 1, "valid Nightmare score survives save and reload")
+	equal(difficultyStars.hard.world_boxer_2, nil, "string Hard score is rejected")
+	equal(difficultyStars.nightmare.world_boxer_2, nil, "Nightmare cannot survive without valid Hard")
+	equal(difficultyStars.hard.world_boxer_4, nil, "Hard cannot survive without an actual Normal clear")
+	equal(difficultyStars.nightmare.world_boxer_4, nil, "Nightmare cannot skip earlier difficulties")
+	equal(difficultyStars.hard.unknown, nil, "unrecognized stages are discarded")
+	equal((difficultyStars :: any).normal, nil, "unknown difficulty buckets are discarded")
 	for _, invalid in { false, "3", 0, 2.5, 4, 0 / 0, math.huge } do
 		local clean = Schema.migrate({
 			towerCampaign = towerCampaign,
 			towerCampaignBestStars = { world_boxer_1 = invalid },
+			towerCampaignDifficultyStars = {
+				hard = { world_boxer_1 = invalid, world_boxer_2 = 2 },
+				nightmare = { world_boxer_1 = 3, world_boxer_2 = invalid },
+			},
 		})
 		equal(clean.towerCampaignBestStars.world_boxer_1, nil, `invalid score {tostring(invalid)} is dropped`)
+		equal(clean.towerCampaignDifficultyStars.hard.world_boxer_1, nil, "invalid Hard scores are discarded")
+		equal(clean.towerCampaignDifficultyStars.nightmare.world_boxer_2, nil, "invalid Nightmare scores are discarded")
 	end
 end
 

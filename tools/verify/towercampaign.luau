@@ -945,7 +945,7 @@ do
 	local fakeServerStorage = makeNode("Folder", "ServerStorage")
 	local arenaBridge = makeNode("Folder", "ArenaBattleBridge", fakeServerStorage)
 	local runStoryline = makeNode("BindableFunction", "RunStoryline", arenaBridge)
-	local fights: { { stage: number, name: string, count: number, ruleId: string? } } = {}
+	local fights: { { stage: number, name: string, count: number, ruleId: string?, bossHp: number } } = {}
 	local nextOutcome: string? = "victory"
 	local nextRounds = 8
 	local nextAlliesAlive: any = false
@@ -959,7 +959,13 @@ do
 		ruleId: string?
 	)
 		equal(boost, nil, "campaign rule does not occupy the existing stat boost slot")
-		table.insert(fights, { stage = stageNum, name = stageName, count = #enemies, ruleId = ruleId })
+		table.insert(fights, {
+			stage = stageNum,
+			name = stageName,
+			count = #enemies,
+			ruleId = ruleId,
+			bossHp = enemies[1].hp,
+		})
 		if beforeResult then
 			beforeResult()
 		end
@@ -1111,6 +1117,8 @@ do
 	local firstSync = syncRemote._sent[#syncRemote._sent].payload
 	check(firstSync ~= nil and firstSync.towerCampaign ~= nil, "initial sync includes towerCampaign")
 	equal(firstSync.towerSupportsRequestId, true, "initial sync advertises Tower result correlation")
+	equal(next(firstSync.towerCampaignDifficultyStars.hard), nil, "initial sync offers Hard without fabricated scores")
+	equal(next(firstSync.towerCampaignDifficultyStars.nightmare), nil, "initial sync offers Nightmare without scores")
 	equal(firstSync.highestStage, 0, "fresh player starts at legacy stage 0")
 
 	-- Invalid / locked requests are rejected without running combat.
@@ -1119,6 +1127,8 @@ do
 	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_2")
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_boxer_1")
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_1", 1, "hard")
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_1", 1, "nightmare")
 	equal(#fights, 0, "invalid and locked World challenges do not run combat")
 	local maxRequestId = StorylineRemotes.MAX_TOWER_REQUEST_ID
 	for _, invalidId in { "1", true, {}, 0, -1, 1.5, maxRequestId + 1, math.huge, 0 / 0 } do
@@ -1287,6 +1297,86 @@ do
 	)
 	equal(saved.towerCampaignBestStars.world_boxer_1, 3, "writeProfile saves the best replay score")
 
+	local beforeDifficulty = #fights
+	for _, badTier in { false, {}, 1, "normal", "Hard", "" } do
+		send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_6", 10, badTier)
+	end
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_6", 10)
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_6", "10", "hard")
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_6", 10, "nightmare")
+	equal(#fights, beforeDifficulty, "invalid tiers and Nightmare without same-Act Hard clear never run")
+
+	local bossStage = TowerCampaign.getStage("world_boxer_6")
+	local difficultyGems, difficultyEdicts = granted.gems, granted.edicts
+	local difficultyCoins, difficultyIron = granted.coins, granted.spiritIron
+	nextOutcome, nextRounds, nextAlliesAlive = "defeat", 8, true
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 11, "hard")
+	local hardLoss = resultRemote._sent[#resultRemote._sent].payload
+	equal(hardLoss.towerDifficulty, "hard", "Hard defeat is correlated to its tier")
+	equal(hardLoss.towerRequestId, 11, "Hard defeat echoes its request ID")
+	equal(hardLoss.towerAttemptStars, nil, "Hard defeat produces no score")
+	nextOutcome = "victory"
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 12, "nightmare")
+	equal(#fights, beforeDifficulty + 1, "a Hard defeat does not unlock Nightmare")
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 13, "hard")
+	local hardFight = fights[#fights]
+	local hardWin = resultRemote._sent[#resultRemote._sent].payload
+	equal(hardFight.ruleId, "boxer_ring_tempo", "Hard retains the campaign rule")
+	equal(hardFight.name, `W1 Act 6 · {bossStage.name} · Hard`, "Hard suffix keeps the arena world prefix")
+	equal(
+		hardFight.bossHp,
+		TowerCampaign.buildEnemyTemplates(bossStage.id, "hard")[1].hp,
+		"Hard scales spawned enemies"
+	)
+	equal(hardWin.firstClear, false, "first Hard victory has no Normal first-clear semantics")
+	equal(hardWin.hard, false, "legacy Hard flag is separate from Tower Hard")
+	equal(hardWin.towerAttemptStars, 3, "Hard uses actual round and survival bonuses")
+	equal(hardWin.towerRewards.awakeningMaterialAmount, 1, "Hard Act 6 pays the ordinary replay material")
+	local afterHard = #fights
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", "world_boxer_1", 14, "nightmare")
+	equal(#fights, afterHard, "Hard in another Act cannot unlock Nightmare")
+	nextRounds, nextAlliesAlive = 9, false
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 15, "nightmare")
+	local nightmareFight = fights[#fights]
+	local nightmareWin = resultRemote._sent[#resultRemote._sent].payload
+	equal(nightmareFight.ruleId, "boxer_ring_tempo", "Nightmare retains the campaign rule")
+	equal(
+		nightmareFight.name,
+		`W1 Act 6 · {bossStage.name} · Nightmare`,
+		"Nightmare suffix keeps the arena world prefix"
+	)
+	check(nightmareFight.bossHp > hardFight.bossHp, "Nightmare has stronger spawned enemies than Hard")
+	equal(nightmareWin.towerDifficulty, "nightmare", "Nightmare victory is correlated to its tier")
+	equal(nightmareWin.towerAttemptStars, 1, "Nightmare earns a separate score")
+	equal(nightmareWin.firstClear, false, "first Nightmare victory has no Normal first-clear semantics")
+	equal(granted.gems, difficultyGems, "higher tiers grant no extra first-clear Gems")
+	equal(granted.edicts, difficultyEdicts, "higher tiers grant no extra first-clear Edicts")
+	equal(granted.coins - difficultyCoins, bossStage.reclearRewards.coins * 2, "higher tiers grant replay Coins")
+	equal(
+		granted.spiritIron - difficultyIron,
+		bossStage.reclearRewards.spiritIron * 2,
+		"higher tiers grant replay Iron"
+	)
+	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 16, "hard")
+	local difficultySync = syncRemote._sent[#syncRemote._sent].payload
+	equal(difficultySync.towerCampaignDifficultyStars.hard[bossStage.id], 3, "weaker Hard win cannot reduce best")
+	equal(difficultySync.towerCampaignDifficultyStars.nightmare[bossStage.id], 1, "Hard cannot change Nightmare score")
+	equal(
+		difficultySync.towerCampaignBestStars[bossStage.id],
+		saved.towerCampaignBestStars[bossStage.id],
+		"Normal score is unchanged"
+	)
+	for _, stage in TowerCampaign.Stages do
+		equal(
+			difficultySync.towerCampaign.clearedStages[stage.id],
+			saved.towerCampaign.clearedStages[stage.id],
+			`higher tiers leave Normal progress for {stage.id} unchanged`
+		)
+	end
+	writers.storyline(plr, saved)
+	equal(saved.towerCampaignDifficultyStars.hard[bossStage.id], 3, "writeProfile stores the Hard score")
+	equal(saved.towerCampaignDifficultyStars.nightmare[bossStage.id], 1, "writeProfile stores the Nightmare score")
+
 	local beforeUnOrdinary = #fights
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_unordinary_1")
 	send(plr, Actions.ChallengeTower, "world_unordinary", "world_unordinary_2")
@@ -1419,6 +1509,9 @@ do
 		3,
 		"reconnect restores the saved best"
 	)
+	local afterReconnect = syncRemote._sent[#syncRemote._sent].payload.towerCampaignDifficultyStars
+	equal(afterReconnect.hard.world_boxer_6, 3, "reconnect restores the Hard best")
+	equal(afterReconnect.nightmare.world_boxer_6, 1, "reconnect restores the Nightmare best")
 
 	local soloPlayer = makePlayer(84)
 	local soloProgress = TowerCampaign.createDefault()
@@ -1455,6 +1548,36 @@ do
 		3,
 		"weaker Shadow Wave replay preserves the best score"
 	)
+	for _, difficulty in { "hard", "nightmare" } do
+		send(soloPlayer, Actions.ChallengeTowerDifficulty, "world_sololeveling", "world_sololeveling_6", 42, difficulty)
+		equal(fights[#fights].ruleId, "solo_shadow_wave", `{difficulty} retains Shadow Wave`)
+		equal(resultRemote._sent[#resultRemote._sent].payload.towerDifficulty, difficulty, `{difficulty} Echo`)
+	end
+end
+
+for _, stage in TowerCampaign.Stages do
+	local normal = TowerCampaign.buildEnemyTemplates(stage.id)
+	local hard = TowerCampaign.buildEnemyTemplates(stage.id, "hard")
+	local nightmare = TowerCampaign.buildEnemyTemplates(stage.id, "nightmare")
+	equal(#hard, #normal, `{stage.id} Hard retains the encounter lineup`)
+	equal(#nightmare, #normal, `{stage.id} Nightmare retains the encounter lineup`)
+	local normalPower = TowerCampaign.recommendedPower(stage.id)
+	local hardPower = TowerCampaign.recommendedPower(stage.id, "hard")
+	local nightmarePower = TowerCampaign.recommendedPower(stage.id, "nightmare")
+	check(normalPower < hardPower and hardPower < nightmarePower, `{stage.id} recommended power rises with difficulty`)
+	local total = 0
+	for index, unit in normal do
+		equal(unit.id, hard[index].id, `{stage.id} Hard preserves enemy identity`)
+		equal(unit.id, nightmare[index].id, `{stage.id} Nightmare preserves enemy identity`)
+		for _, stat in { "hp", "atk", "def", "spd" } do
+			check(
+				unit[stat] < hard[index][stat] and hard[index][stat] < nightmare[index][stat],
+				`{stage.id} enemy {stat} scales across difficulties`
+			)
+		end
+		total += BattleConfig.unitPower(nightmare[index])
+	end
+	equal(total, nightmarePower, `{stage.id} recommendation reflects actual templates`)
 end
 
 -- 3. StorylineUI wiring -------------------------------------------------------------------------
@@ -1472,6 +1595,59 @@ do
 		string.find(uiSrc, "TowerCampaignScenes.getVictory", 1, true) ~= nil,
 		"StorylineUI plays Tower victory panels"
 	)
+
+	local start = assert(string.find(uiSrc, "local function renderTower", 1, true))
+	local finish = assert(string.find(uiSrc, "render = function()", start, true))
+	local source = string.sub(uiSrc, start, finish - 1)
+	local stage = TowerCampaign.Worlds[1].stages[1]
+	local row = { stage = stage, frame = {}, button = {}, best = {}, status = {}, power = {} }
+	local snapshot = {
+		towerCampaign = TowerCampaign.sanitize({ clearedStages = { world_boxer_1 = true } }),
+		towerCampaignBestStars = { [stage.id] = 3 },
+		towerCampaignDifficultyStars = {
+			hard = { [stage.id] = 1 },
+			nightmare = {},
+		},
+		teamPower = 2000,
+	}
+	for _, fixture in {
+		{ difficulty = nil, button = "Replay", stars = "Best 3/3 stars" },
+		{ difficulty = "hard", button = "Replay", stars = "Best 1/3 stars" },
+		{ difficulty = "nightmare", button = "Challenge", stars = "Best 0/3 stars" },
+	} do
+		local render = luau.load(source .. "return renderTower", {
+			debugName = "Tower difficulty card",
+			environment = makeBaseEnv({
+				TowerCampaignConfig = TowerCampaign,
+				UITheme = { Webtoon = { Colors = {} } },
+				selectedDifficulty = fixture.difficulty,
+				selectedWorld = 1,
+				towerStarObjectives = {},
+				sealGlyph = {},
+				actTitle = {},
+				progressLabel = {},
+				worldHeader = { text = {}, accent = {} },
+				worldTabs = {},
+				towerRows = { row },
+				formatNumber = tostring,
+				towerRewardText = function(rewards)
+					return tostring(rewards.coins)
+				end,
+			}),
+		})()
+		render(snapshot)
+		equal(row.button.Text, fixture.button, `{fixture.difficulty or "Normal"} card reflects its clear`)
+		equal(row.best.Text, fixture.stars, `{fixture.difficulty or "Normal"} card has its own best`)
+		local needed = TowerCampaign.recommendedPower(stage.id, fixture.difficulty)
+		check(string.find(row.power.Text, tostring(needed), 1, true) ~= nil, "card shows the selected tier's power")
+		if fixture.difficulty == "nightmare" then
+			snapshot.towerCampaignDifficultyStars.hard[stage.id] = nil
+			render(snapshot)
+			equal(row.button.Text, "Locked", "Nightmare card locks without Hard clear")
+			equal(row.status.Text, "Clear Hard", "Nightmare card names its prerequisite")
+			equal(row.best.Visible, false, "locked Nightmare card hides its score")
+		end
+	end
 end
 
 if #failures > 0 then
