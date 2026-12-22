@@ -959,6 +959,7 @@ do
 			"bounty",
 			"expedition",
 			"deal",
+			"friends",
 			"tower",
 			"week",
 			"raid",

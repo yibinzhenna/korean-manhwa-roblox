@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -14,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
 local BountyRemotes = require(ReplicatedStorage.BountyRemotes)
+local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
 local PlaytimeRemotes = require(ReplicatedStorage.Shared.PlaytimeRemotes)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
@@ -64,7 +66,7 @@ local BORDER = Color3.fromRGB(60, 92, 120)
 local ICE = Color3.fromRGB(134, 220, 255)
 local LIGHT = Colors.TextLight
 local DIM = Colors.TextLightMuted
-local DAILY_ROWS = { "signIn", "playtime", "bounty", "expedition", "deal" }
+local DAILY_ROWS = { "signIn", "playtime", "bounty", "expedition", "deal", "friends" }
 local CHALLENGE_ROWS = { "tower", "week", "raid", "rush", "duel", "season", "feat" }
 
 local state: AgendaConfig.State = {}
@@ -277,6 +279,32 @@ local signInRow = makeRow("signIn", "SignIn", "Daily Sign-in", "Claim", "Claim",
 local signInText, signInButton = signInRow.text, signInRow.go
 local expeditionRow = makeRow("expedition", "Expedition", "Expedition", "Act", "Send", false)
 local expeditionText, expeditionButton = expeditionRow.text, expeditionRow.go
+local friendRow = makeRow("friends", "Friends", "Playing With Friends", "Invite", "Invite", true)
+
+local function renderFriends()
+	local count = CompanionConfig.readCount(player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
+	friendRow.text.Text = CompanionConfig.describe(count)
+	friendRow.text.TextColor3 = if count > 0 then ICE else DIM
+end
+player:GetAttributeChangedSignal(CompanionConfig.COUNT_ATTRIBUTE):Connect(renderFriends)
+renderFriends()
+
+local inviting = false
+friendRow.go.Activated:Connect(function()
+	if inviting or not PanelRouter.isOpen(PANEL_NAME) then
+		return
+	end
+	inviting = true
+	local ok, allowed = pcall(function(): boolean
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	if ok and allowed and PanelRouter.isOpen(PANEL_NAME) then
+		pcall(function()
+			SocialService:PromptGameInvite(player)
+		end)
+	end
+	inviting = false
+end)
 
 local dailyHeading = label(board, "Daily rewards", {
 	Name = "DailyHeading",
