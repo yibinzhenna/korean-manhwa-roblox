@@ -824,6 +824,21 @@ function TowerCampaignConfig.createDefault(): Progress
 	}
 end
 
+-- Recognize old roster IDs on load. Rewards, spending, and writes use world material IDs.
+local LEGACY_MATERIAL_BY_ID: { [string]: string } = {
+	eleceed_core = "eleceed_spark",
+	tbate_aether = "tbate_aether_shard",
+	orv_fable = "orv_fable_page",
+	sololeveling_essence = "solo_shadow_essence",
+}
+
+local function materialCount(amount: unknown): number
+	if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 then
+		return 0
+	end
+	return math.min(TowerCampaignConfig.MAX_MATERIAL_COUNT, math.floor(amount))
+end
+
 function TowerCampaignConfig.sanitize(raw: unknown): Progress
 	local clean = TowerCampaignConfig.createDefault()
 	if typeof(raw) ~= "table" then
@@ -845,10 +860,13 @@ function TowerCampaignConfig.sanitize(raw: unknown): Progress
 	if typeof(data.awakeningMaterials) == "table" then
 		local rawMats = data.awakeningMaterials :: { [string]: unknown }
 		for materialId in materialById do
-			local amount = rawMats[materialId]
-			if typeof(amount) == "number" and amount == amount and amount > 0 then
-				clean.awakeningMaterials[materialId] =
-					math.min(TowerCampaignConfig.MAX_MATERIAL_COUNT, math.floor(amount))
+			local count = materialCount(rawMats[materialId])
+			local legacyId = LEGACY_MATERIAL_BY_ID[materialId]
+			if legacyId then
+				count += materialCount(rawMats[legacyId])
+			end
+			if count > 0 then
+				clean.awakeningMaterials[materialId] = math.min(TowerCampaignConfig.MAX_MATERIAL_COUNT, count)
 			end
 		end
 	end
