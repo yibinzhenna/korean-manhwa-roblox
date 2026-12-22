@@ -3238,6 +3238,7 @@ local sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
 	title = TITLES.lineup,
+	style = "webtoon",
 	scale = panelScale,
 	hide = closeButton,
 	measure = function(): Vector2
