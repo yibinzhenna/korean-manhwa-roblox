@@ -42,6 +42,8 @@ local WColors = UITheme.Webtoon.Colors
 local WFaces = UITheme.Webtoon.Faces
 local WSizes = UITheme.Webtoon.Sizes
 local WText = UITheme.Webtoon.TextSize
+local SUMMON_TITLE = "Summon"
+local SHELL_BLUE = WColors.PanelPaper:Lerp(WColors.SystemCyan, 0.16)
 
 local PANEL_SIZE = Vector2.new(920, 600)
 local HEADER_HEIGHT = 54
@@ -159,12 +161,12 @@ local panel: CanvasGroup = new("CanvasGroup", {
 	Active = true,
 }, screenGui)
 WebtoonPanel.dress(panel, {
-	surface = "dark",
+	surface = "paper",
 	borderThickness = WSizes.BorderHeavy,
-	borderColor = WColors.BorderLight,
+	borderColor = WColors.SystemCyanDeep,
 	radius = WSizes.CornerRadius,
 })
-panel.BackgroundColor3 = WColors.Page
+panel.BackgroundColor3 = SHELL_BLUE
 local panelScale: UIScale = new("UIScale", {}, panel)
 
 local function updateScale()
@@ -183,22 +185,22 @@ end
 local header = frame(panel, {
 	Name = "Header",
 	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = WColors.CaptionBg,
+	BackgroundColor3 = WColors.SystemCyanDeep,
 	ZIndex = 5,
 })
 frame(header, {
 	Name = "ImpactStripe",
 	Size = UDim2.new(0, 6, 1, 0),
-	BackgroundColor3 = WColors.Impact,
+	BackgroundColor3 = WColors.SystemCyan,
 	ZIndex = 6,
 })
 frame(header, {
 	Position = UDim2.new(0, 0, 1, -3),
 	Size = UDim2.new(1, 0, 0, 3),
-	BackgroundColor3 = WColors.CaptionAccent,
+	BackgroundColor3 = WColors.SystemCyan,
 	ZIndex = 6,
 })
-label(header, "RECRUITMENT HALL", {
+label(header, SUMMON_TITLE, {
 	Name = "Title",
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = WFaces.Heading,
@@ -239,13 +241,13 @@ local bannerPanel = WebtoonPanel.frame(body, {
 	size = UDim2.fromOffset(LEFT_WIDTH, 518),
 })
 
-local DEFAULT_BANNER_TEXT = "Spend earned Recruitment Edicts to add new heroes. No paid currency required."
+local DEFAULT_BANNER_TEXT = "Summon heroes with earned Recruitment Edicts. No paid currency required."
 local bannerCaption = WebtoonPanel.caption(bannerPanel, {
 	name = "BannerCaption",
 	tag = "STANDARD POOL",
 	text = DEFAULT_BANNER_TEXT,
 	surface = "caption",
-	accentColor = WColors.CaptionAccent,
+	accentColor = WColors.SystemCyan,
 	position = UDim2.fromOffset(12, 12),
 	size = UDim2.new(1, -24, 0, 108),
 	textSize = WText.Caption,
@@ -276,7 +278,7 @@ local rateDivider = WebtoonPanel.gutterDivider(bannerPanel, {
 rateDivider.Position = UDim2.fromOffset(12, 184)
 rateDivider.Size = UDim2.new(1, -24, 0, 2)
 
-label(bannerPanel, "TRANSPARENT RATES  (BASE / FLOOR / PITY)", {
+label(bannerPanel, "RATES · BASE / 10× FLOOR / PITY", {
 	Name = "RatesHeader",
 	Position = UDim2.fromOffset(12, 192),
 	Size = UDim2.new(1, -24, 0, 22),
@@ -331,7 +333,7 @@ local guaranteeBox = WebtoonPanel.caption(bannerPanel, {
 	tag = "GUARANTEES",
 	text = "",
 	surface = "caption",
-	accentColor = WColors.CaptionAccent,
+	accentColor = WColors.SystemCyan,
 	position = UDim2.fromOffset(12, 362),
 	size = UDim2.new(1, -24, 0, 144),
 	textSize = WText.Caption,
@@ -362,8 +364,8 @@ local standardTab: TextButton = new("TextButton", {
 	Size = UDim2.new(0.5, -5, 1, 0),
 }, switcher)
 WebtoonPanel.button(standardTab, {
-	surface = "impact",
-	text = "STANDARD BANNER",
+	surface = "system",
+	text = "Standard",
 	textSize = WText.Caption,
 	minTouch = false,
 })
@@ -383,8 +385,8 @@ local limitedTab: TextButton = new("TextButton", {
 	Size = UDim2.new(0.5, -5, 1, 0),
 }, switcher)
 WebtoonPanel.button(limitedTab, {
-	surface = "dark",
-	text = "LIMITED ROTATION",
+	surface = "paper",
+	text = "Limited",
 	textSize = WText.Caption,
 	minTouch = false,
 })
@@ -409,7 +411,7 @@ local function panelSection(name: string, y: number, height: number, headingText
 	local bar = frame(box, {
 		Name = "Strip",
 		Size = UDim2.new(1, 0, 0, 24),
-		BackgroundColor3 = WColors.CaptionBg,
+		BackgroundColor3 = WColors.SystemCyanDeep,
 		ZIndex = 2,
 	})
 	local barLabel = label(bar, headingText, {
@@ -418,37 +420,30 @@ local function panelSection(name: string, y: number, height: number, headingText
 		Size = UDim2.new(1, -20, 1, 0),
 		FontFace = WFaces.Caption,
 		TextSize = WText.Tag,
-		TextColor3 = WColors.CaptionAccent,
+		TextColor3 = WColors.TextLight,
 		ZIndex = 3,
 	})
 	return box, bar, barLabel
 end
 
-local treasury = panelSection("EdictsPanel", 56, 104, "EARNED RECRUITMENT EDICTS")
-local edictBadge = WebtoonPanel.frame(treasury, {
-	name = "EdictBadge",
-	surface = "impact" :: WebtoonPanel.Surface,
-	borderThickness = 2,
-	position = UDim2.fromOffset(14, 34),
-	size = UDim2.fromOffset(58, 56),
-})
-label(edictBadge, "EDICT", {
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = WFaces.Heading,
-	TextSize = 16,
-	TextColor3 = WColors.TextLight,
+local treasury = panelSection("EdictsPanel", 56, 104, "RECRUITMENT EDICTS")
+frame(treasury, {
+	Name = "EdictBadge",
+	Position = UDim2.fromOffset(14, 34),
+	Size = UDim2.fromOffset(4, 56),
+	BackgroundColor3 = WColors.SystemCyanDeep,
 })
 local edictCount = label(treasury, "—", {
 	Name = "EdictCount",
-	Position = UDim2.fromOffset(84, 30),
-	Size = UDim2.fromOffset(140, 38),
+	Position = UDim2.fromOffset(26, 30),
+	Size = UDim2.fromOffset(86, 38),
 	FontFace = WFaces.Action,
 	TextSize = 34,
 	TextColor3 = WColors.Ink,
 })
-label(treasury, "Available pulls", {
-	Position = UDim2.fromOffset(84, 68),
-	Size = UDim2.fromOffset(140, 22),
+label(treasury, "Available", {
+	Position = UDim2.fromOffset(26, 68),
+	Size = UDim2.fromOffset(86, 22),
 	FontFace = WFaces.Dialogue,
 	TextSize = WText.Caption,
 	TextColor3 = WColors.InkMuted,
@@ -457,14 +452,14 @@ local edictTimer = label(treasury, "", {
 	Name = "NextEdictTimer",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 30),
-	Size = UDim2.new(1, -242, 0, 66),
+	Size = UDim2.new(1, -130, 0, 66),
 	FontFace = WFaces.Caption,
 	TextSize = WText.Caption,
 	TextColor3 = WColors.Ink,
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
-local fate, pityStrip, pityStripLabel = panelSection("PityPanel", 172, 122, "STANDARD PITY")
+local fate, _, pityStripLabel = panelSection("PityPanel", 172, 122, "STANDARD PITY")
 local pityHeadline = label(fate, "", {
 	Name = "PityHeadline",
 	Position = UDim2.fromOffset(14, 32),
@@ -487,7 +482,7 @@ new("UIStroke", {
 local pityFill = frame(pityTrack, {
 	Name = "PityFill",
 	Size = UDim2.fromScale(0, 1),
-	BackgroundColor3 = WColors.CaptionAccent,
+	BackgroundColor3 = WColors.SystemCyanDeep,
 })
 local pityCount = label(fate, "", {
 	Name = "PityCount",
@@ -562,16 +557,16 @@ local function summonButton(
 		Size = UDim2.new(1, -16, 0, 34),
 		FontFace = WFaces.Caption,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.CaptionAccent,
+		TextColor3 = WColors.TextLight,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	return b, sub
 end
 
 local singleButton, singleCaption =
-	summonButton("SingleSummon", UDim.new(0, 0), SummoningConfig.SINGLE_COUNT, "RECRUIT ×1", "—", "dark")
+	summonButton("SingleSummon", UDim.new(0, 0), SummoningConfig.SINGLE_COUNT, "Summon ×1", "—", "dark")
 local multiButton, multiCaption =
-	summonButton("MultiSummon", UDim.new(0.5, 6), SummoningConfig.MULTI_COUNT, "RECRUIT ×10", "—", "impact")
+	summonButton("MultiSummon", UDim.new(0.5, 6), SummoningConfig.MULTI_COUNT, "Summon ×10", "—", "system")
 
 local skipRow: TextButton = new("TextButton", {
 	Name = "SkipAnimation",
@@ -598,7 +593,7 @@ local skipCheck = frame(skipBox, {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromOffset(12, 12),
-	BackgroundColor3 = WColors.Impact,
+	BackgroundColor3 = WColors.SystemCyanDeep,
 	Visible = false,
 })
 label(skipRow, "Skip Reveal", {
@@ -706,14 +701,14 @@ end
 
 -- Rendering --------------------------------------------------------------------------------------
 
-local function styleTab(tab: TextButton, active: boolean, activeSurface: WebtoonPanel.Surface, enabled: boolean)
-	local surface: WebtoonPanel.Surface = if active then activeSurface else "dark"
+local function styleTab(tab: TextButton, active: boolean, enabled: boolean)
+	local surface: WebtoonPanel.Surface = if active then "system" else "paper"
 	WebtoonPanel.dress(tab, {
 		surface = surface,
 		borderThickness = if active then WSizes.BorderHeavy else 2,
-		borderColor = if active then WColors.BorderLight else WColors.Border,
+		borderColor = if active then WColors.SystemCyan else WColors.Border,
 	})
-	tab.TextColor3 = if active then WColors.TextLight else WColors.TextLightMuted
+	tab.TextColor3 = if active then WColors.TextLight else WColors.Ink
 	setButtonEnabled(tab, enabled)
 end
 
@@ -723,7 +718,7 @@ local function updateRotationText()
 	if not state or not banner then
 		rotationBox.BackgroundColor3 = WColors.CaptionBg
 		rotationStatus.TextColor3 = WColors.TextLightMuted
-		rotationStatus.Text = "No limited rotation is active right now."
+		rotationStatus.Text = if state then "No limited rotation is active." else "Loading banner…"
 		return
 	end
 	local startsAt = banner.startsAt
@@ -737,13 +732,13 @@ local function updateRotationText()
 			rotationStatus.Text = `{windowText} · Ends in {formatExpiry(remaining)}`
 		else
 			rotationBox.BackgroundColor3 = WColors.Impact
-			rotationStatus.TextColor3 = WColors.TextLight
+			rotationStatus.TextColor3 = WColors.Border
 			rotationStatus.Text = `ROTATION ENDED ({windowText}) · Pulls locked`
 		end
 	else
 		rotationBox.BackgroundColor3 = WColors.CaptionBg
 		rotationStatus.TextColor3 = WColors.TextLight
-		rotationStatus.Text = "Always open · Standard hero pool · No paid currency"
+		rotationStatus.Text = "Always open · No paid currency required"
 	end
 end
 
@@ -759,15 +754,14 @@ render = function()
 
 	local limitedState = if state then state.limited else nil
 	if not limitedState then
-		limitedTab.Text = "LIMITED (OFF)"
+		limitedTab.Text = "Limited · Unavailable"
 	elseif not available(limitedState) then
-		limitedTab.Text = "LIMITED (ENDED)"
+		limitedTab.Text = "Limited · Ended"
 	else
-		limitedTab.Text = "LIMITED ROTATION"
+		limitedTab.Text = "Limited"
 	end
-	standardTab.Text = "STANDARD BANNER"
-	styleTab(standardTab, not showLimited, "impact", idle)
-	styleTab(limitedTab, showLimited, "system", idle)
+	styleTab(standardTab, not showLimited, idle)
+	styleTab(limitedTab, showLimited, idle)
 
 	if state and banner then
 		local featuredId = if showLimited then banner.featuredHeroId else state.featuredHeroId
@@ -778,15 +772,12 @@ render = function()
 				then "STANDARD POOL"
 				elseif bannerOpen then "LIMITED ROTATION · ACTIVE"
 				else "LIMITED ROTATION · ENDED"
-			local tagAccent = if not showLimited
-				then WColors.CaptionAccent
-				elseif bannerOpen then WColors.SystemCyan
-				else WColors.ImpactBright
+			local tagAccent = if bannerOpen then WColors.SystemCyan else WColors.ImpactBright
 			bannerCaption.tag.TextColor3 = tagAccent
 			bannerCaption.accent.BackgroundColor3 = tagAccent
 		end
 		bannerCaption.text.Text = if featured
-			then `{featured.name} ({featured.rarity}): {share}% of {featured.rarity} rolls*. Earn Edicts over time or through play.`
+			then `{featured.name} · {share}% of {featured.rarity} rolls*\nEarn Edicts over time or through play.`
 			else DEFAULT_BANNER_TEXT
 
 		for rarityId, rateLabel in rateLabels do
@@ -801,16 +792,10 @@ render = function()
 		if guaranteeBox.tag then
 			if banner.firstMultiSpread then
 				guaranteeBox.tag.Text = "FIRST STANDARD 10× GUARANTEE"
-				guaranteeBox.tag.TextColor3 = WColors.CaptionAccent
-				guaranteeBox.accent.BackgroundColor3 = WColors.CaptionAccent
 			elseif showLimited then
 				guaranteeBox.tag.Text = "LIMITED 10× & SEPARATE PITY"
-				guaranteeBox.tag.TextColor3 = WColors.SystemCyan
-				guaranteeBox.accent.BackgroundColor3 = WColors.SystemCyan
 			else
 				guaranteeBox.tag.Text = "STANDARD 10× & PITY RULES"
-				guaranteeBox.tag.TextColor3 = WColors.CaptionAccent
-				guaranteeBox.accent.BackgroundColor3 = WColors.CaptionAccent
 			end
 		end
 		guaranteeBox.text.Text = if banner.firstMultiSpread
@@ -822,10 +807,7 @@ render = function()
 
 		local threshold = banner.pityThreshold
 		local remaining = math.max(1, threshold - banner.pity)
-		pityStrip.BackgroundColor3 = if showLimited then WColors.SystemCyanDeep else WColors.CaptionBg
-		pityStripLabel.Text = if showLimited then "LIMITED PITY (SEPARATE FROM STANDARD)" else "STANDARD PITY"
-		pityStripLabel.TextColor3 = if showLimited then WColors.TextLight else WColors.CaptionAccent
-		pityFill.BackgroundColor3 = if showLimited then WColors.SystemCyan else WColors.CaptionAccent
+		pityStripLabel.Text = if showLimited then "LIMITED PITY · SEPARATE COUNTER" else "STANDARD PITY"
 		pityHeadline.Text = if remaining == 1
 			then `Next pull: {banner.pityRarity}+ guaranteed!`
 			else `{banner.pityRarity}+ guaranteed within {remaining} pulls`
@@ -851,7 +833,7 @@ render = function()
 			singleCaption.Text = "Rotation ended"
 			multiCaption.Text = "Rotation ended"
 		else
-			singleCaption.Text = `{cost} Edict`
+			singleCaption.Text = if cost == 1 then "1 Edict" else `{cost} Edicts`
 			local multiCost = cost * SummoningConfig.MULTI_COUNT
 			multiCaption.Text = if banner.firstMultiSpread
 				then `{multiCost} Edicts · 1st 10× {banner.pityRarity}+`
@@ -868,8 +850,7 @@ render = function()
 			guaranteeBox.tag.Text = "LIMITED PITY"
 		end
 		guaranteeBox.text.Text = "Limited pity is separate from Standard and carries into the next rotation."
-		pityStrip.BackgroundColor3 = WColors.CaptionBg
-		pityStripLabel.Text = "LIMITED PITY (SEPARATE FROM STANDARD)"
+		pityStripLabel.Text = "LIMITED PITY · SEPARATE COUNTER"
 		pityHeadline.Text = "Limited Rotation unavailable"
 		pityFill.Size = UDim2.fromScale(0, 1)
 		pityCount.Text = ""
@@ -908,8 +889,7 @@ local function updateTimer()
 		return
 	end
 	if not nextEdictAt then
-		edictTimer.Text =
-			`Passive cap full ({SummoningConfig.ACCRUAL_CAP})\nSpend below {SummoningConfig.ACCRUAL_CAP} to earn over time`
+		edictTimer.Text = `Passive cap full ({SummoningConfig.ACCRUAL_CAP})\nEarn again after spending below the cap`
 		return
 	end
 	local remaining = nextEdictAt - os.clock()
@@ -1065,7 +1045,7 @@ end
 local sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
-	title = "RECRUITMENT HALL",
+	title = SUMMON_TITLE,
 	scale = panelScale,
 	hide = closeButton,
 	measure = layoutPanel,
