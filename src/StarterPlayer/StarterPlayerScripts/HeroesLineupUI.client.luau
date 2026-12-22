@@ -1,6 +1,6 @@
 --!strict
 
--- Heroes / Lineup / Hero Detail / Archive: parchment-and-lacquer panels for the Murim hero roster.
+-- Heroes, lineup, detail and archive screens.
 -- Display only: every change is a HeroAction request; the server's HeroSync snapshot is the truth.
 -- Opens when LocalPlayer.ActivePanel == "Heroes" (the Heroes medallion in MurimArenaUI's bottom nav).
 
@@ -10,10 +10,10 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
@@ -34,7 +34,7 @@ local GearPanel = require(script.Parent.GearPanel)
 type Hero = HeroRoster.Hero
 type Snapshot = HeroLineupRemotes.Snapshot
 type Notice = HeroLineupRemotes.Notice
-type TextSurface = "parchment" | "dark" -- mirrors UITheme.textOn
+type TextSurface = "paper" | "dark"
 type TextTone = "base" | "accent" | "soft"
 
 local player = Players.LocalPlayer
@@ -49,28 +49,28 @@ local PANEL_NAME = HeroLineupRemotes.PANEL_NAME
 
 local rgb = Color3.fromRGB
 local C = {
-	Parchment = UITheme.Colors.Parchment,
-	Paper = MurimFrame.PAPER_TOP,
-	Tan = UITheme.Colors.ParchmentDeep,
-	TanDeep = UITheme.Colors.ParchmentShade,
-	ParchmentDim = UITheme.Colors.ParchmentDim,
-	Lacquer = UITheme.Colors.Lacquer,
-	LacquerSoft = UITheme.Colors.LacquerLight,
-	Maroon = UITheme.Colors.LacquerLight,
-	Rosewood = MurimFrame.ROSEWOOD,
-	Brass = MurimFrame.BRASS,
-	BrassDark = MurimFrame.BRASS_DARK,
-	Gold = UITheme.Colors.Gold,
-	GoldPale = UITheme.Colors.GoldPale,
-	Crimson = UITheme.Colors.CinnabarBright,
-	Cinnabar = UITheme.Colors.Cinnabar,
-	JadeButton = UITheme.Colors.JadeDark,
-	JadeDeep = UITheme.Colors.JadeDark,
+	Parchment = UITheme.Webtoon.Colors.PanelPaperShade,
+	Paper = UITheme.Webtoon.Colors.PanelPaper,
+	Tan = rgb(218, 224, 235),
+	TanDeep = rgb(202, 212, 230),
+	ParchmentDim = UITheme.Webtoon.Colors.InkMuted,
+	Lacquer = UITheme.Webtoon.Colors.PanelDark,
+	LacquerSoft = UITheme.Webtoon.Colors.PanelDarkElevated,
+	Maroon = UITheme.Webtoon.Colors.PanelDarkElevated,
+	Rosewood = UITheme.Webtoon.Colors.Gutter,
+	Brass = UITheme.Webtoon.Colors.SystemCyan,
+	BrassDark = UITheme.Webtoon.Colors.Border,
+	Gold = UITheme.Webtoon.Colors.CaptionAccent,
+	GoldPale = rgb(251, 224, 152),
+	Crimson = UITheme.Webtoon.Colors.Impact,
+	Cinnabar = rgb(177, 37, 55),
+	JadeButton = UITheme.Webtoon.Colors.SystemCyanDeep,
+	JadeDeep = UITheme.Webtoon.Colors.SystemCyanDeep,
 	Indigo = rgb(30, 32, 62),
 	IndigoDeep = rgb(14, 14, 32),
-	Silhouette = rgb(30, 22, 20),
-	White = UITheme.Colors.Text,
-	InkLine = UITheme.Colors.HanziInk,
+	Silhouette = UITheme.Webtoon.Colors.Shadow,
+	White = UITheme.Webtoon.Colors.TextLight,
+	InkLine = UITheme.Webtoon.Colors.Ink,
 	-- Temple courtyard flagstones, the ArenaScenery stone palette.
 	StoneLight = rgb(176, 170, 158),
 	Stone = rgb(150, 144, 134),
@@ -80,20 +80,19 @@ local C = {
 	DEF = rgb(58, 104, 160),
 	SPD = rgb(204, 144, 40),
 }
-local SERIF = UITheme.Faces.Serif
-local SERIF_BOLD = UITheme.Faces.Title
-local SANS = UITheme.Faces.Body
-local SANS_BOLD = UITheme.Faces.Button
-local NUMBERS = UITheme.Faces.Numbers
+local SERIF = UITheme.Webtoon.Faces.Dialogue
+local SERIF_BOLD = UITheme.Webtoon.Faces.Heading
+local SANS = UITheme.Webtoon.Faces.Caption
+local SANS_BOLD = UITheme.Webtoon.Faces.Action
+local NUMBERS = UITheme.Webtoon.Faces.Heading
 local TS = UITheme.TextSize
-local GOLD_HEX = "#E8C36A"
+local GOLD_HEX = "#F6C844"
 
--- Sect banner colours for this hall: plum-red Mount Hua, indigo Wudang, jade Tang, deep crimson Blood.
-local SECT_COLORS: { [string]: Color3 } = {
-	MountHua = rgb(140, 44, 70),
-	Wudang = rgb(44, 52, 112),
-	Tang = rgb(38, 106, 80),
-	Blood = rgb(112, 20, 26),
+local FACTION_STYLE: { [string]: { color: Color3, mark: string } } = {
+	MountHua = { color = rgb(140, 44, 70), mark = "MH" },
+	Wudang = { color = rgb(44, 52, 112), mark = "WU" },
+	Tang = { color = rgb(38, 106, 80), mark = "TC" },
+	Blood = { color = rgb(112, 20, 26), mark = "BS" },
 }
 
 -- Card frame trim per rarity: outer edge, inner line, and an optional soft glow over the portrait.
@@ -179,8 +178,7 @@ local function frame(parent: Instance, props: { [string]: any }): any
 	return f
 end
 
--- Every label takes its colour from UITheme.textOn: ink only on parchment, cream/gold + ink outline on
--- anything darker. `props.TextColor3` may still pick a light accent on a dark surface.
+-- Labels default to ink on paper. A dark surface takes light text.
 local function label(
 	parent: Instance,
 	text: string,
@@ -198,7 +196,7 @@ local function label(
 		TextWrapped = true,
 		Size = UDim2.fromScale(1, 1),
 	}, nil)
-	MurimFrame.textOn(l, surface or "parchment", tone)
+	l.TextColor3 = UITheme.webtoonTextOn(surface or "paper", tone)
 	if props then
 		for key, value in props do
 			(l :: any)[key] = value
@@ -217,7 +215,6 @@ local function rim(target: GuiObject, color: Color3, thickness: number)
 	end
 end
 
--- Bevelled lacquer button with cream (or gold) Oswald text and a brass rim.
 local function button(
 	parent: Instance,
 	text: string,
@@ -236,9 +233,8 @@ local function button(
 		Size = size,
 		Position = position,
 	}, parent)
-	MurimFrame.button(b, { textStroke = true })
-	MurimFrame.textOn(b, "dark")
-	rim(b, C.BrassDark, MurimFrame.STROKE)
+	WebtoonPanel.button(b, { surface = "dark", textSize = TS.Button, minTouch = false })
+	b.BackgroundColor3 = color
 	b.Activated:Connect(onClick)
 	return b
 end
@@ -248,13 +244,12 @@ local function touch(height: number): number
 	return if Viewport.isPhone() then math.max(height, Viewport.TOUCH_MIN) else height
 end
 
--- Carved rosewood plaque tab; the active one is crimson lacquer with a bright gold edge and cream text.
 local function plaqueTab(parent: Instance, text: string, active: boolean, size: UDim2, onClick: () -> ()): TextButton
 	local b = button(parent, text, if active then C.Cinnabar else C.Rosewood, size, UDim2.new(), onClick)
 	b.FontFace = SERIF_BOLD
 	b.TextSize = TS.Tab
-	MurimFrame.textOn(b, "dark", if active then "base" else "accent")
-	rim(b, if active then C.Brass else C.BrassDark, if active then 2 else MurimFrame.STROKE)
+	b.TextColor3 = UITheme.webtoonTextOn("dark", if active then "base" else "soft")
+	rim(b, if active then C.Brass else C.BrassDark, if active then 2 else UITheme.Webtoon.Sizes.Border)
 	return b
 end
 
@@ -331,7 +326,8 @@ local function totalGold(): number
 end
 
 local function sectColor(factionId: string): Color3
-	return SECT_COLORS[factionId] or HeroRoster.Factions[factionId].color
+	local style = FACTION_STYLE[factionId]
+	return if style then style.color else HeroRoster.Factions[factionId].color
 end
 
 local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?): Frame
@@ -362,10 +358,7 @@ local function starRow(parent: Instance, stars: number, size: number, props: { [
 	return row
 end
 
--- Square sect seal stamp: the sect's hanzi in cream on its banner colour, brass rim. At least 30px so the
--- glyph keeps the 26px hanzi minimum.
 local function factionSeal(parent: Instance, factionId: string, diameter: number, dim: boolean?): Frame
-	local faction = HeroRoster.Factions[factionId]
 	local size = math.max(diameter, 30)
 	local seal = frame(parent, {
 		Name = "SectSeal",
@@ -374,8 +367,12 @@ local function factionSeal(parent: Instance, factionId: string, diameter: number
 	})
 	corner(seal, 3)
 	stroke(seal, C.Brass, 1.5, if dim then 0.6 else 0.15)
-	local glyph = label(seal, faction.hanzi, { TextXAlignment = Enum.TextXAlignment.Center }, "dark")
-	UITheme.applyHanzi(glyph, TS.HanziMin)
+	local style = FACTION_STYLE[factionId]
+	local glyph = label(seal, if style then style.mark else "", {
+		TextXAlignment = Enum.TextXAlignment.Center,
+		FontFace = SANS_BOLD,
+		TextSize = TS.Caption,
+	}, "dark")
 	glyph.TextTransparency = if dim then 0.5 else 0
 	return seal
 end
@@ -394,15 +391,10 @@ local function pill(parent: Instance, text: string, color: Color3, width: number
 	return p
 end
 
--- A vertical or horizontal brush stroke in sumi ink, faded at both ends.
 local function inkRule(parent: Instance, position: UDim2, size: UDim2, vertical: boolean?): Frame
-	local rule = MurimFrame.inkDivider(parent, position, size)
-	if vertical then
-		local fade = rule:FindFirstChildOfClass("UIGradient")
-		if fade then
-			fade.Rotation = 90
-		end
-	end
+	local rule = WebtoonPanel.gutterDivider(parent, { vertical = vertical, color = C.InkLine })
+	rule.Position = position
+	rule.Size = size
 	return rule
 end
 
@@ -727,9 +719,7 @@ local panel = new("Frame", {
 	Active = true,
 }, screenGui)
 local backdrop = PanelRouter.backdrop(screenGui)
-corner(panel, 4)
-stroke(panel, C.Lacquer, 3, 0)
-MurimFrame.dress(panel, { rollers = false })
+WebtoonPanel.dress(panel, { surface = "paper", borderThickness = UITheme.Webtoon.Sizes.BorderHeavy })
 local panelScale = new("UIScale", {}, panel)
 
 local function updateScale()
@@ -757,7 +747,7 @@ frame(header, {
 	BackgroundColor3 = C.Gold,
 	ZIndex = 6,
 })
-local titleLabel = label(header, "GENERALS / HEROES", {
+local titleLabel = label(header, "HEROES", {
 	Size = UDim2.new(1, 0, 1, 0),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
@@ -780,7 +770,7 @@ local walletLabel = label(header, "", {
 local function walletText(): string
 	-- The purse's Gems (the ones the arena wallet shows) plus any Archive reserve not yet moved into it.
 	local gems = (storyGems or 0) + (if snapshot then snapshot.reserveGems else 0)
-	return `Coins {goldNumber(formatNumber(totalGold()))}   ·   Jade Gems {goldNumber(formatNumber(gems))}`
+	return `Coins {goldNumber(formatNumber(totalGold()))}   ·   Gems {goldNumber(formatNumber(gems))}`
 end
 
 local body = frame(panel, {
@@ -809,7 +799,7 @@ local toast = new("TextLabel", {
 	Text = "",
 	ZIndex = 40,
 }, panel)
-MurimFrame.textOn(toast, "dark")
+toast.TextColor3 = UITheme.webtoonTextOn("dark")
 corner(toast, 6)
 local toastStroke = stroke(toast, C.Gold, 1.5, 1)
 
@@ -817,7 +807,7 @@ local function showNotice(notice: Notice)
 	noticeToken += 1
 	local token = noticeToken
 	toast.Text = notice.text
-	toast.TextColor3 = if notice.ok then UITheme.textOn("dark") else rgb(255, 190, 170)
+	toast.TextColor3 = if notice.ok then UITheme.webtoonTextOn("dark") else rgb(255, 190, 170)
 	toastStroke.Color = if notice.ok then C.Gold else C.Crimson
 	TweenService:Create(toast, FADE, { BackgroundTransparency = 0.08, TextTransparency = 0 }):Play()
 	TweenService:Create(toastStroke, FADE, { Transparency = 0.1 }):Play()
@@ -851,11 +841,10 @@ local backButton = button(header, "‹  Back", C.Rosewood, UDim2.fromOffset(96, 
 	setView("lineup")
 end)
 backButton.ZIndex = 7
-MurimFrame.textOn(backButton, "dark", "accent")
+backButton.TextColor3 = UITheme.webtoonTextOn("dark")
 
 local closeButton = button(header, "X", C.Crimson, UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 8), function() end)
-MurimFrame.closeSeal(closeButton)
-MurimFrame.plaque(header)
+WebtoonPanel.dress(header, { surface = "dark" })
 closeButton.ZIndex = 7
 closeButton.TextSize = TS.Button
 InfoTip.attachBeside(closeButton, "Heroes")
@@ -1059,7 +1048,7 @@ label(bondsBox, "Active Bonds", {
 	Size = UDim2.fromOffset(220, 32),
 	FontFace = SERIF_BOLD,
 	TextSize = TS.Body,
-}, "parchment")
+}, "paper")
 local bondsButtonHolder = frame(bondsBox, {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -10, 0, 2),
@@ -1101,11 +1090,11 @@ local searchBox = new("TextBox", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
 	PlaceholderText = "Search heroes",
-	PlaceholderColor3 = UITheme.textOn("parchment", "soft"),
+	PlaceholderColor3 = UITheme.webtoonTextOn("paper", "soft"),
 	Text = "",
 	FontFace = SANS,
 	TextSize = TS.Small,
-	TextColor3 = UITheme.textOn("parchment"),
+	TextColor3 = UITheme.webtoonTextOn("paper"),
 	ClearTextOnFocus = false,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1138,7 +1127,7 @@ local archiveButton = button(
 		setView("archive")
 	end
 )
-MurimFrame.textOn(archiveButton, "dark", "accent")
+archiveButton.TextColor3 = UITheme.webtoonTextOn("dark", "accent")
 
 local recruitButton = button(
 	rightPanel,
@@ -1391,7 +1380,7 @@ local function renderSlots()
 			remove.ZIndex = 7
 			remove.TextSize = TS.Small
 			remove.TextColor3 = Color3.new(1, 1, 1)
-			rim(remove, C.Brass, MurimFrame.STROKE)
+			rim(remove, C.Brass, UITheme.Webtoon.Sizes.Border)
 		else
 			label(holder, "+", {
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1422,7 +1411,7 @@ local function renderActiveBonds()
 		label(bondPills, "No bonds yet. Field 2 heroes of one faction or style.", {
 			FontFace = SANS,
 			TextSize = TS.Caption,
-		}, "parchment", "soft")
+		}, "paper", "soft")
 		return
 	end
 	-- The box holds four slips (two rows). A fifth bond (two sects, two styles and a sworn bond) folds the
@@ -1443,8 +1432,11 @@ local function renderActiveBonds()
 		})
 		corner(seal, 3)
 		stroke(seal, C.Brass, 1, 0.2)
-		local glyph = label(seal, bond.hanzi, { TextXAlignment = Enum.TextXAlignment.Center }, "dark")
-		UITheme.applyHanzi(glyph, TS.HanziMin)
+		label(seal, tostring(bond.tierCount), {
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = NUMBERS,
+			TextSize = TS.Body,
+		}, "dark")
 		inkRule(slip, UDim2.fromOffset(45, 5), UDim2.new(0, 2, 1, -10), true)
 		label(slip, bond.name, {
 			Position = UDim2.fromOffset(52, 2),
@@ -1453,14 +1445,14 @@ local function renderActiveBonds()
 			TextSize = TS.Caption,
 			TextWrapped = false,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, "parchment")
-		label(slip, `{BondConfig.describeBonus(bond.bonus)}  ({bond.tierCount})`, {
+		}, "paper")
+		label(slip, BondConfig.describeBonus(bond.bonus), {
 			Position = UDim2.fromOffset(52, 21),
 			Size = UDim2.new(1, -56, 0, 20),
 			FontFace = NUMBERS,
 			TextSize = TS.Small,
 			TextWrapped = false,
-		}, "parchment", "accent")
+		}, "paper", "accent")
 	end
 	if #active > shown then
 		local more = frame(bondPills, { Name = "MoreBonds", BackgroundColor3 = C.Paper, LayoutOrder = shown + 1 })
@@ -1472,14 +1464,14 @@ local function renderActiveBonds()
 			FontFace = SERIF_BOLD,
 			TextSize = TS.Caption,
 			TextWrapped = false,
-		}, "parchment")
+		}, "paper")
 		label(more, "Press Bonds to see all", {
 			Position = UDim2.fromOffset(8, 21),
 			Size = UDim2.new(1, -12, 0, 20),
 			FontFace = SANS,
 			TextSize = TS.Small,
 			TextWrapped = false,
-		}, "parchment", "soft")
+		}, "paper", "soft")
 	end
 end
 
@@ -1726,7 +1718,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		)
 		action.ZIndex = 8
 		action.TextSize = TS.Heading
-		rim(action, C.Brass, MurimFrame.STROKE)
+		rim(action, C.Brass, UITheme.Webtoon.Sizes.Border)
 	end
 
 	card.Activated:Connect(function()
@@ -1778,7 +1770,7 @@ local function renderGrid()
 	end
 end
 
--- Sect banners: each sect's colour with its hanzi seal and a cream label.
+-- Faction filters use the faction color and English name.
 local function renderFactionPills()
 	clear(factionPills)
 	for order, filter in FACTION_FILTERS do
@@ -1797,7 +1789,7 @@ local function renderFactionPills()
 			end
 		)
 		b.LayoutOrder = order
-		rim(b, if active then C.Brass else C.BrassDark, if active then 2 else MurimFrame.STROKE)
+		rim(b, if active then C.Brass else C.BrassDark, if active then 2 else UITheme.Webtoon.Sizes.Border)
 		local x = 6
 		if not isAll then
 			local seal = factionSeal(b, filter.id, 30)
@@ -1869,8 +1861,7 @@ local bondsHeader = frame(bondsModal, {
 	BackgroundColor3 = C.Lacquer,
 	ZIndex = 32,
 })
-corner(bondsHeader, 6)
-MurimFrame.plaque(bondsHeader, C.Rosewood)
+WebtoonPanel.dress(bondsHeader, { surface = "dark" })
 label(bondsHeader, "FORMATION & BONDS", {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
@@ -1880,7 +1871,7 @@ label(bondsHeader, "FORMATION & BONDS", {
 local bondsClose = button(bondsHeader, "X", C.Crimson, UDim2.fromOffset(32, 32), UDim2.new(1, -40, 0, 7), function()
 	bondsOverlay.Visible = false
 end)
-MurimFrame.closeSeal(bondsClose)
+
 bondsClose.ZIndex = 34
 local bondsList = new("ScrollingFrame", {
 	Position = UDim2.fromOffset(12, 56),
@@ -1912,7 +1903,7 @@ local function renderFormations()
 		})
 		corner(row, 3)
 		stroke(row, if active then C.Gold else C.ParchmentDim, if active then 2 else 1, 0)
-		label(row, `{formation.hanzi} {formation.name} formation`, {
+		label(row, `{formation.name} formation`, {
 			Position = UDim2.fromOffset(12, 4),
 			Size = UDim2.new(1, -180, 0, 22),
 			FontFace = SERIF_BOLD,
@@ -1920,7 +1911,7 @@ local function renderFormations()
 			TextWrapped = false,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 34,
-		}, "parchment")
+		}, "paper")
 		label(row, FormationConfig.describe(index), {
 			Position = UDim2.fromOffset(12, 28),
 			Size = UDim2.new(1, -180, 0, 20),
@@ -1929,7 +1920,7 @@ local function renderFormations()
 			TextWrapped = false,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 34,
-		}, "parchment", if active then "accent" else "soft")
+		}, "paper", if active then "accent" else "soft")
 		local use = button(
 			row,
 			if active then "In use" elseif unlocked then "Use" else `Stage {formation.stage}`,
@@ -1977,8 +1968,12 @@ local function renderBondsPopup()
 		})
 		corner(seal, 3)
 		stroke(seal, C.Brass, 1, 0.2)
-		local glyph = label(seal, bond.hanzi, { TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 35 }, "dark")
-		UITheme.applyHanzi(glyph, TS.HanziMin)
+		label(seal, tostring(entry.count), {
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = NUMBERS,
+			TextSize = TS.Body,
+			ZIndex = 35,
+		}, "dark")
 		inkRule(row, UDim2.fromOffset(55, 6), UDim2.new(0, 2, 1, -12), true)
 		label(row, `{bond.name}  ·  {bond.kind}`, {
 			Position = UDim2.fromOffset(64, 4),
@@ -1988,14 +1983,14 @@ local function renderBondsPopup()
 			TextWrapped = false,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 34,
-		}, "parchment")
+		}, "paper")
 		label(row, `{entry.count} / {maxCount} in lineup`, {
 			Position = UDim2.fromOffset(64, 26),
 			Size = UDim2.fromOffset(236, 20),
 			FontFace = NUMBERS,
 			TextSize = TS.Caption,
 			ZIndex = 34,
-		}, "parchment", "soft")
+		}, "paper", "soft")
 		for index, tier in bond.tiers do
 			local reached = entry.count >= tier.count
 			label(row, `({tier.count}) {BondConfig.describeBonus(tier.bonus)}`, {
@@ -2005,7 +2000,7 @@ local function renderBondsPopup()
 				TextSize = TS.Small,
 				TextWrapped = false,
 				ZIndex = 34,
-			}, "parchment", if reached then "accent" else "soft")
+			}, "paper", if reached then "accent" else "soft")
 		end
 	end
 end
@@ -2032,7 +2027,7 @@ local STAT_COLORS: { [string]: Color3 } = { ATK = C.ATK, HP = C.HP, DEF = C.DEF,
 -- The same hues deepened so they stay legible as text on the tan parchment tabs.
 local STAT_TEXT: { [string]: Color3 } = {}
 for stat, color in STAT_COLORS do
-	STAT_TEXT[stat] = color:Lerp(UITheme.Colors.HanziInk, 0.35)
+	STAT_TEXT[stat] = color:Lerp(C.InkLine, 0.35)
 end
 local DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend", "Arts" }
 
@@ -2069,22 +2064,14 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 		corner(mountain, 6)
 	end
 
-	local chars = {}
-	for _, codepoint in utf8.codes(hero.chineseName) do
-		table.insert(chars, utf8.char(codepoint))
-	end
-	local nameColumn = label(stage, table.concat(chars, "\n"), {
-		Position = UDim2.fromOffset(16, 18),
-		Size = UDim2.fromOffset(60, 200),
-		TextXAlignment = Enum.TextXAlignment.Center,
+	label(stage, hero.name, {
+		Position = UDim2.fromOffset(16, 13),
+		Size = UDim2.fromOffset(164, 72),
 		TextYAlignment = Enum.TextYAlignment.Top,
 		FontFace = SERIF_BOLD,
-		TextSize = 46,
-		TextTransparency = 0.05,
+		TextSize = 26,
 		ZIndex = 3,
 	}, "dark")
-	UITheme.applyHanzi(nameColumn, 46)
-	nameColumn.TextYAlignment = Enum.TextYAlignment.Top
 
 	local factionTag = pill(stage, faction.name, sectColor(hero.faction), 124, 26)
 	factionTag.AnchorPoint = Vector2.new(1, 0)
@@ -2177,11 +2164,11 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 			0
 		)
 		gradient(medallion, Color3.new(1, 1, 1), Color3.new(0.65, 0.65, 0.65))
-		local styleGlyph = label(medallion, if index == 1 then "技" else HeroRoster.Styles[hero.style].hanzi, {
+		label(medallion, if index == 1 then "Active" else tostring(index - 1), {
 			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 30,
+			FontFace = SANS_BOLD,
+			TextSize = TS.Caption,
 		}, "dark")
-		UITheme.applyHanzi(styleGlyph, 30)
 		if not unlocked then
 			local lock = frame(medallion, {
 				Size = UDim2.fromScale(1, 1),
@@ -2212,7 +2199,7 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 			TextXAlignment = Enum.TextXAlignment.Center,
 			FontFace = SANS,
 			TextSize = 15,
-			TextColor3 = UITheme.textOn("parchment", "soft"),
+			TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 		})
 		medallion.Activated:Connect(function()
 			selectedSkill = index - 1
@@ -2301,7 +2288,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		Position = UDim2.fromOffset(14, 116),
 		Size = if refund > 0 then UDim2.fromOffset(250, 52) else UDim2.new(1, -28, 0, 44),
 		TextSize = 15,
-		TextColor3 = UITheme.textOn("parchment", "soft"),
+		TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 	})
 	if refund > 0 then
 		local armedAt = -math.huge
@@ -2338,7 +2325,11 @@ local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemote
 		})
 		round(seal)
 		stroke(seal, C.Gold, 1.5, 0.1)
-		UITheme.applyHanzi(label(seal, slot.hanzi, { TextXAlignment = Enum.TextXAlignment.Center }, "dark"))
+		label(seal, string.sub(slot.name, 1, 1), {
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = SANS_BOLD,
+			TextSize = TS.Body,
+		}, "dark")
 		label(content, `{slot.name}  +{level} / {HeroRoster.MAX_GEAR_LEVEL}`, {
 			Position = UDim2.fromOffset(62, y),
 			Size = UDim2.fromOffset(140, 18),
@@ -2349,7 +2340,7 @@ local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemote
 			Position = UDim2.fromOffset(62, y + 18),
 			Size = UDim2.fromOffset(140, 16),
 			TextSize = 15,
-			TextColor3 = UITheme.textOn("parchment", "soft"),
+			TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 		})
 		label(content, GearPanel.getEquippedName(hero.id, slot.id), {
 			Position = UDim2.fromOffset(62, y + 34),
@@ -2430,7 +2421,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 					Position = UDim2.fromOffset(14, 78),
 					Size = UDim2.new(1, -28, 0, 36),
 					TextSize = TS.Caption,
-					TextColor3 = UITheme.textOn("parchment", "soft"),
+					TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 				}
 			)
 		end
@@ -2457,7 +2448,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				Position = UDim2.fromOffset(14, 110),
 				Size = UDim2.new(1, -28, 0, 36),
 				TextSize = TS.Caption,
-				TextColor3 = UITheme.textOn("parchment", "soft"),
+				TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 			})
 		else
 			local matDef = AwakenUI.campaign.getMaterial(path.materialId)
@@ -2484,7 +2475,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				Position = UDim2.fromOffset(14, 104),
 				Size = UDim2.fromOffset(254, 40),
 				TextSize = TS.Caption,
-				TextColor3 = if ready then C.JadeDeep else UITheme.textOn("parchment", "soft"),
+				TextColor3 = if ready then C.JadeDeep else UITheme.webtoonTextOn("paper", "soft"),
 			})
 			button(
 				content,
@@ -2564,7 +2555,7 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 		Position = UDim2.fromOffset(14, 104),
 		Size = UDim2.fromOffset(250, 36),
 		TextSize = 15,
-		TextColor3 = if atCap and hasStars then C.JadeDeep else UITheme.textOn("parchment", "soft"),
+		TextColor3 = if atCap and hasStars then C.JadeDeep else UITheme.webtoonTextOn("paper", "soft"),
 	})
 	button(
 		content,
@@ -2647,7 +2638,7 @@ local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemote
 			Position = UDim2.fromOffset(14, 104),
 			Size = UDim2.fromOffset(250, 36),
 			TextSize = 15,
-			TextColor3 = if ready then C.JadeDeep else UITheme.textOn("parchment", "soft"),
+			TextColor3 = if ready then C.JadeDeep else UITheme.webtoonTextOn("paper", "soft"),
 		}
 	)
 	button(
@@ -2922,7 +2913,7 @@ local archiveInner = frame(archiveFrame, {
 stroke(archiveInner, C.Gold, 1, 0.55)
 corner(archiveInner, 6)
 
-label(archiveInner, "Hero Archive  名冊", {
+label(archiveInner, "Hero Archive", {
 	Position = UDim2.fromOffset(14, 10),
 	Size = UDim2.fromOffset(210, 32),
 	FontFace = SERIF_BOLD,
@@ -2933,11 +2924,11 @@ local archiveSearchBox = new("TextBox", {
 	Size = UDim2.fromOffset(170, 30),
 	BackgroundColor3 = C.Parchment,
 	PlaceholderText = "Search archive",
-	PlaceholderColor3 = UITheme.textOn("parchment", "soft"),
+	PlaceholderColor3 = UITheme.webtoonTextOn("paper", "soft"),
 	Text = "",
 	FontFace = SANS,
 	TextSize = 15,
-	TextColor3 = UITheme.textOn("parchment"),
+	TextColor3 = UITheme.webtoonTextOn("paper"),
 	ClearTextOnFocus = false,
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, archiveInner)
@@ -3062,7 +3053,7 @@ local function renderMeridians()
 	local point = opened + 1
 	local cost = MeridianConfig.cost(point)
 	local nextPoint = MeridianConfig.describeNext(opened)
-	meridianLabel.Text = `經脈 {MeridianConfig.describe(opened)}{if nextPoint then `. Next: {nextPoint}` else ""}`
+	meridianLabel.Text = `{MeridianConfig.describe(opened)}{if nextPoint then `. Next: {nextPoint}` else ""}`
 	if not cost then
 		meridianButton.Text = "Every acupoint open"
 		return
@@ -3124,8 +3115,8 @@ local function renderBeast()
 	local first = BeastConfig.Beasts[1]
 	local nextBeast = BeastConfig.nextUnlocked(index, cleared)
 	beastLabel.Text = if beast
-		then `靈獸 {beast.hanzi} {BeastConfig.describe(index, level)}`
-		else `靈獸 No spirit beast. Bond {level} / {BeastConfig.MAX_LEVEL}.`
+		then BeastConfig.describe(index, level)
+		else `No spirit beast. Bond {level} / {BeastConfig.MAX_LEVEL}.`
 	beastSwapButton.Text = if nextBeast == 0
 		then `Stage {first.stage}`
 		elseif beast and nextBeast ~= index then "Change"
@@ -3214,7 +3205,7 @@ local function renderArchive()
 				TextSize = 15,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextWrapped = false,
-			}, if state then "parchment" else "dark", if state then "base" else "soft")
+			}, if state then "paper" else "dark", if state then "base" else "soft")
 			local seal = factionSeal(cell, hero.faction, 24, state == nil)
 			seal.AnchorPoint = Vector2.new(0.5, 0)
 			seal.Position = UDim2.new(0.5, 0, 0, 154)
@@ -3258,7 +3249,7 @@ local function renderArchive()
 	local reward = CollectionConfig.describe(owned)
 		.. (
 			if nextMilestone
-				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Jade Gems, {nextMilestone.shards} shards`
+				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
 				else " Every Archive chest claimed."
 		)
 	local narrow = Viewport.isPhone()
@@ -3278,7 +3269,7 @@ end)
 
 -- Rendering and open/close -----------------------------------------------------------------------
 
-local TITLES = { lineup = "GENERALS / HEROES", detail = "HERO DETAIL", archive = "ARCHIVE" }
+local TITLES = { lineup = "HEROES", detail = "HERO DETAIL", archive = "ARCHIVE" }
 
 -- Phone layout: the panel becomes a 648px column inside the sheet, which is the only thing that scrolls.
 -- Lineup: the formation board on top, the whole roster (two columns of cards, as tall as it needs) below it.
