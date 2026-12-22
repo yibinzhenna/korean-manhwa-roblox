@@ -48,6 +48,7 @@ local PANEL_TITLE = "Today"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 -- Seconds between two rounds of refresh requests.
 local RESYNC_SECONDS = 5
+local REMOTE_WAIT_SECONDS = 2
 local SECONDS_PER_DAY = 86400
 local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
 local BOARD_WIDTH = 684
@@ -193,6 +194,9 @@ local campaignNext = label(campaign, "", {
 local campaignButton = createAction(campaign, "Go", "Open", true)
 styleAction(campaignButton, true, true)
 campaignButton.Activated:Connect(function()
+	if not PanelRouter.isOpen(PANEL_NAME) then
+		return
+	end
 	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
 	PanelRouter.open(StorylineRemotes.PANEL_NAME)
 end)
@@ -472,22 +476,33 @@ local function render()
 	end
 end
 
+-- Each service may start at a different time. A missing remote leaves only its own snapshot unchanged.
+local function requestSnapshot(folderName: string, remoteName: string, ...: string)
+	task.spawn(function(...: string)
+		local folder = ReplicatedStorage:WaitForChild(folderName, REMOTE_WAIT_SECONDS)
+		local remote = if folder then folder:WaitForChild(remoteName, REMOTE_WAIT_SECONDS) else nil
+		if remote and remote:IsA("RemoteEvent") then
+			remote:FireServer(...)
+		end
+	end, ...)
+end
+
 -- Asks every service for a fresh snapshot (each one rolls its own day and week over first).
 local function refreshAll()
 	lastResync = os.clock()
 	stale = false
 	lastDay = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
-	BountyRemotes.getRemote(BountyRemotes.ACTION):FireServer(BountyRemotes.Actions.Sync)
-	BossRushRemotes.getRemote(BossRushRemotes.ACTION):FireServer(BossRushRemotes.Actions.Refresh)
-	DuelRemotes.getRemote(DuelRemotes.ACTION):FireServer(DuelRemotes.Actions.Refresh)
-	RaidRemotes.getRemote(RaidRemotes.ACTION):FireServer(RaidRemotes.Actions.Refresh)
-	TowerRemotes.getRemote(TowerRemotes.ACTION):FireServer(TowerRemotes.Actions.Refresh)
-	StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomySync):FireServer()
-	FeatRemotes.getRemote(FeatRemotes.ACTION):FireServer(FeatRemotes.Actions.Refresh)
-	PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Refresh)
-	SignInRemotes.getRemote(SignInRemotes.ACTION):FireServer(SignInRemotes.Actions.Refresh)
-	ExpeditionRemotes.getRemote(ExpeditionRemotes.ACTION):FireServer(ExpeditionRemotes.Actions.Refresh)
-	StorylineRemotes.getRemote(StorylineRemotes.ACTION):FireServer(StorylineRemotes.Actions.Sync)
+	requestSnapshot(BountyRemotes.FOLDER_NAME, BountyRemotes.ACTION, BountyRemotes.Actions.Sync)
+	requestSnapshot(BossRushRemotes.FOLDER_NAME, BossRushRemotes.ACTION, BossRushRemotes.Actions.Refresh)
+	requestSnapshot(DuelRemotes.FOLDER_NAME, DuelRemotes.ACTION, DuelRemotes.Actions.Refresh)
+	requestSnapshot(RaidRemotes.FOLDER_NAME, RaidRemotes.ACTION, RaidRemotes.Actions.Refresh)
+	requestSnapshot(TowerRemotes.FOLDER_NAME, TowerRemotes.ACTION, TowerRemotes.Actions.Refresh)
+	requestSnapshot(StoryEconomyNet.FOLDER_NAME, StoryEconomyNet.StoryEconomySync)
+	requestSnapshot(FeatRemotes.FOLDER_NAME, FeatRemotes.ACTION, FeatRemotes.Actions.Refresh)
+	requestSnapshot(PlaytimeRemotes.FOLDER_NAME, PlaytimeRemotes.ACTION, PlaytimeRemotes.Actions.Refresh)
+	requestSnapshot(SignInRemotes.FOLDER_NAME, SignInRemotes.ACTION, SignInRemotes.Actions.Refresh)
+	requestSnapshot(ExpeditionRemotes.FOLDER_NAME, ExpeditionRemotes.ACTION, ExpeditionRemotes.Actions.Refresh)
+	requestSnapshot(StorylineRemotes.FOLDER_NAME, StorylineRemotes.ACTION, StorylineRemotes.Actions.Sync)
 end
 
 local previousSelection: GuiObject? = nil

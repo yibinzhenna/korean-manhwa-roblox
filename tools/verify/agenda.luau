@@ -860,20 +860,15 @@ do
 	for call in string.gmatch(ui, ":FireServer%(([^%)]*)%)") do
 		fires += 1
 		check(
-			-- The requests that are not a refresh: claiming the Play-time gift and the Daily sign-in.
-			call == "BountyRemotes.Actions.Sync"
-				or call == "StorylineRemotes.Actions.Sync"
-				or call == "PlaytimeRemotes.Actions.Claim"
+			call == "PlaytimeRemotes.Actions.Claim"
 				or call == "SignInRemotes.Actions.Claim"
 				-- The Expedition button sends "send" or "claim", whichever the last snapshot allows.
 				or call == "action"
-				or string.match(call, "^%a+Remotes%.Actions%.Refresh$") ~= nil
-				-- The shop's sync request carries nothing.
-				or call == "",
+				or call == "...",
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 14, "visible modes refresh requests, the two claims and the Expedition button")
+	equal(fires, 4, "refresh dispatcher, the two claims and the Expedition button")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"
@@ -942,7 +937,18 @@ do
 	local towerCampaign = load(ReplicatedStorage.Shared.TowerCampaignConfig)
 	local launch: any = nil
 	local attributes: { [string]: string } = {}
-	local destination = ""
+	local destination = "Agenda"
+	local campaignTab = "legacy"
+	local function openPanel(target: string)
+		if destination == target then
+			return
+		end
+		destination = target
+		if target == "Storyline" and attributes.StorylineCampaignIntent then
+			campaignTab = attributes.StorylineCampaignIntent
+			attributes.StorylineCampaignIntent = nil
+		end
+	end
 	local campaignProgress, campaignNext = { Text = "" }, { Text = "" }
 	local board, dailyHeading, challengesHeading = {}, {}, {}
 	local rows: { [string]: any } = {}
@@ -1007,6 +1013,7 @@ do
 					end,
 				},
 				STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent",
+				PANEL_NAME = "Agenda",
 				StorylineRemotes = { PANEL_NAME = "Storyline" },
 				playerGui = {
 					SetAttribute = function(_self: any, key: string, value: string)
@@ -1014,13 +1021,10 @@ do
 					end,
 				},
 				PanelRouter = {
-					open = function(target: string)
-						check(
-							attributes.StorylineCampaignIntent == "tower",
-							"the board opens before setting the campaign intent"
-						)
-						destination = target
+					isOpen = function(panel: string)
+						return destination == panel
 					end,
+					open = openPanel,
 				},
 				TowerCampaignConfig = towerCampaign,
 			},
@@ -1028,6 +1032,13 @@ do
 	)()
 	launch()
 	equal(destination, "Storyline", "Today opens the campaign panel")
+	equal(campaignTab, "tower", "Storyline consumes the first activation's intent")
+	launch()
+	equal(attributes.StorylineCampaignIntent, nil, "a second activation during the close fade leaves no pending intent")
+	campaignTab = "legacy"
+	openPanel("None")
+	openPanel("Storyline")
+	equal(campaignTab, "legacy", "a later generic reopen preserves the selected Legacy tab")
 	fixture.show(nil)
 	equal(campaignProgress.Text, "Campaign progress unavailable", "missing campaign snapshot does not invent progress")
 	local progress = towerCampaign.createDefault()
@@ -1056,6 +1067,89 @@ do
 			check(rowSize.Y.Offset >= 44, "Today row is below the touch target floor")
 		end
 	end
+end
+
+do
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
+	local from = assert(string.find(ui, "local function requestSnapshot", 1, true))
+	local to = assert(string.find(ui, "local previousSelection", from, true))
+	local env: any = {
+		Workspace = {
+			GetServerTimeNow = function()
+				return 0
+			end,
+		},
+		SECONDS_PER_DAY = 86400,
+		REMOTE_WAIT_SECONDS = tonumber(string.match(ui, "local REMOTE_WAIT_SECONDS = (%d+)")),
+	}
+	local sent: { [string]: { string } } = {}
+	local folders: { [string]: any } = {}
+	for _, moduleName in
+		{
+			"BountyRemotes",
+			"BossRushRemotes",
+			"DuelRemotes",
+			"RaidRemotes",
+			"TowerRemotes",
+			"StoryEconomyNet",
+			"FeatRemotes",
+			"PlaytimeRemotes",
+			"SignInRemotes",
+			"ExpeditionRemotes",
+			"StorylineRemotes",
+		}
+	do
+		local api = load(ReplicatedStorage[moduleName] or ReplicatedStorage.Shared[moduleName])
+		env[moduleName] = api
+		folders[api.FOLDER_NAME] = {
+			WaitForChild = function(_, remoteName: string, timeout: number)
+				equal(remoteName, api.ACTION or api.StoryEconomySync, `{moduleName} snapshot remote`)
+				check(timeout > 0 and timeout <= 2, `{moduleName} remote wait is bounded`)
+				return {
+					IsA = function(_, className: string)
+						return className == "RemoteEvent"
+					end,
+					FireServer = function(_, ...: string)
+						sent[moduleName] = { ... }
+					end,
+				}
+			end,
+		}
+	end
+	local delayedFolder: thread
+	local missingFolder: thread
+	env.ReplicatedStorage = {
+		WaitForChild = function(_, folderName: string, timeout: number)
+			check(timeout > 0 and timeout <= 2, `{folderName} folder wait is bounded`)
+			if folderName == env.BountyRemotes.FOLDER_NAME then
+				delayedFolder = coroutine.running()
+				return coroutine.yield()
+			elseif folderName == env.BossRushRemotes.FOLDER_NAME then
+				missingFolder = coroutine.running()
+				return coroutine.yield()
+			end
+			return folders[folderName]
+		end,
+	}
+	env.task = {
+		spawn = function(callback: (...string) -> (), ...: string)
+			assert(coroutine.resume(coroutine.create(callback), ...))
+		end,
+	}
+	local refresh = luau.load(
+		"local lastResync, stale, lastDay\n" .. string.sub(ui, from, to - 1) .. "return refreshAll",
+		{ debugName = "Today refresh", environment = env }
+	)()
+	refresh()
+	equal(sent.BountyRemotes, nil, "Bounty folder is still loading")
+	equal(sent.BossRushRemotes, nil, "missing Boss Rush folder has not sent a request")
+	equal(sent.StorylineRemotes[1], env.StorylineRemotes.Actions.Sync, "campaign refresh bypasses the waiting services")
+	equal(sent.SignInRemotes[1], env.SignInRemotes.Actions.Refresh, "daily refresh bypasses the waiting services")
+	equal(#sent.StoryEconomyNet, 0, "the shop sync sends no arguments")
+	assert(coroutine.resume(missingFolder, nil))
+	equal(sent.BossRushRemotes, nil, "timed-out request falls back without sending")
+	assert(coroutine.resume(delayedFolder, folders[env.BountyRemotes.FOLDER_NAME]))
+	equal(sent.BountyRemotes[1], env.BountyRemotes.Actions.Sync, "delayed Bounty folder still receives its own sync")
 end
 
 if #failures > 0 then
