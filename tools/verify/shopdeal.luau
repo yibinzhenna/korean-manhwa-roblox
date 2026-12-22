@@ -324,6 +324,46 @@ do
 	end
 	local size = layout(roblox.Vector2.new(640, 500), false)
 	check(size.Y <= 500 and list.ScrollingEnabled, "desktop keeps the offer list within the panel")
+
+	local toastCode =
+		assert(string.match(source, "(local function layoutToast%(%): number.-)\nlocal function showNotice"))
+	for _, screen in
+		{
+			{ page = "Shop", phone = true, width = 320 },
+			{ page = "Shop", phone = false, width = 1280 },
+			{ page = "Gear", phone = true, width = 320 },
+			{ page = "Redeem", phone = false, width = 1280 },
+		}
+	do
+		local toast, toastText = {}, {}
+		local top = luau.load(toastCode .. "\nreturn layoutToast()", {
+			environment = {
+				activePage = screen.page,
+				toast = toast,
+				toastText = toastText,
+				UDim2 = roblox.UDim2,
+				PhoneSheet = { HEADER = 56 },
+				Viewport = {
+					GAP_MIN = 8,
+					isPhone = function()
+						return screen.phone
+					end,
+					safeSize = function()
+						return roblox.Vector2.new(screen.width, 390)
+					end,
+				},
+			},
+		})()
+		if screen.page == "Shop" then
+			check(toast.ZIndex > 4, "purchase notices paint above the Shop and its phone sheet header")
+			check(toast.Size.X.Offset <= screen.width - 24, "purchase notices fit inside the safe width")
+			check(not screen.phone or top - 10 >= 56, "purchase notices animate clear of the sheet header")
+		else
+			equal(toast.ZIndex, 1, `{screen.page}: original notice layer`)
+			equal(toast.Size, roblox.UDim2.fromOffset(420, 64), `{screen.page}: original notice size`)
+			equal(top, 24, `{screen.page}: original notice position`)
+		end
+	end
 end
 
 if #failures > 0 then

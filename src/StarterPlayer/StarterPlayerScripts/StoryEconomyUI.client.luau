@@ -319,6 +319,20 @@ local toastText = label(toast, "", UDim2.new(1, -34, 0, 26), {
 	yAlign = Enum.TextYAlignment.Top,
 })
 
+local function layoutToast(): number
+	if activePage == "Shop" then
+		-- Paint above the Shop panel and its phone sheet without covering the sheet controls.
+		toast.ZIndex = 8
+		toast.Size = UDim2.fromOffset(math.min(420, Viewport.safeSize().X - 24), 76)
+		toastText.Size = UDim2.new(1, -34, 0, 38)
+		return if Viewport.isPhone() then PhoneSheet.HEADER + 2 * Viewport.GAP_MIN else 24
+	end
+	toast.ZIndex = 1
+	toast.Size = UDim2.fromOffset(420, 64)
+	toastText.Size = UDim2.new(1, -34, 0, 26)
+	return 24
+end
+
 local function showNotice(notice: Notice)
 	local accent = Palette.Jade
 	if notice.kind == "victory" then
@@ -333,9 +347,10 @@ local function showNotice(notice: Notice)
 
 	toastToken += 1
 	local token = toastToken
+	local top = layoutToast()
 	toast.Visible = true
-	toast.Position = UDim2.new(0.5, 0, 0, 14)
-	tween(toast, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0, 24) })
+	toast.Position = UDim2.new(0.5, 0, 0, top - 10)
+	tween(toast, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0, top) })
 	task.delay(2.8, function()
 		if token ~= toastToken then
 			return
@@ -692,6 +707,9 @@ Viewport.onChanged(function()
 	if not Viewport.isPhone() then
 		layoutDesktopShop()
 	end
+	if activePage == "Shop" and toast.Visible then
+		toast.Position = UDim2.new(0.5, 0, 0, layoutToast())
+	end
 end)
 
 local function renderShop()
@@ -739,7 +757,11 @@ end
 local function setPage(page: PageName?)
 	local wasOpen = activePage ~= nil
 	local wasGear = activePage == "Gear"
+	local wasShop = activePage == "Shop"
 	activePage = page
+	if wasShop or page == "Shop" then
+		toast.Position = UDim2.new(0.5, 0, 0, layoutToast())
+	end
 
 	if page == nil then
 		if wasGear then
