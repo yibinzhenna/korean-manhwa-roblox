@@ -435,16 +435,14 @@ define("Heroes", function(): Entry
 		`Deploy heroes from the same manhwa to activate their series bond. {alliance.name} gives {bonusText(low.bonus)} at {num(
 			low.count
 		)} different series, and {bonusText(high.bonus)} at {num(high.count)}.`,
-		`Fighting styles bond at {listing(steps)} heroes, including across series. Legacy heroes keep their sect and sworn bonds. The "!" in battle marks a faction counter for +{num(
-			BattleConfig.COUNTER_BONUS * 100
-		)}% damage.`,
+		`"!" marks a +{num(BattleConfig.COUNTER_BONUS * 100)}% faction counter: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
 		`A hero at their level cap can Ascend for Coins, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
 			HeroUpgradeConfig.ASCEND_LEVEL_BONUS
 		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}. Reset returns a hero to Lv 1 and refunds its levels.`,
 	}
 	return {
 		title = "Heroes",
-		what = "Your roster. Choose who fights for you in the arena and the story.",
+		what = `Choose your team. Styles bond at {listing(steps)} heroes. Legacy heroes keep their faction and sworn bonds.`,
 		how = how,
 		tip = `Press Bonds for formations and bonds. A hero's Arts tab studies their technique: +{num(
 			Techniques.MASTERY_POWER * 100
