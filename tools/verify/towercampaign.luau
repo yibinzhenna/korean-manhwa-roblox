@@ -525,6 +525,83 @@ do
 end
 
 do
+	local ruleId = "tbate_aether_lattice"
+	local function setup(withRule: boolean)
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[3] }, 1)
+		local enemies = buildCampaignEnemies("world_tbate_1")
+		local battle = BattleConfig.newBattle(allies, enemies)
+		local state = { dodge = false, raw = 0 }
+		battle.hooks = {
+			canTarget = function(target: any)
+				return target == enemies[1]
+			end,
+			shouldDodge = function()
+				return state.dodge
+			end,
+			modifyDamage = function(_actor: any, _target: any, amount: number)
+				state.raw = amount
+				return amount * 0.9
+			end,
+		}
+		CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
+		return battle, enemies[1], allies[1], state
+	end
+
+	local battle, boss, ally, state = setup(true)
+	local function attack(round: number, technique: boolean?): any
+		battle.round = round
+		ally.energy = if technique then Techniques.ENERGY_CAP else 0
+		state.raw = 0
+		local action = BattleConfig.act(battle, ally, function()
+			return 0.5
+		end)
+		equal(action.kind, if technique then "technique" else "hit", "Aether Lattice uses the ordinary action")
+		equal(action.hits[1].target, boss.uid, "Aether Lattice preserves the selected target")
+		equal(action.hits[1].hp, boss.hp, "Aether Lattice reports actual HP")
+		local damage = if state.dodge then 0 else math.max(1, math.floor(state.raw * 0.9))
+		equal(action.hits[1].amount, damage, "Aether Lattice preserves the previous damage hook")
+		return action
+	end
+
+	attack(1)
+	local basic = state.raw
+	attack(1, true)
+	local spell = state.raw
+	state.dodge = true
+	equal(attack(2).hits[1].amount, 0, "the normal dodge still works")
+	state.dodge = false
+	attack(2)
+	equal(state.raw, basic * 0.85, "a dodged hit leaves the first-hit absorption available")
+	attack(2)
+	equal(state.raw, basic, "the second direct hit in the round lands in full")
+	attack(3)
+	equal(state.raw, basic, "round three has no lattice")
+
+	battle.round = 4
+	equal(BattleConfig.wound(battle, boss, 1, true), 1, "indirect damage bypasses Aether Lattice")
+	equal(battle.hooks.modifyDamage(ally, battle.byUid.e2, 100, false), 90, "Aether Lattice excludes escorts")
+	equal(battle.hooks.modifyDamage(boss, ally, 100, false), 90, "Aether Lattice excludes allies")
+	local technique = attack(4, true)
+	equal(state.raw, spell * 0.85, "the first technique hit gets reduced in round four")
+	equal(technique.results[1].damage, technique.hits[1].amount, "the technique result reflects absorption")
+	attack(4)
+	equal(state.raw, basic, "round four also has one absorption")
+	attack(5)
+	equal(state.raw, basic, "Aether Lattice ends after round four")
+
+	local retry, retryBoss, retryAlly, retryState = setup(true)
+	retry.round = 2
+	retry.hooks.modifyDamage(retryAlly, retryBoss, 100, false)
+	equal(retryState.raw, 85, "a retry has fresh Aether Lattice state")
+	local baseline, baselineBoss, baselineAlly = setup(false)
+	baseline.round = 2
+	equal(baseline.hooks.modifyDamage(baselineAlly, baselineBoss, 100, false), 90, "fights without the rule are normal")
+	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_eleceed_6"))
+	CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(wrongWorld.hooks, nil, "Aether Lattice requires a TBATE boss")
+end
+
+do
 	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
 	rootFake.HeroRoster = loadModule(
 		"src/ReplicatedStorage/HeroRoster.luau",
@@ -654,6 +731,13 @@ do
 		local stageId = `world_eleceed_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "eleceed_lightning_step", 24)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in { { act = 1, level = 45 }, { act = 1, level = 46 }, { act = 6, level = 56 }, { act = 6, level = 59 } } do
+		local stageId = `world_tbate_{fixture.act}`
+		local baseline = simulate(stageId, fixture.level, nil, 24)
+		local withRule = simulate(stageId, fixture.level, "tbate_aether_lattice", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
@@ -1177,6 +1261,32 @@ do
 		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_eleceed_6,
 		3,
 		"weaker Eleceed replay preserves the best score"
+	)
+
+	local beforeTBATE = #fights
+	send(plr, Actions.ChallengeTower, "world_tbate", "world_tbate_2")
+	equal(#fights, beforeTBATE, "a locked TBATE act never reaches the arena")
+	nextOutcome = "defeat"
+	send(plr, Actions.ChallengeTower, "world_tbate", "world_tbate_1")
+	equal(#fights, beforeTBATE + 1, "TBATE unlocks after Eleceed Act 6")
+	equal(fights[#fights].ruleId, "tbate_aether_lattice", "TBATE defeat uses Aether Lattice")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, nil, "TBATE defeat awards no stars")
+	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
+	for act = 1, 6 do
+		local count = #fights
+		send(plr, Actions.ChallengeTower, "world_tbate", `world_tbate_{act}`)
+		equal(#fights, count + 1, `TBATE Act {act} reaches the arena`)
+		equal(fights[#fights].ruleId, "tbate_aether_lattice", `TBATE Act {act} selects Aether Lattice`)
+	end
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 3, "TBATE clear awards earned stars")
+	nextRounds, nextAlliesAlive = 9, false
+	send(plr, Actions.ChallengeTower, "world_tbate", "world_tbate_6")
+	equal(fights[#fights].ruleId, "tbate_aether_lattice", "TBATE replay selects Aether Lattice")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 1, "TBATE replay tracks the result")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_tbate_6,
+		3,
+		"weaker TBATE replay preserves the best score"
 	)
 
 	local fightsBeforeLegacy = #fights

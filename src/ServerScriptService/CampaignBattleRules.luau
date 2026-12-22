@@ -9,6 +9,7 @@ export type RuleId =
 	| "lookism_crew_tag_in"
 	| "unordinary_ability_surge"
 	| "eleceed_lightning_step"
+	| "tbate_aether_lattice"
 	| "solo_shadow_wave"
 
 local CampaignBattleRules = {}
@@ -18,6 +19,7 @@ local CREW_TAG_IN_DAMAGE_MULTIPLIER = 1.15
 local ABILITY_SURGE_HP_THRESHOLD = 0.75
 local ABILITY_SURGE_ENERGY = 25
 local LIGHTNING_STEP_SPEED = 20
+local AETHER_LATTICE_DAMAGE_MULTIPLIER = 0.85
 local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
@@ -26,6 +28,7 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 		and ruleId ~= "lookism_crew_tag_in"
 		and ruleId ~= "unordinary_ability_surge"
 		and ruleId ~= "eleceed_lightning_step"
+		and ruleId ~= "tbate_aether_lattice"
 		and ruleId ~= "solo_shadow_wave"
 	then
 		return
@@ -34,6 +37,24 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 	-- Campaign enemy construction puts the act boss in slot one, including Acts 1–5.
 	local boss = battle.byUid.e1
 	if not boss or boss.side ~= "enemy" or not boss.isBoss then
+		return
+	end
+	if ruleId == "tbate_aether_lattice" then
+		if string.sub(boss.id, 1, 6) ~= "tbate_" then
+			return
+		end
+		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
+		local modifyDamage = hooks.modifyDamage
+		local absorbedRound = 0
+		hooks.modifyDamage = function(actor, target, amount, isSkill)
+			local round = battle.round
+			if target == boss and actor.side == "ally" and absorbedRound ~= round and (round == 2 or round == 4) then
+				absorbedRound = round
+				amount *= AETHER_LATTICE_DAMAGE_MULTIPLIER
+			end
+			return if modifyDamage then modifyDamage(actor, target, amount, isSkill) else amount
+		end
+		battle.hooks = hooks
 		return
 	end
 	if ruleId == "eleceed_lightning_step" then
