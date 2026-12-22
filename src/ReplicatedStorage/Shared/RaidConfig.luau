@@ -10,6 +10,7 @@
 -- player has ATTEMPTS_PER_DAY fights a day (UTC); the weekly total starts over with the Tower's week.
 
 local BattleConfig = require(script.Parent.Parent.BattleConfig)
+local HeroRoster = require(script.Parent.Parent.HeroRoster)
 local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
 local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
@@ -29,6 +30,7 @@ export type Boss = {
 	-- The Storyline stage whose boss is fought.
 	stage: number,
 	bossName: string,
+	variantWorld: string?,
 	-- 相剋 "Weak: Mount Hua": the sect that counters the boss (BattleConfig.counterHint); nil when none does.
 	weakness: string?,
 	hp: number,
@@ -77,6 +79,17 @@ local RaidConfig = {
 	WORLD_STORE = "RaidWorldV1",
 	WORLD_SYNC_SECONDS = 60,
 	WORLD_MAX = 1e9,
+}
+
+-- One roster identity per week, independent of a player's combat tier.
+local weeklyRoster = {
+	"char_0600", -- Yu
+	"char_0001", -- Gun Park
+	"char_0201", -- John Doe
+	"char_0404", -- Subin Lee
+	"char_0500", -- Arthur Leywin
+	"char_0300", -- Kim Dokja
+	"char_0100", -- Sung Jinwoo
 }
 
 RaidConfig.WORLD_GOALS = {
@@ -134,17 +147,28 @@ function RaidConfig.rotationHighest(legacyHighest: unknown, manhwaClearedThrough
 		else highest
 end
 
--- The raid boss at this rotation stage, and what a fight pays.
-function RaidConfig.getBoss(highest: unknown): Boss
+-- The legacy tier determines every combat input and reward. The weekly variant changes identity only.
+function RaidConfig.getBoss(highest: unknown, weekId: number?): Boss
 	local stage = math.max(RaidConfig.UNLOCK_STAGE, RaidConfig.readHighest(highest))
 	local template = StorylineConfig.buildEnemyTemplates(stage)[1]
 	template.hp = math.min(template.hp * RaidConfig.HP_SCALE, RaidConfig.MAX_DAMAGE)
 	template.def = 0
 	local story = StorylineConfig.getStage(stage)
 	local rewards = if story then story.rewards else nil
+	local variant = if weekId
+			and isFiniteNumber(weekId)
+			and weekId >= 1
+		then HeroRoster.getHero(weeklyRoster[(math.floor(weekId) % #weeklyRoster) + 1])
+		else nil
+	local name = if variant then variant.name elseif story then story.boss.name else "Boss"
+	if variant then
+		-- Keep the combat ID for the tier's boss technique. Arena resolves the sprite from the display name.
+		template.name = name
+	end
 	return {
 		stage = stage,
-		bossName = if story then story.boss.name else "Boss",
+		bossName = name,
+		variantWorld = if variant then variant.series else nil,
 		weakness = if story then BattleConfig.counterHint(story.boss.faction) else nil,
 		hp = template.hp,
 		templates = { template },

@@ -14,6 +14,7 @@ local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
+local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
@@ -366,13 +367,17 @@ end
 local function render()
 	renderJoint()
 	local s = snapshot
-	local boss = if s and RaidConfig.isUnlocked(s.highestStage) then RaidConfig.getBoss(s.highestStage) else nil
+	local boss = if s and RaidConfig.isUnlocked(s.highestStage)
+		then RaidConfig.getBoss(s.highestStage, TowerConfig.getWeekId(s.weekResetsAt - 1))
+		else nil
 	local accent = Colors.SystemCyan
 	bossStage.Text = ""
 	if boss then
 		local template = boss.templates[1]
 		accent = CombatVFXConfig.resolveStyle(template.faction, template.id, template.name).arc
-		bossStage.Text = `Murim Chronicles Stage {boss.stage}`
+		bossStage.Text = if boss.variantWorld
+			then `Weekly Raid variant · Tier {boss.stage}`
+			else `Raid Tier {boss.stage}`
 	end
 	bossStage.TextColor3 = accent
 	bossBorder.Color = accent

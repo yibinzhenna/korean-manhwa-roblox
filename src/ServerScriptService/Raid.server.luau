@@ -159,7 +159,7 @@ local function attempt(player: Player, save: RaidConfig.SaveData)
 	end
 
 	-- The boss and what the fight pays are fixed here, before the fight.
-	local boss = RaidConfig.getBoss(highest)
+	local boss = RaidConfig.getBoss(highest, TowerConfig.getWeekId(now))
 	lastAttempt[player] = now
 	fighting[player] = true
 	sync(player)

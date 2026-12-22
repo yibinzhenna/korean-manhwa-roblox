@@ -685,12 +685,12 @@ end
 define("Raid", function(): Entry
 	return {
 		title = "Demon Raid",
-		what = `Deal as much damage as you can. The boss starts each attempt with {num(RaidConfig.HP_SCALE)} times its usual life and no Defense.`,
+		what = "Deal as much damage as you can to the weekly Manhwa Raid variant. Its HP starts full every attempt.",
 		how = {
 			`{RaidConfig.UNLOCK_HINT}. Open Raid from Today or Tower.`,
-			`The boss follows Murim Chronicles clears from Stage {num(RaidConfig.UNLOCK_STAGE)}. All {num(
-				RaidConfig.ATTEMPTS_PER_DAY
-			)} daily attempts pay.`,
+			`Raid variants use the stats and rewards of your Murim Chronicles tier, starting at Stage {num(
+				RaidConfig.UNLOCK_STAGE
+			)}. All {num(RaidConfig.ATTEMPTS_PER_DAY)} daily attempts pay.`,
 			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
 			`Community rewards count completed raids across all players ({raidWorldGoals()} a week). Each reached goal pays Gems to players who raided that week.`,
 		},
