@@ -401,7 +401,7 @@ local function paint(scene: CanvasGroup, top: Color3, bottom: Color3, seed: numb
 	end
 	local border = WebtoonPanel.frame(scene, {
 		name = "ComicBorder",
-		surface = "dark",
+		surface = "dark" :: WebtoonPanel.Surface,
 		anchorPoint = Vector2.new(0.5, 0.5),
 		position = UDim2.fromScale(0.5, 0.5),
 		zIndex = MARKS_Z,
@@ -736,7 +736,7 @@ local function buildOverlay(scene: Scene, overlay: Frame)
 
 	scene.titleCard = WebtoonPanel.frame(overlay, {
 		name = "ImpactCard",
-		surface = "impact",
+		surface = "impact" :: WebtoonPanel.Surface,
 		anchorPoint = Vector2.new(0, 0.5),
 		position = px(middle - TITLE_CARD.X / 2, TITLE_MAIN_Y + 6),
 		size = px(0, TITLE_CARD.Y),
@@ -800,7 +800,7 @@ local function buildOverlay(scene: Scene, overlay: Frame)
 
 	scene.subtitle = WebtoonPanel.frame(overlay, {
 		name = "Subtitle",
-		surface = "caption",
+		surface = "caption" :: WebtoonPanel.Surface,
 		anchorPoint = Vector2.new(0.5, 1),
 		position = px(middle, OVERLAY.Y - SUBTITLE_FOOT),
 		size = px(860, SUBTITLE_HEIGHT),
