@@ -237,7 +237,7 @@ local body = WebtoonPanel.frame(panel, {
 	name = "StorylineWindow",
 	size = UDim2.fromOffset(PANEL_SIZE.X - 24, PANEL_SIZE.Y - 24),
 	position = UDim2.fromOffset(12, 12),
-	surface = "dark",
+	surface = "dark" :: WebtoonPanel.Surface,
 	borderColor = C.Border,
 	radius = 18,
 })
