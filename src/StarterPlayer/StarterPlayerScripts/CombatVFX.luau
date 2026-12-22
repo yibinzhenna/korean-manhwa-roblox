@@ -376,7 +376,7 @@ end
 
 -- Public API ----------------------------------------------------------------------------------------
 
--- `shakeRoot` is the frame nudged by CombatVFX.shake (the arena root); it must rest at a fixed Position.
+-- `shakeRoot` is the battlefield frame nudged by CombatVFX.shake; it must rest at a fixed Position.
 function CombatVFX.mount(field: Frame, figHeight: number, shakeRoot: GuiObject?)
 	if layer then
 		CombatVFX.clear()
@@ -457,7 +457,7 @@ function CombatVFX.hitStop(base: number, exact: boolean?): number
 	return duration
 end
 
--- Small decaying nudge of the arena root, `pixels` at its widest. Skipped under reduced motion.
+-- Small decaying nudge of the battlefield, `pixels` at its widest. Skipped under reduced motion.
 function CombatVFX.shake(pixels: number)
 	local target = shakeTarget
 	if not target or reducedMotion() then
