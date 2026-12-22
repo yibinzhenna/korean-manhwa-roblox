@@ -271,7 +271,7 @@ end
 player:GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE):Connect(renderAgenda)
 renderAgenda()
 
-local shade, climb, board, closeButton, climbTag = page("Climb", "Weekly Climb", "WEEKLY TOWER", 474, 104)
+local shade, climb, board, closeButton = page("Climb", "Weekly Climb", nil, 554, 104)
 InfoTip.attach(climb, "Tower", UDim2.new(1, -56, 0, 80))
 local subtitle = label(climb, "", {
 	Name = "Notice",
@@ -293,28 +293,54 @@ local function strip(name: string, y: number, height: number, borderColor: Color
 	return panel
 end
 
-local function row(index: number, caption: string): TextLabel
-	local line = strip(`Row{index}`, 4 + (index - 1) * 47, 43)
-	label(line, caption, {
-		Position = UDim2.fromOffset(10, 0),
-		Size = UDim2.new(0, 110, 1, 0),
-		TextColor3 = DIM,
-	})
-	return label(line, "", {
-		Name = "Value",
-		Position = UDim2.fromOffset(122, 0),
-		Size = UDim2.new(1, -132, 1, 0),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextWrapped = true,
-	})
-end
+local progress = strip("Progress", 4, 108, BORDER)
+local floorTitle = label(progress, "Loading progress…", {
+	Name = "NextFloor",
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 36),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.ChapterTitle,
+})
+local floorValue = label(progress, "", {
+	Name = "FloorsCleared",
+	Position = UDim2.fromOffset(12, 48),
+	Size = UDim2.new(1, -24, 0, 24),
+	TextColor3 = ICE,
+})
+local track = Instance.new("Frame")
+track.Name = "ProgressTrack"
+track.Size = UDim2.new(1, -24, 0, 8)
+track.Position = UDim2.fromOffset(12, 82)
+track.BackgroundColor3 = SLATE
+track.BorderSizePixel = 0
+track.Parent = progress
+local fill = Instance.new("Frame")
+fill.Name = "ProgressFill"
+fill.Size = UDim2.fromScale(0, 1)
+fill.BackgroundColor3 = Colors.SystemCyan
+fill.BorderSizePixel = 0
+fill.Parent = track
 
-local floorValue = row(1, "Floors cleared")
-local powerValue = row(2, "Next enemy power")
-local rewardValue = row(3, "Next reward")
-local cooldownValue = row(4, "Next attempt")
-local resetValue = row(5, "Week resets in")
-floorValue.TextColor3 = Colors.SystemCyan
+local encounter = strip("Encounter", 176, 100)
+local powerValue = label(encounter, "", {
+	Name = "EnemyPower",
+	Position = UDim2.fromOffset(12, 6),
+	Size = UDim2.new(1, -24, 0, 24),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.Speaker,
+})
+label(encounter, "Next reward", {
+	Position = UDim2.fromOffset(12, 33),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = DIM,
+})
+local rewardValue = label(encounter, "", {
+	Name = "NextReward",
+	Position = UDim2.fromOffset(12, 53),
+	Size = UDim2.new(1, -24, 0, 38),
+	TextColor3 = ICE,
+	TextWrapped = true,
+})
 
 local TRIAL_ACCENTS: { [string]: Color3 } = {
 	iron = Colors.BorderLight,
@@ -323,7 +349,7 @@ local TRIAL_ACCENTS: { [string]: Color3 } = {
 	gale = Colors.CaptionAccent,
 }
 
-local trialStrip = strip("Trial", 240, 83, Colors.SystemCyan)
+local trialStrip = strip("Trial", 286, 104, Colors.SystemCyan)
 local trialBorder = trialStrip:FindFirstChildWhichIsA("UIStroke")
 local trialName = label(trialStrip, "", {
 	Name = "TrialName",
@@ -335,12 +361,25 @@ local trialName = label(trialStrip, "", {
 local trialText = label(trialStrip, "", {
 	Name = "TrialText",
 	Position = UDim2.fromOffset(10, 28),
-	Size = UDim2.new(1, -20, 0, 50),
+	Size = UDim2.new(1, -20, 0, 66),
 	TextWrapped = true,
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
 
-local festivalStrip = strip("Festival", 330, 76)
+local schedule = strip("Schedule", 400, 56)
+local cooldownValue = label(schedule, "", {
+	Name = "NextAttempt",
+	Position = UDim2.fromOffset(10, 5),
+	Size = UDim2.new(1, -20, 0, 22),
+})
+local resetValue = label(schedule, "", {
+	Name = "WeekReset",
+	Position = UDim2.fromOffset(10, 28),
+	Size = UDim2.new(1, -20, 0, 22),
+	TextColor3 = DIM,
+})
+
+local festivalStrip = strip("Festival", 466, 76)
 local festivalName = label(festivalStrip, "", {
 	Name = "FestivalName",
 	Position = UDim2.fromOffset(10, 4),
@@ -357,29 +396,29 @@ local festivalText = label(festivalStrip, "", {
 
 local SWEEP_SHARE = 0.42
 local attemptButton =
-	button(board, "Attempt", "Climb", UDim2.fromOffset(10, 418), UDim2.new(1, -20, 0, Viewport.TOUCH_MIN), "system")
+	button(board, "Attempt", "Climb", UDim2.fromOffset(10, 122), UDim2.new(1, -20, 0, Viewport.TOUCH_MIN), "system")
 local sweepButton = button(
 	board,
 	"Sweep",
 	"Swift Ascent",
-	UDim2.new(1 - SWEEP_SHARE, 4, 0, 418),
+	UDim2.new(1 - SWEEP_SHARE, 4, 0, 122),
 	UDim2.new(SWEEP_SHARE, -14, 0, Viewport.TOUCH_MIN),
 	"paper"
 )
 sweepButton.Visible = false
 
-local function cooldownLeft(s: Snapshot): number
-	return math.max(0, math.ceil(s.cooldownEndsAt - Workspace:GetServerTimeNow()))
+local function cooldownLeft(s: Snapshot, now: number?): number
+	return math.max(0, math.ceil(s.cooldownEndsAt - (now or Workspace:GetServerTimeNow())))
 end
 
 local function setAttempt(text: string, ready: boolean)
 	attemptButton.Text = text
+	attemptButton.AutoButtonColor = ready
 	attemptButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else Colors.PanelDarkElevated
 	attemptButton.TextColor3 = if ready then CREAM else DIM
 end
 
-local function renderFestival()
-	local now = Workspace:GetServerTimeNow()
+local function renderFestival(now: number)
 	local running = FestivalConfig.active(now)
 	local festival = running or FestivalConfig.ofWeek(now)
 	if running then
@@ -393,27 +432,32 @@ local function renderFestival()
 end
 
 local function renderClock()
-	renderFestival()
+	local now = Workspace:GetServerTimeNow()
+	renderFestival(now)
 	local s = snapshot
 	if not s then
-		cooldownValue.Text = "..."
-		resetValue.Text = "..."
+		cooldownValue.Text = "Checking attempt availability…"
+		resetValue.Text = ""
+		rewardValue.Text = "Loading…"
 		setAttempt("Climb", false)
 		return
 	end
-	local wait = cooldownLeft(s)
-	resetValue.Text = formatDuration(s.resetsAt - Workspace:GetServerTimeNow())
+	local wait = cooldownLeft(s, now)
+	resetValue.Text = `Week resets in {formatDuration(s.resetsAt - now)}`
+	rewardValue.Text = if s.nextFloor
+		then TowerConfig.formatReward(FestivalConfig.scale(now, "tower", TowerConfig.floorReward(s.nextFloor)))
+		else "No floors left this week"
 	if not s.nextFloor then
-		cooldownValue.Text = "Summit reached"
+		cooldownValue.Text = "All floors cleared"
 		setAttempt("Summit reached", false)
 	elseif s.fighting then
-		cooldownValue.Text = "Fighting"
+		cooldownValue.Text = "Attempt in progress"
 		setAttempt("Fighting...", false)
 	elseif wait > 0 then
-		cooldownValue.Text = `in {wait}s`
+		cooldownValue.Text = `Next attempt in {wait}s`
 		setAttempt(`Rest {wait}s`, false)
 	else
-		cooldownValue.Text = "Ready"
+		cooldownValue.Text = "Ready to climb"
 		setAttempt(`Climb to Floor {s.nextFloor}`, true)
 	end
 end
@@ -421,16 +465,21 @@ end
 local function render()
 	local s = snapshot
 	if not s then
-		floorValue.Text = "..."
-		powerValue.Text = "..."
-		rewardValue.Text = "..."
+		floorTitle.Text = "Loading progress…"
+		floorValue.Text = ""
+		fill.Size = UDim2.fromScale(0, 1)
+		powerValue.Text = "Enemy power"
 		trialName.Text = "Weekly trial"
-		trialText.Text = "..."
+		trialText.Text = "Loading…"
 		sweepButton.Visible = false
 		renderClock()
 		return
 	end
-	floorValue.Text = `{s.highestFloorThisWeek} / {TowerConfig.FLOOR_COUNT}`
+	local highest = s.highestFloorThisWeek
+	local nextFloor = s.nextFloor
+	floorTitle.Text = if nextFloor then `Floor {nextFloor}` else "Summit reached"
+	floorValue.Text = `{highest} / {TowerConfig.FLOOR_COUNT} floors cleared`
+	fill.Size = UDim2.fromScale(math.clamp(highest / TowerConfig.FLOOR_COUNT, 0, 1), 1)
 	local sweepFloor = s.sweepFloor
 	sweepButton.Visible = sweepFloor ~= nil
 	attemptButton.Size = if sweepFloor
@@ -441,21 +490,16 @@ local function render()
 	end
 	local trial = TowerConfig.weekTrial(s.weekId)
 	local accent = TRIAL_ACCENTS[trial.id] or Colors.SystemCyan
-	climbTag.TextColor3 = accent
+	fill.BackgroundColor3 = accent
 	if trialBorder then
 		trialBorder.Color = accent
 	end
 	trialName.Text = `Trial · {trial.name}`
 	trialText.Text = trial.text
-	local nextFloor = s.nextFloor
 	if nextFloor then
-		powerValue.Text = `Floor {nextFloor}: {formatNumber(TowerConfig.weekEnemy(nextFloor, s.weekId).power)}`
-		rewardValue.Text = TowerConfig.formatReward(
-			FestivalConfig.scale(Workspace:GetServerTimeNow(), "tower", TowerConfig.floorReward(nextFloor))
-		)
+		powerValue.Text = `Enemy power · {formatNumber(TowerConfig.weekEnemy(nextFloor, s.weekId).power)}`
 	else
-		powerValue.Text = "None left this week"
-		rewardValue.Text = "None left this week"
+		powerValue.Text = "Weekly rewards complete"
 	end
 	renderClock()
 end

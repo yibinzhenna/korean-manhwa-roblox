@@ -30,7 +30,7 @@ local PlayerData = require(script.Parent.Persistence.PlayerData)
 local SECTION_NAME = "tower"
 -- Minimum seconds between any two remote calls from one player.
 local ACTION_COOLDOWN = 0.5
-local STAGE_NAME = "Tower of Ten Thousand Swords"
+local STAGE_NAME = "Weekly Climb"
 
 local Actions = TowerRemotes.Actions
 
