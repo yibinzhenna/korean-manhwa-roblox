@@ -271,7 +271,7 @@ end
 player:GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE):Connect(renderAgenda)
 renderAgenda()
 
-local shade, climb, board, closeButton = page("Climb", "Weekly Climb", nil, 554, 104)
+local shade, climb, board, closeButton = page("Climb", "Weekly Climb", nil, 598, 104)
 InfoTip.attach(climb, "Tower", UDim2.new(1, -56, 0, 80))
 local subtitle = label(climb, "", {
 	Name = "Notice",
@@ -321,22 +321,29 @@ fill.BackgroundColor3 = Colors.SystemCyan
 fill.BorderSizePixel = 0
 fill.Parent = track
 
-local encounter = strip("Encounter", 176, 100)
+local encounter = strip("Encounter", 176, 144)
+local bandValue = label(encounter, "", {
+	Name = "EncounterBand",
+	Position = UDim2.fromOffset(12, 6),
+	Size = UDim2.new(1, -24, 0, 36),
+	TextColor3 = ICE,
+	TextWrapped = true,
+})
 local powerValue = label(encounter, "", {
 	Name = "EnemyPower",
-	Position = UDim2.fromOffset(12, 6),
+	Position = UDim2.fromOffset(12, 50),
 	Size = UDim2.new(1, -24, 0, 24),
 	FontFace = Faces.Heading,
 	TextSize = TextSize.Speaker,
 })
 label(encounter, "Next reward", {
-	Position = UDim2.fromOffset(12, 33),
+	Position = UDim2.fromOffset(12, 77),
 	Size = UDim2.new(1, -24, 0, 20),
 	TextColor3 = DIM,
 })
 local rewardValue = label(encounter, "", {
 	Name = "NextReward",
-	Position = UDim2.fromOffset(12, 53),
+	Position = UDim2.fromOffset(12, 97),
 	Size = UDim2.new(1, -24, 0, 38),
 	TextColor3 = ICE,
 	TextWrapped = true,
@@ -349,7 +356,7 @@ local TRIAL_ACCENTS: { [string]: Color3 } = {
 	gale = Colors.CaptionAccent,
 }
 
-local trialStrip = strip("Trial", 286, 104, Colors.SystemCyan)
+local trialStrip = strip("Trial", 330, 104, Colors.SystemCyan)
 local trialBorder = trialStrip:FindFirstChildWhichIsA("UIStroke")
 local trialName = label(trialStrip, "", {
 	Name = "TrialName",
@@ -366,7 +373,7 @@ local trialText = label(trialStrip, "", {
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
 
-local schedule = strip("Schedule", 400, 56)
+local schedule = strip("Schedule", 444, 56)
 local cooldownValue = label(schedule, "", {
 	Name = "NextAttempt",
 	Position = UDim2.fromOffset(10, 5),
@@ -379,7 +386,7 @@ local resetValue = label(schedule, "", {
 	TextColor3 = DIM,
 })
 
-local festivalStrip = strip("Festival", 466, 76)
+local festivalStrip = strip("Festival", 510, 76)
 local festivalName = label(festivalStrip, "", {
 	Name = "FestivalName",
 	Position = UDim2.fromOffset(10, 4),
@@ -468,6 +475,7 @@ local function render()
 		floorTitle.Text = "Loading progress…"
 		floorValue.Text = ""
 		fill.Size = UDim2.fromScale(0, 1)
+		bandValue.Text = ""
 		powerValue.Text = "Enemy power"
 		trialName.Text = "Weekly trial"
 		trialText.Text = "Loading…"
@@ -477,6 +485,8 @@ local function render()
 	end
 	local highest = s.highestFloorThisWeek
 	local nextFloor = s.nextFloor
+	local worldName, firstFloor, lastFloor = TowerConfig.encounterBand(nextFloor or TowerConfig.FLOOR_COUNT)
+	bandValue.Text = `{worldName} · Floors {firstFloor}–{lastFloor}`
 	floorTitle.Text = if nextFloor then `Floor {nextFloor}` else "Summit reached"
 	floorValue.Text = `{highest} / {TowerConfig.FLOOR_COUNT} floors cleared`
 	fill.Size = UDim2.fromScale(math.clamp(highest / TowerConfig.FLOOR_COUNT, 0, 1), 1)

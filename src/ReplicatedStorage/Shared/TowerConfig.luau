@@ -17,7 +17,9 @@
 -- tools/verify/tower.luau asserts both for every floor.
 
 local BattleConfig = require(script.Parent.Parent.BattleConfig)
+local HeroRoster = require(script.Parent.Parent.HeroRoster)
 local StorylineConfig = require(script.Parent.StorylineConfig)
+local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
 
 export type Reward = {
 	coins: number,
@@ -61,11 +63,45 @@ local TowerConfig = {
 	SWEEP_MARGIN = 5,
 }
 
--- PLACEHOLDER (art is paused): the tower has no enemies of its own yet. Every floor reuses the arena's
--- existing mobs (BattleConfig.Mobs) and so their existing sprites; no new art or asset ids.
--- The floor's squad, front to back; the rotation starts one mob later on each floor.
+-- The original combat profiles, front to back, with the rotation shifted on each floor. Sect Trials
+-- still uses these base squads. Weekly encounters apply their own roster after the floor is scaled.
 TowerConfig.PLACEHOLDER_TOWER_MOBS =
 	{ "mountain_bandit", "rogue_cultivator", "blood_acolyte", "poison_disciple", "shadow_assassin" }
+
+-- These floors follow the Manhwa Worlds order. The Boxer cycles its two available roster fighters.
+local encounterBands = {
+	{ lastFloor = 15, worldId = "world_boxer", heroes = { "char_0600", "char_0601" } },
+	{
+		lastFloor = 30,
+		worldId = "world_lookism",
+		heroes = { "char_0001", "char_0006", "char_0005", "char_0007", "char_0003" },
+	},
+	{
+		lastFloor = 44,
+		worldId = "world_unordinary",
+		heroes = { "char_0201", "char_0203", "char_0202", "char_0204", "char_0200" },
+	},
+	{
+		lastFloor = 58,
+		worldId = "world_eleceed",
+		heroes = { "char_0402", "char_0404", "char_0403", "char_0405", "char_0400" },
+	},
+	{
+		lastFloor = 72,
+		worldId = "world_tbate",
+		heroes = { "char_0500", "char_0503", "char_0501", "char_0504", "char_0502" },
+	},
+	{
+		lastFloor = 86,
+		worldId = "world_orv",
+		heroes = { "char_0300", "char_0301", "char_0304", "char_0303", "char_0302" },
+	},
+	{
+		lastFloor = TowerConfig.FLOOR_COUNT,
+		worldId = "world_sololeveling",
+		heroes = { "char_0100", "char_0103", "char_0102", "char_0101", "char_0107" },
+	},
+}
 
 local function isFiniteNumber(value: unknown): boolean
 	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -76,6 +112,24 @@ local function readFloor(floor: unknown): number
 		return 1
 	end
 	return math.clamp(math.floor(floor :: number), 1, TowerConfig.FLOOR_COUNT)
+end
+
+local function bandIndex(floor: number): number
+	local index = readFloor(floor)
+	for order, band in encounterBands do
+		if index <= band.lastFloor then
+			return order
+		end
+	end
+	return #encounterBands
+end
+
+function TowerConfig.encounterBand(floor: number): (string, number, number)
+	local order = bandIndex(floor)
+	local band = encounterBands[order]
+	local first = if order == 1 then 1 else encounterBands[order - 1].lastFloor + 1
+	local world = assert(TowerCampaignConfig.getWorld(band.worldId))
+	return world.name, first, band.lastFloor
 end
 
 -- Week --------------------------------------------------------------------------------------------------
@@ -226,11 +280,15 @@ function TowerConfig.weekTrial(weekId: number): Trial
 	return TowerConfig.Trials[(index % #TowerConfig.Trials) + 1]
 end
 
--- The floor's enemy squad as it is fought in the given week: `floorEnemy` reshaped by that week's trial.
+-- The week's trial reshapes the combat profiles. Weekly foe IDs carry no playable hero techniques.
 function TowerConfig.weekEnemy(floor: number, weekId: number): FloorEnemy
 	local enemy = TowerConfig.floorEnemy(floor)
 	local trial = TowerConfig.weekTrial(weekId)
-	for _, template in enemy.templates do
+	local roster = encounterBands[bandIndex(enemy.floor)].heroes
+	for slot, template in enemy.templates do
+		local hero = assert(HeroRoster.getHero(roster[((enemy.floor + slot - 2) % #roster) + 1]))
+		template.id = `weekly_tower_{hero.id}_{slot}`
+		template.name = hero.name
 		template.hp = math.max(1, math.floor(template.hp * trial.hp))
 		template.atk = math.max(1, math.floor(template.atk * trial.atk))
 		template.def = math.max(0, math.floor(template.def * trial.def))
