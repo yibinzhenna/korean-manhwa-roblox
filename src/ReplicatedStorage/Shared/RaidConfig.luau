@@ -3,17 +3,21 @@
 -- 伏魔 Demon Raid: a damage race against a boss that cannot be worn down, as pure data and rules.
 -- The Raid service (server) owns the state; clients only render it.
 --
--- The boss is the boss of the player's highest cleared Storyline stage, alone, with RaidConfig.HP_SCALE
--- times its life and no Defense, so the damage dealt depends on the player's own team and not on which
--- boss they drew. A fight ends when the team falls or the arena's round cap is reached; the damage dealt
+-- The boss comes from the legacy raid rotation, alone, with RaidConfig.HP_SCALE times its life and no Defense.
+-- A fight ends when the team falls or the arena's round cap is reached; the damage dealt
 -- is added to the player's weekly total, which is ranked on the "raid" board (LeaderboardConfig; story
 -- numbers grow past a board's score ceiling, so the board stores the total on a log scale). Each
 -- player has ATTEMPTS_PER_DAY fights a day (UTC); the weekly total starts over with the Tower's week.
 
 local BattleConfig = require(script.Parent.Parent.BattleConfig)
+local HeroRoster = require(script.Parent.Parent.HeroRoster)
 local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
+local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
 local TowerConfig = require(script.Parent.TowerConfig)
+
+local LEGACY_UNLOCK_STAGE = 20
+local MANHWA_MILESTONE = assert(TowerCampaignConfig.getStage("world_eleceed_2"))
 
 export type Reward = {
 	coins: number,
@@ -26,6 +30,7 @@ export type Boss = {
 	-- The Storyline stage whose boss is fought.
 	stage: number,
 	bossName: string,
+	variantWorld: string?,
 	-- 相剋 "Weak: Mount Hua": the sect that counters the boss (BattleConfig.counterHint); nil when none does.
 	weakness: string?,
 	hp: number,
@@ -56,8 +61,9 @@ export type WorldGoal = {
 local RaidConfig = {
 	SECONDS_PER_DAY = 86400,
 	BOARD_ID = "raid",
-	-- Story stages the player must have cleared before the raid opens.
-	UNLOCK_STAGE = 20,
+	UNLOCK_STAGE = LEGACY_UNLOCK_STAGE,
+	MANHWA_UNLOCK_STAGE = MANHWA_MILESTONE.globalOrder,
+	UNLOCK_HINT = `Clear Eleceed Act {MANHWA_MILESTONE.actNumber} or Murim Chronicles Stage {LEGACY_UNLOCK_STAGE}`,
 	ATTEMPTS_PER_DAY = 2,
 	HP_SCALE = 100,
 	-- Share of the boss's stage Coins and Spirit Iron paid per fight.
@@ -73,6 +79,17 @@ local RaidConfig = {
 	WORLD_STORE = "RaidWorldV1",
 	WORLD_SYNC_SECONDS = 60,
 	WORLD_MAX = 1e9,
+}
+
+-- One roster identity per week, independent of a player's combat tier.
+local weeklyRoster = {
+	"char_0600", -- Yu
+	"char_0001", -- Gun Park
+	"char_0201", -- John Doe
+	"char_0404", -- Subin Lee
+	"char_0500", -- Arthur Leywin
+	"char_0300", -- Kim Dokja
+	"char_0100", -- Sung Jinwoo
 }
 
 RaidConfig.WORLD_GOALS = {
@@ -116,17 +133,42 @@ function RaidConfig.isUnlocked(highest: unknown): boolean
 	return RaidConfig.readHighest(highest) >= RaidConfig.UNLOCK_STAGE
 end
 
--- The boss a player whose highest cleared stage is `highest` fights, and what a fight pays.
-function RaidConfig.getBoss(highest: unknown): Boss
+-- The stage used for this mode's existing legacy boss rotation, independently of the player's actual legacy stage.
+function RaidConfig.rotationHighest(legacyHighest: unknown, manhwaClearedThrough: unknown): number
+	local highest = RaidConfig.readHighest(legacyHighest)
+	if highest >= LEGACY_UNLOCK_STAGE or not isFiniteNumber(manhwaClearedThrough) then
+		return highest
+	end
+	local cleared = manhwaClearedThrough :: number
+	return if cleared >= RaidConfig.MANHWA_UNLOCK_STAGE
+			and cleared <= TowerCampaignConfig.TOTAL_ACTS
+			and cleared % 1 == 0
+		then LEGACY_UNLOCK_STAGE
+		else highest
+end
+
+-- The legacy tier determines every combat input and reward. The weekly variant changes identity only.
+function RaidConfig.getBoss(highest: unknown, weekId: number?): Boss
 	local stage = math.max(RaidConfig.UNLOCK_STAGE, RaidConfig.readHighest(highest))
 	local template = StorylineConfig.buildEnemyTemplates(stage)[1]
 	template.hp = math.min(template.hp * RaidConfig.HP_SCALE, RaidConfig.MAX_DAMAGE)
 	template.def = 0
 	local story = StorylineConfig.getStage(stage)
 	local rewards = if story then story.rewards else nil
+	local variant = if weekId
+			and isFiniteNumber(weekId)
+			and weekId >= 1
+		then HeroRoster.getHero(weeklyRoster[(math.floor(weekId) % #weeklyRoster) + 1])
+		else nil
+	local name = if variant then variant.name elseif story then story.boss.name else "Boss"
+	if variant then
+		-- Keep the combat ID for the tier's boss technique. Arena resolves the sprite from the display name.
+		template.name = name
+	end
 	return {
 		stage = stage,
-		bossName = if story then story.boss.name else "Boss",
+		bossName = name,
+		variantWorld = if variant then variant.series else nil,
 		weakness = if story then BattleConfig.counterHint(story.boss.faction) else nil,
 		hp = template.hp,
 		templates = { template },

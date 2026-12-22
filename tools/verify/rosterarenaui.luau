@@ -318,4 +318,245 @@ animations[13]:finish()
 animations[15]:finish()
 assert(squadFill.Size == fill(0.75).Size and bossFill.Size == fill(0.7).Size)
 
-print("rosterarenaui: portrait fallback, Arena destinations and HUD tween target allocations OK")
+do
+	-- Exercise the actual battle-start handoff with mock instances that destroy their descendants.
+	local function instance(class: string, props: { [string]: any }, parent: any?): any
+		local children: { [any]: boolean } = {}
+		local state: any = { Visible = true, GroupTransparency = 0, destroyed = false, children = children }
+		for key, value in props do
+			state[key] = value
+		end
+		function state:IsA(target)
+			return target == class or (target == "GuiObject" and class ~= "UIScale")
+		end
+		function state:GetChildren()
+			local list = {}
+			for child in children do
+				table.insert(list, child)
+			end
+			return list
+		end
+		function state:FindFirstChild(name)
+			for child in children do
+				if child.Name == name then
+					return child
+				end
+			end
+			return nil
+		end
+		function state:Destroy()
+			for _, child in self:GetChildren() do
+				child:Destroy()
+			end
+			self.Parent = nil
+			self.destroyed = true
+		end
+		local object = setmetatable({}, {
+			__index = state,
+			__newindex = function(self, key, value)
+				if key == "Parent" then
+					local old = state.Parent
+					if old then
+						old.children[self] = nil
+					end
+					if value then
+						assert(not state.destroyed, "destroyed art cannot enter the new battle")
+						value.children[self] = true
+					end
+				end
+				state[key] = value
+			end,
+		})
+		object.Parent = parent
+		return object
+	end
+
+	local field = instance("Frame", {})
+	local artKeys: { [string]: string } = {}
+	local created: { [string]: number } = {}
+	local idleArtCount = 0
+	local staleDissolve: (() -> ())? = nil
+	local function noop() end
+	local start, kill, views = luau.load(
+		"local current, battleGeneration = nil, 0\n"
+			.. section("type FigureSpec", "-- Unit views")
+			.. section("type UnitView", "-- Top HUD")
+			.. section("local function killUnit", "-- Returns true when")
+			.. section("local function onStart", "local function onRound")
+			.. "return onStart, killUnit, views",
+		{
+			debugName = "Arena roster sprite retention",
+			environment = {
+				Color3 = roblox.Color3,
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				FIG_W = 110,
+				FIG_H = 150,
+				C = {},
+				HUD = {},
+				field = field,
+				make = instance,
+				frame = function(parent, size, position)
+					return instance("Frame", { Size = size, Position = position }, parent)
+				end,
+				round = noop,
+				stroke = noop,
+				roundText = {},
+				rewardText = {},
+				vsStageText = {},
+				arenaHud = { setHeader = noop },
+				CombatVFX = { clear = noop },
+				CombatFeelFX = {
+					clear = noop,
+					dissolve = function(_, _, _, callback)
+						staleDissolve = callback
+					end,
+				},
+				ArenaScenery = { worldIdForBattle = noop },
+				scenery = { setBossWave = noop, setWorld = noop },
+				formatNumber = tostring,
+				refreshBars = noop,
+				HeroSpriteAssets = {
+					GetArtKey = function(name)
+						return artKeys[name:lower()]
+					end,
+					CreateHeroFigure = function(name)
+						created[name] = (created[name] or 0) + 1
+						if artKeys[name] then
+							idleArtCount += 1
+						end
+						return instance("ImageLabel", { Name = "HeroSprite" })
+					end,
+				},
+			},
+		}
+	)()
+	local function unit(name: string, slot: number, side: string): any
+		return {
+			uid = (if side == "ally" then "a" else "e") .. slot,
+			name = name,
+			slot = slot,
+			side = side,
+			faction = "jade",
+			weapon = "fists",
+			hp = 100,
+			maxHp = 100,
+			isBoss = false,
+		}
+	end
+	local allies = {}
+	for index, id in { "char_0001", "char_0002", "char_0003", "char_0100", "char_0400" } do
+		local hero = assert(roster.getHero(id))
+		artKeys[hero.name:lower()] = hero.artKey
+		allies[index] = unit(hero.name, index, "ally")
+	end
+	local enemy = unit("Enemy", 1, "enemy")
+	local function battle(id: number, mode: string?, storyline: boolean?)
+		start({
+			id = id,
+			mode = mode or "idle",
+			stage = 1,
+			stageName = "Stage 1",
+			storyline = storyline,
+			roundCap = 10,
+			allies = table.clone(allies),
+			enemies = { enemy },
+			reward = { gold = 1 },
+		})
+	end
+	local function art(uid: string)
+		return views[uid].figure:FindFirstChild("HeroSprite")
+	end
+
+	battle(1)
+	local firstArt = art("a1")
+	firstArt.IsLoaded = true
+	local lastFigure = views.a1.figure
+	for id = 2, 100 do
+		battle(id)
+		assert(lastFigure.destroyed and views.a1.figure ~= lastFigure, "combat group must belong to the new battle")
+		assert(art("a1") == firstArt and firstArt.IsLoaded, "loaded ally art should survive compatible idle starts")
+		assert(#field:GetChildren() == 6, "only the new units remain on the arena field")
+		lastFigure = views.a1.figure
+	end
+	assert(
+		idleArtCount == 5 and created.enemy == 100,
+		"100 idle starts should build five roster sprites and all enemy sprites"
+	)
+
+	local function changeSlot(key: string, value: any)
+		local nextUnit = table.clone(allies[1])
+		nextUnit[key] = value
+		allies[1] = nextUnit
+	end
+	changeSlot("hp", 65)
+	battle(100)
+	assert(firstArt.destroyed and views.a1.hp == 65, "same-battle resend still rebuilds from its current snapshot")
+	assert(views.a1.hpFill.Size == fill(0.65).Size, "the resynced HP bar reflects the payload")
+	local oldArt = art("a1")
+	local oldGroup = views.a1.figure
+	oldGroup.Position = roblox.UDim2.fromOffset(5, 9)
+	oldGroup.GroupColor3 = roblox.Color3.new(0.2, 0.3, 0.4)
+	changeSlot("hp", 100)
+	battle(101)
+	assert(art("a1") == oldArt and oldGroup.destroyed and views.a1.hp == 100)
+	assert(views.a1.hpFill.Size == fill(1).Size, "retained artwork does not retain last wave's HP bar")
+	oldGroup.GroupColor3 = roblox.Color3.new(1, 0, 0)
+	oldGroup.Position = roblox.UDim2.fromOffset(30, 40)
+	assert(views.a1.figure.Position == roblox.UDim2.fromScale(0.5, 1) and views.a1.figure.GroupColor3 == nil)
+
+	oldArt = art("a1")
+	kill(views.a1)
+	battle(102)
+	local newArt = art("a1")
+	assert(oldArt.destroyed and newArt ~= oldArt, "a unit dissolving from KO cannot transfer its sprite")
+	local finishDissolve = assert(staleDissolve)
+	finishDissolve()
+	assert(not newArt.destroyed and views.a1.alive, "an earlier dissolve cannot remove the new unit")
+	changeSlot("hp", 0)
+	battle(103)
+	assert(newArt.destroyed and not views.a1.alive and art("a1") == nil, "already-fallen snapshots stay invisible")
+	changeSlot("hp", 100)
+	battle(104)
+	assert(art("a1") and views.a1.alive, "a later live ally is rendered")
+
+	local nextId = 105
+	local evolved = assert(roster.getHero("char_0002_awakened"))
+	artKeys[evolved.name:lower()] = evolved.artKey
+	for _, change in { { "name", evolved.name }, { "weapon", "sword" }, { "faction", "blood" } } do
+		oldArt = art("a1")
+		changeSlot(change[1], change[2])
+		battle(nextId)
+		assert(oldArt.destroyed and art("a1") ~= oldArt, "changing renderer identity replaces the old sprite")
+		nextId += 1
+	end
+	oldArt = art("a1")
+	views.a1.container.Visible = false
+	battle(nextId)
+	assert(oldArt.destroyed and art("a1") ~= oldArt, "invisible units cannot transfer a sprite")
+	oldArt = art("a1")
+	changeSlot("backupAlly", true)
+	battle(nextId + 1)
+	assert(oldArt.destroyed and views.a1.figure.Name == "BackupFigure", "backup figures keep their own path")
+	local backup = views.a1.figure
+	battle(nextId + 2)
+	assert(backup.destroyed and views.a1.figure ~= backup, "backup figures are rebuilt on repeated idle waves")
+	changeSlot("backupAlly", nil)
+	battle(nextId + 3)
+	oldArt = art("a1")
+	battle(nextId + 4, "story", true)
+	assert(oldArt.destroyed and art("a1") ~= oldArt, "Manhwa story battles rebuild the roster")
+	oldArt = art("a1")
+	battle(nextId + 5, "story")
+	assert(oldArt.destroyed and art("a1") ~= oldArt, "legacy story battles rebuild the roster")
+	oldArt = art("a1")
+	battle(nextId + 6)
+	assert(oldArt.destroyed and art("a1") ~= oldArt, "returning to idle after story starts fresh")
+	changeSlot("name", "Legacy ally")
+	battle(nextId + 7)
+	oldArt = art("a1")
+	battle(nextId + 8)
+	assert(oldArt.destroyed and art("a1") ~= oldArt, "unregistered legacy ally figures are not retained")
+end
+
+print("rosterarenaui: portraits, routes, HUD targets and bounded idle roster artwork retention OK")

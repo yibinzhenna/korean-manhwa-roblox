@@ -3,7 +3,7 @@
 -- 伏魔 Demon Raid: the server side of the weekly damage race (profile key `raid`).
 --
 -- The client can only ask to "attempt". The boss is picked here from the player's server-owned
--- StorylineHighestStage attribute (RaidConfig.getBoss), at most RaidConfig.ATTEMPTS_PER_DAY times a day and
+-- campaign progress (RaidConfig.rotationHighest), at most RaidConfig.ATTEMPTS_PER_DAY times a day and
 -- once every RaidConfig.ATTEMPT_COOLDOWN_SECONDS on this server's clock, and never while another raid fight
 -- runs. The fight itself is the arena's: ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService),
 -- the same entry point Storyline stages use, which also returns the damage the boss took. That damage is
@@ -21,6 +21,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
@@ -42,10 +43,14 @@ local lastAction: { [Player]: number } = {}
 -- os.time() of the player's last attempt this session.
 local lastAttempt: { [Player]: number } = {}
 local fighting: { [Player]: boolean } = {}
+local progressConnections: { [Player]: RBXScriptConnection } = {}
 local syncRemote: RemoteEvent
 
-local function highestStage(player: Player): number
-	return RaidConfig.readHighest(player:GetAttribute(STAGE_ATTRIBUTE))
+local function rotationHighest(player: Player): number
+	return RaidConfig.rotationHighest(
+		player:GetAttribute(STAGE_ATTRIBUTE),
+		player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+	)
 end
 
 local function sync(player: Player, notice: RaidRemotes.Notice?)
@@ -59,7 +64,7 @@ local function sync(player: Player, notice: RaidRemotes.Notice?)
 		damage = save.damage,
 		best = save.best,
 		used = save.used,
-		highestStage = highestStage(player),
+		highestStage = rotationHighest(player),
 		cooldownEndsAt = if attemptedAt then attemptedAt + RaidConfig.ATTEMPT_COOLDOWN_SECONDS else 0,
 		resetsAt = RaidConfig.getResetTime(now),
 		weekResetsAt = TowerConfig.getResetTime(now),
@@ -138,15 +143,21 @@ local function grantReward(player: Player, reward: RaidConfig.Reward)
 	end
 end
 
-local function attempt(player: Player, save: RaidConfig.SaveData)
+local function attempt(player: Player, save: RaidConfig.SaveData, expectedWeek: unknown)
 	local now = os.time()
+	local week = TowerConfig.getWeekId(now)
 	RaidConfig.rollover(save, now)
+	-- A client can only confirm the displayed week. The server still chooses the encounter.
+	if expectedWeek ~= nil and expectedWeek ~= week then
+		sync(player, { ok = false, message = "The raid rotation has changed. Review the current boss and try again." })
+		return
+	end
 	local previousAttempt = lastAttempt[player]
-	local highest = highestStage(player)
+	local highest = rotationHighest(player)
 	local refusal = RaidConfig.planAttempt(save, highest, previousAttempt, now)
 	if refusal then
 		local message = if refusal == "locked"
-			then `Clear story stage {RaidConfig.UNLOCK_STAGE} to open the Demon Raid.`
+			then RaidConfig.UNLOCK_HINT
 			elseif refusal == "done" then "No raids left today. They return at midnight UTC."
 			else `Catch your breath: {RaidConfig.cooldownRemaining(previousAttempt, now)}s until the next raid.`
 		sync(player, { ok = false, message = message })
@@ -154,7 +165,7 @@ local function attempt(player: Player, save: RaidConfig.SaveData)
 	end
 
 	-- The boss and what the fight pays are fixed here, before the fight.
-	local boss = RaidConfig.getBoss(highest)
+	local boss = RaidConfig.getBoss(highest, week)
 	lastAttempt[player] = now
 	fighting[player] = true
 	sync(player)
@@ -207,7 +218,7 @@ local function claim(player: Player, save: RaidConfig.SaveData)
 	sync(player, { ok = true, message = `Joint Subjugation: {gems} Gems.` })
 end
 
-local handlers: { [string]: (Player, RaidConfig.SaveData) -> () } = {
+local handlers: { [string]: (Player, RaidConfig.SaveData, unknown) -> () } = {
 	[Actions.Refresh] = function(player: Player, save: RaidConfig.SaveData)
 		RaidConfig.rollover(save, os.time())
 		sync(player)
@@ -216,7 +227,7 @@ local handlers: { [string]: (Player, RaidConfig.SaveData) -> () } = {
 	[Actions.Claim] = claim,
 }
 
-local function onAction(player: Player, action: unknown)
+local function onAction(player: Player, action: unknown, expectedWeek: unknown)
 	local save = states[player]
 	if not save or typeof(action) ~= "string" or fighting[player] then
 		return
@@ -230,7 +241,7 @@ local function onAction(player: Player, action: unknown)
 		return
 	end
 	lastAction[player] = now
-	handler(player, save)
+	handler(player, save, expectedWeek)
 end
 
 local function writeProfile(player: Player, profile: PlayerData.Profile)
@@ -252,10 +263,26 @@ local function onPlayerAdded(player: Player)
 	local save = RaidConfig.sanitize(profile.raid, now)
 	RaidConfig.rollover(save, now)
 	states[player] = save
+	local previousRotation = rotationHighest(player)
+	progressConnections[player] = player
+		:GetAttributeChangedSignal(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+		:Connect(function()
+			local rotation = rotationHighest(player)
+			if states[player] == save and rotation ~= previousRotation then
+				previousRotation = rotation
+				RaidConfig.rollover(save, os.time())
+				sync(player)
+			end
+		end)
 	sync(player)
 end
 
 local function onPlayerRemoving(player: Player)
+	local progressConnection = progressConnections[player]
+	if progressConnection then
+		progressConnection:Disconnect()
+		progressConnections[player] = nil
+	end
 	PlayerData.releaseSection(player, SECTION_NAME)
 	states[player] = nil
 	lastAction[player] = nil

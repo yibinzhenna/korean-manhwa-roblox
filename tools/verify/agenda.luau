@@ -673,7 +673,12 @@ do
 	local raidLocked = byId(Agenda.build({ raid = { used = 0, highestStage = Raid.UNLOCK_STAGE - 1 } })).raid
 	equal(raidLocked.locked, true, "raid lock")
 	equal(raidLocked.alert, false, "raid alert while locked")
-	equal(raidLocked.text, `Clear story stage {Raid.UNLOCK_STAGE}`, "raid lock text")
+	equal(raidLocked.text, Raid.UNLOCK_HINT, "raid lock explains both paths")
+	local manhwaRaid = byId(Agenda.build({
+		raid = { used = 0, highestStage = Raid.rotationHighest(0, Raid.MANHWA_UNLOCK_STAGE) },
+	})).raid
+	equal(manhwaRaid.locked, false, "Manhwa entrants see the same available Raid row")
+	equal(manhwaRaid.count, Raid.ATTEMPTS_PER_DAY, "Manhwa entrants see the existing daily attempts")
 	for used = 0, Raid.ATTEMPTS_PER_DAY do
 		local row = byId(Agenda.build({ raid = { used = used, highestStage = Raid.UNLOCK_STAGE } })).raid
 		equal(row.count, Raid.ATTEMPTS_PER_DAY - used, `raid count at {used}`)

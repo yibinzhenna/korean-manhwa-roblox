@@ -1112,6 +1112,10 @@ local function layoutPanel(room: Vector2): Vector2
 	local size = PANEL_SIZE
 	local phoneWidth = math.min(PHONE_MAX_WIDTH, math.max(1, math.floor(room.X)))
 	local pad = 14
+	-- On narrow phones, the full Wish name and its Limited banner message need their own row.
+	local compactTools = phone and phoneWidth < 420
+	local toolLift = if compactTools then Viewport.TOUCH_MIN + 6 else 0
+	local controlsHeight = PHONE_COLUMN_HEIGHT + toolLift
 	local controlsY = if phone then 14 + PHONE_FEATURE_HEIGHT + PHONE_GAP else 14
 	featuredPanel.Position = UDim2.fromOffset(if phone then pad else 18, 14)
 	featuredPanel.Size = if phone
@@ -1120,14 +1124,19 @@ local function layoutPanel(room: Vector2): Vector2
 	featureName.TextSize = if phone then 22 else 24
 	featureSeries.Visible = not phone
 	column.Position = UDim2.fromOffset(if phone then pad else RIGHT_X, controlsY)
-	column.Size = if phone then UDim2.new(1, -pad * 2, 0, PHONE_COLUMN_HEIGHT) else UDim2.new(1, -RIGHT_X - 18, 1, -28)
+	column.Size = if phone then UDim2.new(1, -pad * 2, 0, controlsHeight) else UDim2.new(1, -RIGHT_X - 18, 1, -28)
 	singleButton.Position = UDim2.fromOffset(0, if phone then 56 else 306)
 	multiButton.Position = UDim2.new(0.5, 6, 0, if phone then 56 else 306)
-	skipRow.Position = UDim2.fromOffset(0, if phone then 152 else 402)
-	wishButton.Position = UDim2.fromOffset(186, if phone then 152 else 402)
-	treasury.Position = UDim2.fromOffset(0, if phone then 208 else 56)
-	fate.Position = UDim2.fromOffset(0, if phone then 324 else 172)
-	local bannerY = if phone then controlsY + PHONE_COLUMN_HEIGHT + PHONE_GAP else 14 + FEATURE_HEIGHT + PHONE_GAP
+	local toolsY = if phone then 152 else 402
+	local touch = Viewport.TOUCH_MIN
+	skipRow.Position = UDim2.fromOffset(0, toolsY + toolLift)
+	skipRow.Size = if compactTools then UDim2.new(1, 0, 0, touch) else UDim2.fromOffset(176, touch)
+	wishButton.Position = UDim2.fromOffset(if compactTools then 0 else 186, toolsY)
+	wishButton.Size = UDim2.new(1, if compactTools then 0 else -186, 0, touch)
+	treasury.Position = UDim2.fromOffset(0, if phone then 208 + toolLift else 56)
+	fate.Position = UDim2.fromOffset(0, if phone then 324 + toolLift else 172)
+	toast.Position = UDim2.fromOffset(0, 458 + toolLift)
+	local bannerY = if phone then controlsY + controlsHeight + PHONE_GAP else 14 + FEATURE_HEIGHT + PHONE_GAP
 	local bannerHeight = if phone then PHONE_BANNER_HEIGHT else BANNER_HEIGHT
 	bannerPanel.Position = if phone then UDim2.fromOffset(pad, bannerY) else UDim2.fromOffset(18, bannerY)
 	bannerPanel.Size = if phone

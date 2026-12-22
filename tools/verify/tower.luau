@@ -264,6 +264,9 @@ local Tower = load(ReplicatedStorage.Shared.TowerConfig)
 local Remotes = load(ReplicatedStorage.Shared.TowerRemotes)
 local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Battle = load(ReplicatedStorage.BattleConfig)
+local Heroes = load(ReplicatedStorage.HeroRoster)
+local Sprites = load(ReplicatedStorage.HeroSpriteAssets)
+local Techniques = load(ReplicatedStorage.Shared.Techniques)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
 
 local WEEK = 604800
@@ -526,19 +529,48 @@ do
 		check(ids[Tower.weekTrial(odd).id], `weekTrial({tostring(odd)}) is not a trial`)
 	end
 
-	-- Every floor under every trial: stats follow the multipliers, power stays in the band and still rises.
+	local bandEnds = { 15, 30, 44, 58, 72, 86, 100 }
+	local campaign = load(ReplicatedStorage.Shared.TowerCampaignConfig)
+	local order = 1
+	for floor = 1, Tower.FLOOR_COUNT do
+		if floor > bandEnds[order] then
+			order += 1
+		end
+		local world, first, last = Tower.encounterBand(floor)
+		equal(world, campaign.Worlds[order].name, `floor {floor}: Manhwa world`)
+		equal(first, (bandEnds[order - 1] or 0) + 1, `floor {floor}: first floor in the world`)
+		equal(last, bandEnds[order], `floor {floor}: last floor in the world`)
+	end
+
+	-- Every floor under every trial preserves its combat profile and uses an uploaded world roster identity.
 	for week = THIS_WEEK, THIS_WEEK + count - 1 do
 		local trial = Tower.weekTrial(week)
 		local previousPower = 0
 		for floor = 1, Tower.FLOOR_COUNT do
 			local base = Tower.floorEnemy(floor)
 			local enemy = Tower.weekEnemy(floor, week)
+			local sameWeek = Tower.weekEnemy(floor, week + count)
+			local world = Tower.encounterBand(floor)
 			equal(enemy.floor, floor, `{trial.id} floor {floor}: floor`)
 			equal(#enemy.templates, #base.templates, `{trial.id} floor {floor}: squad size`)
 			local power = 0
 			for slot, template in enemy.templates do
 				local from = base.templates[slot]
-				equal(template.id, from.id, `{trial.id} floor {floor} slot {slot}: mob`)
+				local context = `{trial.id} floor {floor} slot {slot}`
+				local id = string.match(template.id, "^weekly_tower_(char_%d%d%d%d)_%d+$")
+				local hero = id and Heroes.getHero(id)
+				check(hero ~= nil, `{context}: namespaced roster foe`)
+				if hero then
+					equal(hero.series, world, `{context}: foe belongs to this world`)
+					equal(template.name, hero.name, `{context}: canonical foe name`)
+					equal(Sprites.GetExactKey(template.name), hero.artKey, `{context}: the Arena resolves the uploaded art`)
+					check(Sprites.Sprites[hero.artKey] ~= nil, `{context}: art is uploaded`)
+				end
+				equal(template.id, sameWeek.templates[slot].id, `{context}: foe does not change between trial cycles`)
+				equal(template.faction, from.faction, `{context}: combat faction`)
+				equal(template.weapon, from.weapon, `{context}: combat weapon`)
+				equal(template.role, from.role, `{context}: combat role`)
+				equal(Techniques.get(template.id, false), Techniques.get(from.id, false), `{context}: no new technique`)
 				equal(
 					template.hp,
 					math.max(1, math.floor(from.hp * trial.hp)),
@@ -566,7 +598,64 @@ do
 			previousPower = power
 		end
 	end
-	equal(Tower.floorEnemy(7).power, Tower.floorEnemy(7).power, "weekEnemy changed floorEnemy's cached row")
+	local base = Tower.floorEnemy(7)
+	Tower.weekEnemy(7, THIS_WEEK)
+	equal(Tower.floorEnemy(7).templates[1].id, base.templates[1].id, "Sect Trials keeps its original squad")
+	equal(Tower.floorEnemy(7).power, base.power, "weekEnemy preserves the base floor's power")
+
+	local function fight(templates, level, salt)
+		local enemies = Battle.buildSquad(templates, 1)
+		for slot, unit in enemies do
+			unit.side, unit.uid, unit.isBoss = "enemy", `e{slot}`, false
+		end
+		local battle = Battle.newBattle(Battle.buildSquad(Battle.StarterSquad, level), enemies)
+		local state = salt
+		local function random()
+			state = (state * 48271) % 2147483647
+			return state / 2147483647
+		end
+		for round = 1, Battle.STORY_ROUND_CAP do
+			battle.round = round
+			for _, actor in Battle.turnOrder(battle) do
+				Battle.act(battle, actor, random)
+				if Battle.outcome(battle) then
+					break
+				end
+			end
+			if Battle.outcome(battle) then
+				break
+			end
+		end
+		local remaining = {}
+		for _, unit in battle.units do
+			table.insert(remaining, `{unit.hp}/{unit.energy}`)
+		end
+		return Battle.outcome(battle) or "timeout", battle.round, table.concat(remaining, ",")
+	end
+
+	local starterPower = 0
+	for _, unit in Battle.buildSquad(Battle.StarterSquad, 1) do
+		starterPower += Battle.unitPower(unit)
+	end
+	for _, floor in { 1, 15, 16, 30, 31, 44, 45, 58, 59, 72, 73, 86, 87, 100 } do
+		for week = THIS_WEEK, THIS_WEEK + count - 1 do
+			local trial = Tower.weekTrial(week)
+			local updated = Tower.weekEnemy(floor, week)
+			local baseline = Tower.floorEnemy(floor).templates
+			for _, unit in baseline do
+				unit.hp = math.max(1, math.floor(unit.hp * trial.hp))
+				unit.atk = math.max(1, math.floor(unit.atk * trial.atk))
+				unit.def = math.max(0, math.floor(unit.def * trial.def))
+				unit.spd = math.max(1, math.floor(unit.spd * trial.spd))
+			end
+			local level = math.max(1, math.floor(math.log(updated.power / starterPower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
+			local outcome, rounds, remaining = fight(baseline, level, floor * 7919)
+			local newOutcome, newRounds, newRemaining = fight(updated.templates, level, floor * 7919)
+			equal(newOutcome, outcome, `{trial.id} floor {floor}: original seeded outcome`)
+			equal(newRounds, rounds, `{trial.id} floor {floor}: original round count`)
+			equal(newRemaining, remaining, `{trial.id} floor {floor}: original final HP and Energy`)
+		end
+	end
 
 	-- Rewards do not depend on the week.
 	local config = fs.readFile("src/ReplicatedStorage/Shared/TowerConfig.luau")
@@ -1230,6 +1319,7 @@ do
 	})()
 	render(nil)
 	equal(nodes.NextFloor.Text, "Loading progress…", "before sync the board does not invent a floor")
+	equal(nodes.EncounterBand.Text, "", "before sync the board does not invent a world")
 	check(not nodes.Sweep.Visible and not nodes.Attempt.AutoButtonColor, "before sync there is no ready action")
 
 	while festival.ofWeek(now).mode ~= "tower" do
@@ -1247,6 +1337,7 @@ do
 	}
 	render(state)
 	equal(nodes.NextFloor.Text, "Floor 13", "next floor follows the server snapshot")
+	equal(nodes.EncounterBand.Text, "The Boxer · Floors 1–15", "the initial world appears")
 	equal(nodes.FloorsCleared.Text, "12 / 100 floors cleared", "progress uses the actual climb length")
 	equal(
 		progressFrames[2].Size,
@@ -1292,9 +1383,16 @@ do
 	state.cooldownEndsAt = now + 10
 	render(state)
 	check(nodes.Attempt.Text == "Rest 10s" and not nodes.Attempt.AutoButtonColor, "cooldown still controls the attempt")
+	for _, nextFloor in { 1, 16, 31, 45, 59, 73, 87 } do
+		state.highestFloorThisWeek, state.nextFloor = nextFloor - 1, nextFloor
+		render(state)
+		local world, first, last = Tower.encounterBand(nextFloor)
+		equal(nodes.EncounterBand.Text, `{world} · Floors {first}–{last}`, "the band is based on the next floor, not the last clear")
+	end
 	state.highestFloorThisWeek, state.nextFloor, state.sweepFloor = 100, nil, nil
 	render(state)
 	equal(nodes.NextFloor.Text, "Summit reached", "the 100th clear marks the summit")
+	equal(nodes.EncounterBand.Text, "Solo Leveling · Floors 87–100", "summit reflects the last world")
 	check(not nodes.Sweep.Visible and not nodes.Attempt.AutoButtonColor, "the summit exposes no ready climb")
 end
 

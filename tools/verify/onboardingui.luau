@@ -144,6 +144,15 @@ end
 
 assert(config.sanitize(nil, 0) == 0 and config.sanitize(nil, 1) == config.DONE, "legacy player detection changed")
 assert(config.advance(#steps - 1) == config.DONE, "the last step no longer finishes the guide")
+assert(
+	string.find(config.Steps[4].body, "select a hero you own, then press Level +1", 1, true),
+	"training skips the hero card"
+)
+assert(
+	string.find(config.Steps[9].body, "choose Tower, then select Manhwa Worlds", 1, true),
+	"guide skips the campaign choice"
+)
+has("status.Text = `Progress {qi} / {state.nextRealmQiRequired}`")
 
 -- Resolve actual Arena layout math to rendered boxes instead of estimating where the buttons sit.
 local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")

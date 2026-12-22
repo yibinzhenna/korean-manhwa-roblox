@@ -413,46 +413,34 @@ define("Rebirth", function(): Entry
 end)
 
 define("Heroes", function(): Entry
-	local steps: { [string]: { string } } = { Faction = {}, Trait = {}, Sworn = {} }
-	local sworn: BondConfig.Bond? = nil
+	local steps: { string } = {}
 	for _, bond in BondConfig.Bonds do
-		if bond.kind == "Sworn" then
-			sworn = sworn or bond
-		end
-		for _, tier in bond.tiers do
-			local count = num(tier.count)
-			if not table.find(steps[bond.kind], count) then
-				table.insert(steps[bond.kind], count)
+		if bond.kind == "Trait" then
+			for _, tier in bond.tiers do
+				local count = num(tier.count)
+				if not table.find(steps, count) then
+					table.insert(steps, count)
+				end
 			end
 		end
 	end
-	local example = BondConfig.Bonds[1]
-	local low, high = example.tiers[1], example.tiers[#example.tiers]
+	local alliance = BondConfig.RiftAlliance
+	local low, high = alliance.tiers[1], alliance.tiers[#alliance.tiers]
 	local how = {
 		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first. Your {num(
 			HeroRoster.PASSING_MASTERS
 		)} highest heroes pass on power: every other hero fights at the level of the lowest of them.`,
-		`Sects counter for +{num(BattleConfig.COUNTER_BONUS * 100)}% damage, marked "!": Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
-		`Heroes of one sect or one fighting style wake a bond: sect bonds at {listing(steps.Faction)} heroes, style bonds at {listing(
-			steps.Trait
-		)}. {example.name} gives {bonusText(low.bonus)} at {num(low.count)}, {bonusText(high.bonus)} at {num(
-			high.count
-		)}.`,
+		`Deploy heroes from the same manhwa to activate their series bond. {alliance.name} gives {bonusText(low.bonus)} at {num(
+			low.count
+		)} different series, and {bonusText(high.bonus)} at {num(high.count)}.`,
+		`"!" marks a +{num(BattleConfig.COUNTER_BONUS * 100)}% faction counter: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
 		`A hero at their level cap can Ascend for Coins, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
 			HeroUpgradeConfig.ASCEND_LEVEL_BONUS
 		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}. Reset returns a hero to Lv 1 and refunds its levels.`,
 	}
-	if sworn and sworn.heroes then
-		local names = {}
-		for _, heroId in sworn.heroes do
-			local hero = HeroRoster.getHero(heroId)
-			table.insert(names, if hero then hero.name else heroId)
-		end
-		how[2] ..= ` Sworn bond: {table.concat(steps.Sworn, " or ")} of {listing(names)}.`
-	end
 	return {
 		title = "Heroes",
-		what = "Your roster. Choose who fights for you in the arena and the story.",
+		what = `Choose your team. Styles bond at {listing(steps)} heroes. Legacy heroes keep their faction and sworn bonds.`,
 		how = how,
 		tip = `Press Bonds for formations and bonds. A hero's Arts tab studies their technique: +{num(
 			Techniques.MASTERY_POWER * 100
@@ -683,12 +671,12 @@ end
 define("Raid", function(): Entry
 	return {
 		title = "Demon Raid",
-		what = "Deal as much damage as you can to a fresh boss in each attempt.",
+		what = "Deal as much damage as you can to the weekly Manhwa Raid variant. Its HP starts full every attempt.",
 		how = {
-			`Clear Murim Chronicles Stage {num(RaidConfig.UNLOCK_STAGE)} to unlock Raid from Today or Tower. The boss is the last story boss you beat, with {num(
-				RaidConfig.HP_SCALE
-			)} times its life and no Defense.`,
-			`You have {num(RaidConfig.ATTEMPTS_PER_DAY)} raids a day. Every raid pays, whatever the damage.`,
+			`{RaidConfig.UNLOCK_HINT}. Open Raid from Today or Tower.`,
+			`Raid variants use the stats and rewards of your Murim Chronicles tier, starting at Stage {num(
+				RaidConfig.UNLOCK_STAGE
+			)}. All {num(RaidConfig.ATTEMPTS_PER_DAY)} daily attempts pay.`,
 			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
 			`Community rewards count completed raids across all players ({raidWorldGoals()} a week). Each reached goal pays Gems to players who raided that week.`,
 		},

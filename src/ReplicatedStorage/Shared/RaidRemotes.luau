@@ -3,8 +3,9 @@
 -- Remote names and payload shapes for 伏魔 Demon Raid. The Raid service (server) creates the folder and
 -- remotes at startup; clients must go through `getRemote`.
 --
--- Client -> server: RaidAction(action). Nothing else the client sends is read: the server picks the boss
--- and measures the damage itself.
+-- Client -> server: RaidAction(action, expectedWeek?). For Attempt, an optional UTC week ID confirms
+-- the displayed rotation. The server rejects a different or invalid value and returns a fresh snapshot.
+-- Action-only clients remain supported. The server chooses the boss and measures damage.
 -- Server -> client: RaidSync(snapshot, notice?).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,7 +30,7 @@ export type Snapshot = {
 	best: number,
 	-- Fights used today.
 	used: number,
-	-- The player's highest cleared story stage, as the server reads it; picks the boss.
+	-- The server's raid rotation stage. Manhwa-only unlocks use the legacy Stage 20 encounter.
 	highestStage: number,
 	-- Server clock (os.time) values; compare with Workspace:GetServerTimeNow().
 	cooldownEndsAt: number,

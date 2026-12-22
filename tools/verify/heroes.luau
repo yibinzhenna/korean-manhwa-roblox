@@ -559,7 +559,11 @@ do
 	for _, bond in old.activeBonds do
 		check(bond.kind ~= "Sworn", "the starter lineup woke a sworn bond")
 	end
-	equal(#BondConfig.getProgress({}), #BondConfig.Bonds + #BondConfig.SeriesBonds, "bond progress rows")
+	equal(
+		#BondConfig.getProgress({}),
+		#BondConfig.Bonds + #BondConfig.SeriesBonds + 1,
+		"bond progress rows include Rift Alliance"
+	)
 end
 
 -- Favoured hero -----------------------------------------------------------------------------------
