@@ -199,6 +199,19 @@ local function readInteger(value: any, fallback: number, minValue: number, maxVa
 	return math.floor(readNumber(value, fallback, minValue, maxValue))
 end
 
+-- A new release starts from these defaults, including a pending Starter Draft.
+-- Keep only the ledgers that prevent a historical purchase from being settled twice.
+function ProfileSchema.createFreshFromArchive(archived: unknown): Profile
+	local profile = ProfileSchema.createDefault()
+	if typeof(archived) == "table" then
+		local data = archived :: { [string]: unknown }
+		profile.spiritStonesPurchased = readInteger(data.spiritStonesPurchased, 0, 0, MAX_AMOUNT)
+		profile.spiritStonesCredited = readInteger(data.spiritStonesCredited, 0, 0, MAX_AMOUNT)
+		profile.spiritStonesRefunded = readInteger(data.spiritStonesRefunded, 0, 0, MAX_AMOUNT)
+	end
+	return profile
+end
+
 local function readBoolean(value: any, fallback: boolean): boolean
 	if typeof(value) == "boolean" then
 		return value
