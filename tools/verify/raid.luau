@@ -1090,7 +1090,7 @@ end
 do
 	local arena = fs.readFile("src/ServerScriptService/AutoBattleService.server.luau")
 	check(
-		string.find(arena, "encounter.done(result, rounds, damage)", 1, true) ~= nil,
+		string.find(arena, "encounter%.done%(%s*result%s*,%s*rounds%s*,%s*damage%s*[,)]") ~= nil,
 		"the arena does not report damage"
 	)
 	check(string.find(arena, "return outcome, endedOn, dealt", 1, true) ~= nil, "RunStoryline does not return damage")
