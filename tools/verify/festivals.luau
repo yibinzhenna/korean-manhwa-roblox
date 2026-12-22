@@ -275,7 +275,7 @@ local uses = {
 	["src/ServerScriptService/Tower.server.luau"] = 'FestivalConfig.scale(os.time(), "tower", ',
 	["src/ServerScriptService/Duels.server.luau"] = 'FestivalConfig.scale(os.time(), "duel", ',
 	["src/ServerScriptService/BossRush.server.luau"] = 'FestivalConfig.scale(os.time(), "rush", ',
-	["src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau"] = 'FestivalConfig.scale(Workspace:GetServerTimeNow(), "tower", ',
+	["src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau"] = 'FestivalConfig.scale(now, "tower", TowerConfig.floorReward(s.nextFloor))',
 	["src/StarterPlayer/StarterPlayerScripts/BossRushUI.client.luau"] = 'FestivalConfig.scale(Workspace:GetServerTimeNow(), "rush", ',
 	["src/StarterPlayer/StarterPlayerScripts/DuelUI.client.luau"] = '"duel",',
 }
@@ -285,6 +285,12 @@ for path, call in uses do
 	equal(count, 1, `{path}: FestivalConfig.scale calls`)
 	check(string.find(source, call, 1, true) ~= nil, `{path} does not call {call}`)
 end
+
+local towerUI = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+local towerClock = string.match(towerUI, "local function renderClock%b()(.-)local function render%b()") or ""
+local readServerTime = string.find(towerClock, "local now = Workspace:GetServerTimeNow()", 1, true)
+local scalePreview = string.find(towerClock, 'FestivalConfig.scale(now, "tower",', 1, true)
+check(readServerTime and scalePreview and readServerTime < scalePreview, "the Tower reward preview uses its server clock")
 
 if #failures > 0 then
 	for index, failure in failures do
