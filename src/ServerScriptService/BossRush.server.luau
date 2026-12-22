@@ -3,8 +3,8 @@
 -- 群雄戰 Boss Rush: the server side of the daily gauntlet (profile key `bossRush`).
 --
 -- The client can only ask to "attempt the next rung". The rung is always `cleared + 1`
--- (BossRushConfig.planAttempt), the boss is picked here from the day id and the player's server-owned
--- StorylineHighestStage attribute, at most once every BossRushConfig.ATTEMPT_COOLDOWN_SECONDS on this
+-- (BossRushConfig.planAttempt), the boss is picked here from the day id and server-owned campaign
+-- progress, at most once every BossRushConfig.ATTEMPT_COOLDOWN_SECONDS on this
 -- server's clock, and never while another rush fight runs. The fight itself is the arena's:
 -- ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService), the same entry point Storyline stages
 -- use. Rewards are the rung's (BossRushConfig.getRung) and are granted here only, through the existing
@@ -22,6 +22,7 @@ local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
 local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local GearService = require(script.Parent.Gear.GearService)
@@ -40,10 +41,14 @@ local lastAction: { [Player]: number } = {}
 -- os.time() of the player's last attempt this session.
 local lastAttempt: { [Player]: number } = {}
 local fighting: { [Player]: boolean } = {}
+local progressConnections: { [Player]: RBXScriptConnection } = {}
 local syncRemote: RemoteEvent
 
-local function highestStage(player: Player): number
-	return BossRushConfig.readHighest(player:GetAttribute(STAGE_ATTRIBUTE))
+local function rotationHighest(player: Player): number
+	return BossRushConfig.rotationHighest(
+		player:GetAttribute(STAGE_ATTRIBUTE),
+		player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+	)
 end
 
 local function sync(player: Player, notice: BossRushRemotes.Notice?)
@@ -56,7 +61,7 @@ local function sync(player: Player, notice: BossRushRemotes.Notice?)
 	local snapshot: BossRushRemotes.Snapshot = {
 		dayId = save.dayId,
 		cleared = save.cleared,
-		highestStage = highestStage(player),
+		highestStage = rotationHighest(player),
 		cooldownEndsAt = if attemptedAt then attemptedAt + BossRushConfig.ATTEMPT_COOLDOWN_SECONDS else 0,
 		resetsAt = BossRushConfig.getResetTime(now),
 		fighting = fighting[player] == true,
@@ -132,11 +137,11 @@ local function attempt(player: Player, save: BossRushConfig.SaveData)
 	local now = os.time()
 	BossRushConfig.rollover(save, now)
 	local previousAttempt = lastAttempt[player]
-	local highest = highestStage(player)
+	local highest = rotationHighest(player)
 	local index, refusal = BossRushConfig.planAttempt(save, highest, previousAttempt, now)
 	if not index then
 		local message = if refusal == "locked"
-			then `Clear story stage {BossRushConfig.UNLOCK_STAGE} to open the Boss Rush.`
+			then BossRushConfig.UNLOCK_HINT
 			elseif refusal == "done" then "Today's rush is won. New bosses arrive at midnight UTC."
 			else `Catch your breath: {BossRushConfig.cooldownRemaining(previousAttempt, now)}s until the next attempt.`
 		sync(player, { ok = false, message = message })
@@ -223,11 +228,27 @@ local function onPlayerAdded(player: Player)
 	local save = BossRushConfig.sanitize(profile.bossRush, now)
 	BossRushConfig.rollover(save, now)
 	states[player] = save
+	local previousRotation = rotationHighest(player)
+	progressConnections[player] = player
+		:GetAttributeChangedSignal(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+		:Connect(function()
+			local rotation = rotationHighest(player)
+			if rotation ~= previousRotation then
+				previousRotation = rotation
+				BossRushConfig.rollover(save, os.time())
+				sync(player)
+			end
+		end)
 	sync(player)
 end
 
 local function onPlayerRemoving(player: Player)
 	PlayerData.releaseSection(player, SECTION_NAME)
+	local progressConnection = progressConnections[player]
+	if progressConnection then
+		progressConnection:Disconnect()
+		progressConnections[player] = nil
+	end
 	states[player] = nil
 	lastAction[player] = nil
 	lastAttempt[player] = nil

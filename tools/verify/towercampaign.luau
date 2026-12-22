@@ -1120,6 +1120,8 @@ do
 	equal(next(firstSync.towerCampaignDifficultyStars.hard), nil, "initial sync offers Hard without fabricated scores")
 	equal(next(firstSync.towerCampaignDifficultyStars.nightmare), nil, "initial sync offers Nightmare without scores")
 	equal(firstSync.highestStage, 0, "fresh player starts at legacy stage 0")
+	local clearedThrough = TowerCampaign.CLEARED_THROUGH_ATTRIBUTE
+	equal(plr:GetAttribute(clearedThrough), 0, "fresh join publishes zero contiguous Normal progress")
 
 	-- Invalid / locked requests are rejected without running combat.
 	send(plr, Actions.ChallengeTower, "unknown_world", "world_boxer_1")
@@ -1257,6 +1259,7 @@ do
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
 	equal(#fights, fightsBeforeW2 + 1, "World 2 Act 1 unlocked after World 1 Act 6")
 	equal(fights[#fights].ruleId, "lookism_crew_tag_in", "Lookism defeat uses Crew Tag-In")
+	equal(plr:GetAttribute(clearedThrough), 6, "a defeat does not advance Normal progress")
 	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, nil, "Lookism defeat awards no stars")
 	equal(resultRemote._sent[#resultRemote._sent].payload.towerRewards, nil, "Lookism defeat grants no rewards")
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_2")
@@ -1264,16 +1267,26 @@ do
 
 	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
 	for act = 1, 6 do
+		if act == 6 then
+			equal(plr:GetAttribute(clearedThrough), 11, "Lookism Act 5 leaves the entry milestone locked")
+			nextOutcome = "interrupted"
+			send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_6")
+			equal(plr:GetAttribute(clearedThrough), 11, "interrupted Lookism boss does not advance Normal progress")
+			nextOutcome = "victory"
+		end
 		local count = #fights
 		send(plr, Actions.ChallengeTower, "world_lookism", `world_lookism_{act}`)
 		equal(#fights, count + 1, `Lookism Act {act} reaches the arena`)
 		equal(fights[#fights].ruleId, "lookism_crew_tag_in", `Lookism Act {act} selects Crew Tag-In`)
 	end
+	equal(plr:GetAttribute(clearedThrough), 12, "Lookism Act 6 victory publishes the Manhwa unlock milestone")
+	equal(plr:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE), 0, "Manhwa progress never writes the legacy stage")
 	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 3, "Lookism clear awards the earned stars")
 	nextRounds, nextAlliesAlive = 9, false
 	local gemsBeforeW2Replay = granted.gems
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_6")
 	equal(fights[#fights].ruleId, "lookism_crew_tag_in", "Lookism replay selects Crew Tag-In")
+	equal(plr:GetAttribute(clearedThrough), 12, "Normal replay does not increment the progression milestone")
 	equal(
 		resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars,
 		1,
@@ -1349,6 +1362,7 @@ do
 	equal(nightmareWin.towerDifficulty, "nightmare", "Nightmare victory is correlated to its tier")
 	equal(nightmareWin.towerAttemptStars, 1, "Nightmare earns a separate score")
 	equal(nightmareWin.firstClear, false, "first Nightmare victory has no Normal first-clear semantics")
+	equal(plr:GetAttribute(clearedThrough), 12, "Hard and Nightmare wins do not advance Normal progress")
 	equal(granted.gems, difficultyGems, "higher tiers grant no extra first-clear Gems")
 	equal(granted.edicts, difficultyEdicts, "higher tiers grant no extra first-clear Edicts")
 	equal(granted.coins - difficultyCoins, bossStage.reclearRewards.coins * 2, "higher tiers grant replay Coins")
@@ -1512,6 +1526,7 @@ do
 	local afterReconnect = syncRemote._sent[#syncRemote._sent].payload.towerCampaignDifficultyStars
 	equal(afterReconnect.hard.world_boxer_6, 3, "reconnect restores the Hard best")
 	equal(afterReconnect.nightmare.world_boxer_6, 1, "reconnect restores the Nightmare best")
+	equal(reconnected:GetAttribute(clearedThrough), 36, "reconnect restores the saved contiguous Normal progress")
 
 	local soloPlayer = makePlayer(84)
 	local soloProgress = TowerCampaign.createDefault()
