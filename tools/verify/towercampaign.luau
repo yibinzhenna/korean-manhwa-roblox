@@ -602,6 +602,75 @@ do
 end
 
 do
+	local ruleId = "orv_scenario_directive"
+	local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 95)
+	local enemies = buildCampaignEnemies("world_orv_1")
+	local battle = BattleConfig.newBattle(allies, enemies)
+	local boss, escort, priorFocus = enemies[1], enemies[2], enemies[3]
+	local hidden: any = nil
+	local priorCalls = 0
+	battle.hooks = {
+		canTarget = function(unit: any)
+			return unit ~= hidden
+		end,
+		preferWeakestBasicTarget = function(unit: any)
+			priorCalls += 1
+			return unit == priorFocus
+		end,
+	}
+	CampaignBattleRules.attach(battle, ruleId)
+	local function refreshHealth()
+		for slot, hero in allies do
+			hero.hp = (6 - slot) * 1000000
+		end
+	end
+	local function attackTarget(round: number, actor: any): string
+		battle.round = round
+		actor.energy = 0
+		local rolls = 0
+		local action = BattleConfig.act(battle, actor, function()
+			rolls += 1
+			return 0.5
+		end)
+		equal(action.kind, "hit", "Scenario Directive uses the normal basic action")
+		equal(rolls, 2, "Scenario Directive uses the normal basic attack RNG calls")
+		equal(action.hits[1].hp, battle.byUid[action.hits[1].target].hp, "the hit reports actual HP")
+		return action.hits[1].target
+	end
+
+	refreshHealth()
+	equal(attackTarget(0, boss), "a1", "the boss targets the front line before the directive")
+	refreshHealth()
+	equal(attackTarget(1, boss), "a5", "the directive targets the lowest current HP")
+	refreshHealth()
+	hidden = allies[5]
+	equal(attackTarget(1, boss), "a4", "the directive respects existing target exclusions")
+	refreshHealth()
+	hidden = nil
+	allies[5].hp = 0
+	allies[3].hp = allies[4].hp
+	equal(attackTarget(1, boss), "a3", "the directive excludes dead heroes and ties go to the first slot")
+	refreshHealth()
+	equal(attackTarget(1, escort), "a1", "the directive excludes enemy escorts")
+	refreshHealth()
+	equal(attackTarget(1, priorFocus), "a5", "the directive preserves a previous targeting preference")
+	refreshHealth()
+	equal(attackTarget(2, boss), "a1", "the boss returns to normal targeting in round two")
+	battle.round = 1
+	local beforeCast = priorCalls
+	boss.charging = 1
+	local technique = BattleConfig.act(battle, boss, function()
+		return 0.5
+	end)
+	equal(technique.kind, "technique", "the directive preserves boss technique actions")
+	equal(priorCalls, beforeCast, "techniques skip the basic target selection hook")
+	equal(attackTarget(1, allies[2]), "e1", "the directive excludes allied basic attacks")
+	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_tbate_6"))
+	CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(wrongWorld.hooks, nil, "Scenario Directive requires an ORV boss")
+end
+
+do
 	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
 	rootFake.HeroRoster = loadModule(
 		"src/ReplicatedStorage/HeroRoster.luau",
@@ -738,6 +807,13 @@ do
 		local stageId = `world_tbate_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "tbate_aether_lattice", 24)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in { { act = 1, level = 59 }, { act = 1, level = 61 }, { act = 6, level = 70 }, { act = 6, level = 74 } } do
+		local stageId = `world_orv_{fixture.act}`
+		local baseline = simulate(stageId, fixture.level, nil, 24)
+		local withRule = simulate(stageId, fixture.level, "orv_scenario_directive", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
@@ -1287,6 +1363,32 @@ do
 		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_tbate_6,
 		3,
 		"weaker TBATE replay preserves the best score"
+	)
+
+	local beforeORV = #fights
+	send(plr, Actions.ChallengeTower, "world_orv", "world_orv_2")
+	equal(#fights, beforeORV, "a locked ORV act never reaches the arena")
+	nextOutcome = "defeat"
+	send(plr, Actions.ChallengeTower, "world_orv", "world_orv_1")
+	equal(#fights, beforeORV + 1, "ORV unlocks after TBATE Act 6")
+	equal(fights[#fights].ruleId, "orv_scenario_directive", "ORV defeat uses Scenario Directive")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, nil, "ORV defeat awards no stars")
+	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
+	for act = 1, 6 do
+		local count = #fights
+		send(plr, Actions.ChallengeTower, "world_orv", `world_orv_{act}`)
+		equal(#fights, count + 1, `ORV Act {act} reaches the arena`)
+		equal(fights[#fights].ruleId, "orv_scenario_directive", `ORV Act {act} selects Scenario Directive`)
+	end
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 3, "ORV clear awards earned stars")
+	nextRounds, nextAlliesAlive = 9, false
+	send(plr, Actions.ChallengeTower, "world_orv", "world_orv_6")
+	equal(fights[#fights].ruleId, "orv_scenario_directive", "ORV replay selects Scenario Directive")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 1, "ORV replay tracks the result")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_orv_6,
+		3,
+		"weaker ORV replay preserves the best score"
 	)
 
 	local fightsBeforeLegacy = #fights
