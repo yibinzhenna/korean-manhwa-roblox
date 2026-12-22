@@ -234,6 +234,17 @@ local function arenaTargets(width: number, height: number, side: number, top: nu
 	}
 end
 
+for _, viewport in { { 320, 568, 0 }, { 390, 720, 12 }, { 844, 390, 0 } } do
+	local targets = arenaTargets(viewport[1], viewport[2], viewport[3], 0, 0)
+	local boss = targets["button:Challenge Boss"]
+	local stages = targets["path:MurimArena/Root/StagePanel/TutorialStages"]
+	assert(boss.AbsoluteSize.X >= 44 and stages.AbsoluteSize.X >= 44, "both tutorial targets must remain tappable")
+	assert(
+		stages.AbsolutePosition.X - (boss.AbsolutePosition.X + boss.AbsoluteSize.X) >= 7,
+		`Challenge Boss and Stages overlap or lose their gutter at {viewport[1]}px`
+	)
+end
+
 local function guideLayout(
 	step: any,
 	width: number,
