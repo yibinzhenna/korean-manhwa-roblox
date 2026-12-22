@@ -446,6 +446,8 @@ assert(not pcall(find, awakenedContent, "AwakeningMaterialSource"), "completed A
 -- widths that previously exposed 0, 30, and 18 pixels of its Deploy button.
 local narrowSource = assert(source:match("(local PHONE_WIDTH =.-)local FADE"))
 local narrowLayout = assert(source:match("(function Narrow.layout%b().-)local function layoutPanel"))
+local archiveFooterSource =
+	assert(source:match("(function Narrow.archiveRewardBounds%b().-)local function renderArchive"))
 local compactDetailSource = assert(source:match("(function Narrow.stackDetail%b().-)-- View 3: Archive"))
 local controls = guiNodes({
 	"panel",
@@ -485,6 +487,7 @@ local detail = node(nil, {})
 detail.FindFirstChild = find
 controls.detailView = detail
 controls.bondsList = node(nil, {})
+controls.archiveFooter = node(nil, {})
 local setup = table.clone(controls) :: any
 setup.UDim2, setup.Vector2, setup.Enum = roblox.UDim2, roblox.Vector2, roblox.Enum
 setup.Viewport = {
@@ -501,7 +504,16 @@ setup.PhoneSheet = {
 setup.SECTION_GAP, setup.PHONE_TAB_LIFT, setup.HEADER_HEIGHT = 12, 10, 52
 setup.MAP_SIZE, setup.CARD_SIZE, setup.CARD_GAP =
 	roblox.Vector2.new(476, 290), roblox.Vector2.new(148, 214), roblox.Vector2.new(6, 8)
-setup.BondConfig = { SeriesBonds = table.create(7, true) }
+setup.BondConfig = { SeriesBonds = table.create(7) }
+for i = 1, 7 do
+	setup.BondConfig.SeriesBonds[i] = { key = "Series " .. tostring(i), color = dark }
+end
+setup.SeriesUI = seriesUI
+setup.CollectionConfig = {
+	describe = function()
+		return "+1.5% ATK/HP/DEF from 15 heroes."
+	end,
+}
 setup.slotHolders = table.create(0)
 for i = 1, 5 do
 	setup.slotHolders[i] = { Size = roblox.UDim2.fromOffset(112, 124) }
@@ -602,8 +614,14 @@ setup.renderAscendPanel = function() end
 setup.rosterFlowHeight = function()
 	return 214
 end
-local measureNarrow =
-	luau.load(narrowSource .. archiveConstants .. archiveHeight .. narrowLayout .. compactDetailSource .. [[
+local measureNarrow = luau.load(
+	narrowSource
+		.. archiveConstants
+		.. archiveHeight
+		.. narrowLayout
+		.. compactDetailSource
+		.. archiveFooterSource
+		.. [[
 	for _, name in { "bondTitle", "bondRule", "bondGrid", "rosterGrid", "archiveTitle", "bondsHeading" } do
 		Narrow[name] = {}
 	end
@@ -613,6 +631,10 @@ local measureNarrow =
 	return function(nextView, results)
 		view = nextView
 		Narrow.width = Narrow.room() or 0
+		if view == "archive" then
+			clear(archiveFooter)
+			Narrow.renderArchiveFooter(15, {}, { owned = 16, gold = 25000, gems = 500, shards = 50 })
+		end
 		if Narrow.width == 0 then
 			Narrow.restore()
 			return nil
@@ -624,7 +646,9 @@ local measureNarrow =
 		end
 		return Narrow.layout(Narrow.width), Narrow
 	end
-]], { debugName = "Heroines narrow layout", environment = setup })()
+]],
+	{ debugName = "Heroines narrow layout", environment = setup }
+)()
 
 local function insideX(item: any, width: number, touch: boolean?): number
 	local x = item.Position.X.Scale * width + item.Position.X.Offset
@@ -690,13 +714,48 @@ for _, fixture in { { 320, 0 }, { 390, 30 }, { 366, 18 } } do
 	insideX(controls.beastSwapButton, beastWidth, true)
 	insideX(controls.beastFeedButton, beastWidth, true)
 	insideX(controls.meridianButton, insideX(controls.meridianRow, archiveWidth), true)
+	local footer = controls.archiveFooter
+	local footerWidth = insideX(footer, archiveWidth)
+	assert(
+		footer.Position.Y.Offset + footer.Size.Y.Offset <= controls.archiveFrame.Size.Y.Offset - 16,
+		"compact footer exceeds the scrollable Archive"
+	)
+	local reward = find(footer, "ArchiveRewardSummary")
+	local chips = 0
+	for _, chip in footer.children do
+		if chip ~= reward then
+			chips += 1
+			insideX(chip, footerWidth)
+			assert(
+				chip.Position.Y.Offset + chip.Size.Y.Offset < reward.Position.Y.Offset,
+				"reward overlaps a series chip"
+			)
+		end
+	end
+	assert(chips == 8 and reward.TextWrapped)
+	assert(string.find(reward.Text, "Next chest at 16", 1, true))
+	assert(insideX(reward, footerWidth) == footerWidth)
+	assert(reward.Size.Y.Offset >= 80, "compact reward needs room for the wrapped summary")
+	assert(reward.Position.Y.Offset + reward.Size.Y.Offset <= footer.Size.Y.Offset, "footer clips its reward")
 
 	size = measureNarrow("bonds", 0)
 	insideX(controls.bondsClose, insideX(controls.bondsModal, size.X), true)
 	assert(not controls.bondsList.ScrollingEnabled)
 end
 setup.safeWidth = 750
-assert(measureNarrow("lineup", 0) == nil, "844-wide landscape keeps the original 648px panel")
+assert(measureNarrow("archive", 0) == nil, "844-wide landscape keeps the original 648px panel")
+local wideFooter = controls.archiveFooter
+local wideReward = find(wideFooter, "ArchiveRewardSummary")
+assert(wideReward.Position == roblox.UDim2.fromOffset(0, 96) and wideReward.Size == roblox.UDim2.new(1, 0, 0, 46))
+assert(wideFooter.children[8].Position == roblox.UDim2.fromOffset(435, 49))
+assert(wideFooter.children[8].Size == roblox.UDim2.fromOffset(138, 36))
+setup.Viewport.isPhone = function()
+	return false
+end
+measureNarrow("archive", 0)
+local desktopReward = find(wideFooter, "ArchiveRewardSummary")
+assert(desktopReward.Position == roblox.UDim2.fromOffset(594, 4))
+assert(desktopReward.Size == roblox.UDim2.new(1, -594, 1, -8))
 
 print(
 	"rosterheroinesui: series filters, portraits, team actions, narrow panel bounds, Archive sizing, view scroll and Awakening OK"

@@ -3024,6 +3024,71 @@ local function renderBeast()
 	end
 end
 
+-- Two compact chips per row, then room for the wrapped collection and chest summary.
+function Narrow.archiveRewardBounds(): (number, number)
+	return 12 + math.ceil((#BondConfig.SeriesBonds + 1) / 2) * 43, 96
+end
+
+function Narrow.renderArchiveFooter(
+	owned: number,
+	roster: { Hero },
+	nextMilestone: typeof(HeroRoster.ArchiveMilestones[1])?
+)
+	for index = 1, #BondConfig.SeriesBonds + 1 do
+		local bond = BondConfig.SeriesBonds[index]
+		local series = if bond then bond.key else SeriesUI.legacy
+		local have, count = 0, 0
+		for _, hero in roster do
+			if SeriesUI.matches(hero, series) then
+				count += 1
+				if getHeroState(hero.id) then
+					have += 1
+				end
+			end
+		end
+		local chip = frame(archiveFooter, {
+			Position = if Narrow.width > 0
+				then UDim2.new(((index - 1) % 2) * 0.5, 0, 0, 6 + ((index - 1) // 2) * 43)
+				else UDim2.fromOffset(((index - 1) % 4) * 145, 6 + ((index - 1) // 4) * 43),
+			Size = if Narrow.width > 0 then UDim2.new(0.5, -6, 0, 38) else UDim2.fromOffset(138, 36),
+			BackgroundColor3 = C.RosterDark,
+		})
+		corner(chip, 4)
+		stroke(chip, if bond then bond.color else C.RosterBorder, 1.5, 0)
+		label(chip, `{SeriesUI.labels[series] or series}  {have}/{count}`, {
+			Position = UDim2.fromOffset(6, 0),
+			Size = UDim2.new(1, -12, 1, 0),
+			FontFace = NUMBERS,
+			TextSize = TS.Caption,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, "dark")
+	end
+	-- 英雄譜 Collection bonus, then the next chest.
+	local reward = CollectionConfig.describe(owned)
+		.. (
+			if nextMilestone
+				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
+				else " Every Archive chest claimed."
+		)
+	local compact = Narrow.width > 0
+	local phone = Viewport.isPhone()
+	local rewardTop, rewardHeight = Narrow.archiveRewardBounds()
+	label(archiveFooter, reward, {
+		Name = "ArchiveRewardSummary",
+		Position = if compact
+			then UDim2.fromOffset(0, rewardTop)
+			elseif phone then UDim2.fromOffset(0, 96)
+			else UDim2.fromOffset(594, 4),
+		Size = if compact
+			then UDim2.new(1, 0, 0, rewardHeight)
+			elseif phone then UDim2.new(1, 0, 0, 46)
+			else UDim2.new(1, -594, 1, -8),
+		TextWrapped = true,
+		TextSize = TS.Caption,
+	}, "dark")
+end
+
 local function renderArchive()
 	clear(archiveGrid)
 	clear(archiveFooter)
@@ -3118,49 +3183,7 @@ local function renderArchive()
 		end
 	end
 
-	for index = 1, #BondConfig.SeriesBonds + 1 do
-		local bond = BondConfig.SeriesBonds[index]
-		local series = if bond then bond.key else SeriesUI.legacy
-		local have, count = 0, 0
-		for _, hero in roster do
-			if SeriesUI.matches(hero, series) then
-				count += 1
-				if getHeroState(hero.id) then
-					have += 1
-				end
-			end
-		end
-		local chip = frame(archiveFooter, {
-			Position = if Narrow.width > 0
-				then UDim2.new(((index - 1) % 2) * 0.5, 0, 0, 6 + ((index - 1) // 2) * 43)
-				else UDim2.fromOffset(((index - 1) % 4) * 145, 6 + ((index - 1) // 4) * 43),
-			Size = if Narrow.width > 0 then UDim2.new(0.5, -6, 0, 38) else UDim2.fromOffset(138, 36),
-			BackgroundColor3 = C.RosterDark,
-		})
-		corner(chip, 4)
-		stroke(chip, if bond then bond.color else C.RosterBorder, 1.5, 0)
-		label(chip, `{SeriesUI.labels[series] or series}  {have}/{count}`, {
-			Position = UDim2.fromOffset(6, 0),
-			Size = UDim2.new(1, -12, 1, 0),
-			FontFace = NUMBERS,
-			TextSize = TS.Caption,
-			TextWrapped = false,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, "dark")
-	end
-	-- 英雄譜 Collection bonus, then the next chest.
-	local reward = CollectionConfig.describe(owned)
-		.. (
-			if nextMilestone
-				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
-				else " Every Archive chest claimed."
-		)
-	local narrow = Viewport.isPhone()
-	label(archiveFooter, reward, {
-		Position = if narrow then UDim2.fromOffset(0, 96) else UDim2.fromOffset(594, 4),
-		Size = if narrow then UDim2.new(1, 0, 0, 46) else UDim2.new(1, -594, 1, -8),
-		TextSize = TS.Caption,
-	}, "dark")
+	Narrow.renderArchiveFooter(owned, roster, nextMilestone)
 end
 
 archiveSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -3240,7 +3263,8 @@ function Narrow.layout(width: number): Vector2
 		local beastTop = gridTop + gridHeight + 10
 		local meridianTop = beastTop + 154
 		local footerTop = meridianTop + 102
-		local footerHeight = 12 + math.ceil((#BondConfig.SeriesBonds + 1) / 2) * 43
+		local rewardTop, rewardHeight = Narrow.archiveRewardBounds()
+		local footerHeight = rewardTop + rewardHeight + 8
 		local pageHeight = footerTop + footerHeight + 16
 		height = SECTION_GAP * 2 + pageHeight
 		Narrow.set(
