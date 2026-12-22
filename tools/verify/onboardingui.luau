@@ -58,6 +58,11 @@ local function loadModule(path: string, parent: { [string]: any }): any
 				return module
 			end,
 			Color3 = roblox.Color3,
+			ColorSequence = roblox.ColorSequence,
+			ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
+			NumberSequence = roblox.NumberSequence,
+			NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+			Enum = roblox.Enum,
 			Instance = roblox.Instance,
 			UDim = roblox.UDim,
 			UDim2 = roblox.UDim2,
@@ -68,6 +73,10 @@ end
 root.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", root)
 shared.Techniques = loadModule("src/ReplicatedStorage/Shared/Techniques.luau", shared)
 root.HeroRoster = loadModule("src/ReplicatedStorage/HeroRoster.luau", root)
+local authoredPath = "src/ReplicatedStorage/Shared/AuthoredHeroSpriteData.luau"
+if fs.isFile(authoredPath) then
+	shared.AuthoredHeroSpriteData = loadModule(authoredPath, shared)
+end
 shared.HeroPixelSprites = loadModule("src/ReplicatedStorage/Shared/HeroPixelSprites.luau", shared)
 local sprites = loadModule("src/ReplicatedStorage/HeroSpriteAssets.luau", root)
 local guide = assert(root.HeroRoster.getHero(config.GUIDE.heroId))
