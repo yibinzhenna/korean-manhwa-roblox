@@ -438,19 +438,23 @@ do
 		local boss = enemies[1]
 		boss.maxHp, boss.hp, boss.energy = 1000, 800, 0
 		local wounds = {}
+		local surges = {}
 		battle.hooks = {
 			onWound = function(target: any, lost: number)
 				table.insert(wounds, { target = target, lost = lost })
 			end,
 		}
-		CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
+		CampaignBattleRules.attach(battle, if withRule then ruleId else nil, function(cue: any)
+			table.insert(surges, cue)
+		end)
 		battle.round = 1
-		return battle, boss, wounds
+		return battle, boss, wounds, surges
 	end
 
-	local battle, boss, wounds = setup(true)
+	local battle, boss, wounds, surges = setup(true)
 	BattleConfig.wound(battle, boss, 49, true)
 	equal(boss.energy, 0, "Ability Surge waits for the health threshold")
+	equal(#surges, 0, "no cue before the threshold")
 	equal(wounds[1].target, boss, "Ability Surge forwards the wounded unit")
 	equal(wounds[1].lost, 49, "Ability Surge forwards actual HP loss")
 	boss.shield = 1
@@ -462,10 +466,14 @@ do
 	BattleConfig.wound(battle, ally, math.ceil(ally.maxHp * 0.25), true)
 	equal(escort.energy, 0, "Ability Surge excludes enemy escorts")
 	equal(ally.energy, 0, "Ability Surge excludes allies")
+	equal(#surges, 0, "shields and non-boss targets emit no surge cue")
 	boss.energy = 65
 	BattleConfig.wound(battle, boss, 1)
 	equal(boss.hp, 750, "Ability Surge includes exactly 75% health")
 	equal(boss.energy, Techniques.ENERGY_CAP, "Ability Surge adds 25 to the regular 10 energy from being hit")
+	equal(#surges, 1, "exactly 75% triggers one cue")
+	equal(surges[1].targetUid, boss.uid, "the cue names the boss as its target")
+	equal(surges[1].energyGained, 25, "the cue excludes ordinary Energy from the hit")
 	boss.stun = 1
 	equal(BattleConfig.act(battle, boss, math.random), nil, "Ability Surge does not bypass a stunned turn")
 	local charge = BattleConfig.act(battle, boss, math.random)
@@ -479,20 +487,30 @@ do
 	boss.hp = 800
 	BattleConfig.wound(battle, boss, 50, true)
 	equal(boss.energy, 0, "healing above the threshold cannot retrigger Ability Surge")
+	equal(#surges, 1, "the same battle cannot emit another surge cue")
 
-	local retry, retryBoss = setup(true)
+	local retry, retryBoss, _, retrySurges = setup(true)
+	equal(#retrySurges, 0, "a retry has fresh surge presentation state")
 	BattleConfig.wound(retry, retryBoss, 51, true)
 	equal(retryBoss.energy, 25, "Ability Surge is fresh on a retry and grants exactly 25 energy")
-	local capped, cappedBoss = setup(true)
+	equal(#retrySurges, 1, "the retry can trigger its own cue")
+	local capped, cappedBoss, _, cappedSurges = setup(true)
 	cappedBoss.energy = 95
 	BattleConfig.wound(capped, cappedBoss, 51, true)
 	equal(cappedBoss.energy, Techniques.ENERGY_CAP, "Ability Surge respects the energy cap")
-	local lethal, lethalBoss = setup(true)
+	equal(cappedSurges[1].energyGained, 5, "the cue reports the capped Energy gain")
+	local full, fullBoss, _, fullSurges = setup(true)
+	fullBoss.energy = Techniques.ENERGY_CAP
+	BattleConfig.wound(full, fullBoss, 51, true)
+	equal(fullSurges[1].energyGained, 0, "the once-only surge is reported even at full Energy")
+	local lethal, lethalBoss, _, lethalSurges = setup(true)
 	BattleConfig.wound(lethal, lethalBoss, lethalBoss.hp, true)
 	equal(lethalBoss.energy, 0, "a lethal hit does not trigger Ability Surge")
-	local baseline, baselineBoss = setup(false)
+	equal(#lethalSurges, 0, "a lethal crossing emits no surge cue")
+	local baseline, baselineBoss, _, baselineSurges = setup(false)
 	BattleConfig.wound(baseline, baselineBoss, 50, true)
 	equal(baselineBoss.energy, 0, "an encounter with no campaign rule keeps the normal energy")
+	equal(#baselineSurges, 0, "an encounter with no campaign rule emits no cue")
 
 	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_lookism_6"))
 	CampaignBattleRules.attach(wrongWorld, ruleId)

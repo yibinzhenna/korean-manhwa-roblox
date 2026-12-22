@@ -78,6 +78,7 @@ export type StartPayload = {
 
 -- The Lookism escort damage bonus starts next round (pending) or is taking effect now (active).
 export type CrewTagInPhase = "pending" | "active"
+export type AbilitySurgeCue = { targetUid: string, energyGained: number }
 
 export type RoundPayload = {
 	id: number,
@@ -105,6 +106,8 @@ export type ActionPayload = {
 	charging: { [string]: number }?,
 	-- Current Lookism Crew Tag-In phase after this action. Absence clears its presentation.
 	crewTagIn: CrewTagInPhase?,
+	-- A threshold crossing during this action. The capped Energy gain may be zero.
+	abilitySurge: AbilitySurgeCue?,
 }
 
 export type EndPayload = {
