@@ -4238,11 +4238,13 @@ do
 		local assets: any = nil
 		local rosterSize = 0
 		local built: { [string]: any } = {}
+		local arcNames: { [string]: string } = {}
 		asClient(function()
 			assets = requireModule(assetsModule)
 			local rosterData = requireModule(rosterModule)
 			rosterSize = #rosterData.Heroes + #rosterData.LaunchHeroes
 			for _, id in ARC_IV do
+				arcNames[id] = rosterData.getHero(id).name
 				built[id] = assets.CreateHeroFigure(id, "MountHua", { zIndex = 4 })
 				built[id .. ":locked"] = assets.CreateHeroFigure(id, "MountHua", { locked = true })
 			end
@@ -4323,7 +4325,7 @@ do
 			fail(where, "GrantSummons accepted a boss id as a hero")
 		end
 
-		-- The Heroes panel draws all three (owned or as silhouettes) and counts the full roster.
+		-- The Heroes panel draws named portrait slots for all three and counts the full roster.
 		METHODS.SetAttribute(player, "ActivePanel", "Heroes")
 		ltask.wait(0.3)
 		-- An earlier phase may have left a sect filter on: press "All" so every card is on the grid.
@@ -4342,10 +4344,28 @@ do
 		ltask.wait(0.2)
 		local shown: { [string]: boolean } = {}
 		local ownedOfAll = false
-		for _, inst in METHODS.GetDescendants(playerGui) do
-			local key = S[inst].attrs.SpriteKey
-			if key and S[inst].name == "HeroPixelSprite" then
-				shown[key] = true
+		local rosterGui = findGui("HeroesLineupUI")
+		for _, inst in (if rosterGui then METHODS.GetDescendants(rosterGui) else {}) do
+			local key = S[inst].name
+			if arcNames[key] and S[inst].class == "TextButton" and isShown(inst) then
+				local portrait = childPath(inst, "Portrait")
+				local artwork = portrait and childPath(portrait, "Artwork")
+				local placeholder = portrait and childPath(portrait, "PortraitPlaceholder")
+				local name = childPath(inst, "NamePlate/HeroName")
+				local status = portrait
+					and (childPath(portrait, "InTeam") or childPath(portrait, "Owned") or childPath(portrait, "Locked"))
+				shown[key] = portrait ~= nil
+					and S[portrait].attrs.HeroId == key
+					and artwork ~= nil
+					and S[artwork].class == "ImageLabel"
+					and placeholder ~= nil
+					and S[placeholder].class == "TextLabel"
+					and (artwork.Image ~= "" or (placeholder.Text ~= "" and isShown(placeholder)))
+					and name ~= nil
+					and name.Text == arcNames[key]
+					and status ~= nil
+					and status.Text ~= ""
+					and isShown(status)
 			end
 			if
 				S[inst].class == "TextLabel"
@@ -4357,7 +4377,7 @@ do
 		end
 		for _, id in ARC_IV do
 			if not shown[id] then
-				fail(where, `the Heroes panel does not draw {id}`)
+				fail(where, `the Heroes panel is missing or misidentifies the portrait card for {id}`)
 			end
 		end
 		if not ownedOfAll then

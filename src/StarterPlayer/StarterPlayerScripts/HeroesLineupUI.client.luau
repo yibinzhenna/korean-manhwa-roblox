@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
+local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
@@ -49,7 +50,7 @@ local PANEL_NAME = HeroLineupRemotes.PANEL_NAME
 
 local rgb = Color3.fromRGB
 local C = {
-	Shell = UITheme.Webtoon.Colors.PanelPaper:Lerp(UITheme.Webtoon.Colors.SystemCyan, 0.16),
+	Shell = rgb(221, 240, 250),
 	Parchment = UITheme.Webtoon.Colors.PanelPaperShade,
 	Paper = UITheme.Webtoon.Colors.PanelPaper,
 	Tan = rgb(218, 235, 248),
@@ -67,15 +68,17 @@ local C = {
 	Cinnabar = rgb(177, 37, 55),
 	JadeButton = UITheme.Webtoon.Colors.SystemCyanDeep,
 	JadeDeep = UITheme.Webtoon.Colors.SystemCyanDeep,
-	Indigo = rgb(30, 32, 62),
 	IndigoDeep = rgb(14, 14, 32),
 	Silhouette = UITheme.Webtoon.Colors.Shadow,
 	White = UITheme.Webtoon.Colors.TextLight,
 	InkLine = UITheme.Webtoon.Colors.Ink,
-	-- Temple courtyard flagstones, the ArenaScenery stone palette.
-	StoneLight = rgb(176, 170, 158),
-	Stone = rgb(150, 144, 134),
-	Pillar = rgb(150, 34, 28),
+	RosterDark = rgb(17, 42, 65),
+	RosterPaper = rgb(244, 251, 255),
+	RosterBorder = rgb(106, 154, 181),
+	PortraitLocked = rgb(217, 232, 244),
+	StoneLight = rgb(192, 220, 235),
+	Stone = rgb(139, 183, 204),
+	Pillar = rgb(55, 101, 128),
 	ATK = rgb(178, 52, 40),
 	HP = rgb(52, 138, 96),
 	DEF = rgb(58, 104, 160),
@@ -96,28 +99,9 @@ local FACTION_STYLE: { [string]: { color: Color3, mark: string } } = {
 	Blood = { color = rgb(112, 20, 26), mark = "BS" },
 }
 
--- Card frame trim per rarity: outer edge, inner line, and an optional soft glow over the portrait.
-type Trim = { edge: Color3, inner: Color3, glow: Color3? }
-local RARITY_TRIM: { [string]: Trim } = {
-	Rare = { edge = rgb(96, 150, 120), inner = UITheme.Colors.JadePale, glow = nil },
-	Epic = { edge = rgb(122, 78, 168), inner = UITheme.Colors.Gold, glow = nil },
-	Legendary = {
-		edge = UITheme.Colors.Gold,
-		inner = UITheme.Colors.GoldPale,
-		glow = rgb(240, 200, 110),
-	},
-	Mythic = {
-		edge = UITheme.Colors.CinnabarBright,
-		inner = UITheme.Colors.Gold,
-		glow = rgb(232, 120, 80),
-	},
-}
-
 local PANEL_SIZE = Vector2.new(1000, 620)
 local HEADER_HEIGHT = 52
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-local BOB = TweenInfo.new(1.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-local SWAY = TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 
 local snapshot: Snapshot? = nil
 local storyCoins: number? = nil
@@ -329,7 +313,7 @@ local function sectColor(factionId: string): Color3
 	return if style then style.color else HeroRoster.Factions[factionId].color
 end
 
-local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?): Frame
+local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?, paper: boolean?): Frame
 	local row = frame(parent, { BackgroundTransparency = 1, Size = UDim2.fromOffset(size * 5 + 10, size) })
 	new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
@@ -344,7 +328,9 @@ local function starRow(parent: Instance, stars: number, size: number, props: { [
 			TextSize = size,
 			FontFace = SANS_BOLD,
 			TextXAlignment = Enum.TextXAlignment.Center,
-			TextColor3 = if lit then UITheme.Colors.TextGold else rgb(110, 92, 74),
+			TextColor3 = if lit
+				then (if paper then rgb(129, 84, 16) else UITheme.Colors.TextGold)
+				else rgb(110, 92, 74),
 			TextTransparency = if lit then 0 else 0.3,
 			LayoutOrder = index,
 		}, "dark")
@@ -397,44 +383,10 @@ local function inkRule(parent: Instance, position: UDim2, size: UDim2, vertical:
 	return rule
 end
 
--- Ink-wash portrait backdrop tinted by sect: pale wash at the top, a sect-coloured foot, two misty peaks.
-local function inkWash(parent: Frame, factionId: string, dim: boolean)
-	local tint = if dim then C.Silhouette else sectColor(factionId)
-	parent.BackgroundColor3 = Color3.new(1, 1, 1)
-	gradient(parent, if dim then rgb(70, 60, 54) else C.Paper:Lerp(tint, 0.22), tint:Lerp(C.Lacquer, 0.35))
-	for _, peak in { { 0.22, 0.62, 0.78 }, { 0.78, 0.7, 0.84 } } do
-		local mountain = frame(parent, {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(peak[1], peak[2]),
-			Size = UDim2.fromScale(0.7, 0.7),
-			SizeConstraint = Enum.SizeConstraint.RelativeXX,
-			Rotation = 45,
-			BackgroundColor3 = C.InkLine,
-			BackgroundTransparency = peak[3],
-			ZIndex = parent.ZIndex,
-		})
-		corner(mountain, 8)
-	end
-	local mist = frame(parent, {
-		Position = UDim2.fromScale(0, 0.55),
-		Size = UDim2.new(1, 0, 0, 10),
-		BackgroundColor3 = C.Paper,
-		BackgroundTransparency = if dim then 0.92 else 0.75,
-		ZIndex = parent.ZIndex,
-	})
-	new("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, mist)
-end
-
 -- Layered Murim figure ---------------------------------------------------------------------------
 -- Every part is a Frame placed in the square figure's scale space (x, y = centre).
 
-type FigureOptions = { silhouette: boolean?, animate: boolean? }
+type FigureOptions = { silhouette: boolean? }
 
 local function buildFigure(hero: Hero, options: FigureOptions?): Frame
 	local opts: FigureOptions = options or {}
@@ -503,7 +455,7 @@ local function buildFigure(hero: Hero, options: FigureOptions?): Frame
 		return part
 	end
 
-	-- Uploaded pixel-art sprite: soft aura, ground shadow and a gentle idle bob.
+	-- Retain the battle figure in the formation and as the hidden Archive silhouette.
 	local sprite = HeroSpriteAssets.CreateHeroFigure(hero.id, hero.faction, {
 		locked = silhouette,
 		size = UDim2.fromScale(0.94, 0.94),
@@ -511,21 +463,15 @@ local function buildFigure(hero: Hero, options: FigureOptions?): Frame
 		zIndex = 2,
 	})
 	if sprite then
-		local spriteAura = if silhouette then nil else circle(root, 0.5, 0.5, 0.78, v.aura, 1, 0.84)
+		if not silhouette then
+			circle(root, 0.5, 0.5, 0.78, v.aura, 1, 0.84)
+		end
 		rect(root, 0.5, 0.94, 0.5, 0.06, C.Silhouette, 1, 1, 0.6)
 		sprite.Parent = root
-		if opts.animate and not silhouette then
-			TweenService:Create(sprite, BOB, { Position = UDim2.fromScale(0.5, 0.935) }):Play()
-			if spriteAura then
-				TweenService
-					:Create(spriteAura, BOB, { BackgroundTransparency = 0.74, Size = UDim2.fromScale(0.82, 0.82) })
-					:Play()
-			end
-		end
 		return root
 	end
 
-	-- Aura and ground (outside the bobbing body).
+	-- Aura and ground sit behind the body.
 	local aura = circle(root, 0.5, 0.48, 0.8, col(v.aura), 1, if silhouette then 1 else 0.78)
 	circle(aura, 0.5, 0.5, 0.72, col(v.aura), 1, if silhouette then 1 else 0.6)
 	rect(root, 0.5, 0.94, 0.56, 0.07, C.Silhouette, 1, 1, 0.55)
@@ -689,11 +635,6 @@ local function buildFigure(hero: Hero, options: FigureOptions?): Frame
 	end
 	circle(body, 0.73, 0.62, 0.045, col(v.skin), 11)
 
-	if opts.animate and not silhouette then
-		TweenService:Create(body, BOB, { Position = UDim2.fromScale(0.5, 0.485) }):Play()
-		TweenService:Create(ribbons, SWAY, { Rotation = 3 }):Play()
-		TweenService:Create(aura, BOB, { BackgroundTransparency = 0.66, Size = UDim2.fromScale(0.84, 0.84) }):Play()
-	end
 	return root
 end
 
@@ -721,7 +662,7 @@ local backdrop = PanelRouter.backdrop(screenGui)
 WebtoonPanel.dress(panel, {
 	surface = "paper",
 	borderThickness = UITheme.Webtoon.Sizes.BorderHeavy,
-	borderColor = C.JadeDeep,
+	borderColor = C.RosterBorder,
 })
 panel.BackgroundColor3 = C.Shell
 local panelScale = new("UIScale", {}, panel)
@@ -742,7 +683,7 @@ end
 local header = frame(panel, {
 	Name = "Header",
 	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = C.JadeDeep,
+	BackgroundColor3 = C.RosterDark,
 	ZIndex = 5,
 })
 frame(header, {
@@ -755,7 +696,7 @@ local titleLabel = label(header, "Heroines", {
 	Size = UDim2.new(1, 0, 1, 0),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
-	TextSize = TS.Title,
+	TextSize = TS.ModalTitle,
 	ZIndex = 6,
 }, "dark")
 local walletLabel = label(header, "", {
@@ -886,7 +827,7 @@ new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, teamTabs)
 
--- Formation courtyard: flagstones with ink joints under a lacquered eave, framed by vermilion pillars.
+-- Formation board: the current lineup remains readable against a cool, quiet court.
 local map = frame(leftPanel, {
 	Name = "FormationMap",
 	Position = UDim2.fromOffset(0, 42),
@@ -1075,11 +1016,10 @@ new("UIGridLayout", {
 local rightPanel = frame(lineupView, {
 	Position = UDim2.fromOffset(502, 12),
 	Size = UDim2.fromOffset(484, 544),
-	BackgroundColor3 = C.Tan,
+	BackgroundColor3 = C.RosterPaper,
 })
 corner(rightPanel, 4)
-stroke(rightPanel, C.LacquerSoft, 2, 0)
-gradient(rightPanel, C.Tan, C.TanDeep)
+stroke(rightPanel, C.RosterBorder, 1.5, 0)
 
 local searchStrip = frame(rightPanel, {
 	Name = "SearchStrip",
@@ -1314,7 +1254,7 @@ local function renderSlots()
 		stroke(ring, C.Gold, 1, 0.3)
 
 		if hero and state then
-			local figure = buildFigure(hero, { animate = true })
+			local figure = buildFigure(hero)
 			figure.AnchorPoint = Vector2.new(0.5, 1)
 			figure.Position = UDim2.new(0.5, 0, 0, 94)
 			figure.Size = UDim2.fromOffset(88, 88)
@@ -1505,144 +1445,71 @@ local AwakenUI = {
 	end,
 }
 
--- Hero card: rarity-trimmed lacquer frame, ink-wash portrait, dark name plate.
+-- The portrait and status occupy separate layers so a locked portrait stays legible.
 local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	local state = getHeroState(hero.id)
-	local owned = state ~= nil
-	local inTeam = owned and isInTeam(hero.id)
-	local rarity = HeroRoster.Rarities[hero.rarity]
-	local trim = RARITY_TRIM[hero.rarity] or RARITY_TRIM.Rare
-
+	local inTeam = state ~= nil and isInTeam(hero.id)
+	local shown = AwakenUI.displayHero(hero)
+	local rarity = HeroRoster.Rarities[shown.rarity]
+	local accent = rarity.color
 	local card = new("TextButton", {
 		Name = hero.id,
 		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = C.Lacquer,
+		AutoButtonColor = true,
+		BackgroundColor3 = C.RosterPaper,
 		BorderSizePixel = 0,
 		LayoutOrder = order,
 	}, parent)
-	corner(card, 6)
-	stroke(card, if inTeam then C.Brass else trim.edge, if inTeam then 3 else 2.5, 0)
-	local innerLine = frame(card, {
-		Name = "TrimLine",
-		Position = UDim2.fromOffset(2, 2),
-		Size = UDim2.new(1, -4, 1, -4),
-		BackgroundTransparency = 1,
+	corner(card, 4)
+	stroke(card, if inTeam then C.JadeButton else C.RosterBorder, if inTeam then 2.5 else 1, 0)
+
+	local portrait = RosterPortraits.create(
+		shown.id,
+		if state then C.RosterDark:Lerp(sectColor(shown.faction), 0.22) else C.PortraitLocked,
+		if state then C.RosterPaper else C.RosterDark,
+		2
+	)
+	portrait.Name = "Portrait"
+	portrait.Position = UDim2.fromOffset(5, 5)
+	portrait.Size = UDim2.new(1, -10, 0, PORTRAIT_HEIGHT)
+	portrait.Parent = card
+	corner(portrait, 3)
+
+	local rarityTag = pill(portrait, rarity.label, C.RosterDark:Lerp(accent, 0.20), 76, 19)
+	rarityTag.Name = "Rarity"
+	rarityTag.AnchorPoint = Vector2.new(1, 0)
+	rarityTag.Position = UDim2.new(1, -4, 0, 4)
+	rarityTag.ZIndex = 6
+	frame(rarityTag, {
+		Position = UDim2.fromOffset(0, 2),
+		Size = UDim2.new(0, 3, 1, -4),
+		BackgroundColor3 = accent,
+		ZIndex = 7,
 	})
-	corner(innerLine, 5)
-	stroke(innerLine, trim.inner, 1, 0.35)
 
-	local portrait = frame(card, {
-		Name = "Portrait",
-		Position = UDim2.fromOffset(5, 5),
-		Size = UDim2.new(1, -10, 0, PORTRAIT_HEIGHT),
-		ClipsDescendants = true,
-	})
-	corner(portrait, 4)
-	inkWash(portrait, hero.faction, not owned)
-	if trim.glow and owned then
-		local glow = frame(portrait, {
-			Name = "Glow",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = trim.glow,
-		})
-		new("UIGradient", {
-			Rotation = 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.45),
-				NumberSequenceKeypoint.new(0.55, 0.9),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}, glow)
-	end
-	local shown = AwakenUI.displayHero(hero)
-	local figure = buildFigure(shown, { silhouette = not owned })
-	figure.AnchorPoint = Vector2.new(0.5, 1)
-	figure.Position = UDim2.new(0.5, 0, 1, 6)
-	figure.Size = UDim2.fromOffset(110, 110)
-	figure.ZIndex = 2
-	figure.Parent = portrait
-
-	if not owned then
-		local need = rarity.unlockShards
-		local have = if snapshot then snapshot.shards[hero.id] or 0 else 0
-		local veil = frame(portrait, {
-			Name = "Locked",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = C.Lacquer,
-			BackgroundTransparency = 0.35,
-			ZIndex = 4,
-		})
-		label(veil, "LOCKED", {
-			Position = UDim2.fromOffset(0, 34),
-			Size = UDim2.new(1, 0, 0, 22),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = SERIF_BOLD,
-			TextSize = TS.Small,
-			ZIndex = 5,
-		}, "dark")
-		label(veil, `{have} / {need} shards`, {
-			Position = UDim2.fromOffset(0, 56),
-			Size = UDim2.new(1, 0, 0, 20),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = NUMBERS,
-			TextSize = TS.Small,
-			ZIndex = 5,
-		}, "dark", "accent")
-	end
-
-	local seal = factionSeal(portrait, hero.faction, 30, not owned)
-	seal.Position = UDim2.fromOffset(3, 3)
-	seal.ZIndex = 5
-	local badge = frame(portrait, {
-		Name = "Rarity",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -3, 0, 4),
-		Size = UDim2.fromOffset(80, 22),
-		BackgroundColor3 = trim.edge:Lerp(C.Lacquer, 0.45),
-		ZIndex = 5,
-	})
-	corner(badge, 3)
-	stroke(badge, trim.edge, 1.5, 0)
-	label(badge, string.upper(rarity.label), {
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = NUMBERS,
-		TextSize = TS.Badge,
-		TextWrapped = false,
-		ZIndex = 6,
-	}, "dark")
-
-	if inTeam then
-		local ribbon = frame(portrait, {
-			Name = "InTeam",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, -4),
-			Size = UDim2.new(1, -38, 0, 22),
-			BackgroundColor3 = C.JadeDeep,
-			ZIndex = 6,
-		})
-		label(ribbon, "IN TEAM", {
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = NUMBERS,
+	local have = if snapshot then snapshot.shards[hero.id] or 0 else 0
+	local status = label(
+		portrait,
+		if state then (if inTeam then "In team" else "Owned") else `Locked · {have}/{rarity.unlockShards} shards`,
+		{
+			Name = if state then (if inTeam then "InTeam" else "Owned") else "Locked",
+			Position = UDim2.new(0, 0, 1, -22),
+			Size = UDim2.new(1, if state then -touch(30) else 0, 0, 22),
+			BackgroundColor3 = if inTeam then C.JadeButton else C.RosterDark,
+			BackgroundTransparency = 0,
 			TextSize = TS.Badge,
+			TextXAlignment = Enum.TextXAlignment.Center,
 			TextWrapped = false,
-			ZIndex = 7,
-		}, "dark")
-	end
+			ZIndex = 6,
+		},
+		"dark"
+	)
+	status.TextColor3 = C.RosterPaper
 
-	-- Name plate on dark lacquer: cream name, gold level, bright gold stars.
 	local plate = frame(card, {
 		Name = "NamePlate",
-		Position = UDim2.fromOffset(5, PORTRAIT_HEIGHT + 7),
-		Size = UDim2.new(1, -10, 1, -(PORTRAIT_HEIGHT + 12)),
-		BackgroundColor3 = C.Lacquer,
-	})
-	corner(plate, 4)
-	gradient(plate, C.LacquerSoft, C.Lacquer)
-	frame(plate, { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.Gold, BackgroundTransparency = 0.3 })
-	local rows = frame(plate, {
-		Position = UDim2.fromOffset(5, 2),
-		Size = UDim2.new(1, -10, 1, -4),
+		Position = UDim2.fromOffset(9, PORTRAIT_HEIGHT + 9),
+		Size = UDim2.new(1, -18, 1, -(PORTRAIT_HEIGHT + 16)),
 		BackgroundTransparency = 1,
 	})
 	new("UIListLayout", {
@@ -1650,42 +1517,45 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		Padding = UDim.new(0, 2),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, rows)
-	label(rows, shown.name, {
+	}, plate)
+	label(plate, shown.name, {
+		Name = "HeroName",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = SERIF_BOLD,
 		TextSize = TS.HeroName,
 		LayoutOrder = 1,
-	}, "dark")
-	local tierSuffix = if shown.stars and shown.tier then `  ·  {shown.stars}★ {shown.tier}` else ""
-	label(
-		rows,
-		if state
-			then `{goldNumber(`Lv {fightLevel(state)}`)}  ·  {weaponOf(shown)}{tierSuffix}`
-			else `{weaponOf(shown)}{tierSuffix}`,
-		{
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = SANS,
-			TextSize = TS.CardLine,
-			RichText = true,
-			LayoutOrder = 2,
-		},
-		"dark"
-	)
-	local stars = starRow(rows, if state then state.stars else 0, TS.Small)
-	stars.LayoutOrder = 3
+	}, "paper")
+	label(plate, shown.series or HeroRoster.Factions[shown.faction].name, {
+		Name = "Series",
+		Size = UDim2.new(1, 0, 0, 14),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = TS.Badge,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		LayoutOrder = 2,
+	}, "paper", "soft")
+	local tierSuffix = if shown.stars and shown.tier then ` · {shown.stars}★ {shown.tier}` else ""
+	label(plate, (if state then `Lv {fightLevel(state)} · ` else "") .. weaponOf(shown) .. tierSuffix, {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		FontFace = SANS,
+		TextSize = TS.CardLine,
+		LayoutOrder = 3,
+	}, "paper")
+	local stars = starRow(plate, if state then state.stars else 0, TS.Small, nil, true)
+	stars.LayoutOrder = 4
 
-	if owned then
+	if state then
+		local actionSize = touch(30)
 		local action = button(
 			card,
 			if inTeam then "-" else "+",
 			if inTeam then C.Cinnabar else C.JadeButton,
-			UDim2.fromOffset(touch(28), touch(28)),
-			UDim2.fromOffset(CARD_SIZE.X - 7 - touch(28), PORTRAIT_HEIGHT + 1 - touch(28)),
+			UDim2.fromOffset(actionSize, actionSize),
+			UDim2.fromOffset(CARD_SIZE.X - 5 - actionSize, PORTRAIT_HEIGHT + 5 - actionSize),
 			function()
 				if inTeam then
 					local slot = table.find(getActiveTeam(), hero.id)
@@ -2032,76 +1902,60 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 		Name = "Stage",
 		Position = UDim2.fromOffset(14, 12),
 		Size = UDim2.fromOffset(330, 544),
-		BackgroundColor3 = C.Indigo,
+		BackgroundColor3 = C.RosterDark,
 		ClipsDescendants = true,
 	})
-	corner(stage, 6)
-	stroke(stage, C.Gold, 2.5, 0)
-	gradient(stage, C.Indigo:Lerp(sectColor(hero.faction), 0.18), C.IndigoDeep)
-
-	local moon = frame(stage, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(232, 120),
-		Size = UDim2.fromOffset(120, 120),
-		BackgroundColor3 = C.GoldPale,
-		BackgroundTransparency = 0.82,
-	})
-	round(moon)
-	for index, peak in { { 40, 150, 0.7 }, { 170, 190, 0.6 }, { 290, 160, 0.72 } } do
-		local mountain = frame(stage, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(peak[1], 430),
-			Size = UDim2.fromOffset(peak[2], peak[2]),
-			Rotation = 45,
-			BackgroundColor3 = C.IndigoDeep:Lerp(sectColor(hero.faction), 0.12 * index),
-			BackgroundTransparency = peak[3] - 0.4,
-		})
-		corner(mountain, 6)
-	end
+	corner(stage, 4)
+	stroke(stage, C.RosterBorder, 1.5)
+	frame(stage, { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = C.Brass })
 
 	label(stage, hero.name, {
-		Position = UDim2.fromOffset(16, 13),
-		Size = UDim2.fromOffset(164, 72),
-		TextYAlignment = Enum.TextYAlignment.Top,
+		Name = "HeroName",
+		Position = UDim2.fromOffset(16, 12),
+		Size = UDim2.new(1, -32, 0, 64),
 		FontFace = SERIF_BOLD,
 		TextSize = 26,
-		ZIndex = 3,
+		TextWrapped = true,
 	}, "dark")
+	label(stage, hero.series or faction.name, {
+		Position = UDim2.fromOffset(16, 78),
+		Size = UDim2.new(1, -32, 0, 23),
+		FontFace = SANS,
+		TextSize = TS.Body,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, "dark", "soft")
 
-	local factionTag = pill(stage, faction.name, sectColor(hero.faction), 124, 26)
-	factionTag.AnchorPoint = Vector2.new(1, 0)
-	factionTag.Position = UDim2.new(1, -14, 0, 16)
-	factionTag.ZIndex = 3
-	stroke(factionTag, C.Gold, 1, 0.3)
-	local starsRow = starRow(stage, stars, 18)
-	starsRow.AnchorPoint = Vector2.new(1, 0)
-	starsRow.Position = UDim2.new(1, -14, 0, 50)
-	starsRow.ZIndex = 3
-
-	local ground = frame(stage, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(165, 478),
-		Size = UDim2.fromOffset(230, 46),
-		BackgroundColor3 = sectColor(hero.faction),
-		BackgroundTransparency = 0.55,
-	})
-	round(ground)
-	local figure = buildFigure(hero, { silhouette = not owned, animate = owned })
-	figure.AnchorPoint = Vector2.new(0.5, 1)
-	figure.Position = UDim2.fromOffset(165, 500)
-	figure.Size = UDim2.fromOffset(320, 320)
-	figure.ZIndex = 2
-	figure.Parent = stage
-
+	local portrait = RosterPortraits.create(
+		hero.id,
+		if owned then C.RosterDark:Lerp(sectColor(hero.faction), 0.32) else C.PortraitLocked,
+		if owned then C.RosterPaper else C.RosterDark,
+		2
+	)
+	portrait.Position = UDim2.fromOffset(14, 111)
+	portrait.Size = UDim2.new(1, -28, 0, 346)
+	portrait.Parent = stage
+	corner(portrait, 3)
+	stroke(portrait, C.RosterBorder, 1)
 	label(stage, hero.title, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -10),
-		Size = UDim2.new(1, -20, 0, 24),
+		Position = UDim2.fromOffset(16, 466),
+		Size = UDim2.new(1, -32, 0, 34),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = SERIF,
 		TextSize = TS.Body,
-		ZIndex = 3,
+		TextWrapped = true,
 	}, "dark")
+	if owned then
+		local starsRow = starRow(stage, stars, 18)
+		starsRow.AnchorPoint = Vector2.new(0.5, 0)
+		starsRow.Position = UDim2.new(0.5, 0, 0, 508)
+	else
+		label(stage, "Locked", {
+			Position = UDim2.fromOffset(16, 506),
+			Size = UDim2.new(1, -32, 0, 22),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = TS.Small,
+		}, "dark", "soft")
+	end
 end
 
 local function statBox(parent: Instance, stat: string, value: number, x: number)
@@ -3179,19 +3033,22 @@ local function renderArchive()
 			local stage = frame(cell, {
 				Position = UDim2.fromOffset(4, 4),
 				Size = UDim2.new(1, -8, 0, 124),
-				BackgroundColor3 = C.Lacquer,
+				BackgroundColor3 = if state then C.RosterDark else C.PortraitLocked,
 				ClipsDescendants = true,
 			})
 			corner(stage, 6)
 			if state then
-				inkWash(stage, hero.faction, false)
+				local portrait = RosterPortraits.create(shown.id, C.RosterDark, C.RosterPaper, 2)
+				portrait.Size = UDim2.fromScale(1, 1)
+				portrait.Parent = stage
+			else
+				local figure = buildFigure(shown, { silhouette = true })
+				figure.AnchorPoint = Vector2.new(0.5, 1)
+				figure.Position = UDim2.new(0.5, 0, 1, 6)
+				figure.Size = UDim2.fromOffset(116, 116)
+				figure.ZIndex = 2
+				figure.Parent = stage
 			end
-			local figure = buildFigure(shown, { silhouette = state == nil })
-			figure.AnchorPoint = Vector2.new(0.5, 1)
-			figure.Position = UDim2.new(0.5, 0, 1, 6)
-			figure.Size = UDim2.fromOffset(116, 116)
-			figure.ZIndex = 2
-			figure.Parent = stage
 			label(cell, if state then shown.name else "???", {
 				Position = UDim2.fromOffset(4, 130),
 				Size = UDim2.new(1, -8, 0, 20),
@@ -3381,6 +3238,7 @@ local sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
 	title = TITLES.lineup,
+	style = "webtoon",
 	scale = panelScale,
 	hide = closeButton,
 	measure = function(): Vector2
