@@ -10,7 +10,7 @@
 		"CultivationHUD"
 	],
 	"requiredDescendants": [
-		"TowerUI/HubShade/Hub/Scroll/Arrival",
+		"TowerUI/HubShade/Hub/Scroll/Campaign/Storyline",
 		"TowerUI/ClimbShade/Climb/Scroll/Attempt",
 		"TowerUI/ClimbShade/Climb/Scroll/Sweep"
 	],
@@ -54,7 +54,7 @@
 		"MurimArena/Root/BottomNav/Heroines": "Heroes"
 	},
 	"hubButtonOpens": {
-		"Storyline": "Storyline",
+		"Campaign/Storyline": "Storyline",
 		"SummoningHall": "SummoningHall",
 		"Heroes": "Heroes",
 		"WeeklyClimb": "Tower",

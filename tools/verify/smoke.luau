@@ -2206,6 +2206,13 @@ do
 				fail(where, `{name} opened {activePanel() or "Battle"}, expected {destination}`)
 			end
 			checkPanels(where, destination)
+			if destination == "Storyline" then
+				local storyline = findGui("StorylineScroll")
+				local worlds = storyline and METHODS.FindFirstChild(storyline, "TowerCampaignList", true)
+				if not worlds or not isShown(worlds) then
+					fail(where, "Tower campaign route did not show Manhwa Worlds")
+				end
+			end
 			if destination == "Tower" then
 				press(climbBack)
 				checkPanels("weekly climb backs out to Battle", nil)
@@ -2241,12 +2248,11 @@ do
 					fail(where, "Weekly Climb help did not open")
 				else
 					asClient(function()
-						fireIfExists(
-							game:GetService("UserInputService"),
-							"InputBegan",
-							{ KeyCode = roblox.Enum.KeyCode.ButtonB, UserInputType = roblox.Enum.UserInputType.Gamepad1 },
-							false
-						)
+						local gamepadBack = {
+							KeyCode = roblox.Enum.KeyCode.ButtonB,
+							UserInputType = roblox.Enum.UserInputType.Gamepad1,
+						}
+						fireIfExists(game:GetService("UserInputService"), "InputBegan", gamepadBack, false)
 					end)
 					ltask.wait(SETTLE)
 					if help.Enabled then
@@ -2812,7 +2818,10 @@ do
 				fail(where, `NextEdictTimer did not surface countdown ({timerLabel.Text})`)
 			end
 			if not gBody or not string.find(gBody.Text, "First Standard 10", 1, true) then
-				fail(where, `GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`)
+				fail(
+					where,
+					`GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`
+				)
 			end
 			if not string.find(pityCount.Text, "4 / 50", 1, true) then
 				fail(where, `Standard pity mismatch ({pityCount.Text})`)
@@ -10004,6 +10013,15 @@ do
 		ltask.wait(SETTLE)
 		toClient(storySync, snapshot)
 		local storyGui = METHODS.FindFirstChild(playerGui, "StorylineScroll")
+		local legacyTab = storyGui and METHODS.FindFirstChild(storyGui, "LegacyCampaignTab", true)
+		if legacyTab then
+			asClient(function()
+				fireIfExists(legacyTab, "Activated", nil, 1)
+			end)
+			ltask.wait(SETTLE)
+		else
+			fail(where, "cannot select Legacy to test the legacy finale")
+		end
 		local row = storyGui and METHODS.FindFirstChild(storyGui, `Stage{finale}`, true)
 		local button = row and METHODS.FindFirstChild(row, "Challenge")
 		-- The finale is a Normal first clear: leave 險境 Hard mode if an earlier press switched to it, after
