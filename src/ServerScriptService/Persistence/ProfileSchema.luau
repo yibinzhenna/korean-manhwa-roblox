@@ -84,6 +84,7 @@ export type Profile = {
 	stages: StageConfig.SaveData,
 	storyline: StorylineConfig.Progress,
 	towerCampaign: TowerCampaignConfig.Progress,
+	towerCampaignBestStars: TowerCampaignConfig.BestStars,
 	bounties: BountyConfig.SaveData,
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
@@ -159,6 +160,7 @@ function ProfileSchema.createDefault(): Profile
 		stages = StageConfig.createDefault(),
 		storyline = StorylineConfig.createDefault(),
 		towerCampaign = TowerCampaignConfig.createDefault(),
+		towerCampaignBestStars = {},
 		bounties = BountyConfig.createDefault(),
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
@@ -286,6 +288,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	local data = raw :: any
 	local storedVersion = readInteger(data.version, 0, 0, math.huge)
 	local story = if typeof(data.story) == "table" then data.story else {}
+	local towerCampaign = TowerCampaignConfig.sanitize(data.towerCampaign)
 
 	-- Version 0 -> 1: first versioned schema; every key is read with a default below.
 	-- Future migrations go here as `if storedVersion < N then ... end` before sanitizing.
@@ -326,7 +329,9 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		-- Optional key added without a version bump; missing data starts Act I from stage 1.
 		storyline = StorylineConfig.sanitize(data.storyline),
 		-- Optional Tower crossover campaign key added without a version bump; missing data starts unstarted.
-		towerCampaign = TowerCampaignConfig.sanitize(data.towerCampaign),
+		towerCampaign = towerCampaign,
+		-- The separate top-level key lets older v1 servers carry the scores through unchanged.
+		towerCampaignBestStars = TowerCampaignConfig.sanitizeBestStars(data.towerCampaignBestStars, towerCampaign),
 		-- Optional Daily Bounties key added without a version bump; missing data starts a fresh board.
 		bounties = BountyConfig.sanitize(data.bounties),
 		tower = TowerConfig.sanitize(data.tower, os.time()),

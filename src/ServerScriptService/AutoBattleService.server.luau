@@ -59,7 +59,7 @@ type Encounter = {
 	boost: BattleConfig.Boost?,
 	ruleId: CampaignBattleRules.RuleId?,
 	-- `damage` is the life the enemies lost over the fight.
-	done: (result: Result?, rounds: number, damage: number) -> (),
+	done: (result: Result?, rounds: number, damage: number, allAlliesAlive: boolean?) -> (),
 }
 
 -- A queued Storyline stage that has not started by now is dropped. Under the client's START_TIMEOUT (10s).
@@ -440,7 +440,7 @@ local function runBattle(
 	mode: Mode,
 	stage: number,
 	encounter: Encounter?
-): (Result?, number)
+): (Result?, number, boolean?)
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
 	local allies, pstate = buildAllies(player, state)
 	if encounter and encounter.boost then
@@ -497,7 +497,7 @@ local function runBattle(
 	remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload(true))
 
 	if story and not waitForAck(player, state, `{id}:intro`, BattleConfig.INTRO_TIMEOUT_SECONDS) then
-		return nil, 0
+		return nil, 0, nil
 	end
 
 	local function emitAction(round: number, actor: Unit, action: BattleConfig.Action): boolean
@@ -531,7 +531,7 @@ local function runBattle(
 			if poisonHit then
 				local dotAction: BattleConfig.Action = { actor = actor.uid, kind = "hit", hits = { poisonHit } }
 				if not emitAction(round, actor, dotAction) then
-					return nil, rounds
+					return nil, rounds, nil
 				end
 			end
 			if not skip then
@@ -539,7 +539,7 @@ local function runBattle(
 				if action then
 					local extraTurn = HeroPassives.afterAct(battle, pstate, actor, action, preHp)
 					if not emitAction(round, actor, action) then
-						return nil, rounds
+						return nil, rounds, nil
 					end
 					local chain = 0
 					while
@@ -559,7 +559,7 @@ local function runBattle(
 						end
 						extraTurn = HeroPassives.afterAct(battle, pstate, actor, bonusAction, bonusPreHp)
 						if not emitAction(round, actor, bonusAction) then
-							return nil, rounds
+							return nil, rounds, nil
 						end
 					end
 				end
@@ -575,7 +575,7 @@ local function runBattle(
 			break
 		end
 		if not pause(player, state, BattleConfig.ROUND_GAP_SECONDS) then
-			return nil, rounds
+			return nil, rounds, nil
 		end
 	end
 
@@ -616,7 +616,17 @@ local function runBattle(
 	if line then
 		waitForAck(player, state, `{id}:outro`, BattleConfig.OUTRO_TIMEOUT_SECONDS)
 	end
-	return result, rounds
+	local allAlliesAlive: boolean? = nil
+	if encounter then
+		allAlliesAlive = #allies > 0
+		for _, ally in allies do
+			if not (ally.hp > 0) then
+				allAlliesAlive = false
+				break
+			end
+		end
+	end
+	return result, rounds, allAlliesAlive
 end
 
 local function loadProgress(player: Player, state: PlayerState)
@@ -671,13 +681,14 @@ local function battleLoop(player: Player, state: PlayerState)
 		if encounter then
 			encounter.started = true
 			local rounds: number
-			result, rounds = runBattle(player, state, "story", encounter.stage, encounter)
+			local allAlliesAlive: boolean?
+			result, rounds, allAlliesAlive = runBattle(player, state, "story", encounter.stage, encounter)
 			state.encounter = nil
 			local damage = 0
 			for _, enemy in encounter.enemies do
 				damage += math.max(enemy.maxHp - math.max(enemy.hp, 0), 0)
 			end
-			encounter.done(result, rounds, damage)
+			encounter.done(result, rounds, damage, allAlliesAlive)
 		elseif pending then
 			result = runBattle(player, state, "story", pending)
 		else
@@ -798,7 +809,7 @@ StageService.bindBattle({
 })
 
 -- ServerStorage.ArenaBattleBridge.RunStoryline:Invoke(player, stage, stageName, enemies, boost?, ruleId?)
--- Returns (result?, rounds, damage).
+-- Returns (result?, rounds, damage, allAlliesAlive?).
 -- (server-only). Interrupts the idle wave, streams the Storyline stage to the player's arena and yields
 -- until it ends. Returns nil when it was not fought: the player is gone, an arena Story fight is running or
 -- queued, another Storyline stage is queued, or the fight did not start within STORYLINE_START_SECONDS
@@ -814,15 +825,16 @@ runStoryline.OnInvoke = function(
 	enemies: { Unit },
 	boost: BattleConfig.Boost?,
 	ruleId: CampaignBattleRules.RuleId?
-): (Result?, number, number)
+): (Result?, number, number, boolean?)
 	local state = states[player]
 	if not state or state.encounter or state.inStory or state.pendingStage then
-		return nil, 0, 0
+		return nil, 0, 0, nil
 	end
 	local finished = false
 	local outcome: Result? = nil
 	local endedOn = 0
 	local dealt = 0
+	local allAlliesAlive: boolean? = nil
 	local queuedAt = os.clock()
 	local encounter: Encounter = {
 		started = false,
@@ -831,25 +843,25 @@ runStoryline.OnInvoke = function(
 		enemies = enemies,
 		boost = boost,
 		ruleId = ruleId,
-		done = function(result: Result?, rounds: number, damage: number)
-			outcome, endedOn, dealt, finished = result, rounds, damage, true
+		done = function(result: Result?, rounds: number, damage: number, survived: boolean?)
+			outcome, endedOn, dealt, allAlliesAlive, finished = result, rounds, damage, survived, true
 		end,
 	}
 	state.encounter = encounter
 	while not finished do
 		if states[player] ~= state then
 			-- The player left; the battle loop is gone and will never call `done`.
-			return nil, 0, 0
+			return nil, 0, 0, nil
 		end
 		if not encounter.started and os.clock() - queuedAt > STORYLINE_START_SECONDS then
 			if state.encounter == encounter then
 				state.encounter = nil
 			end
-			return nil, 0, 0
+			return nil, 0, 0, nil
 		end
 		task.wait(0.1)
 	end
-	return outcome, endedOn, dealt
+	return outcome, endedOn, dealt, allAlliesAlive
 end
 runStoryline.Parent = bridge
 bridge.Parent = ServerStorage

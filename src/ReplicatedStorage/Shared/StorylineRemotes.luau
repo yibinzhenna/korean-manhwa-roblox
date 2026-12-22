@@ -17,6 +17,7 @@ export type Snapshot = {
 	seenEpisodes: { [string]: boolean },
 	teamPower: number,
 	towerCampaign: TowerCampaignConfig.Progress?,
+	towerCampaignBestStars: TowerCampaignConfig.BestStars?,
 }
 
 export type Outcome = "victory" | "defeat" | "timeout"
@@ -35,6 +36,8 @@ export type Result = {
 	worldId: string?,
 	stageId: string?,
 	towerRewards: TowerCampaignConfig.Rewards?,
+	-- Score earned on this Tower victory. The saved best is sent with the snapshot.
+	towerAttemptStars: number?,
 }
 
 local StorylineRemotes = {

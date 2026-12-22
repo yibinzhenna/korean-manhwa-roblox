@@ -538,6 +538,35 @@ do
 	equal(oldMaterials.eleceed_spark, 3, "material migration does not modify the input")
 end
 
+-- Campaign scores are an optional-on-disk top-level key, separate from clear flags and materials.
+do
+	local towerCampaign = {
+		clearedStages = { world_boxer_1 = true, world_boxer_2 = true, world_boxer_4 = true },
+		awakeningMaterials = { boxer_tape = 5 },
+	}
+	local legacy = Schema.migrate({ towerCampaign = towerCampaign })
+	equal(next(legacy.towerCampaignBestStars), nil, "old campaign has no recorded attempt scores")
+	equal(legacy.towerCampaign.clearedStages.world_boxer_1, true, "old campaign clear is kept")
+	local stored = {
+		towerCampaign = towerCampaign,
+		towerCampaignBestStars = { world_boxer_1 = 3, world_boxer_2 = 2, world_boxer_4 = 3, unknown = 3 },
+	}
+	local migrated = Schema.migrate(stored)
+	local reloaded = Schema.migrate(Schema.clone(migrated))
+	equal(reloaded.towerCampaignBestStars.world_boxer_1, 3, "best Act 1 score survives save and reload")
+	equal(reloaded.towerCampaignBestStars.world_boxer_2, 2, "best Act 2 score survives save and reload")
+	equal(reloaded.towerCampaignBestStars.world_boxer_4, nil, "an orphaned score cannot survive migration")
+	equal(reloaded.towerCampaignBestStars.unknown, nil, "an unknown act cannot have a score")
+	equal(reloaded.towerCampaign.awakeningMaterials.boxer_tape, 5, "materials are kept beside the scores")
+	for _, invalid in { false, "3", 0, 2.5, 4, 0 / 0, math.huge } do
+		local clean = Schema.migrate({
+			towerCampaign = towerCampaign,
+			towerCampaignBestStars = { world_boxer_1 = invalid },
+		})
+		equal(clean.towerCampaignBestStars.world_boxer_1, nil, `invalid score {tostring(invalid)} is dropped`)
+	end
+end
+
 -- 6* S+ Awakening evolutions: optional sanitized key defaulting to empty, keeping only valid Awakening paths.
 do
 	local oldSave = Schema.migrate({ coins = 500 })
