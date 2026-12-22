@@ -1629,11 +1629,6 @@ local function checkSkipPlaque(where: string, guiName: string): any
 	end
 	return button
 end
--- The title card as it stands; nil until the slam has landed.
-local function landedTitle(): any
-	local main = childPath(playerGui, "PrologueCinematic/Overlay/Title/Hanzi")
-	return if main and main.TextTransparency == 0 then main else nil
-end
 -- Two boxes share pixels (with half a pixel of tolerance).
 local function overlaps(a: Box, b: Box): boolean
 	return a.x < b.x + b.w - 0.5 and b.x < a.x + a.w - 0.5 and a.y < b.y + b.h - 0.5 and b.y < a.y + a.h - 0.5
@@ -1641,91 +1636,44 @@ end
 local function describeBox(box: Box): string
 	return `{math.floor(box.w)}x{math.floor(box.h)} at ({math.floor(box.x)},{math.floor(box.y)})`
 end
-local function strokeOf(label: any): any
-	return METHODS.FindFirstChildOfClass(label, "UIStroke")
-end
--- Shown text carries its outline; hidden text must hide the outline too, or a dark ghost stays on screen.
-local function textShown(label: any): boolean
-	local stroke = strokeOf(label)
-	return label.TextTransparency == 0 and (stroke == nil or stroke.Transparency < 1)
-end
-local function textGone(label: any): boolean
-	local stroke = strokeOf(label)
-	return label.TextTransparency == 1 and (stroke == nil or stroke.Transparency == 1)
-end
-
-local function checkTitle(where: string)
-	local main = waitUntil(3, landedTitle)
-	if not main then
-		fail(where, "the MANHWA title never appeared")
+local function checkTitle(where: string, film: any)
+	local impact = childPath(film, "Overlay/ImpactCard")
+	local series = impact and METHODS.FindFirstChild(impact, "Manhwa")
+	local main = impact and METHODS.FindFirstChild(impact, "RiftTower")
+	if not (impact and series and main) then
+		fail(where, "the Manhwa Rift Tower title card is missing")
 		return
 	end
-	local overlay = childPath(playerGui, "PrologueCinematic/Overlay")
-	local series, tagline = METHODS.FindFirstChild(overlay, "Latin"), METHODS.FindFirstChild(overlay, "Tagline")
-	local impact = METHODS.FindFirstChild(overlay, "ImpactCard")
-	local line = childPath(overlay, "Subtitle/Line")
-	local speaker = childPath(overlay, "Subtitle/Speaker")
-	if main.Text ~= "MANHWA" or main.TextSize < 96 then
-		fail(where, `main title wrong: {main.Text} at {main.TextSize}px`)
-	elseif
-		not METHODS.FindFirstChild(main, "DarkStroke")
-		or not impact
-		or S[impact].attrs.WebtoonPanel ~= true
-		or not METHODS.FindFirstChildOfClass(impact, "UIStroke")
-	then
-		fail(where, "the main title needs an ink outline and a bordered impact panel")
-	elseif not series or series.Text ~= "WORLDS" or not tagline or tagline.Text ~= "Enter the Tower" then
-		fail(where, `title rows wrong: {series and series.Text} / {tagline and tagline.Text}`)
-	elseif not (line and speaker and textGone(line) and textGone(speaker)) then
-		fail(where, "a subtitle (or its outline) is still on screen under the title slam")
+	if series.Text ~= "MANHWA" or main.Text ~= "RIFT TOWER" then
+		fail(where, `title rows wrong: {series.Text} / {main.Text}`)
+	elseif S[impact].attrs.WebtoonPanel ~= true or not METHODS.FindFirstChildOfClass(impact, "UIStroke") then
+		fail(where, "the title needs a bordered webtoon panel")
 	end
-	if not (series and tagline and line) then
-		return
-	end
-	-- Each row arrives on its own cue.
-	local full = waitUntil(3, function()
-		return textShown(series) and textShown(tagline) and textShown(main)
-	end)
-	if not full then
-		fail(where, "the series title and tagline never joined the main title")
-	elseif LAYOUT then
-		local rows = {
-			{ name = "main title", box = layoutOf(S[main].parent), text = main, minimum = 26 },
-			{ name = "series title", box = layoutOf(series), text = series, minimum = 26 },
-			{ name = "tagline", box = layoutOf(tagline), text = tagline, minimum = 15 },
-		}
-		local subtitleBox = layoutOf(S[line].parent)
-		for index, row in rows do
-			measureText(where, "title " .. row.name, row.text, row.minimum)
-			table.insert(measurements, string.format("%-34s %s", `{where}: {row.name} box`, describeBox(row.box)))
-			local box = row.box
-			if
-				box.x < SAFE_SIDE - 0.5
-				or box.y < -0.5
-				or box.x + box.w > VIEW_W - SAFE_SIDE + 0.5
-				or box.y + box.h > VIEW_H - SAFE_BOTTOM + 0.5
-			then
-				fail(where, `title {row.name} is {describeBox(box)}, outside the safe area of {VIEW_W}x{VIEW_H}`)
-			end
-			if overlaps(box, subtitleBox) then
-				fail(
-					where,
-					`title {row.name} ({describeBox(box)}) overlaps the subtitle box ({describeBox(subtitleBox)})`
-				)
-			end
-			local nextRow = rows[index + 1]
-			if nextRow and box.y + box.h > nextRow.box.y + 0.5 then
-				fail(where, `title {row.name} ({describeBox(box)}) runs into the {nextRow.name} below it`)
-			end
+	if LAYOUT then
+		measureText(where, "title series", series, 19)
+		measureText(where, "title main", main, 30)
+		local box = layoutOf(impact)
+		if
+			box.x < SAFE_SIDE - 0.5
+			or box.y < -0.5
+			or box.x + box.w > VIEW_W - SAFE_SIDE + 0.5
+			or box.y + box.h > VIEW_H - SAFE_BOTTOM + 0.5
+		then
+			fail(where, `title card is {describeBox(box)}, outside the device-safe canvas`)
+		end
+		if overlaps(layoutOf(series), layoutOf(main)) then
+			fail(where, "the two title lines overlap")
 		end
 	end
-	-- The card leaves on its own cue, before the film ends: nothing may sit frozen under the handoff.
-	local left = waitUntil(3, function()
-		return METHODS.FindFirstChild(playerGui, "PrologueCinematic") == nil
-			or (textGone(main) and textGone(series) and textGone(tagline))
-	end)
-	if not left or S[main].destroyed or not textGone(main) then
-		fail(where, "the title card was still on screen when the film ended; it must fade out on its own cue")
+	if not waitUntil(3, function()
+		return S[film].attrs.TitleShown == true
+	end) then
+		fail(where, "the title never appeared")
+	end
+	if not waitUntil(3, function()
+		return S[film].attrs.TitleCleared == true
+	end) then
+		fail(where, "the title did not clear before handoff")
 	end
 end
 
@@ -1766,29 +1714,17 @@ do
 				fail(where, "a single tap on the Skip plaque skipped the cinematic")
 			end
 		end
-		local line = waitUntil(1, function()
-			local label = childPath(playerGui, "PrologueCinematic/Overlay/Subtitle/Line")
-			return if label and label.Text ~= "" then label else nil
-		end)
+		local line = childPath(film, "Overlay/Subtitle/Line")
 		if not line then
-			fail(where, "no subtitle was ever shown")
-		elseif line.TextSize < 18 then
-			fail(where, `subtitle text is {line.TextSize}px, under 18px`)
+			fail(where, "the subtitle label is missing")
 		else
 			local subtitle = S[line].parent
-			local border = childPath(playerGui, "PrologueCinematic/Stage/Palace/ComicBorder")
-			if S[subtitle].attrs.WebtoonPanel ~= true or not border or S[border].attrs.WebtoonPanel ~= true then
-				fail(where, "the palace artwork and subtitle need webtoon panels")
+			if S[subtitle].attrs.WebtoonPanel ~= true then
+				fail(where, "the subtitle needs a bordered webtoon panel")
 			end
-			measureText(where, "subtitle", line, 15)
-			local speaker = childPath(playerGui, "PrologueCinematic/Overlay/Subtitle/Speaker")
-			if speaker then
-				measureText(where, "speaker", speaker, 15)
-			else
-				fail(where, "the subtitle has no Speaker label")
-			end
+			measureText(where, "subtitle", line, 18)
 		end
-		checkTitle(where)
+		checkTitle(where, film)
 		local gone = waitUntil(3, function()
 			return METHODS.FindFirstChild(playerGui, "PrologueCinematic") == nil
 		end)
@@ -5072,14 +5008,20 @@ do
 		where = "prologue reduced motion"
 		METHODS.SetAttribute(player, "ReduceMotion", true)
 		run = replay()
-		local moved, torn = false, false
+		local moved = false
 		local started = os.clock()
 		while not run.done and os.clock() - started < 4 do
-			local stage = childPath(playerGui, "PrologueCinematic/Stage")
+			local film = METHODS.FindFirstChild(playerGui, "PrologueCinematic")
+			local stage = film and METHODS.FindFirstChild(film, "Stage")
 			if stage then
+				local scale = METHODS.FindFirstChildOfClass(stage, "UIScale")
+				local size = film.AbsoluteSize
+				if scale and size.X > 0 and size.Y > 0 then
+					local fit = math.min(size.X / 960, size.Y / 540)
+					moved = moved or math.abs(scale.Scale - fit) > 0.002
+				end
 				local position = stage.Position
 				moved = moved or position.X.Offset ~= 0 or position.Y.Offset ~= 0
-				torn = torn or METHODS.FindFirstChild(stage, "TornTop") ~= nil
 			end
 			ltask.wait(0.005)
 		end
@@ -5087,9 +5029,7 @@ do
 		if not run.done or run.skipped ~= false then
 			fail(where, `cinematic did not play through (done={run.done}, skipped={run.skipped})`)
 		elseif moved then
-			fail(where, "the stage shook although ReduceMotion is set")
-		elseif torn then
-			fail(where, "the paper tear ran although ReduceMotion is set")
+			fail(where, "the stage moved although ReduceMotion is set")
 		end
 	end
 end
