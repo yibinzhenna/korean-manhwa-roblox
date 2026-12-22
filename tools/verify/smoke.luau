@@ -1541,7 +1541,7 @@ if starterScripts then
 end
 
 -- 2b. Prologue cinematic: a new player gets the film once, a tap on the Skip plaque does nothing, the
--- title lands, and the film removes itself and hands the screen to Elder Shen's dialogue.
+-- title lands, and the film removes itself and hands the screen to the opening dialogue.
 -- On-screen size of a label's text: its TextSize times every UIScale above it.
 local function renderedText(label: any): number
 	return label.TextSize * layoutOf(label).scale
@@ -1734,7 +1734,7 @@ do
 		elseif METHODS.FindFirstChild(playerGui, "PrologueSkip") then
 			fail(where, "the cinematic left its Skip plaque behind")
 		elseif not dialogue or dialogue.Enabled ~= true then
-			fail(where, "the cinematic did not hand over to Elder Shen's DialogueUI")
+			fail(where, "the cinematic did not hand over to the opening DialogueUI")
 		else
 			checkSkipPlaque("prologue dialogue", "DialogueSkip")
 			checkArenaSilent("prologue dialogue")
@@ -10223,7 +10223,7 @@ do
 	end
 end
 
--- Intro robustness: whatever happens to the film or to Elder Shen's opening scene, the screen is given
+-- Intro robustness: whatever happens to the film or the opening scene, the screen is given
 -- back (nothing of the intro left in PlayerGui, the arena HUD enabled) and the audio gate opens. Each case
 -- boots a fresh copy of DialogueUI, as a new join would.
 phase("intro faults / returning player")
@@ -10231,7 +10231,8 @@ do
 	local sync = remoteNamed("StateSync")
 	local dialogueScript = starterScripts and METHODS.FindFirstChild(starterScripts, "DialogueUI")
 	local cinematicModule = METHODS.FindFirstChild(playerScripts, "PrologueCinematic")
-	local vfxModule = METHODS.FindFirstChild(playerScripts, "CombatVFX")
+	local shared = METHODS.FindFirstChild(METHODS.GetService(game, "ReplicatedStorage"), "Shared")
+	local artModule = shared and METHODS.FindFirstChild(shared, "PrologueArt")
 	local base: any = nil
 	local latest: any = nil
 	if sync then
@@ -10245,8 +10246,8 @@ do
 			return base
 		end)
 	end
-	if not (sync and dialogueScript and cinematicModule and vfxModule and base) then
-		fail("intro faults", "no StateSync, DialogueUI, PrologueCinematic or CombatVFX to drive")
+	if not (sync and dialogueScript and cinematicModule and artModule and base) then
+		fail("intro faults", "no StateSync, DialogueUI, PrologueCinematic or PrologueArt to drive")
 	else
 		local function known(): { [any]: boolean }
 			local set = {}
@@ -10323,10 +10324,10 @@ do
 			end
 		end
 
-		-- 1. The film throws on its first line after building (the Studio report: isReducedMotion failed).
-		-- It must clear itself and still hand the screen to Elder Shen.
+		-- 1. The first illustration throws after the film and Skip plaque are mounted.
+		-- It must clear both and still hand the screen to the opening dialogue.
 		local where = "intro fault: film"
-		local restore = breakMember(vfxModule, "isReducedMotion", "Argument 1 missing or nil")
+		local restore = breakMember(artModule, "draw", "injected illustration fault")
 		local before = join(false, false, 0)
 		local handed = waitUntil(3, function()
 			local screens = introScreens(before)
@@ -10345,7 +10346,7 @@ do
 		if not handed then
 			fail(
 				where,
-				`a film that throws must clear itself and hand over to Elder Shen; left on screen: {names(
+				`a film that throws must clear itself and hand over to the opening dialogue; left on screen: {names(
 					introScreens(before)
 				)}`
 			)
