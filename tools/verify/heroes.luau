@@ -16,6 +16,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local serde = require("@lune/serde")
 
 local ROOT = "src/ReplicatedStorage"
 
@@ -43,6 +44,11 @@ local function load(path: string): any
 			environment = {
 				script = node(path),
 				Color3 = Color3,
+				game = {
+					GetService = function(_, name: string)
+						return node(`src/{name}`)
+					end,
+				},
 				require = function(target: any): any
 					return load(target.__path)
 				end,
@@ -1372,6 +1378,187 @@ do
 	check(has(draftServer, 'state.status = "claimed"'), "StarterDraftService must mark draft claimed")
 	check(not has(draftServer, "profile.summoning"), "StarterDraftService must not mutate Summoning Hall state")
 	check(not has(draftServer, "SummoningBridge"), "StarterDraftService must not spend or grant Edicts")
+end
+
+-- Fresh starter deployment and the fights used by the arena guide.
+do
+	local StarterDraftConfig = load(`{ROOT}/Shared/StarterDraftConfig`)
+	local HeroLineupRemotes = load(`{ROOT}/HeroLineupRemotes`)
+	local HeroPassives = load(`{ROOT}/Shared/HeroPassives`)
+	local OnboardingConfig = load(`{ROOT}/Shared/OnboardingConfig`)
+	local function noop() end
+	local playerAdded: (any) -> () = noop
+	local save: (any, any) -> () = noop
+	local remote = { OnServerEvent = { Connect = noop }, FireClient = noop }
+	local folder = {
+		FindFirstChild = function()
+			return remote
+		end,
+	}
+	local players = {
+		PlayerAdded = {
+			Connect = function(_, callback)
+				playerAdded = callback
+			end,
+		},
+		PlayerRemoving = { Connect = noop },
+		GetPlayers = function()
+			return {}
+		end,
+	}
+	local replicatedStorage = node(ROOT)
+	replicatedStorage.FindFirstChild = function()
+		return folder
+	end
+	local services = {
+		Players = players,
+		ReplicatedStorage = replicatedStorage,
+		ServerScriptService = node("src/ServerScriptService"),
+		ServerStorage = {
+			FindFirstChild = function(_, name)
+				return if name == "HeroLineupBridge" then folder else nil
+			end,
+		},
+		HttpService = {
+			JSONEncode = function(_, value)
+				return serde.encode("json", value)
+			end,
+		},
+	}
+	local overrides = {
+		["src/ServerScriptService/Persistence/PlayerData"] = {
+			waitForProfile = function(player)
+				return player.profile
+			end,
+			registerSection = function(_, callback)
+				save = callback
+			end,
+		},
+		["src/ServerScriptService/Analytics/AnalyticsHook"] = {},
+		["src/ServerScriptService/Gear/GearService"] = { bindHeroes = noop, applyToTeam = noop },
+		["src/ServerScriptService/Rebirth/RebirthBonus"] = { onChanged = noop, applyToTeam = noop },
+		["src/ServerScriptService/Summoning/SummonTransaction"] = { registerGrant = noop },
+	}
+	luau.load(fs.readFile("src/ServerScriptService/HeroLineupService.server.luau"), {
+		environment = {
+			game = {
+				GetService = function(_, name)
+					return services[name]
+				end,
+			},
+			require = function(target)
+				return overrides[target.__path] or load(target.__path)
+			end,
+		},
+	})()
+
+	local function join(profile: any): any
+		local player = {
+			profile = profile,
+			Parent = players,
+			GetAttribute = function(self, name)
+				return self[name]
+			end,
+			SetAttribute = function(self, name, value)
+				self[name] = value
+			end,
+			GetAttributeChangedSignal = function()
+				return { Connect = noop }
+			end,
+		}
+		playerAdded(player)
+		save(player, profile)
+		local raw = player[HeroLineupRemotes.Attributes.BattleLineup]
+		return if raw then serde.decode("json", raw) else nil
+	end
+
+	local fresh = { lastSeen = 0, starterDraft = StarterDraftConfig.createDefault() }
+	local templates = join(fresh)
+	equal(#templates, 5, "fresh players deploy five heroes")
+	local roles, owned, levels = {}, 0, {}
+	for heroId, hero in fresh.heroes.heroes do
+		check(HeroRoster.getHero(heroId).series ~= nil, `{heroId} is a current-world hero`)
+		check(not StarterDraftConfig.isEligibleHero(heroId), `{heroId} is outside the draft pool`)
+		equal(hero.level, 1, `{heroId} starts at level one`)
+		equal(hero.stars, 1, `{heroId} starts at one upgrade star`)
+		levels[heroId] = hero.level
+		owned += 1
+	end
+	equal(owned, 5, "fresh players own exactly their five deployed heroes")
+	for slot, entry in templates do
+		equal(entry.id, HeroRoster.RIFT_STARTERS[slot], `fresh formation slot {slot}`)
+		roles[entry.role] = (roles[entry.role] or 0) + 1
+	end
+	equal(roles.guardian, 1, "one guardian protects the lineup")
+	equal(roles.striker, 2, "two strikers deal damage")
+	equal(roles.ranged, 1, "one ranged hero covers the back line")
+	equal(roles.support, 1, "one support heals the lineup")
+
+	local legacy = { lastSeen = 0, starterDraft = StarterDraftConfig.sanitize(nil, true) }
+	local legacyTemplates = join(legacy)
+	for slot, entry in legacyTemplates do
+		equal(entry.id, HeroRoster.STARTERS[slot], `older profile without heroes keeps legacy slot {slot}`)
+	end
+	local pendingReturning = { lastSeen = 100, starterDraft = StarterDraftConfig.createDefault() }
+	equal(join(pendingReturning)[1].id, HeroRoster.STARTERS[1], "returning without heroes keeps the legacy default")
+	legacy.heroes.heroes.lin_mei.level = 8
+	legacy.heroes.teams[1][1], legacy.heroes.teams[1][5] = legacy.heroes.teams[1][5], legacy.heroes.teams[1][1]
+	legacy.starterDraft = StarterDraftConfig.createDefault()
+	local returning = join(legacy)
+	equal(returning[1].id, HeroRoster.STARTERS[5], "saved formation survives a pending draft")
+	equal(legacy.heroes.heroes.lin_mei.level, 8, "saved hero level survives rejoin")
+	equal(join(fresh)[1].id, templates[1].id, "fresh starter squad survives rejoin")
+	fresh.heroes.activeTeam = 2
+	equal(join(fresh), nil, "an intentionally empty formation remains empty")
+
+	local function winsStageOne(wave: number?, seed: number): boolean
+		local allies = BattleConfig.buildSquad(templates, 1)
+		local enemies = if wave then BattleConfig.buildIdleWave(1, wave) else BattleConfig.buildStoryEnemies(1)
+		local pstate = HeroPassives.applyToSquad(allies, levels, 1)
+		local battle = BattleConfig.newBattle(allies, enemies)
+		HeroPassives.attach(battle, pstate)
+		local rng = function()
+			seed = (seed * 48271) % 2147483647
+			return seed / 2147483647
+		end
+		for round = 1, if wave then BattleConfig.IDLE_ROUND_CAP else BattleConfig.STORY_ROUND_CAP do
+			battle.round = round
+			HeroPassives.onRoundStart(battle, pstate)
+			for _, unit in BattleConfig.turnOrder(battle) do
+				local skip, _, preHp = HeroPassives.beforeAct(battle, pstate, unit)
+				if not skip then
+					local action = BattleConfig.act(battle, unit, rng)
+					if action then
+						HeroPassives.afterAct(battle, pstate, unit, action, preHp)
+					end
+				end
+				local outcome = BattleConfig.outcome(battle)
+				if outcome then
+					return outcome == "victory"
+				end
+			end
+		end
+		return false
+	end
+
+	local seeds, waveWins, bossWins = 24, 0, 0
+	for seed = 1, seeds do
+		for wave = 1, BattleConfig.WAVES_PER_STAGE do
+			if winsStageOne(wave, seed) then
+				waveWins += 1
+			end
+		end
+		if winsStageOne(nil, seed) then
+			bossWins += 1
+		end
+	end
+	equal(waveWins, seeds * BattleConfig.WAVES_PER_STAGE, "level-one starters can clear every Stage 1 idle wave")
+	equal(bossWins, seeds, "level-one starters can defeat the Stage 1 boss")
+	check(OnboardingConfig.acceptsReport(1, "watch_battle"), "the guide accepts the idle-wave victory step")
+	check(
+		OnboardingConfig.isSatisfied(OnboardingConfig.getStep(4), { highestStage = 1, maxHeroLevel = 2 }),
+		"a Stage 1 victory completes the guide's boss step"
+	)
 end
 
 if #failures > 0 then

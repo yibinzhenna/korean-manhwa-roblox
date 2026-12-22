@@ -121,6 +121,13 @@ local HeroRoster = {
 	SHARD_EXCHANGE_COINS = { Rare = 40, Epic = 60, Legendary = 100, Mythic = 150 } :: { [string]: number },
 	STAT_ORDER = { "ATK", "HP", "DEF", "SPD" } :: { StatKey },
 	STARTERS = { "lin_mei", "elder_yun", "zhang_qing", "elder_shen", "tang_lian" },
+	RIFT_STARTERS = table.freeze({
+		"char_0107", -- Iron
+		"char_0010", -- Warren Chae
+		"char_0207", -- Zeke
+		"char_0505", -- Xyrus Apprentice
+		"char_0306", -- Shin Yoosung
+	}),
 }
 
 HeroRoster.FactionOrder = { "MountHua", "Wudang", "Tang", "Blood" }
