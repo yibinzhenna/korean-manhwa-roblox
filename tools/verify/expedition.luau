@@ -285,7 +285,13 @@ check(has(schema, "expedition = ExpeditionConfig.sanitize(data.expedition, os.ti
 
 local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
 check(has(ui, "ExpeditionConfig.describe(view, now)"), "the Today board must show the expedition")
-check(has(ui, "ExpeditionRemotes.Actions.Refresh"), "the Today board must ask for the expedition")
+check(
+	has(
+		ui,
+		"requestSnapshot(ExpeditionRemotes.FOLDER_NAME, ExpeditionRemotes.ACTION, ExpeditionRemotes.Actions.Refresh)"
+	),
+	"the Today board must ask for the expedition with only the refresh action"
+)
 check(has(ui, "(if expeditionWaiting then 1 else 0)"), "a returned expedition must light the dot")
 check(
 	has(ui, "then ExpeditionRemotes.Actions.Claim") and has(ui, "then ExpeditionRemotes.Actions.Send"),
@@ -296,12 +302,7 @@ equal(assigned, 1, "the button's action is set in one place")
 local _, allFires = string.gsub(ui, "ExpeditionRemotes%.getRemote%(ExpeditionRemotes%.ACTION%):FireServer", "")
 local _, plainFires =
 	string.gsub(ui, "ExpeditionRemotes%.getRemote%(ExpeditionRemotes%.ACTION%):FireServer%(action%)", "")
-local _, refreshFires = string.gsub(
-	ui,
-	"ExpeditionRemotes%.getRemote%(ExpeditionRemotes%.ACTION%):FireServer%(ExpeditionRemotes%.Actions%.Refresh%)",
-	""
-)
-check(allFires == 2 and plainFires == 1 and refreshFires == 1, "the client must send nothing but the action name")
+check(allFires == 1 and plainFires == 1, "the client must send nothing but the action name")
 
 print(`expedition: {DURATION // 3600}h, up to {MAX} heroes, {Config.reward(MAX, 1).gems} Gems each, {checks} checks`)
 if #failures > 0 then

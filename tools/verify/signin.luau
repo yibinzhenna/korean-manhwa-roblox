@@ -297,12 +297,15 @@ check(
 	has(fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau"), 'SignInReturn = "SignInReturn"'),
 	"SignInReturn is not an analytics event"
 )
-check(has(ui, "SignInRemotes.Actions.Refresh"), "the Today board must ask for the day")
+check(
+	has(ui, "requestSnapshot(SignInRemotes.FOLDER_NAME, SignInRemotes.ACTION, SignInRemotes.Actions.Refresh)"),
+	"the Today board must ask for the day with only the refresh action"
+)
 check(has(ui, "(if signInWaiting then 1 else 0)"), "a waiting gift must light the dot")
-local _, fires =
-	string.gsub(ui, "SignInRemotes%.getRemote%(SignInRemotes%.ACTION%):FireServer%(SignInRemotes%.Actions%.%a+%)", "")
+local _, claimFires =
+	string.gsub(ui, "SignInRemotes%.getRemote%(SignInRemotes%.ACTION%):FireServer%(SignInRemotes%.Actions%.Claim%)", "")
 local _, allFires = string.gsub(ui, "SignInRemotes%.getRemote%(SignInRemotes%.ACTION%):FireServer", "")
-check(fires == 2 and allFires == 2, "the client must send nothing but the action name")
+check(claimFires == 1 and allFires == 1, "the client must send nothing but the claim action")
 
 print(`signin: {#Rewards} days, {totalGems} Gems and {totalEdicts} Edict a cycle, {checks} checks`)
 if #failures > 0 then

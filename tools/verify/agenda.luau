@@ -1145,7 +1145,10 @@ do
 	equal(sent.BountyRemotes, nil, "Bounty folder is still loading")
 	equal(sent.BossRushRemotes, nil, "missing Boss Rush folder has not sent a request")
 	equal(sent.StorylineRemotes[1], env.StorylineRemotes.Actions.Sync, "campaign refresh bypasses the waiting services")
-	equal(sent.SignInRemotes[1], env.SignInRemotes.Actions.Refresh, "daily refresh bypasses the waiting services")
+	for _, moduleName in { "PlaytimeRemotes", "SignInRemotes", "ExpeditionRemotes" } do
+		equal(#sent[moduleName], 1, `{moduleName} refresh sends only its action`)
+		equal(sent[moduleName][1], env[moduleName].Actions.Refresh, `{moduleName} refresh bypasses waiting services`)
+	end
 	equal(#sent.StoryEconomyNet, 0, "the shop sync sends no arguments")
 	assert(coroutine.resume(missingFolder, nil))
 	equal(sent.BossRushRemotes, nil, "timed-out request falls back without sending")

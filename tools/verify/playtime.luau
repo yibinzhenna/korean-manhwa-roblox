@@ -294,14 +294,17 @@ check(has(schema, "playtime = PlaytimeConfig.sanitize(data.playtime, os.time())"
 local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
 check(has(ui, "PlaytimeRemotes.Actions.Claim"), "the Today board must offer the claim")
 check(has(ui, "PlaytimeConfig.describe(seconds, snapshot.claimed)"), "the Today board must show the count")
-check(has(ui, "PlaytimeRemotes.Actions.Refresh"), "the Today board must ask for the count")
-local _, fires = string.gsub(
+check(
+	has(ui, "requestSnapshot(PlaytimeRemotes.FOLDER_NAME, PlaytimeRemotes.ACTION, PlaytimeRemotes.Actions.Refresh)"),
+	"the Today board must ask for the count with only the refresh action"
+)
+local _, claimFires = string.gsub(
 	ui,
-	"PlaytimeRemotes%.getRemote%(PlaytimeRemotes%.ACTION%):FireServer%(PlaytimeRemotes%.Actions%.%a+%)",
+	"PlaytimeRemotes%.getRemote%(PlaytimeRemotes%.ACTION%):FireServer%(PlaytimeRemotes%.Actions%.Claim%)",
 	""
 )
 local _, allFires = string.gsub(ui, "PlaytimeRemotes%.getRemote%(PlaytimeRemotes%.ACTION%):FireServer", "")
-check(fires == 2 and allFires == 2, "the client must send nothing but the action name")
+check(claimFires == 1 and allFires == 1, "the client must send nothing but the claim action")
 
 print(`playtime: {#Tiers} gifts by {Tiers[#Tiers].minutes} min, {total} Gems a day, {checks} checks`)
 if #failures > 0 then
