@@ -552,13 +552,30 @@ local function spawnUnit(snapshot: UnitSnapshot)
 		stroke(aura, HUD.Active, 2, 0.4)
 	end
 
-	local figure = buildFigure(container, {
-		faction = snapshot.faction,
-		weapon = snapshot.weapon,
-		isBoss = snapshot.isBoss,
-		id = snapshot.name:lower(),
-		name = snapshot.name,
-	}, snapshot.side == "enemy")
+	local figure: CanvasGroup
+	if snapshot.backupAlly == true and snapshot.side == "ally" then
+		figure = make("CanvasGroup", {
+			Name = "BackupFigure",
+			Size = UDim2.fromOffset(FIG_W, FIG_H),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+		}, container)
+		local shadow = frame(figure, UDim2.fromOffset(64, 10), UDim2.new(0.5, -32, 1, -12), C.Espresso, 1)
+		shadow.BackgroundTransparency = 0.35
+		round(shadow)
+		round(frame(figure, UDim2.fromOffset(48, 44), UDim2.new(0.5, -24, 1, -60), HUD.Border, 2), 12)
+		round(frame(figure, UDim2.fromOffset(26, 26), UDim2.new(0.5, -13, 1, -92), HUD.Light, 2), 13)
+	else
+		figure = buildFigure(container, {
+			faction = snapshot.faction,
+			weapon = snapshot.weapon,
+			isBoss = snapshot.isBoss,
+			id = snapshot.name:lower(),
+			name = snapshot.name,
+		}, snapshot.side == "enemy")
+	end
 
 	local bar = frame(container, UDim2.fromOffset(66, 8), UDim2.new(0.5, -33, 0, 8), C.BarBack, 2)
 	round(bar, 3)
@@ -1012,6 +1029,83 @@ local function sideTotals(side: string): (number, number)
 	return hp, maxHp
 end
 
+local arenaHud = {}
+do
+	local function hudTweenPlaying(animation: Tween?): boolean
+		return animation ~= nil and animation.PlaybackState == Enum.PlaybackState.Playing
+	end
+
+	local function stopHudTween(animation: Tween?)
+		if animation then
+			if hudTweenPlaying(animation) then
+				animation:Cancel()
+			end
+			animation:Destroy()
+		end
+	end
+
+	local hudRatios: { [Frame]: number } = {}
+	local hudFillTweens: { [Frame]: Tween } = {}
+	function arenaHud.setFill(fill: Frame, ratio: number, seconds: number)
+		local previous = hudFillTweens[fill]
+		-- Compare the intended destination, since an in-flight fill has not reached it yet.
+		if hudRatios[fill] == ratio and not (hudTweenPlaying(previous) and WebtoonPanel.isReducedMotion()) then
+			return
+		end
+		stopHudTween(previous)
+		hudFillTweens[fill] = nil
+		hudRatios[fill] = ratio
+		local size = UDim2.fromScale(ratio, 1)
+		if WebtoonPanel.isReducedMotion() then
+			fill.Size = size
+		elseif fill.Size ~= size then
+			hudFillTweens[fill] = tween(fill, seconds, { Size = size })
+		end
+	end
+
+	local headerMode: BattleRemotes.Mode? = nil
+	local headerFadeIn: Tween? = nil
+	local headerFadeOut: Tween? = nil
+	function arenaHud.setHeader(mode: BattleRemotes.Mode)
+		local animating = hudTweenPlaying(headerFadeIn) or hudTweenPlaying(headerFadeOut)
+		if mode == headerMode and not (animating and WebtoonPanel.isReducedMotion()) then
+			return
+		end
+		headerMode = mode
+		local previousIn, previousOut = headerFadeIn, headerFadeOut
+		headerFadeIn, headerFadeOut = nil, nil
+		stopHudTween(previousIn)
+		stopHudTween(previousOut)
+
+		local showVs = mode == "story"
+		spotlightUI.setVisible(not showVs)
+		local fadeIn = if showVs then vsHeader else idleHeader
+		local fadeOut = if showVs then idleHeader else vsHeader
+		fadeIn.Visible = true
+		challengeButton.Visible = not showVs
+		if WebtoonPanel.isReducedMotion() then
+			fadeIn.GroupTransparency = 0
+			fadeOut.GroupTransparency = 1
+			fadeOut.Visible = false
+			return
+		end
+		if fadeIn.GroupTransparency ~= 0 then
+			headerFadeIn = tween(fadeIn, 0.35, { GroupTransparency = 0 })
+		end
+		if fadeOut.GroupTransparency == 1 then
+			fadeOut.Visible = false
+		else
+			local animation = tween(fadeOut, 0.35, { GroupTransparency = 1 })
+			headerFadeOut = animation
+			animation.Completed:Once(function(playbackState)
+				if headerFadeOut == animation and playbackState == Enum.PlaybackState.Completed then
+					fadeOut.Visible = false
+				end
+			end)
+		end
+	end
+end
+
 local function refreshBars()
 	local active = current
 	if not active then
@@ -1019,36 +1113,21 @@ local function refreshBars()
 	end
 	local enemyHp, enemyMax = sideTotals("enemy")
 	if active.mode == "idle" then
-		tween(waveFill, 0.2, { Size = UDim2.fromScale(if enemyMax > 0 then enemyHp / enemyMax else 0, 1) })
+		arenaHud.setFill(waveFill, if enemyMax > 0 then enemyHp / enemyMax else 0, 0.2)
 		local s = syncState
 		local wave = if s then math.min(s.wavesCleared + 1, BattleConfig.WAVES_PER_STAGE) else 1
 		waveText.Text = `Wave {wave}/{BattleConfig.WAVES_PER_STAGE} · {formatNumber(enemyHp)} HP`
 	else
 		local allyHp, allyMax = sideTotals("ally")
-		tween(squadFill, 0.2, { Size = UDim2.fromScale(if allyMax > 0 then allyHp / allyMax else 0, 1) })
+		arenaHud.setFill(squadFill, if allyMax > 0 then allyHp / allyMax else 0, 0.2)
 		squadHp.Text = formatNumber(allyHp)
 		local bossView = if active.bossUid then views[active.bossUid] else nil
 		if bossView then
 			local ratio = bossView.hp / bossView.snapshot.maxHp
-			tween(bossFill, 0.2, { Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1) })
+			arenaHud.setFill(bossFill, math.clamp(ratio, 0, 1), 0.2)
 			bossHp.Text = formatNumber(bossView.hp)
 		end
 	end
-end
-
-local function setHeader(mode: BattleRemotes.Mode)
-	local showVs = mode == "story"
-	spotlightUI.setVisible(not showVs)
-	local fadeIn = if showVs then vsHeader else idleHeader
-	local fadeOut = if showVs then idleHeader else vsHeader
-	fadeIn.Visible = true
-	tween(fadeIn, 0.35, { GroupTransparency = 0 })
-	tween(fadeOut, 0.35, { GroupTransparency = 1 }).Completed:Once(function()
-		if fadeOut.GroupTransparency >= 0.99 then
-			fadeOut.Visible = false
-		end
-	end)
-	challengeButton.Visible = not showVs
 end
 
 -- `onImpact` returns the seconds of hit-stop it asked for; the actor holds its pose that long.
@@ -1842,12 +1921,12 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 	speedButton.Text = `{payload.speed}x`
 	cpValue.Text = formatNumber(payload.teamPower)
 	ribbonText.Text = `Level {payload.level}`
-	tween(xpFill, 0.3, { Size = UDim2.fromScale(math.clamp(payload.xp / payload.xpNext, 0, 1), 1) })
+	arenaHud.setFill(xpFill, math.clamp(payload.xp / payload.xpNext, 0, 1), 0.3)
 
 	stageTitle.Text = `Stage {payload.currentStage}`
 	stageFrom.Text = tostring(payload.currentStage)
 	stageTo.Text = tostring(payload.currentStage + 1)
-	tween(progressFill, 0.3, { Size = UDim2.fromScale(payload.wavesCleared / payload.wavesPerStage, 1) })
+	arenaHud.setFill(progressFill, payload.wavesCleared / payload.wavesPerStage, 0.3)
 	local ready = payload.wavesCleared >= payload.wavesPerStage
 	challengeButton.Text = if ready then "Challenge Boss!" else "Challenge Boss"
 	challengeStroke.Color = if ready then HUD.Active else HUD.Border
@@ -1913,7 +1992,7 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		roundCap = payload.roundCap,
 		bossUid = bossUid,
 	}
-	setHeader(payload.mode)
+	arenaHud.setHeader(payload.mode)
 	roundText.Text = `Round 1/{payload.roundCap}`
 	vsStageText.Text = `Stage {payload.stage} · {payload.stageName}`
 	rewardText.Text = if payload.storyline then "" else `+{formatNumber(payload.reward.gold)}`

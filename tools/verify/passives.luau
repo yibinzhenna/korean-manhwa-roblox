@@ -12,6 +12,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
+local roblox = require("@lune/roblox")
 
 local ROOT = "src/ReplicatedStorage"
 
@@ -122,6 +123,7 @@ end
 local HeroRoster = loadModule(`{ROOT}/HeroRoster`)
 local BattleConfig = loadModule(`{ROOT}/BattleConfig`)
 local Techniques = loadModule(`{ROOT}/Shared/Techniques`)
+local CompanionConfig = loadModule(`{ROOT}/Shared/CompanionConfig`)
 local HeroPassives = loadModule(`{ROOT}/Shared/HeroPassives`)
 local StorylineConfig = loadModule(`{ROOT}/Shared/StorylineConfig`)
 local BondConfig = loadModule(`{ROOT}/BondConfig`)
@@ -158,7 +160,8 @@ type Harness = {
 		enemies: { any }
 	) -> (string?, number, { [string]: { any } }),
 	syncPlayer: (player: any) -> { [string]: { any } },
-	addPlayer: (squadLevel: number, lineup: { any }?, lineupJson: { any }?) -> any,
+	addPlayer: (squadLevel: number, lineup: { any }?, lineupJson: { any }?) -> (any, any),
+	nextIdle: () -> { [string]: { any } },
 	removePlayer: (player: any) -> (),
 	setSeed: (seed: number) -> (),
 }
@@ -290,8 +293,25 @@ local function bootAutoBattle(initialSeed: number): Harness
 	}
 
 	local serverStorageChildren: { [string]: any } = {}
+	local grantCoins = {
+		IsA = function(_, className: string)
+			return className == "BindableFunction"
+		end,
+		Invoke = function(_, player: any, amount: number)
+			player:SetAttribute("MurimCoins", (player:GetAttribute("MurimCoins") or 0) + amount)
+			return true
+		end,
+	}
+	serverStorageChildren.StoryEconomyBridge = {
+		FindFirstChild = function(_, name: string)
+			return if name == "GrantCoins" then grantCoins else nil
+		end,
+	}
 	local ServerStorage = {
 		_children = serverStorageChildren,
+		FindFirstChild = function(_, name: string)
+			return serverStorageChildren[name]
+		end,
 	}
 
 	local function makeInstance(className: string): any
@@ -328,6 +348,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 		Shared = {
 			Techniques = Techniques,
 			HeroPassives = HeroPassives,
+			CompanionConfig = CompanionConfig,
 		},
 	}
 
@@ -396,7 +417,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 	local bridge = serverStorageChildren.ArenaBattleBridge
 	assert(bridge and bridge.RunStoryline, "ArenaBattleBridge.RunStoryline not registered")
 
-	local function makePlayer(squadLevel: number, lineup: { any }?, lineupJson: { any }?): any
+	local function makePlayer(squadLevel: number, lineup: { any }?, lineupJson: { any }?): (any, any)
 		local attrs: { [string]: any } = {}
 		local attrSignals: { [string]: any } = {}
 		if lineup then
@@ -423,13 +444,14 @@ local function bootAutoBattle(initialSeed: number): Harness
 		}
 		savedLevels[player] = squadLevel
 		table.insert(playersList, player)
+		local lastStart = #(captured.BattleStart or {})
 		playerAddedSig:Fire(player)
 		getRemote("RequestSync")._fireServer(player)
 		-- Let initial progress load and first idle wave begin.
 		for _ = 1, 5 do
 			stepOnce()
 		end
-		return player
+		return player, (captured.BattleStart or {})[lastStart + 1]
 	end
 
 	local function removePlayer(player: any)
@@ -453,6 +475,17 @@ local function bootAutoBattle(initialSeed: number): Harness
 		captured = {}
 		getRemote("RequestSync")._fireServer(player)
 		return captured
+	end
+
+	local function nextIdle(): { [string]: { any } }
+		captured = {}
+		for _ = 1, 2000 do
+			assert(stepOnce(), "arena stopped before the next idle battle")
+			if captured.BattleStart then
+				return captured
+			end
+		end
+		error("next idle battle did not start")
 	end
 
 	local function runStoryline(
@@ -503,6 +536,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 	return {
 		addPlayer = makePlayer,
 		removePlayer = removePlayer,
+		nextIdle = nextIdle,
 		syncPlayer = syncPlayer,
 		runStoryline = runStoryline,
 		setSeed = function(seed: number)
@@ -878,7 +912,10 @@ for _, id in { "char_0600", "char_0600_awakened" } do
 		local expectedSpd = if level < 25 then 125 elseif level < 200 then 131 elseif id == "char_0600" then 141 else 143
 		local expectedHP = if level < 100 then 1000 else 1070
 		check(unit.spd == expectedSpd and unit.maxHp == expectedHP, `{id} level {level}: crossover passive stats`)
-		check(#pstate.byOwner[unit.uid] == HeroRoster.getUnlockedPassiveCount(level), `{id} level {level}: passive thresholds`)
+		check(
+			#pstate.byOwner[unit.uid] == HeroRoster.getUnlockedPassiveCount(level),
+			`{id} level {level}: passive thresholds`
+		)
 	end
 end
 
@@ -1258,6 +1295,121 @@ do
 	)
 end
 
+-- Idle backup presentation uses the source of the squad, which can change between battles.
+do
+	local backupArena = bootAutoBattle(97)
+	local player, backup = backupArena.addPlayer(1)
+	local publishedArena = bootAutoBattle(97)
+	local _, published = publishedArena.addPlayer(1, BattleConfig.StarterSquad)
+	assert(backup and published, "the first idle starts are missing")
+	for slot, unit in backup.allies do
+		local real = published.allies[slot]
+		check(unit.backupAlly == true, "unavailable lineup marks only the backup ally")
+		check(real.backupAlly == nil, "a published legacy unit keeps its existing presentation")
+		check(
+			real.name == unit.name and real.maxHp == unit.maxHp and real.energy == unit.energy,
+			"presentation does not change the simulated ally"
+		)
+	end
+	for _, unit in backup.enemies do
+		check(unit.backupAlly == nil, "backup presentation never applies to enemies")
+	end
+	local backupWave = backupArena.nextIdle()
+	local publishedWave = publishedArena.nextIdle()
+	local backupEnd, publishedEnd = backupWave.BattleEnd[1], publishedWave.BattleEnd[1]
+	check(backupEnd.result == publishedEnd.result, "backup presentation preserves the idle outcome")
+	check(
+		backupEnd.rewards.gold > 0
+			and backupEnd.rewards.gold == publishedEnd.rewards.gold
+			and backupEnd.rewards.xp == publishedEnd.rewards.xp,
+		"backup presentation preserves the idle payout"
+	)
+	local second = backupWave.BattleStart[1]
+	check(second.allies[1].backupAlly == true, "a missing lineup service keeps the playable backup")
+
+	local fresh = assert(HeroRoster.getHero(HeroRoster.RIFT_STARTERS[1]))
+	player:SetAttribute(
+		"MurimLineup",
+		serde.encode("json", {
+			{
+				id = fresh.id,
+				name = fresh.name,
+				role = "guardian",
+				hp = 588,
+				atk = 50,
+				def = 21,
+				spd = 76,
+				weapon = "fists",
+			},
+		})
+	)
+	local replay = backupArena.syncPlayer(player).BattleStart[1]
+	check(
+		replay.id == second.id
+			and replay.allies[1].backupAlly == true
+			and replay.allies[1].name == second.allies[1].name,
+		"resending the same battle keeps its backup ally presentation even after a lineup arrives"
+	)
+	local nextStart = backupArena.nextIdle().BattleStart[1]
+	check(
+		nextStart.id ~= replay.id and nextStart.allies[1].name == fresh.name and nextStart.allies[1].backupAlly == nil,
+		"the next idle start displays the published Manhwa lineup"
+	)
+
+	local fallbackCampaign = bootAutoBattle(97)
+	local campaignPlayer = fallbackCampaign.addPlayer(1)
+	local _, _, campaignEvents =
+		fallbackCampaign.runStoryline(campaignPlayer, 1, "BOXER Act 1", BattleConfig.buildStoryEnemies(1))
+	local campaignStart = campaignEvents.BattleStart[1]
+	check(campaignStart.storyline and campaignStart.allies[1].backupAlly == nil, "campaign ally art is unchanged")
+
+	-- Execute the real client spawn selector with the server snapshots.
+	local source = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")
+	local spawnSource = assert(string.match(source, "(local function spawnUnit%b().-)\n%-%- Top HUD"))
+	local views = {}
+	local function noop() end
+	local spawn = luau.load(spawnSource .. "\nreturn spawnUnit", {
+		environment = {
+			UDim2 = roblox.UDim2,
+			Vector2 = roblox.Vector2,
+			slotPosition = function()
+				return roblox.Vector2.new(0.25, 0.7)
+			end,
+			frame = function(_, size)
+				return { Size = size }
+			end,
+			make = function(_, props)
+				return props
+			end,
+			round = noop,
+			stroke = noop,
+			label = noop,
+			setEnergy = noop,
+			setCharging = noop,
+			buildFigure = function(_, spec)
+				return { Name = "Authored", hero = spec.name }
+			end,
+			CombatFeel = {
+				meterHeight = function()
+					return 4
+				end,
+			},
+			rootScale = { Scale = 1 },
+			C = {},
+			HUD = {},
+			views = views,
+			FIG_W = 110,
+			FIG_H = 150,
+		},
+	})()
+	spawn(backup.allies[1])
+	check(views.a1.figure.Name == "BackupFigure", "backup ally draws a neutral silhouette")
+	for _, unit in { published.allies[1], nextStart.allies[1], campaignStart.allies[1], backup.enemies[1] } do
+		spawn(unit)
+		check(views[unit.uid].figure.hero == unit.name, "normal and campaign units keep the existing art lookup")
+	end
+end
+
 if #failures > 0 then
 	print(`passives: {#failures} failure(s) out of {checks} checks`)
 	for _, msg in failures do
@@ -1266,6 +1418,4 @@ if #failures > 0 then
 	process.exit(1)
 end
 
-print(
-	`passives: {#allHeroes} heroes ({statPassiveCount} stat, {effectPassiveCount} effect), {checks} checks passed`
-)
+print(`passives: {#allHeroes} heroes ({statPassiveCount} stat, {effectPassiveCount} effect), {checks} checks passed`)

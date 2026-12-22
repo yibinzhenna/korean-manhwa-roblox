@@ -115,6 +115,48 @@ end
 
 local PANEL_SIZE = Vector2.new(1000, 620)
 local HEADER_HEIGHT = 52
+local PHONE_WIDTH = 648
+local Narrow = {
+	original = {} :: { [Instance]: { [string]: any } },
+	controls = {} :: { GuiObject },
+	width = 0,
+	bonds = false,
+	returnScroll = 0,
+	detailHeight = 0,
+}
+
+function Narrow.room(): number?
+	if Viewport.isPhone() then
+		local width = math.floor(PhoneSheet.room().X)
+		if width < PHONE_WIDTH then
+			return width
+		end
+	end
+	return nil
+end
+
+function Narrow.set(object: any, props: { [string]: any })
+	local saved = Narrow.original[object]
+	if not saved then
+		saved = {}
+		Narrow.original[object] = saved
+	end
+	for key, value in props do
+		if saved[key] == nil then
+			saved[key] = object[key]
+		end
+		object[key] = value
+	end
+end
+
+function Narrow.restore()
+	for object, props in Narrow.original do
+		for key, value in props do
+			(object :: any)[key] = value
+		end
+	end
+	table.clear(Narrow.original)
+end
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 local snapshot: Snapshot? = nil
@@ -886,16 +928,23 @@ local cpValue = label(cpBox, "CP 0", {
 	TextSize = TS.CP,
 	TextWrapped = false,
 }, "dark", "accent")
-button(cpRow, "Auto", C.JadeButton, UDim2.fromOffset(88, 46), UDim2.fromOffset(168, 0), function()
+Narrow.controls[1] = button(cpRow, "Auto", C.JadeButton, UDim2.fromOffset(88, 46), UDim2.fromOffset(168, 0), function()
 	send(Actions.Auto)
 end)
 -- 齊修 Levels the deployed team, lowest hero first, as far as the Coins go.
-button(cpRow, "Train", C.Crimson, UDim2.fromOffset(88, 46), UDim2.fromOffset(264, 0), function()
+Narrow.controls[2] = button(cpRow, "Train", C.Crimson, UDim2.fromOffset(88, 46), UDim2.fromOffset(264, 0), function()
 	send(Actions.TrainTeam)
 end)
-button(cpRow, "Remove all", C.Cinnabar, UDim2.fromOffset(116, 46), UDim2.fromOffset(360, 0), function()
-	send(Actions.RemoveAll)
-end)
+Narrow.controls[3] = button(
+	cpRow,
+	"Remove all",
+	C.Cinnabar,
+	UDim2.fromOffset(116, 46),
+	UDim2.fromOffset(360, 0),
+	function()
+		send(Actions.RemoveAll)
+	end
+)
 
 -- Active bonds: parchment slips under an ink-brush rule.
 local bondsBox = frame(leftPanel, {
@@ -906,7 +955,7 @@ local bondsBox = frame(leftPanel, {
 corner(bondsBox, 4)
 stroke(bondsBox, C.LacquerSoft, 2, 0)
 gradient(bondsBox, C.Paper, C.Tan)
-label(bondsBox, "Series Bonds", {
+Narrow.bondTitle = label(bondsBox, "Series Bonds", {
 	Position = UDim2.fromOffset(12, 4),
 	Size = UDim2.fromOffset(220, 32),
 	FontFace = SERIF_BOLD,
@@ -919,13 +968,13 @@ local bondsButtonHolder = frame(bondsBox, {
 	BackgroundTransparency = 1,
 })
 Viewport.touchRow(bondsButtonHolder, 30)
-inkRule(bondsBox, UDim2.fromOffset(10, 39), UDim2.new(1, -20, 0, 3))
+Narrow.bondRule = inkRule(bondsBox, UDim2.fromOffset(10, 39), UDim2.new(1, -20, 0, 3))
 local bondPills = frame(bondsBox, {
 	Position = UDim2.fromOffset(10, 48),
 	Size = UDim2.new(1, -20, 1, -54),
 	BackgroundTransparency = 1,
 })
-new("UIGridLayout", {
+Narrow.bondGrid = new("UIGridLayout", {
 	CellSize = UDim2.fromOffset(224, 44),
 	CellPadding = UDim2.fromOffset(8, 6),
 	SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1088,7 +1137,7 @@ local rosterFlow = frame(rightPanel, {
 	BackgroundTransparency = 1,
 	Visible = false,
 })
-new("UIGridLayout", {
+Narrow.rosterGrid = new("UIGridLayout", {
 	CellSize = UDim2.fromOffset(CARD_SIZE.X, CARD_SIZE.Y),
 	CellPadding = UDim2.fromOffset(CARD_GAP.X, CARD_GAP.Y),
 	FillDirectionMaxCells = PHONE_ROSTER_COLUMNS,
@@ -1130,7 +1179,8 @@ local function renderTeamTabs()
 	clear(teamTabs)
 	for index = 1, HeroRoster.TEAM_COUNT do
 		local active = snapshot ~= nil and snapshot.activeTeam == index
-		local tab = plaqueTab(teamTabs, `Team {index}`, active, UDim2.fromOffset(113, touch(34)), function()
+		local size = if Narrow.width > 0 then UDim2.new(0.25, -5, 0, touch(34)) else UDim2.fromOffset(113, touch(34))
+		local tab = plaqueTab(teamTabs, `Team {index}`, active, size, function()
 			send(Actions.SetActiveTeam, index)
 		end)
 		tab.LayoutOrder = index
@@ -1149,7 +1199,7 @@ local function renderSlots()
 			Name = "SlotPlatform",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0, 84),
-			Size = UDim2.fromOffset(94, 34),
+			Size = if Narrow.width > 0 then UDim2.new(1, -4, 0, 34) else UDim2.fromOffset(94, 34),
 			BackgroundColor3 = if hero then SeriesUI.color(hero.series) else C.RosterBorder,
 			BackgroundTransparency = if hero then 0.53 else 0.82,
 		})
@@ -1169,7 +1219,7 @@ local function renderSlots()
 				Name = "NamePlaque",
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.fromScale(0.5, 1),
-				Size = UDim2.fromOffset(110, 0),
+				Size = if Narrow.width > 0 then UDim2.new(1, -2, 0, 0) else UDim2.fromOffset(110, 0),
 				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundColor3 = C.RosterDark,
 				ZIndex = 4,
@@ -1435,7 +1485,9 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 			if inTeam then "-" else "+",
 			if inTeam then C.Cinnabar else C.JadeButton,
 			UDim2.fromOffset(actionSize, actionSize),
-			UDim2.fromOffset(CARD_SIZE.X - 5 - actionSize, PORTRAIT_HEIGHT + 5 - actionSize),
+			if Narrow.width > 0
+				then UDim2.new(1, -5 - actionSize, 0, PORTRAIT_HEIGHT + 5 - actionSize)
+				else UDim2.fromOffset(CARD_SIZE.X - 5 - actionSize, PORTRAIT_HEIGHT + 5 - actionSize),
 			function()
 				if inTeam then
 					local slot = table.find(getActiveTeam(), hero.id)
@@ -1587,7 +1639,7 @@ local bondsHeader = frame(bondsModal, {
 	ZIndex = 32,
 })
 WebtoonPanel.dress(bondsHeader, { surface = "dark" })
-label(bondsHeader, "FORMATIONS & SERIES BONDS", {
+Narrow.bondsHeading = label(bondsHeader, "FORMATIONS & SERIES BONDS", {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
 	TextSize = TS.Heading,
@@ -1595,6 +1647,14 @@ label(bondsHeader, "FORMATIONS & SERIES BONDS", {
 }, "dark", "accent")
 local bondsClose = button(bondsHeader, "X", C.Crimson, UDim2.fromOffset(32, 32), UDim2.new(1, -40, 0, 7), function()
 	bondsOverlay.Visible = false
+	if Narrow.bonds then
+		Narrow.bonds = false
+		render()
+		local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+		if window then
+			window.CanvasPosition = Vector2.new(0, Narrow.returnScroll)
+		end
+	end
 end)
 
 bondsClose.ZIndex = 34
@@ -1616,12 +1676,13 @@ local function renderFormations()
 	local inUse = if snapshot then snapshot.formation else 0
 	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
 	local count = #FormationConfig.Formations
+	local compact = Narrow.width > 0
 	for index, formation in FormationConfig.Formations do
 		local active = index == inUse
 		local unlocked = FormationConfig.isUnlocked(index, cleared)
 		local row = frame(bondsList, {
 			Name = `Formation{index}`,
-			Size = UDim2.new(1, -8, 0, 54),
+			Size = UDim2.new(1, -8, 0, if compact then 114 else 54),
 			BackgroundColor3 = if active then C.Paper else C.Tan,
 			LayoutOrder = index - count - 1,
 			ZIndex = 33,
@@ -1630,7 +1691,7 @@ local function renderFormations()
 		stroke(row, if active then C.Gold else C.ParchmentDim, if active then 2 else 1, 0)
 		label(row, `{formation.name} formation`, {
 			Position = UDim2.fromOffset(12, 4),
-			Size = UDim2.new(1, -180, 0, 22),
+			Size = UDim2.new(1, if compact then -24 else -180, 0, 22),
 			FontFace = SERIF_BOLD,
 			TextSize = TS.Small,
 			TextWrapped = false,
@@ -1639,10 +1700,10 @@ local function renderFormations()
 		}, "paper")
 		label(row, FormationConfig.describe(index), {
 			Position = UDim2.fromOffset(12, 28),
-			Size = UDim2.new(1, -180, 0, 20),
+			Size = UDim2.new(1, if compact then -24 else -180, 0, if compact then 32 else 20),
 			FontFace = NUMBERS,
 			TextSize = TS.Caption,
-			TextWrapped = false,
+			TextWrapped = compact,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 34,
 		}, "paper", if active then "accent" else "soft")
@@ -1650,8 +1711,8 @@ local function renderFormations()
 			row,
 			if active then "In use" elseif unlocked then "Use" else `Stage {formation.stage}`,
 			if active then C.LacquerSoft elseif unlocked then C.JadeButton else C.LacquerSoft,
-			UDim2.fromOffset(150, touch(38)),
-			UDim2.new(1, -160, 0.5, -touch(38) / 2),
+			if compact then UDim2.new(1, -24, 0, touch(38)) else UDim2.fromOffset(150, touch(38)),
+			if compact then UDim2.fromOffset(12, 62) else UDim2.new(1, -160, 0.5, -touch(38) / 2),
 			function()
 				if unlocked and not active then
 					send(Actions.SetFormation, index)
@@ -1665,12 +1726,13 @@ end
 
 local function renderBondsPopup()
 	clear(bondsList)
+	local compact = Narrow.width > 0
 	label(
 		bondsList,
 		`Heroes start each battle with +{BondConfig.CAMPAIGN_STARTING_ENERGY} Energy in their own Manhwa World.`,
 		{
 			Name = "CampaignSeriesPerk",
-			Size = UDim2.new(1, -8, 0, 42),
+			Size = UDim2.new(1, -8, 0, if compact then 58 else 42),
 			LayoutOrder = -#FormationConfig.Formations - 2,
 			TextSize = TS.Caption,
 			TextWrapped = true,
@@ -1693,7 +1755,7 @@ local function renderBondsPopup()
 		end
 		local maxCount = bond.tiers[#bond.tiers].count
 		local row = frame(bondsList, {
-			Size = UDim2.new(1, -8, 0, 22 * math.max(2, #bond.tiers) + 10),
+			Size = UDim2.new(1, -8, 0, if compact then 54 + 36 * #bond.tiers else 22 * math.max(2, #bond.tiers) + 10),
 			BackgroundColor3 = if entry.activeTier then C.Paper else C.Tan,
 			LayoutOrder = order,
 			ZIndex = 33,
@@ -1702,7 +1764,7 @@ local function renderBondsPopup()
 		stroke(row, if entry.activeTier then bond.color else C.ParchmentDim, if entry.activeTier then 2 else 1, 0)
 		local seal = frame(row, {
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 8, 0.5, 0),
+			Position = if compact then UDim2.fromOffset(8, 26) else UDim2.new(0, 8, 0.5, 0),
 			Size = UDim2.fromOffset(40, 40),
 			BackgroundColor3 = bond.color:Lerp(C.Lacquer, 0.2),
 			BackgroundTransparency = if entry.activeTier then 0 else 0.35,
@@ -1719,7 +1781,7 @@ local function renderBondsPopup()
 		inkRule(row, UDim2.fromOffset(55, 6), UDim2.new(0, 2, 1, -12), true)
 		label(row, bond.name, {
 			Position = UDim2.fromOffset(64, 4),
-			Size = UDim2.fromOffset(236, 22),
+			Size = if compact then UDim2.new(1, -72, 0, 22) else UDim2.fromOffset(236, 22),
 			FontFace = SERIF_BOLD,
 			TextSize = TS.Small,
 			TextWrapped = false,
@@ -1728,7 +1790,7 @@ local function renderBondsPopup()
 		}, "paper")
 		label(row, `{entry.count} / {maxCount} in lineup`, {
 			Position = UDim2.fromOffset(64, 26),
-			Size = UDim2.fromOffset(236, 20),
+			Size = if compact then UDim2.new(1, -72, 0, 20) else UDim2.fromOffset(236, 20),
 			FontFace = NUMBERS,
 			TextSize = TS.Caption,
 			ZIndex = 34,
@@ -1736,11 +1798,13 @@ local function renderBondsPopup()
 		for index, tier in bond.tiers do
 			local reached = entry.count >= tier.count
 			label(row, `({tier.count}) {BondConfig.describeBonus(tier.bonus)}`, {
-				Position = UDim2.fromOffset(306, 4 + (index - 1) * 22),
-				Size = UDim2.fromOffset(320, 22),
+				Position = if compact
+					then UDim2.fromOffset(64, 48 + (index - 1) * 36)
+					else UDim2.fromOffset(306, 4 + (index - 1) * 22),
+				Size = if compact then UDim2.new(1, -72, 0, 36) else UDim2.fromOffset(320, 22),
 				FontFace = NUMBERS,
 				TextSize = TS.Small,
-				TextWrapped = false,
+				TextWrapped = compact,
 				ZIndex = 34,
 			}, "paper", if reached then "accent" else "soft")
 		end
@@ -1752,6 +1816,16 @@ local bondsButton = button(bondsButtonHolder, "Bonds", C.JadeButton, UDim2.fromS
 	-- The phone panel is as tall as the whole roster, so its centre is far below the screen: open the popup
 	-- at the top of what the sheet is showing instead.
 	local window = if Viewport.isPhone() then panel:FindFirstAncestorWhichIsA("ScrollingFrame") else nil
+	if Narrow.width > 0 then
+		Narrow.bonds = true
+		Narrow.returnScroll = if window then window.CanvasPosition.Y else 0
+		bondsOverlay.Visible = true
+		render()
+		if window then
+			window.CanvasPosition = Vector2.zero
+		end
+		return
+	end
 	if window then
 		bondsModal.AnchorPoint = Vector2.new(0.5, 0)
 		bondsModal.Position = UDim2.new(0.5, 0, 0, window.CanvasPosition.Y + Viewport.GAP_MIN)
@@ -1773,11 +1847,12 @@ for stat, color in STAT_COLORS do
 end
 local DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend", "Arts" }
 
-local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: number)
+local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: number, narrowWidth: number?)
+	local lift = if narrowWidth then 148 else 0
 	local stage = frame(parent, {
 		Name = "Stage",
 		Position = UDim2.fromOffset(14, 12),
-		Size = UDim2.fromOffset(330, 544),
+		Size = UDim2.fromOffset(narrowWidth or 330, 544 - lift),
 		BackgroundColor3 = C.RosterDark,
 		ClipsDescendants = true,
 	})
@@ -1808,12 +1883,12 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 		2
 	)
 	portrait.Position = UDim2.fromOffset(14, 111)
-	portrait.Size = UDim2.new(1, -28, 0, 346)
+	portrait.Size = UDim2.new(1, -28, 0, 346 - lift)
 	portrait.Parent = stage
 	corner(portrait, 3)
 	stroke(portrait, C.RosterBorder, 1)
 	label(stage, hero.title, {
-		Position = UDim2.fromOffset(16, 466),
+		Position = UDim2.fromOffset(16, 466 - lift),
 		Size = UDim2.new(1, -32, 0, 34),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = SERIF,
@@ -1823,10 +1898,10 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 	if owned then
 		local starsRow = starRow(stage, stars, 18)
 		starsRow.AnchorPoint = Vector2.new(0.5, 0)
-		starsRow.Position = UDim2.new(0.5, 0, 0, 508)
+		starsRow.Position = UDim2.new(0.5, 0, 0, 508 - lift)
 	else
 		label(stage, "Locked", {
-			Position = UDim2.fromOffset(16, 506),
+			Position = UDim2.fromOffset(16, 506 - lift),
 			Size = UDim2.new(1, -32, 0, 22),
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextSize = TS.Small,
@@ -1834,11 +1909,11 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 	end
 end
 
-local function statBox(parent: Instance, stat: string, value: number, x: number)
+local function statBox(parent: Instance, stat: string, value: number, x: number, y: number, width: number)
 	local color = STAT_COLORS[stat]
 	local box = frame(parent, {
-		Position = UDim2.fromOffset(x, 108),
-		Size = UDim2.fromOffset(146, 58),
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(width, 58),
 		BackgroundColor3 = color,
 	})
 	corner(box, 6)
@@ -1858,7 +1933,7 @@ local function statBox(parent: Instance, stat: string, value: number, x: number)
 	}, "dark")
 end
 
-local function skillMedallions(parent: Instance, hero: Hero, level: number)
+local function skillMedallions(parent: Instance, hero: Hero, level: number, narrowWidth: number?): number
 	local skills = {
 		{ name = hero.active.name, description = hero.active.description, unlock = 0, tag = "Active" },
 	}
@@ -1872,9 +1947,11 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 	end
 	for index, skill in skills do
 		local unlocked = level >= skill.unlock
-		local x = 20 + (index - 1) * 150
+		local columnWidth = if narrowWidth then math.floor((narrowWidth - 6) / 2) else 142
+		local x = if narrowWidth then ((index - 1) % 2) * (columnWidth + 6) else 20 + (index - 1) * 150
+		local y = if narrowWidth then 348 + ((index - 1) // 2) * 114 else 176
 		local medallion = new("TextButton", {
-			Position = UDim2.fromOffset(x + 38, 176),
+			Position = UDim2.fromOffset(x + (columnWidth - 66) / 2, y),
 			Size = UDim2.fromOffset(66, 66),
 			BackgroundColor3 = if index == 1 then C.Crimson else SeriesUI.color(hero.series),
 			Text = "",
@@ -1910,8 +1987,8 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 			}, "dark", "accent")
 		end
 		label(parent, skill.name, {
-			Position = UDim2.fromOffset(x, 244),
-			Size = UDim2.fromOffset(142, 18),
+			Position = UDim2.fromOffset(x, y + 68),
+			Size = UDim2.fromOffset(columnWidth, 18),
 			TextXAlignment = Enum.TextXAlignment.Center,
 			FontFace = SANS_BOLD,
 			TextSize = 15,
@@ -1919,8 +1996,8 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 			TextWrapped = false,
 		})
 		label(parent, if index == 1 then "Active" else `Passive · {skill.tag}`, {
-			Position = UDim2.fromOffset(x, 260),
-			Size = UDim2.fromOffset(142, 14),
+			Position = UDim2.fromOffset(x, y + 84),
+			Size = UDim2.fromOffset(columnWidth, 14),
 			TextXAlignment = Enum.TextXAlignment.Center,
 			FontFace = SANS,
 			TextSize = 15,
@@ -1932,9 +2009,11 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 		end)
 	end
 	local chosen = skills[selectedSkill + 1]
+	local descriptionY = if narrowWidth then 348 + math.ceil(#skills / 2) * 114 else 280
+	local descriptionHeight = if narrowWidth then 98 else 48
 	local descBox = frame(parent, {
-		Position = UDim2.fromOffset(0, 280),
-		Size = UDim2.fromOffset(630, 48),
+		Position = UDim2.fromOffset(0, descriptionY),
+		Size = UDim2.fromOffset(narrowWidth or 630, descriptionHeight),
 		BackgroundColor3 = C.Tan,
 	})
 	corner(descBox, 6)
@@ -1944,6 +2023,7 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 		FontFace = SANS,
 		TextSize = 15,
 	})
+	return descriptionY + descriptionHeight
 end
 
 local RESET_CONFIRM_SECONDS = 4
@@ -2039,11 +2119,13 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 end
 
 local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
+	local compact = Narrow.width > 0
 	for index, slot in HeroRoster.GearSlots do
 		local level = (state.gear :: any)[slot.id] :: number
 		local cost = HeroRoster.getGearCost(level)
-		local y = 8 + (index - 1) * 54
+		local y = 8 + (index - 1) * (if compact then 100 else 54)
 		local seal = frame(content, {
+			Visible = not compact,
 			Position = UDim2.fromOffset(12, y + 4),
 			Size = UDim2.fromOffset(40, 40),
 			BackgroundColor3 = C.Lacquer,
@@ -2080,7 +2162,7 @@ local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemote
 			"Armory",
 			C.Rosewood,
 			UDim2.fromOffset(62, touch(38)),
-			UDim2.fromOffset(204, y + 24 - touch(38) / 2),
+			UDim2.fromOffset(204, if compact then y + 52 else y + 24 - touch(38) / 2),
 			function()
 				GearPanel.open(hero.id, slot.id)
 			end
@@ -2091,7 +2173,7 @@ local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemote
 			if cost then `Upgrade {formatNumber(cost)}` else "MAX",
 			if cost then C.JadeButton else C.LacquerSoft,
 			UDim2.fromOffset(130, touch(38)),
-			UDim2.fromOffset(272, y + 24 - touch(38) / 2),
+			UDim2.fromOffset(272, if compact then y + 52 else y + 24 - touch(38) / 2),
 			function()
 				send(Actions.Gear, hero.id, slot.id)
 			end
@@ -2390,10 +2472,16 @@ local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemote
 		TS.Caption
 end
 
-local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineupRemotes.HeroView?)
+local function renderAscendPanel(
+	parent: Instance,
+	hero: Hero,
+	state: HeroLineupRemotes.HeroView?,
+	narrowWidth: number?,
+	narrowY: number
+)
 	local ascend = frame(parent, {
-		Position = UDim2.fromOffset(432, 336),
-		Size = UDim2.fromOffset(198, 208),
+		Position = UDim2.fromOffset(if narrowWidth then 0 else 432, if narrowWidth then narrowY else 336),
+		Size = UDim2.fromOffset(narrowWidth or 198, 208),
 		BackgroundColor3 = C.Lacquer,
 	})
 	corner(ascend, 6)
@@ -2474,7 +2562,7 @@ local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineup
 		-- can never land on Recruit.
 		local phone = Viewport.isPhone()
 		if phone then
-			ascend.Size = UDim2.fromOffset(198, 232)
+			ascend.Size = UDim2.fromOffset(narrowWidth or 198, 232)
 		end
 		local unlockSize = if phone then UDim2.new(1, -28, 0, Viewport.TOUCH_MIN) else UDim2.new(1, -28, 0, 30)
 		button(ascend, "UNLOCK", C.JadeButton, unlockSize, UDim2.fromOffset(14, if phone then 126 else 128), function()
@@ -2494,6 +2582,50 @@ local function renderAscendPanel(parent: Instance, hero: Hero, state: HeroLineup
 	end
 end
 
+-- The desktop tabs compose small columns. On narrow phones the same controls
+-- become a reading-order stack with their existing callbacks and tap heights.
+function Narrow.stackDetail(content: Frame, width: number): number
+	local rows: { GuiObject } = {}
+	for _, child in content:GetChildren() do
+		if child:IsA("GuiObject") and child.Visible then
+			table.insert(rows, child)
+		end
+	end
+	table.sort(rows, function(a, b)
+		if a.Position.Y.Offset == b.Position.Y.Offset then
+			return a.Position.X.Offset < b.Position.X.Offset
+		end
+		return a.Position.Y.Offset < b.Position.Y.Offset
+	end)
+	local y = 10
+	for _, child in rows do
+		local height = math.max(child.Size.Y.Offset, 3)
+		local rowWidth = if child:IsA("Frame") and child.Size.X.Scale == 0
+			then math.min(width - 20, child.Size.X.Offset)
+			else width - 20
+		if child:IsA("TextLabel") or child:IsA("TextButton") then
+			local text = child :: TextLabel
+			text.TextWrapped = true
+			text.TextTruncate = Enum.TextTruncate.None
+			local columns = math.max(1, math.floor((width - 32) / (text.TextSize * 0.64)))
+			local lines = 0
+			for line in text.Text:gmatch("[^\n]+") do
+				lines += math.max(1, math.ceil((utf8.len(line) or #line) / columns))
+			end
+			height = math.max(height, lines * (text.TextSize + 5) + 6)
+			if child:IsA("TextButton") then
+				height = math.max(height, Viewport.TOUCH_MIN)
+			end
+		end
+		child.AnchorPoint = Vector2.zero
+		child.Position = UDim2.fromOffset(10, y)
+		child.Size = UDim2.fromOffset(rowWidth, height)
+		y += height + 6
+	end
+	content.Size = UDim2.fromOffset(width, y + 4)
+	return y + 4
+end
+
 local function renderDetail()
 	clear(detailView)
 	local heroId = selectedHeroId
@@ -2504,19 +2636,20 @@ local function renderDetail()
 	local state = getHeroState(hero.id)
 	local shown = AwakenUI.displayHero(hero)
 	local rarity = HeroRoster.Rarities[shown.rarity]
-	buildStage(detailView, shown, state ~= nil, if state then state.stars else 0)
+	local narrowWidth = if Narrow.width > 0 then Narrow.width - 16 else nil
+	buildStage(detailView, shown, state ~= nil, if state then state.stars else 0, narrowWidth)
 
 	local info = frame(detailView, {
 		Name = "Info",
 		Position = UDim2.fromOffset(356, 12),
-		Size = UDim2.fromOffset(630, 544),
+		Size = UDim2.fromOffset(narrowWidth or 630, 544),
 		BackgroundTransparency = 1,
 	})
 	label(info, shown.name, {
-		Size = UDim2.fromOffset(400, 36),
+		Size = UDim2.fromOffset(narrowWidth or 400, if narrowWidth then 64 else 36),
 		FontFace = SERIF_BOLD,
 		TextSize = 30,
-		TextWrapped = false,
+		TextWrapped = narrowWidth ~= nil,
 	})
 	local nameWidth = math.min(380, #shown.name * 15 + 10)
 	local badgeLabel = if AwakenUI.isAwakened(hero.id)
@@ -2525,13 +2658,15 @@ local function renderDetail()
 		then `{shown.stars}★ {shown.tier}`
 		else rarity.label
 	local badge = pill(info, badgeLabel, rarity.color, 92, 26)
-	badge.Position = UDim2.fromOffset(nameWidth, 6)
+	badge.Position = UDim2.fromOffset(if narrowWidth then 0 else nameWidth, if narrowWidth then 68 else 6)
 	stroke(badge, C.Gold, 1, 0.3)
-	local rolePill = pill(info, shown.roles, C.Lacquer, 190, 24)
-	rolePill.Position = UDim2.fromOffset(0, 42)
+	local rolePill =
+		pill(info, shown.roles, C.Lacquer, if narrowWidth then math.min(190, narrowWidth - 106) else 190, 24)
+	rolePill.Position = UDim2.fromOffset(0, if narrowWidth then 100 else 42)
 	local style = HeroRoster.Styles[shown.style]
 	local stylePill = pill(info, style.name, C.LacquerSoft, 100, 24)
-	stylePill.Position = UDim2.fromOffset(198, 42)
+	stylePill.Position =
+		UDim2.fromOffset(if narrowWidth then math.min(198, narrowWidth - 100) else 198, if narrowWidth then 100 else 42)
 
 	local level = if state then fightLevel(state) else 0
 	local stats = HeroRoster.computeStats(
@@ -2549,8 +2684,8 @@ local function renderDetail()
 			then `Lv. {level} / {cap}     CP {formatNumber(HeroRoster.computeCP(stats))}     Shards {shards}`
 			else `Locked     Base CP {formatNumber(HeroRoster.computeCP(stats))}     Shards {shards} / {rarity.unlockShards}`,
 		{
-			Position = UDim2.fromOffset(0, 72),
-			Size = UDim2.fromOffset(470, 28),
+			Position = UDim2.fromOffset(0, if narrowWidth then 126 else 72),
+			Size = UDim2.fromOffset(narrowWidth or 470, if narrowWidth then 38 else 28),
 			FontFace = NUMBERS,
 			TextSize = TS.Body,
 		}
@@ -2561,8 +2696,8 @@ local function renderDetail()
 			info,
 			if inTeam then "Remove from team" else "Deploy",
 			if inTeam then C.Crimson else C.JadeButton,
-			UDim2.fromOffset(150, touch(32)),
-			UDim2.fromOffset(480, 82 - touch(32) / 2),
+			UDim2.fromOffset(narrowWidth or 150, touch(32)),
+			UDim2.fromOffset(if narrowWidth then 0 else 480, if narrowWidth then 168 else 82 - touch(32) / 2),
 			function()
 				if inTeam then
 					local slot = table.find(getActiveTeam(), hero.id)
@@ -2577,18 +2712,24 @@ local function renderDetail()
 	end
 
 	for index, stat in HeroRoster.STAT_ORDER do
-		statBox(info, stat, stats[stat], (index - 1) * 161)
+		local statWidth = if narrowWidth then math.floor((narrowWidth - 8) / 2) else 146
+		local x = if narrowWidth then ((index - 1) % 2) * (statWidth + 8) else (index - 1) * 161
+		local y = if narrowWidth then 218 + ((index - 1) // 2) * 64 else 108
+		statBox(info, stat, stats[stat], x, y, statWidth)
 	end
-	skillMedallions(info, shown, level)
+	local skillsBottom = skillMedallions(info, shown, level, narrowWidth)
+	local tabsY = if narrowWidth then skillsBottom + 8 else 336
+	local tabsHeight = if narrowWidth and state then 2 * touch(30) + 6 else touch(30)
+	local contentY = tabsY + (if narrowWidth and not state then 0 else tabsHeight + 6)
 
 	local tabs = frame(info, {
-		Position = UDim2.fromOffset(0, 336),
-		Size = UDim2.fromOffset(420, touch(30)),
+		Position = UDim2.fromOffset(0, tabsY),
+		Size = UDim2.fromOffset(narrowWidth or 420, tabsHeight),
 		BackgroundTransparency = 1,
 	})
 	local content = frame(info, {
-		Position = UDim2.fromOffset(0, 342 + touch(30)),
-		Size = UDim2.fromOffset(420, 172),
+		Position = UDim2.fromOffset(0, contentY),
+		Size = UDim2.fromOffset(narrowWidth or 420, 172),
 		BackgroundColor3 = C.Tan,
 	})
 	corner(content, 6)
@@ -2596,11 +2737,15 @@ local function renderDetail()
 	if state then
 		for index, tabName in DETAIL_TABS do
 			local active = detailTab == tabName
-			local tab = plaqueTab(tabs, tabName, active, UDim2.fromOffset(80, touch(30)), function()
+			local tabWidth = if narrowWidth then math.floor((narrowWidth - 12) / 3) else 80
+			local tab = plaqueTab(tabs, tabName, active, UDim2.fromOffset(tabWidth, touch(30)), function()
 				detailTab = tabName
 				render()
 			end)
-			tab.Position = UDim2.fromOffset((index - 1) * 85, 0)
+			tab.Position = UDim2.fromOffset(
+				if narrowWidth then ((index - 1) % 3) * (tabWidth + 6) else (index - 1) * 85,
+				if narrowWidth then ((index - 1) // 3) * (touch(30) + 6) else 0
+			)
 		end
 		if detailTab == "Gear" then
 			renderGearTab(content, hero, state)
@@ -2624,7 +2769,12 @@ local function renderDetail()
 			}
 		)
 	end
-	renderAscendPanel(info, hero, state)
+	local ascendY = if narrowWidth then contentY + Narrow.stackDetail(content, narrowWidth) + 8 else 336
+	renderAscendPanel(info, hero, state, narrowWidth, ascendY)
+	if narrowWidth then
+		Narrow.detailHeight = ascendY + (if state then 208 else 232)
+		info.Size = UDim2.fromOffset(narrowWidth, Narrow.detailHeight)
+	end
 end
 
 -- View 3: Archive --------------------------------------------------------------------------------
@@ -2650,7 +2800,7 @@ local archiveInner = frame(archiveFrame, {
 stroke(archiveInner, C.Gold, 1, 0.55)
 corner(archiveInner, 6)
 
-label(archiveInner, "Hero Archive", {
+Narrow.archiveTitle = label(archiveInner, "Hero Archive", {
 	Position = UDim2.fromOffset(14, 10),
 	Size = UDim2.fromOffset(210, 32),
 	FontFace = SERIF_BOLD,
@@ -2874,6 +3024,71 @@ local function renderBeast()
 	end
 end
 
+-- Two compact chips per row, then room for the wrapped collection and chest summary.
+function Narrow.archiveRewardBounds(): (number, number)
+	return 12 + math.ceil((#BondConfig.SeriesBonds + 1) / 2) * 43, 96
+end
+
+function Narrow.renderArchiveFooter(
+	owned: number,
+	roster: { Hero },
+	nextMilestone: typeof(HeroRoster.ArchiveMilestones[1])?
+)
+	for index = 1, #BondConfig.SeriesBonds + 1 do
+		local bond = BondConfig.SeriesBonds[index]
+		local series = if bond then bond.key else SeriesUI.legacy
+		local have, count = 0, 0
+		for _, hero in roster do
+			if SeriesUI.matches(hero, series) then
+				count += 1
+				if getHeroState(hero.id) then
+					have += 1
+				end
+			end
+		end
+		local chip = frame(archiveFooter, {
+			Position = if Narrow.width > 0
+				then UDim2.new(((index - 1) % 2) * 0.5, 0, 0, 6 + ((index - 1) // 2) * 43)
+				else UDim2.fromOffset(((index - 1) % 4) * 145, 6 + ((index - 1) // 4) * 43),
+			Size = if Narrow.width > 0 then UDim2.new(0.5, -6, 0, 38) else UDim2.fromOffset(138, 36),
+			BackgroundColor3 = C.RosterDark,
+		})
+		corner(chip, 4)
+		stroke(chip, if bond then bond.color else C.RosterBorder, 1.5, 0)
+		label(chip, `{SeriesUI.labels[series] or series}  {have}/{count}`, {
+			Position = UDim2.fromOffset(6, 0),
+			Size = UDim2.new(1, -12, 1, 0),
+			FontFace = NUMBERS,
+			TextSize = TS.Caption,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, "dark")
+	end
+	-- 英雄譜 Collection bonus, then the next chest.
+	local reward = CollectionConfig.describe(owned)
+		.. (
+			if nextMilestone
+				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
+				else " Every Archive chest claimed."
+		)
+	local compact = Narrow.width > 0
+	local phone = Viewport.isPhone()
+	local rewardTop, rewardHeight = Narrow.archiveRewardBounds()
+	label(archiveFooter, reward, {
+		Name = "ArchiveRewardSummary",
+		Position = if compact
+			then UDim2.fromOffset(0, rewardTop)
+			elseif phone then UDim2.fromOffset(0, 96)
+			else UDim2.fromOffset(594, 4),
+		Size = if compact
+			then UDim2.new(1, 0, 0, rewardHeight)
+			elseif phone then UDim2.new(1, 0, 0, 46)
+			else UDim2.new(1, -594, 1, -8),
+		TextWrapped = true,
+		TextSize = TS.Caption,
+	}, "dark")
+end
+
 local function renderArchive()
 	clear(archiveGrid)
 	clear(archiveFooter)
@@ -2968,47 +3183,7 @@ local function renderArchive()
 		end
 	end
 
-	for index = 1, #BondConfig.SeriesBonds + 1 do
-		local bond = BondConfig.SeriesBonds[index]
-		local series = if bond then bond.key else SeriesUI.legacy
-		local have, count = 0, 0
-		for _, hero in roster do
-			if SeriesUI.matches(hero, series) then
-				count += 1
-				if getHeroState(hero.id) then
-					have += 1
-				end
-			end
-		end
-		local chip = frame(archiveFooter, {
-			Position = UDim2.fromOffset(((index - 1) % 4) * 145, 6 + ((index - 1) // 4) * 43),
-			Size = UDim2.fromOffset(138, 36),
-			BackgroundColor3 = C.RosterDark,
-		})
-		corner(chip, 4)
-		stroke(chip, if bond then bond.color else C.RosterBorder, 1.5, 0)
-		label(chip, `{SeriesUI.labels[series] or series}  {have}/{count}`, {
-			Position = UDim2.fromOffset(6, 0),
-			Size = UDim2.new(1, -12, 1, 0),
-			FontFace = NUMBERS,
-			TextSize = TS.Caption,
-			TextWrapped = false,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, "dark")
-	end
-	-- 英雄譜 Collection bonus, then the next chest.
-	local reward = CollectionConfig.describe(owned)
-		.. (
-			if nextMilestone
-				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
-				else " Every Archive chest claimed."
-		)
-	local narrow = Viewport.isPhone()
-	label(archiveFooter, reward, {
-		Position = if narrow then UDim2.fromOffset(0, 96) else UDim2.fromOffset(594, 4),
-		Size = if narrow then UDim2.new(1, 0, 0, 46) else UDim2.new(1, -594, 1, -8),
-		TextSize = TS.Caption,
-	}, "dark")
+	Narrow.renderArchiveFooter(owned, roster, nextMilestone)
 end
 
 archiveSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -3029,17 +3204,149 @@ local TITLES = { lineup = "Heroines", detail = "Hero Detail", archive = "Archive
 -- Lineup: the formation board on top, the whole roster (two columns of cards, as tall as it needs) below it.
 -- Detail: the hero stage over the info page. Archive: one narrow page, five portraits to a row.
 -- Every static button is given its phone size here; the rebuilt ones use touch() where they are made.
-local PHONE_WIDTH = 648
 local SECTION_HEIGHT = 544
 local SECTION_GAP = 12
 local PHONE_TAB_LIFT = Viewport.TOUCH_MIN - 34
 
 local function archiveGridHeight(): number
-	local rows = math.ceil(archiveResultCount / ARCHIVE_COLUMNS)
+	local columns = if Narrow.width > 0
+		then math.max(1, math.floor((Narrow.width - 60 + ARCHIVE_GAP.X) / (ARCHIVE_CELL.X + ARCHIVE_GAP.X)))
+		else ARCHIVE_COLUMNS
+	local rows = math.ceil(archiveResultCount / columns)
 	return math.max(0, rows * (ARCHIVE_CELL.Y + ARCHIVE_GAP.Y) - ARCHIVE_GAP.Y)
 end
 
+-- Keep the wide layout as the baseline. Narrow uses the same controls and
+-- reflows every view into the PhoneSheet's outer scroll area.
+function Narrow.layout(width: number): Vector2
+	local inner = width - 16
+	local row = Viewport.TOUCH_MIN
+	local height = 0
+	Narrow.set(walletLabel, { Visible = false })
+	Narrow.set(backButton, { Size = UDim2.fromOffset(96, row), Position = UDim2.fromOffset(12, 4) })
+	Narrow.set(titleLabel, { Position = UDim2.fromOffset(110, 0), Size = UDim2.new(1, -164, 1, 0) })
+	Narrow.set(toast, { Size = UDim2.new(1, -16, 0, 62), TextWrapped = true })
+	if Narrow.bonds then
+		local rowsHeight = 0
+		for _, item in bondsList:GetChildren() do
+			if item:IsA("GuiObject") then
+				rowsHeight += item.Size.Y.Offset + 6
+			end
+		end
+		height = rowsHeight + 86
+		Narrow.set(bondsModal, {
+			AnchorPoint = Vector2.zero,
+			Position = UDim2.fromOffset(8, HEADER_HEIGHT),
+			Size = UDim2.fromOffset(inner, height - 8),
+		})
+		Narrow.set(Narrow.bondsHeading, {
+			Size = UDim2.new(1, -56, 1, 0),
+			TextWrapped = true,
+		})
+		Narrow.set(bondsClose, {
+			Size = UDim2.fromOffset(row, row),
+			Position = UDim2.new(1, -row - 2, 0, 1),
+		})
+		Narrow.set(bondsList, { Active = false, ScrollingEnabled = false, ScrollBarThickness = 0 })
+	elseif view == "detail" then
+		local stage = detailView:FindFirstChild("Stage") :: GuiObject?
+		local info = detailView:FindFirstChild("Info") :: GuiObject?
+		if stage and info then
+			stage.Position = UDim2.fromOffset(8, SECTION_GAP)
+			local infoTop = SECTION_GAP * 2 + stage.Size.Y.Offset
+			info.Position = UDim2.fromOffset(8, infoTop)
+			height = infoTop + Narrow.detailHeight + SECTION_GAP
+		end
+	elseif view == "archive" then
+		local gridTop = 172
+		local gridHeight = archiveGridHeight()
+		local beastTop = gridTop + gridHeight + 10
+		local meridianTop = beastTop + 154
+		local footerTop = meridianTop + 102
+		local rewardTop, rewardHeight = Narrow.archiveRewardBounds()
+		local footerHeight = rewardTop + rewardHeight + 8
+		local pageHeight = footerTop + footerHeight + 16
+		height = SECTION_GAP * 2 + pageHeight
+		Narrow.set(
+			archiveFrame,
+			{ Position = UDim2.fromOffset(8, SECTION_GAP), Size = UDim2.fromOffset(inner, pageHeight) }
+		)
+		Narrow.set(Narrow.archiveTitle, { Size = UDim2.new(1, -92, 0, 32) })
+		Narrow.set(archiveCounter, { Position = UDim2.new(1, -84, 0, 12) })
+		Narrow.set(archiveSearchBox, { Position = UDim2.fromOffset(14, 47), Size = UDim2.new(1, -28, 0, row) })
+		Narrow.set(archiveTrack, { Position = UDim2.fromOffset(14, 102), Size = UDim2.new(1, -28, 0, 14) })
+		Narrow.set(chestButton, { Position = UDim2.fromOffset(14, 124), Size = UDim2.new(1, -28, 0, row) })
+		Narrow.set(archiveGrid, {
+			Position = UDim2.fromOffset(14, gridTop),
+			Size = UDim2.new(1, -28, 0, gridHeight),
+			Active = false,
+			ScrollingEnabled = false,
+			ScrollBarThickness = 0,
+		})
+		Narrow.set(beastRow, { Position = UDim2.fromOffset(14, beastTop), Size = UDim2.new(1, -28, 0, 146) })
+		Narrow.set(beastLabel, { Size = UDim2.new(1, 0, 0, 52) })
+		Narrow.set(beastSwapButton, { Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 0, row) })
+		Narrow.set(beastFeedButton, { Position = UDim2.fromOffset(0, 102), Size = UDim2.new(1, 0, 0, row) })
+		Narrow.set(meridianRow, { Position = UDim2.fromOffset(14, meridianTop), Size = UDim2.new(1, -28, 0, 98) })
+		Narrow.set(meridianLabel, { Size = UDim2.new(1, 0, 0, 52) })
+		Narrow.set(meridianButton, { Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 0, row) })
+		Narrow.set(
+			archiveFooter,
+			{ Position = UDim2.fromOffset(14, footerTop), Size = UDim2.new(1, -28, 0, footerHeight) }
+		)
+	else
+		local boardHeight = 602
+		local boardTop = SECTION_GAP + PHONE_TAB_LIFT
+		local rosterTop = boardTop + boardHeight + SECTION_GAP
+		local filterColumns = math.max(1, math.floor((inner - 14) / 92))
+		local filtersHeight = math.ceil((#BondConfig.SeriesBonds + 2) / filterColumns) * (row + 6) - 6
+		local flowTop = 118 + filtersHeight
+		local flowHeight = rosterFlowHeight()
+		local rosterHeight = flowTop + flowHeight + 10
+		height = rosterTop + rosterHeight + SECTION_GAP
+		Narrow.set(leftPanel, { Position = UDim2.fromOffset(8, boardTop), Size = UDim2.fromOffset(inner, boardHeight) })
+		Narrow.set(teamTabs, { Position = UDim2.fromOffset(0, -PHONE_TAB_LIFT), Size = UDim2.new(1, 0, 0, row) })
+		Narrow.set(map, { Size = UDim2.new(1, 0, 0, MAP_SIZE.Y) })
+		for _, holder in slotHolders do
+			Narrow.set(holder, { Size = UDim2.fromOffset(math.min(112, math.floor(inner * 0.30)), 124) })
+		end
+		Narrow.set(cpRow, { Size = UDim2.new(1, 0, 0, 52 + row) })
+		Narrow.set(cpBox, { Size = UDim2.new(1, 0, 0, 46) })
+		for index, control in Narrow.controls do
+			Narrow.set(control, {
+				Position = UDim2.new((index - 1) / 3, 0, 0, 52),
+				Size = UDim2.new(1 / 3, -4, 0, row),
+			})
+		end
+		Narrow.set(bondsBox, { Position = UDim2.fromOffset(0, 444), Size = UDim2.new(1, 0, 0, 152) })
+		Narrow.set(Narrow.bondTitle, { Size = UDim2.new(1, -118, 0, row) })
+		Narrow.set(Narrow.bondRule, { Position = UDim2.fromOffset(10, 48) })
+		Narrow.set(bondPills, { Position = UDim2.fromOffset(10, 54), Size = UDim2.new(1, -20, 0, 94) })
+		Narrow.set(Narrow.bondGrid, { CellSize = UDim2.new(1, 0, 0, row), FillDirectionMaxCells = 1 })
+		Narrow.set(
+			rightPanel,
+			{ Position = UDim2.fromOffset(8, rosterTop), Size = UDim2.fromOffset(inner, rosterHeight) }
+		)
+		Narrow.set(searchStrip, { Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -120, 0, row) })
+		Narrow.set(ownedPill, { Position = UDim2.new(1, -106, 0, 8), Size = UDim2.fromOffset(96, row) })
+		Narrow.set(archiveButton, { Position = UDim2.fromOffset(10, 58), Size = UDim2.new(0.5, -13, 0, row) })
+		Narrow.set(recruitButton, { Position = UDim2.new(0.5, 3, 0, 58), Size = UDim2.new(0.5, -13, 0, row) })
+		Narrow.set(seriesGrid, { CellSize = UDim2.fromOffset(86, row), FillDirectionMaxCells = filterColumns })
+		Narrow.set(seriesFilters, { Position = UDim2.fromOffset(10, 110), Size = UDim2.new(1, -20, 0, filtersHeight) })
+		Narrow.set(Narrow.rosterGrid, {
+			CellSize = UDim2.fromOffset(math.min(CARD_SIZE.X, math.floor((inner - 16 - CARD_GAP.X) / 2)), CARD_SIZE.Y),
+		})
+		Narrow.set(rosterFlow, { Position = UDim2.fromOffset(8, flowTop), Size = UDim2.new(1, -16, 0, flowHeight) })
+	end
+	local size = Vector2.new(width, HEADER_HEIGHT + height)
+	panel.Size = UDim2.fromOffset(size.X, size.Y)
+	return size
+end
+
 local function layoutPanel(): Vector2
+	if Narrow.width > 0 then
+		return Narrow.layout(Narrow.width)
+	end
 	local stacked = Viewport.isPhone()
 	local size = PANEL_SIZE
 	local second = SECTION_GAP * 2 + SECTION_HEIGHT
@@ -3163,13 +3470,28 @@ render = function()
 	if not isOpen then
 		return
 	end
+	local width = Narrow.room() or 0
+	if width == 0 and Narrow.width > 0 then
+		Narrow.restore()
+		if Narrow.bonds then
+			Narrow.bonds = false
+			bondsOverlay.Visible = false
+		end
+	elseif width > 0 and Narrow.width == 0 and bondsOverlay.Visible then
+		bondsOverlay.Visible = false
+	end
+	Narrow.width = width
 	titleLabel.Text = TITLES[view] or TITLES.lineup
 	backButton.Visible = view ~= "lineup"
-	lineupView.Visible = view == "lineup"
-	detailView.Visible = view == "detail"
-	archiveView.Visible = view == "archive"
+	lineupView.Visible = view == "lineup" and not Narrow.bonds
+	detailView.Visible = view == "detail" and not Narrow.bonds
+	archiveView.Visible = view == "archive" and not Narrow.bonds
 	walletLabel.Text = walletText()
-	if view == "detail" then
+	if Narrow.bonds then
+		renderBondsPopup()
+		resizePanel()
+		return
+	elseif view == "detail" then
 		renderDetail()
 	elseif view == "archive" then
 		renderArchive()
@@ -3204,6 +3526,7 @@ setOpen = function(open: boolean)
 		render()
 	else
 		bondsOverlay.Visible = false
+		Narrow.bonds = false
 	end
 end
 
@@ -3211,6 +3534,12 @@ local camera = Workspace.CurrentCamera
 if camera then
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 end
+
+Viewport.onChanged(function()
+	if isOpen and (Narrow.room() or 0) ~= Narrow.width then
+		render()
+	end
+end)
 
 local function onSync(nextSnapshot: Snapshot, notice: Notice?)
 	snapshot = nextSnapshot

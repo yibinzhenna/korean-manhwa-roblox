@@ -71,6 +71,8 @@ local SANS_BOLD = UITheme.Faces.Button
 
 local PANEL_SIZE = Vector2.new(600, 640)
 local MODE_WIDTH = 84
+local NARROW_CARD_HEIGHT = 158
+local NARROW_ACTION_Y = 132
 -- The stage is fought in the arena: the fight must start within START_TIMEOUT of the challenge, and its
 -- result must arrive within FIGHT_TIMEOUT of that (15 rounds at 1x speed run a little over a minute).
 local START_TIMEOUT = 10
@@ -91,6 +93,7 @@ local selectedWorld = 1
 local selectedDifficulty: ReplayDifficulty? = nil
 local needsTowerProgressFocus = true
 local userPickedCampaign = false
+local narrowStoryline = false
 
 -- Helpers ----------------------------------------------------------------------------------------
 
@@ -278,7 +281,7 @@ InfoTip.attachBeside(closeButton, "Storyline")
 MurimFrame.plaque(actTitle)
 actTitle.TextXAlignment = Enum.TextXAlignment.Center
 actTitle.TextSize = 22
-new("Frame", {
+local headerRule = new("Frame", {
 	Size = UDim2.new(1, -44, 0, 1),
 	Position = UDim2.fromOffset(22, 96),
 	BackgroundColor3 = C.Gold,
@@ -294,7 +297,6 @@ local campaignBar = new("Frame", {
 	Position = UDim2.fromOffset(22, 102),
 	BackgroundTransparency = 1,
 }, body)
-Viewport.touchRow(campaignBar, 32)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
 	Padding = UDim.new(0, 8),
@@ -344,7 +346,6 @@ local tabBar = new("ScrollingFrame", {
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.X,
 }, body)
-Viewport.touchRow(tabBar, 32)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
 	Padding = UDim.new(0, 8),
@@ -363,7 +364,6 @@ local modeButton: TextButton = new("TextButton", {
 	TextSize = 15,
 	Text = "Normal",
 }, body)
-Viewport.touchRow(modeButton, 32)
 MurimFrame.button(modeButton, { textStroke = false })
 modeButton.Activated:Connect(function()
 	if not busy then
@@ -388,7 +388,13 @@ for _, act in StorylineConfig.Acts do
 end
 -- Tabs are widened so a whole number of them fills the row: no tab is cut in half at the Mode button.
 local TAB_GAP = 8
+local WORLD_TAB_WIDTH = 84
 local tabPitch = 84 + TAB_GAP
+local tabLead = 2
+local function revealSelectedAct()
+	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - tabLead) * tabPitch, 0)
+end
+
 local function fitTabs()
 	-- AbsoluteSize is in screen pixels; tab sizes are in the panel's own, scaled, pixels.
 	local width = math.floor(tabBar.AbsoluteSize.X / math.max(panelScale.Scale, 0.01))
@@ -398,10 +404,12 @@ local function fitTabs()
 	local shown = math.max(1, (width + TAB_GAP) // (84 + TAB_GAP))
 	local tabWidth = (width - (shown - 1) * TAB_GAP) // shown
 	tabPitch = tabWidth + TAB_GAP
+	-- Keep the prior act in view only when the strip can also show the current one.
+	tabLead = if shown == 1 then 1 else 2
 	for _, tab in tabs do
 		tab.Size = UDim2.new(0, tabWidth, 1, 0)
 	end
-	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * tabPitch, 0)
+	revealSelectedAct()
 end
 tabBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTabs)
 fitTabs()
@@ -448,6 +456,7 @@ local notice = text(body, {
 type StageRow = {
 	frame: Frame,
 	button: TextButton,
+	title: TextLabel,
 	status: TextLabel,
 	power: TextLabel,
 	normalPower: string,
@@ -494,7 +503,7 @@ for _, episode in StorylineConfig.Episodes do
 		}, list)
 		MurimFrame.carve(row)
 		MurimFrame.waxSeal(row, tostring(StorylineConfig.stageNumberInAct(index)), 44, UDim2.fromOffset(12, 14))
-		text(row, {
+		local title = text(row, {
 			Size = UDim2.new(1, -200, 0, 24),
 			Position = UDim2.fromOffset(68, 6),
 			Text = stage.name,
@@ -534,6 +543,7 @@ for _, episode in StorylineConfig.Episodes do
 		rows[index] = {
 			frame = row,
 			button = button,
+			title = title,
 			status = status,
 			power = power,
 			normalPower = normalPower,
@@ -545,9 +555,11 @@ end
 type TowerStageRow = {
 	frame: Frame,
 	button: TextButton,
+	title: TextLabel,
 	status: TextLabel,
 	power: TextLabel,
 	best: TextLabel,
+	rule: TextLabel?,
 	stage: TowerStage,
 }
 local towerRows: { [string]: TowerStageRow } = {}
@@ -577,12 +589,38 @@ local worldBar = new("ScrollingFrame", {
 	AutomaticCanvasSize = Enum.AutomaticSize.X,
 	Visible = false,
 }, body)
-Viewport.touchRow(worldBar, 32)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 8),
+	Padding = UDim.new(0, TAB_GAP),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, worldBar)
+
+local lastWorldInView, lastWorldStripWidth = 0, 0
+local function revealSelectedWorld()
+	if not narrowStoryline then
+		lastWorldStripWidth = 0
+		return
+	end
+	if not worldBar.Visible then
+		return
+	end
+	local width = worldBar.AbsoluteSize.X
+	if width <= 0 or (lastWorldInView == selectedWorld and lastWorldStripWidth == width) then
+		return
+	end
+	lastWorldInView, lastWorldStripWidth = selectedWorld, width
+	local pitch = WORLD_TAB_WIDTH + TAB_GAP
+	local first = (selectedWorld - 1) * pitch
+	local current = worldBar.CanvasPosition.X
+	local target = math.clamp(current, math.min(first, first + WORLD_TAB_WIDTH - width), first)
+	local maxScroll = math.max(0, #TowerCampaignConfig.Worlds * pitch - TAB_GAP - width)
+	worldBar.CanvasPosition = Vector2.new(math.clamp(target, 0, maxScroll), 0)
+end
+worldBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(revealSelectedWorld)
+worldBar:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function()
+	lastWorldStripWidth = 0
+	revealSelectedWorld()
+end)
 
 local worldHeader: WebtoonPanel.CaptionBox
 local towerStarObjectives: TextLabel
@@ -593,7 +631,7 @@ do
 	for _, world in TowerCampaignConfig.Worlds do
 		local tab: TextButton = new("TextButton", {
 			Name = world.id,
-			Size = UDim2.new(0, 84, 1, 0),
+			Size = UDim2.new(0, WORLD_TAB_WIDTH, 1, 0),
 			LayoutOrder = world.order,
 			BackgroundColor3 = WT.Colors.PanelDarkElevated,
 			FontFace = WT.Faces.Action,
@@ -694,7 +732,7 @@ do
 				TextXAlignment = Enum.TextXAlignment.Center,
 			}, badge)
 
-			text(card, {
+			local title = text(card, {
 				Size = UDim2.new(1, -196, 0, 24),
 				Position = UDim2.fromOffset(66, 8),
 				Text = `Act {stage.actNumber} · {stage.name}`,
@@ -747,17 +785,17 @@ do
 			towerRows[stage.id] = {
 				frame = card,
 				button = button,
+				title = title,
 				status = status,
 				power = power,
 				best = best,
 				stage = stage,
 			}
-
 			local rule = TowerCampaignConfig.ruleForStage(stage)
 			if rule then
 				local baseHeight = card.Size.Y.Offset
 				card.Size += UDim2.fromOffset(0, TOWER_RULE_HEIGHT)
-				text(card, {
+				towerRows[stage.id].rule = text(card, {
 					Name = "WorldRule",
 					Size = UDim2.new(1, -24, 0, TOWER_RULE_HEIGHT - 8),
 					Position = UDim2.fromOffset(12, baseHeight),
@@ -772,6 +810,109 @@ do
 			end
 		end
 	end
+end
+
+local function layoutStageCard(row: StageRow | TowerStageRow, phone: boolean, narrow: boolean, tower: boolean)
+	local buttonHeight = if phone then Viewport.TOUCH_MIN elseif tower then 38 else 36
+	row.button.Size = UDim2.fromOffset(108, buttonHeight)
+	if narrow then
+		row.title.Size = UDim2.new(1, -80, 0, 36)
+		row.title.TextWrapped = true
+		row.power.Position = UDim2.fromOffset(12, 47)
+		row.power.Size = UDim2.new(1, -24, 0, 32)
+		row.power.TextWrapped = true
+		row.status.Position = UDim2.fromOffset(12, 79)
+		row.status.Size = UDim2.new(1, -24, 0, 28)
+		row.status.TextWrapped = true
+		row.button.Position = UDim2.new(1, -120, 0, NARROW_ACTION_Y)
+	else
+		local inset = if tower then 66 else 68
+		local textWidth = if tower then -196 else -200
+		row.title.Size = UDim2.new(1, textWidth, 0, 24)
+		row.title.TextWrapped = false
+		row.power.Position = UDim2.fromOffset(inset, if tower then 33 else 30)
+		row.power.Size = UDim2.new(1, textWidth, 0, 18)
+		row.power.TextWrapped = false
+		row.status.Position = UDim2.fromOffset(inset, if tower then 53 else 49)
+		row.status.Size = UDim2.new(1, textWidth, 0, if tower then 18 else 16)
+		row.status.TextWrapped = false
+		row.button.Position = if tower
+			then UDim2.new(1, -120, 0, if (row :: TowerStageRow).best.Visible then 31 else 39)
+			else UDim2.new(1, -120, 0.5, 0)
+	end
+end
+
+local layoutPhone: boolean? = nil
+local function measureStoryline(room: Vector2): Vector2
+	local phone = Viewport.isPhone()
+	local width = if phone then math.min(room.X, PANEL_SIZE.X) else PANEL_SIZE.X
+	local narrow = phone and width < PANEL_SIZE.X
+	local height = if narrow then math.clamp(room.Y, 412, PANEL_SIZE.Y) else PANEL_SIZE.Y
+	panel.Size = UDim2.fromOffset(width, height)
+	if narrow == narrowStoryline and phone == layoutPhone then
+		return Vector2.new(width, height)
+	end
+	narrowStoryline = narrow
+	layoutPhone = phone
+
+	local horizontalInset = if narrow then 12 else 22
+	local scrollInset = if narrow then 12 else 18
+	local tabHeight = if phone then Viewport.TOUCH_MIN else 32
+	local campaignTop = if narrow then 108 else 102
+	local tabsTop = if narrow then 160 else 140
+	local listTop = if narrow then 212 else 182
+	local listBottom = if narrow then 64 else 48
+	body.Position = if narrow then UDim2.fromOffset(12, 12) else UDim2.fromOffset(30, 20)
+	body.Size = if narrow then UDim2.new(1, -24, 1, -24) else UDim2.new(1, -60, 1, -40)
+	seal.Visible = not narrow
+	actTitle.Position = if narrow then UDim2.fromOffset(12, 12) else UDim2.fromOffset(92, 24)
+	actTitle.Size = if narrow then UDim2.new(1, -112, 0, 42) else UDim2.fromOffset(360, 32)
+	actTitle.TextSize = if narrow then 18 else 22
+	actTitle.TextWrapped = narrow
+	progressLabel.Position = if narrow then UDim2.fromOffset(12, 58) else UDim2.fromOffset(92, 60)
+	progressLabel.Size = if narrow then UDim2.new(1, -24, 0, 40) else UDim2.fromOffset(380, 20)
+	progressLabel.TextWrapped = narrow
+	headerRule.Position = UDim2.fromOffset(horizontalInset, if narrow then 102 else 96)
+	headerRule.Size = UDim2.new(1, -2 * horizontalInset, 0, 1)
+	campaignBar.Position = UDim2.fromOffset(horizontalInset, campaignTop)
+	campaignBar.Size = UDim2.new(1, -2 * horizontalInset, 0, tabHeight)
+	for _, strip in { tabBar, worldBar } do
+		local reserved = if strip == tabBar then MODE_WIDTH + Viewport.GAP_MIN else 0
+		strip.Position = UDim2.fromOffset(horizontalInset, tabsTop)
+		strip.Size = UDim2.new(1, -2 * horizontalInset - reserved, 0, tabHeight)
+		strip.ScrollBarThickness = if narrow then 3 else 0
+	end
+	modeButton.Position = UDim2.new(1, -horizontalInset, 0, tabsTop)
+	modeButton.Size = UDim2.fromOffset(MODE_WIDTH, tabHeight)
+	for _, scroll in { list, towerList } do
+		scroll.Position = UDim2.fromOffset(scrollInset, listTop)
+		scroll.Size = UDim2.new(1, -2 * scrollInset, 1, -listTop - listBottom)
+	end
+	notice.Position = UDim2.new(0, horizontalInset, 1, if narrow then -56 else -36)
+	notice.Size = UDim2.new(1, -2 * horizontalInset, 0, if narrow then 44 else 24)
+	notice.TextWrapped = narrow
+	worldHeader.root.Size = UDim2.new(1, 0, 0, if narrow then 0 else 82)
+	worldHeader.root.AutomaticSize = if narrow then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
+	towerStarObjectives.Size = UDim2.new(1, 0, 0, if narrow then 54 else 36)
+
+	for _, row in rows do
+		row.frame.Size = UDim2.new(1, 0, 0, if narrow then NARROW_CARD_HEIGHT else 72)
+		layoutStageCard(row, phone, narrow, false)
+	end
+	for _, row in towerRows do
+		local base = if narrow then NARROW_CARD_HEIGHT else 78
+		local ruleHeight = if narrow then 96 else TOWER_RULE_HEIGHT
+		row.frame.Size = UDim2.new(1, 0, 0, base + (if row.rule then ruleHeight else 0))
+		layoutStageCard(row, phone, narrow, true)
+		row.best.Position = if narrow then UDim2.fromOffset(12, 123) else UDim2.new(1, -120, 0, 55)
+		row.best.Size = if narrow then UDim2.new(1, -144, 0, 18) else UDim2.fromOffset(108, 18)
+		row.best.TextXAlignment = if narrow then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+		if row.rule then
+			row.rule.Position = UDim2.fromOffset(12, base)
+			row.rule.Size = UDim2.new(1, -24, 0, ruleHeight - 8)
+		end
+	end
+	return Vector2.new(width, height)
 end
 
 -- Rendering --------------------------------------------------------------------------------------
@@ -848,11 +989,11 @@ local function renderTower(s: Snapshot?)
 				else TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)
 			row.best.Text = `Best {best}/3 stars`
 			row.best.Visible = true
-			row.button.Position = UDim2.new(1, -120, 0, 31)
 		else
 			row.best.Visible = false
-			row.button.Position = UDim2.new(1, -120, 0.5, 0)
 		end
+		local buttonY = if narrowStoryline then NARROW_ACTION_Y elseif row.best.Visible then 31 else 39
+		row.button.Position = UDim2.new(1, -120, 0, buttonY)
 		row.button.Text = if isCleared then "Replay" elseif stageOpen then "Challenge" else "Locked"
 		row.button.BackgroundColor3 = if isCleared
 			then WT.Colors.PanelDarkElevated
@@ -898,6 +1039,7 @@ render = function()
 				else WT.Colors.PanelDarkElevated
 		end
 		renderTower(s)
+		revealSelectedWorld()
 		return
 	end
 	local highest = if s then s.highestStage else 0
@@ -930,8 +1072,7 @@ render = function()
 		tab.BackgroundColor3 = if selected then C.Lacquer else C.ParchmentDeep
 		tab.TextColor3 = if selected then C.GoldPale elseif open then C.Ink else C.InkSoft
 	end
-	-- Keep the selected tab in view, with the one before it showing.
-	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * tabPitch, 0)
+	revealSelectedAct()
 	for header, actNumber in episodeHeaders do
 		header.Visible = actNumber == selectedAct
 	end
@@ -1284,9 +1425,11 @@ Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 render()
 gui.Parent = playerGui
+measureStoryline(if Viewport.isPhone() then PhoneSheet.room() else Viewport.safeSize())
 PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
+	measure = measureStoryline,
 	scale = panelScale,
 	title = "Storyline",
 	hide = closeButton,

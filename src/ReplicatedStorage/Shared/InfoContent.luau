@@ -527,8 +527,8 @@ end)
 
 define("Tower", function(): Entry
 	return {
-		title = "Tower of Ten Thousand Swords",
-		what = "A weekly climb: beat one floor of swordsmen at a time and see how high you get.",
+		title = "Weekly Climb",
+		what = "See how high your squad can climb before the weekly reset.",
 		how = {
 			`There are {num(TowerConfig.FLOOR_COUNT)} floors. You always fight the floor above your highest one.`,
 			`A win pays that floor once, such as {TowerConfig.formatReward(TowerConfig.floorReward(1))} for Floor 1.`,

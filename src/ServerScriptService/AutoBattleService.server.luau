@@ -190,7 +190,7 @@ local function sanitizeLineup(value: unknown): { UnitTemplate }?
 	return if #lineup > 0 then lineup else nil
 end
 
-local function readLineup(player: Player): { UnitTemplate }
+local function readLineup(player: Player): ({ UnitTemplate }, boolean)
 	local module = ServerScriptService:FindFirstChild("HeroLineupService")
 	if module and module:IsA("ModuleScript") then
 		local ok, result = pcall(function(): unknown
@@ -202,7 +202,7 @@ local function readLineup(player: Player): { UnitTemplate }
 		end)
 		local lineup = if ok then sanitizeLineup(result) else nil
 		if lineup then
-			return lineup
+			return lineup, false
 		end
 	end
 
@@ -213,11 +213,11 @@ local function readLineup(player: Player): { UnitTemplate }
 		end)
 		local lineup = if ok then sanitizeLineup(decoded) else nil
 		if lineup then
-			return lineup
+			return lineup, false
 		end
 	end
 
-	return BattleConfig.StarterSquad
+	return BattleConfig.StarterSquad, true
 end
 
 local function readHeroLevels(player: Player): { [string]: number }
@@ -243,10 +243,11 @@ local function readHeroLevels(player: Player): { [string]: number }
 	return levels
 end
 
-local function buildAllies(player: Player, state: PlayerState): ({ Unit }, HeroPassives.PassiveState)
-	local allies = BattleConfig.buildSquad(readLineup(player), state.level)
+local function buildAllies(player: Player, state: PlayerState): ({ Unit }, HeroPassives.PassiveState, boolean)
+	local templates, usesBackup = readLineup(player)
+	local allies = BattleConfig.buildSquad(templates, state.level)
 	local pstate = HeroPassives.applyToSquad(allies, readHeroLevels(player), state.level)
-	return allies, pstate
+	return allies, pstate, usesBackup
 end
 
 local function teamPower(squad: { Unit }): number
@@ -257,7 +258,7 @@ local function teamPower(squad: { Unit }): number
 	return total
 end
 
-local function snapshot(unit: Unit): BattleRemotes.UnitSnapshot
+local function snapshot(unit: Unit, backupPresentation: boolean): BattleRemotes.UnitSnapshot
 	return {
 		uid = unit.uid,
 		name = unit.name,
@@ -268,6 +269,7 @@ local function snapshot(unit: Unit): BattleRemotes.UnitSnapshot
 		hp = unit.hp,
 		maxHp = unit.maxHp,
 		isBoss = unit.isBoss,
+		backupAlly = if backupPresentation and unit.side == "ally" then true else nil,
 		energy = BattleConfig.energyRatio(unit),
 		techniqueId = if unit.isBoss then unit.id else nil,
 		charging = if unit.charging > 0 then unit.charging else nil,
@@ -444,7 +446,7 @@ local function runBattle(
 	encounter: Encounter?
 ): (Result?, number, boolean?)
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
-	local allies, pstate = buildAllies(player, state)
+	local allies, pstate, usesBackup = buildAllies(player, state)
 	if encounter and encounter.boost then
 		BattleConfig.boostSquad(allies, encounter.boost)
 	end
@@ -473,10 +475,12 @@ local function runBattle(
 		elseif encounter then { gold = 0, xp = 0 }
 		else BattleConfig.idleWaveRewards(stage, wave)
 
+	-- Keep the idle squad's presentation for the life of this battle, including resends.
+	local backupPresentation = mode == "idle" and usesBackup
 	local function startPayload(includeIntro: boolean): BattleRemotes.StartPayload
 		local allySnaps, enemySnaps = {}, {}
 		for _, unit in battle.units do
-			table.insert(if unit.side == "ally" then allySnaps else enemySnaps, snapshot(unit))
+			table.insert(if unit.side == "ally" then allySnaps else enemySnaps, snapshot(unit, backupPresentation))
 		end
 		return {
 			id = id,

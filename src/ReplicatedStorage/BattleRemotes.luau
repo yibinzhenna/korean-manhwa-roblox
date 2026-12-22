@@ -50,6 +50,8 @@ export type UnitSnapshot = {
 	hp: number,
 	maxHp: number,
 	isBoss: boolean,
+	-- Presentation only: this idle ally uses the backup squad because no lineup was available at battle start.
+	backupAlly: boolean?,
 	-- Inner Energy meter, 0..1 of a cast; nil for units without a signature technique.
 	energy: number?,
 	-- Bosses: the Shared/Techniques.ByBoss id, and the turns left gathering force (nil when not charging).
