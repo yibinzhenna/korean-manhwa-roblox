@@ -294,10 +294,10 @@ local function updateStatus(step: Step)
 		local state = cultivation
 		if state and state.nextRealmQiRequired then
 			local qi = math.floor(state.qi)
-			status.Text = `Qi {qi} / {state.nextRealmQiRequired} · {state.nextRealmName or "Next realm"}`
+			status.Text = `Progress {qi} / {state.nextRealmQiRequired}`
 			primary.AutoButtonColor = qi >= state.nextRealmQiRequired
 		else
-			status.Text = "Building Qi…"
+			status.Text = "Meter filling…"
 		end
 	elseif step.kind == "goldGained" and lastGold then
 		status.Text = `Coins {lastGold}`
@@ -503,7 +503,7 @@ primary.Activated:Connect(function()
 		if state and state.nextRealmQiRequired and state.qi >= state.nextRealmQiRequired then
 			Remotes.GetRemote(Remotes.RequestBreakthrough):FireServer()
 		else
-			status.Text = "Keep fighting to build Qi."
+			status.Text = "Keep fighting until the meter fills."
 		end
 	end
 end)
