@@ -53,7 +53,8 @@ local TITLE_REST_SCALE = 1.35
 local TITLE_SERIES_SIZE = 60
 local TITLE_TAGLINE_SIZE = 28
 -- The tagline ends above the subtitle box.
-local TITLE_MAIN_Y = 140
+-- Leave space for the title's impact motion above the series line.
+local TITLE_MAIN_Y = 128
 local TITLE_SERIES_Y = 276
 local TITLE_RULE_Y = 314
 local TITLE_TAGLINE_Y = 318 -- top edge
