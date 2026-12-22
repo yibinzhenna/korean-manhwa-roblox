@@ -99,7 +99,8 @@ local worlds: { [string]: WorldScenes } = {
 			"Blyke's first shot lights the rooftop railing. Everyone on the ground looks up at the same time.",
 			"Remi calls for the roof to clear. The metal door starts sparking before anyone reaches it.",
 			"Arlo seals the rooftop stairwell. The light from his barrier reflects in every window below.",
-			"The rooftop door swings open. John watches your squad's aura flare before taking a step.",
+			"The rooftop door swings open. John watches your squad's aura flare before taking a step."
+				.. "\n\nStun John during his windup to weaken Amped Quartet.",
 		},
 		splash = {
 			motif = "RooftopDoor",
@@ -260,6 +261,13 @@ function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 			title = "Crew Tag-In",
 			text = "When the boss falls, surviving escorts deal 15% more damage in the next round."
 				.. " Clear escorts first or shield your squad for that round.",
+		})
+	elseif stage.id == "world_unordinary_1" then
+		table.insert(panels, {
+			kind = "caption",
+			title = "Ability Surge",
+			text = "If Zeke survives the hit that first drops him to 75% health or less, he gains up to 25 Energy."
+				.. " Land a stun during his windup to weaken the strike.",
 		})
 	elseif stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
 		table.insert(panels, { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.beforeBoss })

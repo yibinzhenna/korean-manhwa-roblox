@@ -164,7 +164,8 @@ local challengeButton = { Visible = true }
 local xpFill, progressFill, waveFill = fill(0), fill(0), fill(1)
 local squadFill, bossFill = fill(1), fill(1)
 local current = { mode = "idle", bossUid = "e1" }
-local boss = { hp = 90, snapshot = { maxHp = 100 } }
+local boss = { hp = 90, alive = true, snapshot = { maxHp = 100, isBoss = true, side = "enemy" } }
+local surgeCues: { string } = {}
 local enemyHp = 100
 local waveText: { Text: string? } = {}
 local waveHp: { Text: string? } = {}
@@ -173,7 +174,7 @@ local roundPill: { Size: UDim2? } = {}
 local hud = luau.load(
 	section("local arenaHud =", "local function lunge")
 		.. section("local function onSync", "-- Gold gain floats")
-		.. "return { header = arenaHud.setHeader, round = arenaHud.setRound, sync = onSync }",
+		.. "return { header = arenaHud.setHeader, round = arenaHud.setRound, surge = arenaHud.showAbilitySurge, sync = onSync }",
 	{
 		debugName = "Arena HUD animation targets",
 		environment = {
@@ -203,7 +204,13 @@ local hud = luau.load(
 			views = { e1 = boss },
 			HUD = {},
 			CombatVFX = { setSpeed = function() end },
-			CombatFeelFX = { setSpeed = function() end },
+			CombatFeelFX = {
+				setSpeed = function() end,
+				skill = function(kind: string, text: string, facing: number)
+					assert(kind == "boss" and facing == -1)
+					table.insert(surgeCues, text)
+				end,
+			},
 			BattleConfig = { WAVES_PER_STAGE = 5 },
 			PanelRouter = {
 				isOpen = function()
@@ -222,6 +229,19 @@ local hud = luau.load(
 		},
 	}
 )()
+
+current.mode = "story"
+hud.surge(current, { targetUid = "e1", energyGained = 12 })
+hud.surge(current, { targetUid = "e1", energyGained = 0 })
+boss.alive = false
+hud.surge(current, { targetUid = "e1", energyGained = 25 })
+boss.alive = true
+current.mode = "idle"
+hud.surge(current, { targetUid = "e1", energyGained = 25 })
+assert(
+	table.concat(surgeCues, "|") == "Ability Surge · +12 Energy|Ability Surge · Energy full",
+	"Ability Surge displays the real gain only for a living story boss"
+)
 
 local taggedBattle = { round = 2, roundCap = 15, ended = false }
 hud.round(taggedBattle, 3, "pending", true)

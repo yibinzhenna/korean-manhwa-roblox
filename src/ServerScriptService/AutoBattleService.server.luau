@@ -459,9 +459,16 @@ local function runBattle(
 		else BattleConfig.buildIdleWave(stage, state.wave)
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
 	HeroPassives.attach(battle, pstate)
-	local getCrewTagIn = if encounter and encounter.ruleId
-		then CampaignBattleRules.attach(battle, encounter.ruleId)
-		else nil
+	local pendingAbilitySurge: BattleRemotes.AbilitySurgeCue? = nil
+	local getCrewTagIn
+	if encounter and encounter.ruleId then
+		local onAbilitySurge = if encounter.ruleId == "unordinary_ability_surge"
+			then function(cue: BattleRemotes.AbilitySurgeCue)
+				pendingAbilitySurge = cue
+			end
+			else nil
+		getCrewTagIn = CampaignBattleRules.attach(battle, encounter.ruleId, onAbilitySurge)
+	end
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
 
@@ -520,6 +527,14 @@ local function runBattle(
 	end
 
 	local function emitAction(round: number, actor: Unit, action: BattleConfig.Action): boolean
+		local abilitySurge = pendingAbilitySurge
+		pendingAbilitySurge = nil
+		if abilitySurge then
+			local target = battle.byUid[abilitySurge.targetUid]
+			if not target or target.hp <= 0 or BattleConfig.outcome(battle) then
+				abilitySurge = nil
+			end
+		end
 		local payload: BattleRemotes.ActionPayload = {
 			id = id,
 			round = round,
@@ -528,6 +543,7 @@ local function runBattle(
 			energy = energyMeters(battle),
 			charging = chargingBosses(battle),
 			crewTagIn = crewTagIn(),
+			abilitySurge = abilitySurge,
 		}
 		remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
 		return pause(player, state, BattleConfig.ACTION_SECONDS)

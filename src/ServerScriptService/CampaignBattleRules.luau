@@ -24,6 +24,7 @@ local AETHER_LATTICE_DAMAGE_MULTIPLIER = 0.85
 local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 type CrewTagInPhase = "pending" | "active"
+type AbilitySurgeCue = { targetUid: string, energyGained: number }
 
 local function isLivingCrewEscort(unit: BattleConfig.Unit): boolean
 	return unit.side == "enemy" and unit.slot > 1 and not unit.isBoss and unit.hp > 0
@@ -64,7 +65,11 @@ local function attachCrewTagIn(battle: BattleConfig.Battle, boss: BattleConfig.U
 	end
 end
 
-function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
+function CampaignBattleRules.attach(
+	battle: BattleConfig.Battle,
+	ruleId: RuleId?,
+	onAbilitySurge: ((AbilitySurgeCue) -> ())?
+)
 	if
 		ruleId ~= "boxer_ring_tempo"
 		and ruleId ~= "lookism_crew_tag_in"
@@ -154,7 +159,11 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 				and target.hp + lost > threshold
 			then
 				surged = true
-				target.energy = Techniques.gain(target.energy, ABILITY_SURGE_ENERGY)
+				local previousEnergy = target.energy
+				target.energy = Techniques.gain(previousEnergy, ABILITY_SURGE_ENERGY)
+				if onAbilitySurge then
+					onAbilitySurge({ targetUid = target.uid, energyGained = target.energy - previousEnergy })
+				end
 			end
 		end
 		battle.hooks = hooks

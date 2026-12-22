@@ -239,14 +239,38 @@ local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
 			stripe.Name = "CrosswalkStripe"
 		end
 	elseif theme.kind == "campus" then
-		prop(sky, 0.2, 0.43, 0.6, 0.57, dark, 0.14)
-		prop(sky, 0.16, 0.4, 0.68, 0.04, dark, 0.1)
-		for index = 1, 7 do
-			prop(sky, 0.23 + (index - 1) * 0.08, 0.53, 0.035, 0.12, accent, 0.65)
+		local wall = rgb(49, 48, 77)
+		local rail = rgb(99, 111, 157)
+		local window = rgb(236, 204, 153)
+		local school = prop(sky, 0.08, 0.34, 0.36, 0.56, wall, 0)
+		school.Name = "WellstonFacade"
+		prop(school, 0, 0.05, 1, 0.08, accent, 0.33)
+		for column = 1, 5 do
+			local pane = prop(school, 0.04 + column * 0.15, 0.38, 0.09, 0.31, window, 0.37)
+			gradient(pane, 90, nil, NumberSequence.new(0.06, 0.56))
 		end
-		for _, x in { 0.07, 0.88 } do
-			local aura = prop(sky, x, 0.14, 0.05, 0.86, accent, 0.6)
-			gradient(aura, 90, nil, NumberSequence.new(1, 0.2))
+
+		local wordmark = prop(sky, 0.66, 0.45, 0.24, 0.24, dark, 0.12)
+		wordmark.Name = "WellstonMarker"
+		prop(wordmark, 0.09, 0.2, 0.12, 0.58, accent, 0.05, 45)
+		local sign = Instance.new("TextLabel")
+		sign.Name = "WellstonSign"
+		sign.Font = Enum.Font.GothamBold
+		sign.Position = UDim2.fromScale(0.24, 0.15)
+		sign.Size = UDim2.fromScale(0.68, 0.7)
+		sign.BackgroundTransparency = 1
+		sign.Text = "WELLSTON"
+		sign.TextColor3 = window
+		sign.TextScaled = true
+		sign.ZIndex = 3
+		sign.Parent = wordmark
+
+		local parapet = prop(sky, 0, 0.84, 1, 0.16, wall, 0)
+		parapet.Name = "RooftopParapet"
+		prop(parapet, 0, 0.05, 1, 0.14, rail, 0.06)
+		for _, x in { 0.08, 0.26, 0.74, 0.92 } do
+			prop(parapet, x, 0, 0.013, 1, dark, 0.3)
+			prop(floor, x - 0.015, 0, 0.043, 0.026, accent, 0.55)
 		end
 	elseif theme.kind == "electric" then
 		for index = 1, 8 do

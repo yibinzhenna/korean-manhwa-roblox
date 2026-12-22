@@ -181,7 +181,9 @@ for _, stage in campaign.Stages do
 	local opening = scenes.getOpening(stage)
 	local isFirstBoxerAct = stage.id == "world_boxer_1"
 	local isFirstLookismAct = stage.id == "world_lookism_1"
-	local expectedOpeningPanels = if stage.isWorldBoss then 4 elseif isFirstBoxerAct or isFirstLookismAct then 2 else 1
+	local isFirstUnordinaryAct = stage.id == "world_unordinary_1"
+	local hasBriefing = isFirstBoxerAct or isFirstLookismAct or isFirstUnordinaryAct
+	local expectedOpeningPanels = if stage.isWorldBoss then 4 elseif hasBriefing then 2 else 1
 	check(#opening == expectedOpeningPanels, `{stage.id} opening panel count`)
 	check(opening[1].kind == "caption" and opening[1].title == stage.name, `{stage.id} opening caption title`)
 	check(#opening[1].text > 12 and not seenOpenings[opening[1].text], `{stage.id} unique opening caption`)
@@ -204,6 +206,23 @@ for _, stage in campaign.Stages do
 		do
 			check(string.find(cue.text, phrase, 1, true) ~= nil, "Lookism briefing explains " .. phrase)
 		end
+	elseif isFirstUnordinaryAct then
+		local cue = opening[2]
+		check(cue.kind == "caption" and cue.title == "Ability Surge", "Hallway Ambush has a rule briefing")
+		for _, phrase in
+			{
+				"survives the hit that first drops him to 75% health or less",
+				"gains up to 25 Energy",
+				"Land a stun during his windup to weaken the strike",
+			}
+		do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Ability Surge briefing explains " .. phrase)
+		end
+	elseif stage.id == "world_unordinary_6" then
+		check(
+			string.find(opening[1].text, "Stun John during his windup to weaken Amped Quartet.", 1, true) ~= nil,
+			"unOrdinary Act 6 reinforces the windup response without adding an entrance step"
+		)
 	elseif stage.id == "world_lookism_6" then
 		check(
 			string.find(opening[1].text, "Crew Tag-In: Clear Gun's escorts before he falls.", 1, true) ~= nil,
@@ -296,6 +315,18 @@ playAndCheck(lookismOpening, function()
 	buttons.Advance.Activated.fire()
 end, "Lookism Act 1 briefing", lookism.accent)
 check(elapsed == 2, "Lookism briefing adds one tap")
+
+local unordinary = campaign.Worlds[3]
+local hallway = scenes.getOpening(unordinary.stages[1])
+playAndCheck(hallway, function()
+	check(visiblePanels.OpeningCaption == hallway[elapsed].text, "Hallway Ambush renders the story before the briefing")
+	check(
+		buttons.Advance.Text == (if elapsed == 1 then "Next panel" else "Finish"),
+		"Ability Surge briefing is actionable"
+	)
+	buttons.Advance.Activated.fire()
+end, "Hallway Ambush briefing", unordinary.accent)
+check(elapsed == 2, "Ability Surge briefing adds one tap")
 
 for _, campaignWorld in campaign.Worlds do
 	local stage = campaignWorld.stages[6]

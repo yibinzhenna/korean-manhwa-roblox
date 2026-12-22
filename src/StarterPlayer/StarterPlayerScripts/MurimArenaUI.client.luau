@@ -1071,6 +1071,19 @@ do
 		end
 	end
 
+	function arenaHud.showAbilitySurge(active: Current, cue: BattleRemotes.AbilitySurgeCue?)
+		if not cue or current ~= active or active.ended or active.mode ~= "story" then
+			return
+		end
+		local target = views[cue.targetUid]
+		if not target or not target.alive or not target.snapshot.isBoss or target.snapshot.side ~= "enemy" then
+			return
+		end
+		local gain = cue.energyGained
+		local text = if gain > 0 then `Ability Surge · +{gain} Energy` else "Ability Surge · Energy full"
+		CombatFeelFX.skill("boss", text, -1)
+	end
+
 	local headerMode: BattleRemotes.Mode? = nil
 	local headerFadeIn: Tween? = nil
 	local headerFadeOut: Tween? = nil
@@ -2147,6 +2160,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 			CombatFeelFX.skill("boss", CombatFeel.SECOND_FORM, facing)
 		end
 		applyMeters()
+		arenaHud.showAbilitySurge(active, payload.abilitySurge)
 		return
 	end
 	local cast = action.kind == "technique" or action.kind == "interrupt"
@@ -2287,6 +2301,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 			end
 		end
 		applyMeters()
+		arenaHud.showAbilitySurge(active, payload.abilitySurge)
 		refreshBars()
 		return hold
 	end
