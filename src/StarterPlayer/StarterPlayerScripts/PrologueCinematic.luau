@@ -1559,13 +1559,18 @@ local function film(session: Session, playerGui: Instance): boolean
 	session.skip = skip
 	skip.setVisible(true)
 
-	session.stepper = RunService.Heartbeat:Connect(function(dt: number)
+	-- Use the same clock for the beat timeline and watchdog, including when a frame is late.
+	local started = os.clock()
+	local lastFrame = started
+	session.stepper = RunService.Heartbeat:Connect(function()
 		if not finished then
+			local now = os.clock()
+			local dt = now - lastFrame
+			lastFrame = now
 			handle(PrologueTimeline.step(machine, dt))
 		end
 	end)
 	-- Second layer: whatever happens to the clock above, the film ends by MAX_SECONDS.
-	local started = os.clock()
 	while not finished and os.clock() - started < PrologueCinematic.MAX_SECONDS do
 		task.wait()
 	end
