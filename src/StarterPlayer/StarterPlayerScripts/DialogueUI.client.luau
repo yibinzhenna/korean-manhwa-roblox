@@ -328,17 +328,13 @@ local function setSpeaker(ui: Refs, speakerId: string)
 	ui.accentBar.BackgroundColor3 = speaker.accentColor
 end
 
-local function showBeat(ui: Refs, beat: StoryPrologue.Beat)
-	setSpeaker(ui, beat.speakerId)
-	typeText(ui, beat.text)
-end
-
 local function playBeats(ui: Refs, beats: { StoryPrologue.Beat }, skippable: boolean)
 	for _, beat in beats do
 		if skippable and skipRequested then
 			return
 		end
-		task.spawn(showBeat, ui, beat)
+		setSpeaker(ui, beat.speakerId)
+		task.spawn(typeText, ui, beat.text)
 		waitForAdvance()
 	end
 end
@@ -377,7 +373,9 @@ local function runTutorialPrompt(ui: Refs)
 	ui.continueHint.Visible = false
 	setActionButtonEnabled(ui, true)
 	ui.actionButton.Visible = true
-	task.spawn(showBeat, ui, StoryPrologue.TutorialPrompt)
+	local prompt = StoryPrologue.TutorialPrompt
+	setSpeaker(ui, prompt.speakerId)
+	task.spawn(typeText, ui, prompt.text)
 end
 
 local function runPrologue(ui: Refs)
