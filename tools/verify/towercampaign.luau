@@ -189,6 +189,172 @@ do
 	equal(sanitized.awakeningMaterials.lookism_emblem, nil, "sanitize drops negative awakening material")
 end
 
+local CampaignBattleRules = loadModule("src/ServerScriptService/CampaignBattleRules.luau", sharedEnv)
+
+local function buildCampaignEnemies(stageId: string): { any }
+	local enemies = BattleConfig.buildSquad(TowerCampaign.buildEnemyTemplates(stageId), 1)
+	for slot, enemy in enemies do
+		enemy.side = "enemy"
+		enemy.uid = `e{slot}`
+		enemy.isBoss = slot == 1
+	end
+	return enemies
+end
+
+do
+	local function directHit(round: number, ruleId: string?, attacker: string, effect: string?): number
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 1)
+		local enemies = buildCampaignEnemies("world_boxer_1")
+		local battle = BattleConfig.newBattle(allies, enemies)
+		local actor = battle.byUid[attacker]
+		local target = if actor.side == "ally" then enemies[1] else allies[1]
+		-- A second boss-flagged unit still has no modifier.
+		enemies[2].isBoss = true
+		local isSkill = effect == "cast"
+		if isSkill then
+			actor.charging = 1
+		elseif effect == "shield" then
+			target.shield = 1000
+		end
+
+		local adjusted: number? = nil
+		battle.hooks = {
+			modifyDamage = function(_actor: any, _target: any, amount: number, skill: boolean)
+				equal(adjusted, nil, "Ring Tempo calls the previous damage hook once")
+				equal(skill, isSkill, "Ring Tempo preserves skill classification")
+				adjusted = amount
+				return amount * 0.75
+			end,
+			shouldDodge = function()
+				return effect == "dodge"
+			end,
+		}
+		CampaignBattleRules.attach(battle, ruleId)
+		battle.round = round
+		local action = BattleConfig.act(battle, actor, function()
+			return 0.5
+		end)
+		local hit = action.hits[1]
+		equal(action.kind, if isSkill then "technique" else "hit", "Ring Tempo uses the regular attack action kind")
+		equal(hit.hp, target.hp, "Ring Tempo streams actual HP")
+		if effect == "dodge" then
+			equal(adjusted, nil, "dodges skip Ring Tempo's damage path")
+		end
+		local expectedDamage = if adjusted and effect ~= "shield" then math.max(1, math.floor(adjusted * 0.75)) else 0
+		equal(hit.amount, expectedDamage, "damage uses the final passive modifier and normal shielding")
+		if effect == "shield" then
+			equal(target.shield, 1000 - math.floor((adjusted :: number) * 0.75), "shield absorbs modified damage")
+		end
+		return adjusted or 0
+	end
+
+	local ruleId = "boxer_ring_tempo"
+	local bossBasic = directHit(1, nil, "e1")
+	local allyBasic = directHit(1, nil, "a1")
+	local bossCast = directHit(1, nil, "e1", "cast")
+	equal(directHit(1, ruleId, "e1"), bossBasic * 1.15, "odd-round boss basic attack applies Ring Tempo")
+	equal(directHit(2, ruleId, "e1"), bossBasic, "even-round boss basic attack is normal")
+	equal(directHit(1, ruleId, "a1"), allyBasic, "odd-round allied basic attack is normal")
+	equal(directHit(2, ruleId, "a1"), allyBasic * 1.15, "even-round allied basic attack applies Ring Tempo")
+	equal(directHit(3, ruleId, "e1", "cast"), bossCast * 1.15, "charged damage uses the odd release round")
+	equal(directHit(2, ruleId, "e1", "cast"), bossCast, "charged damage released on an even round is normal")
+	equal(directHit(1, ruleId, "e2"), directHit(1, nil, "e2"), "escorts gain no damage")
+	equal(directHit(0, ruleId, "a1"), allyBasic, "fresh battles have no recovery modifier before round one")
+	equal(directHit(1, "unknown", "e1"), bossBasic, "unknown rules are neutral")
+	equal(directHit(1, ruleId, "e1", "shield"), bossBasic * 1.15, "Ring Tempo damage can be shielded")
+	directHit(1, ruleId, "e1", "dodge")
+end
+
+do
+	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
+	rootFake.HeroRoster = loadModule(
+		"src/ReplicatedStorage/HeroRoster.luau",
+		makeBaseEnv({
+			script = { Parent = rootFake },
+			require = function(target: any)
+				return target
+			end,
+		})
+	)
+	local HeroPassives = loadModule(`{SHARED}/HeroPassives.luau`, sharedEnv)
+	local seeds = 24
+	local function simulate(stageId: string, level: number, ruleId: string?)
+		local wins, quickWins, intactWins, winningRounds, timeouts = 0, 0, 0, 0, 0
+		for seed = 1, seeds do
+			local state = seed * 7919
+			local function random(): number
+				state = (state * 48271) % 2147483647
+				return state / 2147483647
+			end
+
+			local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, level)
+			local battle = BattleConfig.newBattle(allies, buildCampaignEnemies(stageId))
+			local passives = HeroPassives.applyToSquad(allies, {}, level)
+			HeroPassives.attach(battle, passives)
+			CampaignBattleRules.attach(battle, ruleId)
+			local outcome: string? = nil
+			for round = 1, BattleConfig.STORY_ROUND_CAP do
+				battle.round = round
+				HeroPassives.onRoundStart(battle, passives)
+				for _, actor in BattleConfig.turnOrder(battle) do
+					local skip, _, preHp = HeroPassives.beforeAct(battle, passives, actor)
+					if not skip then
+						local action = BattleConfig.act(battle, actor, random)
+						if action then
+							local extraTurn = HeroPassives.afterAct(battle, passives, actor, action, preHp)
+							for _ = 1, HeroPassives.MAX_EXTRA_ACTIONS_PER_TURN do
+								if not extraTurn or BattleConfig.outcome(battle) or actor.hp <= 0 then
+									break
+								end
+								local bonusPreHp: { [string]: number } = {}
+								for _, unit in battle.units do
+									bonusPreHp[unit.uid] = unit.hp
+								end
+								local bonus = BattleConfig.act(battle, actor, random)
+								if not bonus then
+									break
+								end
+								extraTurn = HeroPassives.afterAct(battle, passives, actor, bonus, bonusPreHp)
+							end
+						end
+					end
+					outcome = BattleConfig.outcome(battle)
+					if outcome then
+						break
+					end
+				end
+				if outcome then
+					break
+				end
+			end
+			if outcome == "victory" then
+				wins += 1
+				winningRounds += battle.round
+				quickWins += if battle.round <= 8 then 1 else 0
+				local survivors = 0
+				for _, ally in allies do
+					survivors += if ally.hp > 0 then 1 else 0
+				end
+				intactWins += if survivors == #allies then 1 else 0
+			elseif not outcome then
+				timeouts += 1
+			end
+		end
+		local mean = string.format("%.2f", winningRounds / math.max(wins, 1))
+		print(
+			`{stageId} level {level} ({ruleId or "baseline"}): {wins}/{seeds} wins, mean {mean} rounds, {quickWins} quick, {intactWins} intact, {timeouts} timeouts`
+		)
+		return wins
+	end
+
+	for _, fixture in { { act = 1, level = 1 }, { act = 6, level = 3 }, { act = 6, level = 4 }, { act = 6, level = 7 } } do
+		local stageId = `world_boxer_{fixture.act}`
+		local baseline = simulate(stageId, fixture.level, nil)
+		local withRule = simulate(stageId, fixture.level, "boxer_ring_tempo")
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+end
+
 -- 2. StorylineService server-authoritative Tower branch -----------------------------------------
 
 do
@@ -262,10 +428,18 @@ do
 	local fakeServerStorage = makeNode("Folder", "ServerStorage")
 	local arenaBridge = makeNode("Folder", "ArenaBattleBridge", fakeServerStorage)
 	local runStoryline = makeNode("BindableFunction", "RunStoryline", arenaBridge)
-	local fights: { { stage: number, name: string, count: number } } = {}
+	local fights: { { stage: number, name: string, count: number, ruleId: string? } } = {}
 	local nextOutcome: string = "victory"
-	runStoryline.OnInvoke = function(_player: any, stageNum: number, stageName: string, enemies: { any })
-		table.insert(fights, { stage = stageNum, name = stageName, count = #enemies })
+	runStoryline.OnInvoke = function(
+		_player: any,
+		stageNum: number,
+		stageName: string,
+		enemies: { any },
+		boost: any,
+		ruleId: string?
+	)
+		equal(boost, nil, "campaign rule does not occupy the existing stat boost slot")
+		table.insert(fights, { stage = stageNum, name = stageName, count = #enemies, ruleId = ruleId })
 		return nextOutcome, 4
 	end
 
@@ -322,6 +496,7 @@ do
 		Parent = {
 			Parent = {
 				Bounties = { BountyProgress = fakeBounty },
+				CampaignBattleRules = CampaignBattleRules,
 				Gear = { GearService = fakeGearService },
 				Analytics = { AnalyticsHook = fakeAnalytics },
 				Feats = { FeatProgress = fakeFeats },
@@ -412,6 +587,7 @@ do
 	send(plr, Actions.ChallengeTower, "unknown_world", "world_boxer_1")
 	send(plr, Actions.ChallengeTower, "world_boxer", "unknown_stage")
 	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_2")
+	send(plr, Actions.ChallengeTower, "world_lookism", "world_boxer_1")
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
 	equal(#fights, 0, "invalid and locked World challenges do not run combat")
 
@@ -419,6 +595,7 @@ do
 	nextOutcome = "defeat"
 	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
 	equal(#fights, 1, "W1 Act 1 defeat ran through ArenaBattleBridge.RunStoryline")
+	equal(fights[1].ruleId, "boxer_ring_tempo", "W1 Act 1 selects Ring Tempo on the server")
 	local defeatRes = resultRemote._sent[#resultRemote._sent].payload
 	equal(defeatRes.campaign, "tower", "defeat result tags campaign=tower")
 	equal(defeatRes.outcome, "defeat", "defeat outcome")
@@ -454,15 +631,18 @@ do
 	-- Clear W1 Acts 2..6 (unlocks W2 Act 1, grants +3 boxer_tape on Act 6 first clear), then farm Act 6 (+1 boxer_tape, 0 Gems).
 	for act = 2, 6 do
 		send(plr, Actions.ChallengeTower, "world_boxer", `world_boxer_{act}`)
+		equal(fights[#fights].ruleId, "boxer_ring_tempo", `W1 Act {act} selects Ring Tempo`)
 	end
 	local gemsAfterW1 = granted.gems
 	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_6")
+	equal(fights[#fights].ruleId, "boxer_ring_tempo", "Act 6 replay selects Ring Tempo")
 	equal(granted.gems, gemsAfterW1, "Act 6 re-clear grants 0 Gems")
 
 	-- World 2 Act 1 is now unlocked.
 	local fightsBeforeW2 = #fights
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
 	equal(#fights, fightsBeforeW2 + 1, "World 2 Act 1 unlocked after World 1 Act 6")
+	equal(fights[#fights].ruleId, nil, "another World does not select Ring Tempo")
 
 	local saved = {
 		storyline = StorylineConfig.createDefault(),
@@ -473,6 +653,10 @@ do
 	equal(saved.towerCampaign.clearedStages.world_boxer_6, true, "writeProfile saves W1 Act 6 clear")
 	equal(saved.towerCampaign.clearedStages.world_lookism_1, true, "writeProfile saves W2 Act 1 clear")
 	equal(saved.towerCampaign.awakeningMaterials.boxer_tape, 4, "writeProfile saves 3 first-clear + 1 re-clear boxer_tape")
+	local fightsBeforeLegacy = #fights
+	send(plr, Actions.Challenge, 1)
+	equal(#fights, fightsBeforeLegacy + 1, "legacy Act 1 uses the same arena bridge")
+	equal(fights[#fights].ruleId, nil, "legacy Act 1 does not select Ring Tempo")
 end
 
 -- 3. StorylineUI wiring -------------------------------------------------------------------------
