@@ -242,7 +242,7 @@ local function fight(
 ): (StorylineRemotes.Outcome?, number)
 	local outcome, rounds =
 		fightSquad(player, stageIndex, stageName, buildEnemies(stageIndex, hard), if hard then 0 else stageIndex)
-	return outcome, rounds
+	return outcome :: StorylineRemotes.Outcome?, rounds
 end
 
 -- Rewards ----------------------------------------------------------------------------------------
@@ -517,7 +517,10 @@ local function onChallengeTower(player: Player, towerState: TowerState, worldId:
 	end
 	lastChallenge[player] = now
 	fighting[player] = true
-	local ok, err = pcall(runTowerChallenge, player, towerState, world, stage)
+	local ok, err = pcall(function(): unknown
+		runTowerChallenge(player, towerState, world, stage)
+		return nil
+	end)
 	if towerStates[player] == towerState then
 		fighting[player] = nil
 	end
