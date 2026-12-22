@@ -38,6 +38,7 @@ local elapsed = 0
 local report: { [string]: any } = {}
 local buttons: { [string]: any } = {}
 local visiblePanels: { [string]: string } = {}
+local instances: { any } = {}
 local onWait: () -> () = function() end
 local function signal(onDisconnect: (() -> ())?): any
 	local entry: any = {}
@@ -60,6 +61,7 @@ local input = signal(function()
 end)
 local function newInstance(className: string): any
 	local instance: any = { Activated = signal(nil) }
+	table.insert(instances, instance)
 	if className == "ScreenGui" then
 		report.gui = instance
 		active = true
@@ -85,9 +87,26 @@ local services: { [string]: any } = {
 		Shared = {
 			StorylineRemotes = {},
 			TowerCampaignConfig = campaign,
+			UITheme = {
+				Webtoon = {
+					Colors = {
+						Page = roblox.Color3.fromRGB(14, 15, 20),
+						TextLight = roblox.Color3.fromRGB(248, 250, 255),
+						TextLightMuted = roblox.Color3.fromRGB(186, 194, 212),
+					},
+					Faces = { Caption = "Caption", Heading = "Heading", Dialogue = "Dialogue" },
+					TextSize = { Tag = 15, Impact = 32, Dialogue = 17 },
+				},
+			},
 			WebtoonPanel = {
 				caption = makePanel,
 				dialogue = makePanel,
+				frame = function(parent: any, options: any)
+					local frame = newInstance("Frame")
+					frame.Name = options.name
+					frame.Parent = parent
+					return frame
+				end,
 				button = function(button: any, options: any)
 					button.Text = options.text
 					buttons[button.Name] = button
@@ -142,6 +161,8 @@ end
 
 local seenOpenings: { [string]: boolean } = {}
 local seenClosings: { [string]: boolean } = {}
+local seenMotifs: { [string]: boolean } = {}
+local seenSplashLines: { [string]: boolean } = {}
 for _, stage in campaign.Stages do
 	local opening = scenes.getOpening(stage)
 	check(#opening == (if stage.isWorldBoss then 2 else 1), `{stage.id} opening panel count`)
@@ -158,6 +179,11 @@ for _, stage in campaign.Stages do
 				and opening[2].title == stage.boss.title,
 			`{stage.id} shows its Act 6 boss and title`
 		)
+		local splash = opening[2].splash
+		check(not seenMotifs[splash.motif], `{stage.id} has a distinct illustration`)
+		check(#splash.line > 12 and not seenSplashLines[splash.line], `{stage.id} has its own entrance line`)
+		seenMotifs[splash.motif] = true
+		seenSplashLines[splash.line] = true
 		local line = victory[1]
 		check(line.kind == "dialogue" and #line.speaker > 0 and #line.text > 12, `{stage.id} closing dialogue`)
 		check(not seenClosings[line.text], `{stage.id} unique closing dialogue`)
@@ -187,33 +213,64 @@ local world = campaign.Worlds[1]
 local finale = world.stages[6]
 local opening = scenes.getOpening(finale)
 
-local function playAndCheck(panels: any, step: () -> (), context: string)
+local function playAndCheck(panels: any, step: () -> (), context: string, accent: roblox.Color3?)
 	buttons = {}
 	visiblePanels = {}
+	instances = {}
 	report = {}
 	elapsed = 0
 	onWait = step
-	scenes.play({}, panels, world.accent, "Finish")
+	scenes.play({}, panels, accent or world.accent, "Finish")
 	check(not active and report.gui.Parent == nil, `{context}: scene releases its overlay`)
 	check(report.inputDisconnected == true, `{context}: scene disconnects shortcut input`)
 	check(report.warning == nil, `{context}: scene did not fail from an internal error`)
 end
 
-playAndCheck(opening, function()
-	check(services.GuiService.SelectedObject == buttons.Advance, "gamepad focuses the advance control")
-	if elapsed == 1 then
-		check(visiblePanels.OpeningCaption ~= nil and buttons.Advance.Text == "Next panel", "opening is first")
-	else
-		check(visiblePanels.BossEntrance ~= nil and buttons.Advance.Text == "Finish", "entrance follows the opening")
+local function findInstance(name: string): any
+	for _, instance in instances do
+		if instance.Name == name then
+			return instance
+		end
 	end
-	buttons.Advance.Activated.fire()
-end, "advance")
-check(elapsed == 2, "both panels were actionable")
+	return nil
+end
+
+for _, campaignWorld in campaign.Worlds do
+	local stage = campaignWorld.stages[6]
+	local panels = scenes.getOpening(stage)
+	local splash = panels[2].splash
+	playAndCheck(panels, function()
+		check(services.GuiService.SelectedObject == buttons.Advance, "gamepad focuses the advance control")
+		if elapsed == 1 then
+			check(visiblePanels.OpeningCaption ~= nil and buttons.Advance.Text == "Next panel", "opening is first")
+			check(findInstance("BossEntrance") == nil, "the splash is built only when shown")
+		else
+			local entrance = findInstance("BossEntrance")
+			local art = findInstance(splash.motif)
+			check(entrance ~= nil and buttons.Advance.Text == "Finish", "entrance follows the opening")
+			check(art ~= nil and art.Parent == entrance and art.Size.Y.Offset == 88, "splash has a bounded art region")
+			check(findInstance("BossName").Text == stage.boss.name, "rendered splash uses the authored boss name")
+			check(findInstance("BossTitle").Text == stage.boss.title, "rendered splash uses the authored boss title")
+			check(findInstance("SceneLine").Text == splash.line, "rendered splash includes the world's entrance line")
+		end
+		buttons.Advance.Activated.fire()
+	end, stage.id, campaignWorld.accent)
+	check(elapsed == 2, "both panels were actionable")
+end
 
 playAndCheck(opening, function()
 	buttons.Skip.Activated.fire()
 end, "skip button")
-check(elapsed == 1 and not visiblePanels.BossEntrance, "skip dismisses the whole scene")
+check(elapsed == 1 and not findInstance("BossEntrance"), "skip dismisses the whole scene")
+
+playAndCheck(opening, function()
+	if elapsed == 1 then
+		buttons.Advance.Activated.fire()
+	else
+		input.fire({ KeyCode = roblox.Enum.KeyCode.Escape }, false)
+	end
+end, "dismiss from splash")
+check(elapsed == 2, "escape dismisses the splash without waiting")
 
 playAndCheck(scenes.getVictory(finale, resultFor(finale)), function()
 	check(visiblePanels.VictoryDialogue ~= nil, "post-boss scene renders with WebtoonPanel.dialogue")
@@ -235,6 +292,61 @@ local function section(start: string, finish: string): string
 	local from = assert(string.find(ui, start, 1, true))
 	local to = assert(string.find(ui, finish, from, true))
 	return string.sub(ui, from, to - 1)
+end
+
+local challengeTower = section("onChallengeTower = function", "onChallenge = function")
+local clears = {}
+for _, stage in world.stages do
+	if stage.id ~= finale.id then
+		clears[stage.id] = true
+	end
+end
+for _, replay in { false, true } do
+	local events: { string } = {}
+	clears[finale.id] = replay
+	local challenge = luau.load(challengeTower .. "return onChallengeTower", {
+		debugName = "Act 6 challenge opening",
+		environment = {
+			snapshot = {
+				towerCampaign = campaign.sanitize({ clearedStages = clears }),
+				towerSupportsRequestId = true,
+			},
+			lastTowerRequestId = 0,
+			StorylineRemotes = { MAX_TOWER_REQUEST_ID = 100 },
+			TowerCampaignConfig = campaign,
+			TowerCampaignScenes = {
+				getOpening = scenes.getOpening,
+				play = function(_: any, panels: any, accent: any, finishText: string)
+					check(panels[2].kind == "entrance", "first Act 6 challenge receives the splash")
+					check(accent == world.accent and finishText == "Start fight", "challenge uses the current world")
+					table.insert(events, "opening")
+				end,
+			},
+			PanelRouter = {
+				NONE = "none",
+				close = function() end,
+				current = function()
+					return "none"
+				end,
+				open = function() end,
+			},
+			task = { wait = function() end },
+			Actions = { ChallengeTower = "challenge" },
+			send = function(action: string, worldId: string, stageId: string, requestId: number)
+				check(action == "challenge" and worldId == world.id and stageId == finale.id, "challenge sends Act 6")
+				check(requestId == 1, "challenge carries the correlated request ID")
+				table.insert(events, "request")
+			end,
+			waitForTowerResult = function()
+				return nil
+			end,
+			render = function() end,
+			showNotice = function() end,
+		},
+	})()
+	challenge(world.id, finale.id)
+	local expected = if replay then "request" else "opening,request"
+	check(table.concat(events, ",") == expected, "first clear waits for the opening while a replay sends directly")
 end
 
 local formatNotice = luau.load(

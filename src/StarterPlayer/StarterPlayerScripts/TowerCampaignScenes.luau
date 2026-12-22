@@ -7,22 +7,33 @@ local UserInputService = game:GetService("UserInputService")
 
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
+local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+
+local WT = UITheme.Webtoon
 
 type Stage = TowerCampaignConfig.Stage
 type Result = StorylineRemotes.Result
+type SignMark = { position: Vector2, size: Vector2, rotation: number }
+type Splash = { motif: string, line: string, marks: { SignMark } }
 type Panel =
 	{ kind: "caption", title: string, text: string }
-	| { kind: "entrance", name: string, title: string }
+	| { kind: "entrance", name: string, title: string, splash: Splash }
 	| { kind: "dialogue", speaker: string, text: string }
 
 type WorldScenes = {
 	openings: { string },
+	splash: Splash,
 	closingSpeaker: string,
 	closingLine: string,
 }
 
 local SCENE_TIMEOUT = 24
+
+-- Compact, static spot illustrations in a 192 × 88 inset. Keep the marks away from the text.
+local function mark(x: number, y: number, width: number, height: number, rotation: number?): SignMark
+	return { position = Vector2.new(x, y), size = Vector2.new(width, height), rotation = rotation or 0 }
+end
 
 local worlds: { [string]: WorldScenes } = {
 	world_boxer = {
@@ -33,6 +44,17 @@ local worlds: { [string]: WorldScenes } = {
 			"Takeda takes center ring before the bell. The canvas around him is already scuffed.",
 			"Aaron ducks under the top rope. Your corner stool suddenly feels very small.",
 			"The champion steps into the light. Even the gamblers stop counting their money.",
+		},
+		splash = {
+			motif = "RingRopes",
+			line = "The bell rings before Yu raises his gloves.",
+			marks = {
+				mark(96, 30, 132, 3, -5),
+				mark(96, 44, 132, 3, -5),
+				mark(96, 58, 132, 3, -5),
+				mark(32, 49, 8, 52),
+				mark(160, 39, 8, 52),
+			},
 		},
 		closingSpeaker = "Ringside Coach",
 		closingLine = "Take the wraps off slowly. Your hands are shaking because the bell finally stopped.",
@@ -46,6 +68,18 @@ local worlds: { [string]: WorldScenes } = {
 			"The elevator opens on the First Affiliate. Goo picks a broken umbrella from the lost and found.",
 			"Big Deal's storefronts go dark one by one. Gun is waiting beneath the last lit sign.",
 		},
+		splash = {
+			motif = "StorefrontSign",
+			line = "One shop keeps its sign lit for Gun.",
+			marks = {
+				mark(96, 28, 110, 22),
+				mark(49, 58, 4, 37),
+				mark(143, 58, 4, 37),
+				mark(96, 49, 84, 3),
+				mark(96, 59, 84, 3),
+				mark(96, 69, 84, 3),
+			},
+		},
 		closingSpeaker = "Street Vendor",
 		closingLine = "You can help me lift the shutter. The kids will be here for breakfast soon.",
 	},
@@ -57,6 +91,19 @@ local worlds: { [string]: WorldScenes } = {
 			"Remi calls for the roof to clear. The metal door starts sparking before anyone reaches it.",
 			"Arlo seals the rooftop stairwell. The light from his barrier reflects in every window below.",
 			"The rooftop door swings open. John watches your squad's aura flare before taking a step.",
+		},
+		splash = {
+			motif = "RooftopDoor",
+			line = "A second aura rises in the glass.",
+			marks = {
+				mark(96, 15, 57, 4),
+				mark(69, 46, 4, 63),
+				mark(123, 46, 4, 63),
+				mark(96, 76, 57, 4),
+				mark(86, 38, 23, 4, -54),
+				mark(102, 48, 32, 4, -54),
+				mark(114, 58, 7, 3),
+			},
 		},
 		closingSpeaker = "Wellston Student",
 		closingLine = "The stairwell is open. Can we walk back down together?",
@@ -70,6 +117,18 @@ local worlds: { [string]: WorldScenes } = {
 			"Jiwoo checks that the track is clear. On the starter's signal, a row of cones jumps into the air.",
 			"The city loses power block by block. Kayden walks into the clearing as the lamps go out.",
 		},
+		splash = {
+			motif = "LightningStrike",
+			line = "For an instant, every window is white.",
+			marks = {
+				mark(100, 29, 41, 8, -55),
+				mark(95, 45, 27, 7),
+				mark(96, 58, 38, 6, -53),
+				mark(62, 25, 18, 3, 32),
+				mark(132, 56, 20, 3, 32),
+				mark(63, 65, 13, 3, -34),
+			},
+		},
 		closingSpeaker = "Academy Trainee",
 		closingLine = "The lights are back. Someone should tell the cats they can come out now.",
 	},
@@ -81,6 +140,19 @@ local worlds: { [string]: WorldScenes } = {
 			"The watch at Dicathen's wall changes shifts. Black fire crawls up the empty ladder.",
 			"The Victoriad crowd falls silent. Cadell leaves blackened footprints across the arena floor.",
 			"The last Relictombs wall opens into a still chamber. Arthur waits on the far side.",
+		},
+		splash = {
+			motif = "RelictombsSeal",
+			line = "The chamber rearranges around Arthur.",
+			marks = {
+				mark(82, 29, 40, 3, -45),
+				mark(110, 29, 40, 3, 45),
+				mark(82, 57, 40, 3, 45),
+				mark(110, 57, 40, 3, -45),
+				mark(96, 43, 15, 15, 45),
+				mark(47, 43, 9, 9, 45),
+				mark(145, 43, 9, 9, 45),
+			},
 		},
 		closingSpeaker = "Relictombs Guide",
 		closingLine = "Hold that lantern steady. I want to mark the way back while the walls are still here.",
@@ -94,6 +166,19 @@ local worlds: { [string]: WorldScenes } = {
 			"Joonghyuk turns at the ruined arch. The broken stones he steps over are warm to the touch.",
 			"The Dark Castle's scenario window goes blank. Dokja closes the door behind your squad.",
 		},
+		splash = {
+			motif = "ScenarioWindow",
+			line = "The window leaves one line for your answer.",
+			marks = {
+				mark(96, 17, 126, 3),
+				mark(34, 43, 3, 52),
+				mark(158, 43, 3, 52),
+				mark(96, 69, 126, 3),
+				mark(96, 29, 122, 2),
+				mark(60, 44, 28, 3),
+				mark(92, 57, 92, 3),
+			},
+		},
 		closingSpeaker = "Subway Survivor",
 		closingLine = "The map says the scenario is over. I still want to count everyone on the platform.",
 	},
@@ -105,6 +190,19 @@ local worlds: { [string]: WorldScenes } = {
 			"The raid radio cuts out. Cha Hae-In raises a hand for everyone to listen.",
 			"The Jeju nest goes quiet. A pair of wings scrapes against the rock overhead.",
 			"The gate opens onto a floor crowded with shadows. Only Jinwoo's shadow moves forward.",
+		},
+		splash = {
+			motif = "ShadowGate",
+			line = "Every shadow turns before Jinwoo does.",
+			marks = {
+				mark(96, 14, 48, 4),
+				mark(72, 43, 4, 61),
+				mark(120, 43, 4, 61),
+				mark(96, 48, 16, 58),
+				mark(57, 57, 5, 34, -23),
+				mark(135, 57, 5, 34, 23),
+				mark(96, 76, 114, 3),
+			},
 		},
 		closingSpeaker = "Raid Dispatcher",
 		closingLine = "I have all your signals again. Leave the channel open until you're through the gate.",
@@ -123,13 +221,21 @@ end
 
 function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 	local scene = worlds[stage.worldId]
-	local text = scene and scene.openings[stage.actNumber]
+	if not scene then
+		return {}
+	end
+	local text = scene.openings[stage.actNumber]
 	if not text then
 		return {}
 	end
 	local panels: { Panel } = { { kind = "caption", title = stage.name, text = text } }
-	if stage.isWorldBoss then
-		table.insert(panels, { kind = "entrance", name = stage.boss.name, title = stage.boss.title })
+	if stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
+		table.insert(panels, {
+			kind = "entrance",
+			name = stage.boss.name,
+			title = stage.boss.title,
+			splash = scene.splash,
+		})
 	end
 	return panels
 end
@@ -145,6 +251,92 @@ function TowerCampaignScenes.getVictory(stage: Stage, result: Result): { Panel }
 	return { { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.closingLine } }
 end
 
+local function splashText(
+	parent: Frame,
+	name: string,
+	text: string,
+	font: Font,
+	size: number,
+	color: Color3,
+	order: number
+)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.LayoutOrder = order
+	label.Size = UDim2.new(1, 0, 0, 0)
+	label.AutomaticSize = Enum.AutomaticSize.Y
+	label.BackgroundTransparency = 1
+	label.FontFace = font
+	label.TextSize = size
+	label.TextColor3 = color
+	label.TextWrapped = true
+	label.Text = text
+	label.Parent = parent
+end
+
+local function renderEntrance(
+	sheet: Frame,
+	panel: { kind: "entrance", name: string, title: string, splash: Splash },
+	accent: Color3
+): Frame
+	local root = WebtoonPanel.frame(sheet, {
+		name = "BossEntrance",
+		surface = "dark" :: WebtoonPanel.Surface,
+		borderColor = accent,
+		size = UDim2.fromScale(1, 0),
+		automaticSize = Enum.AutomaticSize.Y,
+		layoutOrder = 1,
+		padding = 10,
+	})
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 4)
+	layout.Parent = root
+
+	local ink = WT.Colors.Page
+	local highlight = accent:Lerp(WT.Colors.TextLight, 0.34)
+	local art = Instance.new("Frame")
+	art.Name = panel.splash.motif
+	art.LayoutOrder = 1
+	art.Size = UDim2.new(1, 0, 0, 88)
+	art.BackgroundColor3 = ink:Lerp(accent, 0.27)
+	art.BorderSizePixel = 0
+	art.ClipsDescendants = true
+	art.Parent = root
+
+	local sign = Instance.new("Frame")
+	sign.Name = "Illustration"
+	sign.AnchorPoint = Vector2.new(0.5, 0)
+	sign.Position = UDim2.fromScale(0.5, 0)
+	sign.Size = UDim2.fromOffset(192, 88)
+	sign.BackgroundTransparency = 1
+	sign.Parent = art
+	for _, shape in panel.splash.marks do
+		local stroke = Instance.new("Frame")
+		stroke.AnchorPoint = Vector2.new(0.5, 0.5)
+		stroke.Position = UDim2.fromOffset(shape.position.X, shape.position.Y)
+		stroke.Size = UDim2.fromOffset(shape.size.X, shape.size.Y)
+		stroke.Rotation = shape.rotation
+		stroke.BackgroundColor3 = highlight
+		stroke.BorderSizePixel = 0
+		stroke.Parent = sign
+	end
+
+	splashText(root, "Act", "ACT 6 · WORLD BOSS", WT.Faces.Caption, WT.TextSize.Tag, highlight, 2)
+	splashText(root, "BossName", panel.name, WT.Faces.Heading, WT.TextSize.Impact, WT.Colors.TextLight, 3)
+	splashText(root, "BossTitle", panel.title, WT.Faces.Caption, WT.TextSize.Dialogue, WT.Colors.TextLight, 4)
+	splashText(
+		root,
+		"SceneLine",
+		panel.splash.line,
+		WT.Faces.Dialogue,
+		WT.TextSize.Dialogue,
+		WT.Colors.TextLightMuted,
+		5
+	)
+	return root
+end
+
 local function renderPanel(sheet: Frame, panel: Panel, accent: Color3): Frame
 	if panel.kind == "dialogue" then
 		return WebtoonPanel.dialogue(sheet, {
@@ -157,14 +349,7 @@ local function renderPanel(sheet: Frame, panel: Panel, accent: Color3): Frame
 		}).root
 	end
 	if panel.kind == "entrance" then
-		return WebtoonPanel.caption(sheet, {
-			name = "BossEntrance",
-			tag = "WORLD BOSS",
-			text = `{panel.name}\n{panel.title}`,
-			surface = "impact",
-			textSize = 28,
-			layoutOrder = 1,
-		}).root
+		return renderEntrance(sheet, panel, accent)
 	end
 	return WebtoonPanel.caption(sheet, {
 		name = "OpeningCaption",
