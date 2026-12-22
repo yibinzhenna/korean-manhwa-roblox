@@ -2176,7 +2176,9 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 			})
 		else
-			local matDef = AwakenUI.campaign.getMaterial(path.materialId)
+			local campaign = AwakenUI.campaign
+			local matDef = campaign.getMaterial(path.materialId)
+			local world = if matDef then campaign.getWorld(matDef.worldId) else nil
 			local matName = if matDef then matDef.name else path.materialId
 			local ownedMat = if snapshot and snapshot.awakeningMaterials
 				then snapshot.awakeningMaterials[path.materialId] or 0
@@ -2213,6 +2215,15 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				end
 			).TextSize =
 				TS.Caption
+			if world then
+				label(content, `Source · {world.name} Act {campaign.ACTS_PER_WORLD}`, {
+					Name = "AwakeningMaterialSource",
+					Position = UDim2.fromOffset(14, 152),
+					Size = UDim2.new(1, -28, 0, 18),
+					TextSize = TS.Caption,
+					TextWrapped = false,
+				}, "paper", "soft")
+			end
 		end
 	end
 end
