@@ -578,6 +578,15 @@ do
 		string.find(panel, "TowerConfig.weekTrial(s.weekId)", 1, true) ~= nil,
 		"the panel does not show the week's trial"
 	)
+	for _, trial in Tower.Trials do
+		check(string.find(panel, `\n\t{trial.id} = Colors.`, 1, true) ~= nil, `missing accent for the {trial.id} trial`)
+	end
+	check(
+		string.find(panel, "TRIAL_ACCENTS[trial.id] or Colors.SystemCyan", 1, true) ~= nil
+			and string.find(panel, "climbTag.TextColor3 = accent", 1, true) ~= nil
+			and string.find(panel, "trialBorder.Color = accent", 1, true) ~= nil,
+		"the active trial's accent does not reach the Weekly Climb header and trial card"
+	)
 	check(
 		string.find(panel, "TowerConfig.weekEnemy(nextFloor, s.weekId)", 1, true) ~= nil,
 		"the panel does not show the trial's enemy power"
