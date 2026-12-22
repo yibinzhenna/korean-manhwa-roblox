@@ -1,6 +1,6 @@
 --!strict
 
--- Elder Shen's first-ten-minutes guide: the step list, remote names and the pure progress rules shared by
+-- The arena guide: the step list, remote names and the pure progress rules shared by
 -- OnboardingService (server, authoritative) and OnboardingUI (client, presentation only).
 --
 -- Progress is one integer, saved as the optional profile key `onboardingStep` and mirrored to the Player
@@ -10,7 +10,7 @@
 local OnboardingConfig = {}
 
 -- How a step is completed.
---   ack            the player presses the scroll's button (client report, never rewarded)
+--   ack            the player presses the guide's button (client report, never rewarded)
 --   battleVictory  an arena battle ends in victory (client report)
 --   goldGained     the arena purse rises above what it held when the step began (client report)
 --   panelOpened    one of `panels` opens through PanelRouter (client report)
@@ -24,11 +24,11 @@ export type Step = {
 	kind: Kind,
 	title: string,
 	body: string,
-	-- Short line shown while a panel is open and the scroll is folded.
+	-- Short line shown while a panel is open and the guide is folded.
 	hint: string,
-	-- Ordered highlight targets; the first one on screen gets the cinnabar ring. Keys are resolved by
+	-- Ordered highlight targets; the first one on screen gets the focus ring. Keys are resolved by
 	-- OnboardingUI: "nav:<medallion>", "button:<text prefix>", "wallet:gold", "path:<Gui/Child/...>",
-	-- "self:primary" (the scroll's own button).
+	-- "self:primary" (the guide's own button).
 	targets: { string },
 	button: string?,
 	panels: { string }?,
@@ -56,8 +56,8 @@ OnboardingConfig.Actions = {
 }
 
 OnboardingConfig.GUIDE = {
-	name = "Elder Shen",
-	title = "Wudang Grandmaster",
+	name = "Shen",
+	title = "Arena Guide",
 	spriteKey = "elder_shen",
 	image = "rbxassetid://128223295948391",
 }
@@ -71,26 +71,26 @@ OnboardingConfig.Steps = {
 	{
 		id = "welcome",
 		kind = "ack",
-		title = "Welcome to the Jianghu",
-		body = "So, the mountain gate opens for you at last. I am Elder Shen. Walk with me a while and I will show you how a sect grows strong.",
-		hint = "Elder Shen awaits you.",
+		title = "Your First Fight",
+		body = "You have a lineup. Let's see how your heroes handle their first fight.",
+		hint = "Meet your arena guide.",
 		targets = { "self:primary" },
-		button = "I am ready",
+		button = "I'm Ready",
 	},
 	{
 		id = "watch_battle",
 		kind = "battleVictory",
-		title = "Watch Your Disciples Fight",
-		body = "Your disciples fight on their own, wave after wave. Rest your hands and watch the courtyard until this wave falls.",
-		hint = "Watch the wave fall.",
+		title = "Watch Your Heroes Fight",
+		body = "Your heroes fight automatically. Watch them clear the next wave.",
+		hint = "Wait for a wave clear.",
 		targets = { "path:MurimArena/Root/StagePanel" },
 	},
 	{
 		id = "collect_gold",
 		kind = "goldGained",
-		title = "Coins Flow to the Victor",
-		body = "Every wave you clear adds Coins to the sect purse, shown here. Coins pay for hero levels and most upgrades, and the idle chest gathers more while you are away.",
-		hint = "Clear a wave to fill the purse.",
+		title = "Earn Coins",
+		body = "Clearing waves earns Coins for hero levels and upgrades. Your idle chest earns Coins while you're away.",
+		hint = "Clear a wave to earn Coins.",
 		targets = { "wallet:gold" },
 	},
 	{
@@ -98,8 +98,8 @@ OnboardingConfig.Steps = {
 		kind = "heroLevel",
 		level = 2,
 		title = "Train a Hero",
-		body = "Coins are for training. Open Heroes and press Level +1 on any hero. A stronger disciple carries the whole squad.",
-		hint = "Heroes, then Level +1.",
+		body = "Open Heroes and press Level +1 to train any hero.",
+		hint = "Open Heroes and press Level +1.",
 		targets = { "button:Level +1", "nav:Heroes" },
 	},
 	{
@@ -108,7 +108,7 @@ OnboardingConfig.Steps = {
 		stage = 1,
 		rewardCoins = 100,
 		title = "Face the Stage Boss",
-		body = "Each stage ends with a boss. Press Challenge Boss and win to open the road ahead. I will add 100 Coins to the purse when you do.",
+		body = "Press Challenge Boss and win to unlock the next stage and earn 100 bonus Coins.",
 		hint = "Challenge the Stage 1 boss.",
 		targets = { "button:Challenge Boss" },
 	},
@@ -116,18 +116,18 @@ OnboardingConfig.Steps = {
 		id = "open_story",
 		kind = "panelOpened",
 		panels = { "Story", "Storyline" },
-		title = "The Story Scroll",
-		body = "Our sect has a tale, and bosses you have beaten live on this scroll. Open Story to see every stage, and the chapters of your own.",
-		hint = "Open Story.",
+		title = "Explore the Stages",
+		body = "Open Stages to see which bosses you've beaten and what comes next.",
+		hint = "Open Stages.",
 		targets = { "nav:Story" },
 	},
 	{
 		id = "first_breakthrough",
 		kind = "realm",
 		realm = 2,
-		title = "Cultivate Your Qi",
-		body = "Even now your Qi gathers, breath by breath. When the vessel is full, break through to the next realm and every gain grows greater.",
-		hint = "Break through when your Qi is full.",
+		title = "First Breakthrough",
+		body = "Qi builds over time. When the meter fills, press Break Through to boost your gains.",
+		hint = "Press Break Through when Qi is full.",
 		targets = { "self:primary" },
 		button = "Break Through",
 	},
@@ -137,19 +137,19 @@ OnboardingConfig.Steps = {
 		id = "first_summon",
 		kind = "panelOpened",
 		panels = { "SummoningHall" },
-		title = "Call Heroes to Your Banner",
-		body = "A sect is its people. You carry Recruitment Edicts: open Summon and call ten heroes at once. Then put the strongest in your team under Heroes.",
-		hint = "Open Summon.",
+		title = "Recruit More Heroes",
+		body = "Open Hall to summon with Recruitment Edicts. Then add your recruits to your lineup in Heroes.",
+		hint = "Open Hall.",
 		targets = { "path:MurimArena/Root/Summon" },
 	},
 	{
 		id = "path_is_yours",
 		kind = "ack",
-		title = "The Path Is Yours",
-		body = "You know the way now. As you rise, the Sect hall and the Alchemy furnace open on the board below. The rest of the jianghu you must find yourself.",
-		hint = "Walk your own path.",
+		title = "The Next Chapter",
+		body = "Your lineup is ready. Open the Tower to battle through Manhwa Worlds.",
+		hint = "Your next chapter is waiting.",
 		targets = { "path:MurimDock/Board", "self:primary" },
-		button = "Walk the path",
+		button = "Finish Tutorial",
 	},
 } :: { Step }
 
