@@ -38,7 +38,12 @@ local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 type Progress = StorylineConfig.Progress
 type TowerProgress = TowerCampaignConfig.Progress
-type TowerState = TowerProgress & { bestStars: TowerCampaignConfig.BestStars }
+type DifficultyStars = TowerCampaignConfig.DifficultyStars
+type ReplayDifficulty = TowerCampaignConfig.ReplayDifficulty
+type TowerState = TowerProgress & {
+	bestStars: TowerCampaignConfig.BestStars,
+	difficultyStars: DifficultyStars,
+}
 type Unit = BattleConfig.Unit
 type UnitTemplate = BattleConfig.UnitTemplate
 
@@ -185,8 +190,8 @@ local function buildEnemies(stageIndex: number, hard: boolean): { Unit }
 	return enemies
 end
 
-local function buildTowerEnemies(stageId: string): { Unit }
-	local templates = TowerCampaignConfig.buildEnemyTemplates(stageId)
+local function buildTowerEnemies(stageId: string, difficulty: ReplayDifficulty?): { Unit }
+	local templates = TowerCampaignConfig.buildEnemyTemplates(stageId, difficulty)
 	local enemies = BattleConfig.buildSquad(templates, 1)
 	for slot, unit in enemies do
 		unit.side = "enemy"
@@ -324,6 +329,10 @@ end
 
 -- Remotes ----------------------------------------------------------------------------------------
 
+local function copyDifficultyStars(stars: DifficultyStars): DifficultyStars
+	return { hard = table.clone(stars.hard), nightmare = table.clone(stars.nightmare) }
+end
+
 local function sync(player: Player)
 	local state = states[player]
 	local towerState = towerStates[player]
@@ -344,6 +353,7 @@ local function sync(player: Player)
 			awakeningMaterials = table.clone(towerState.awakeningMaterials),
 		},
 		towerCampaignBestStars = table.clone(towerState.bestStars),
+		towerCampaignDifficultyStars = copyDifficultyStars(towerState.difficultyStars),
 		towerSupportsRequestId = true,
 	}
 	syncRemote:FireClient(player, snapshot)
@@ -434,11 +444,16 @@ local function runTowerChallenge(
 	towerState: TowerState,
 	world: TowerCampaignConfig.World,
 	stage: TowerCampaignConfig.Stage,
-	requestId: number?
+	requestId: number?,
+	difficulty: ReplayDifficulty?
 )
 	local power = teamPower(player)
 	if player.Parent ~= Players or towerStates[player] ~= towerState then
 		return
+	end
+	local stageName = `{world.code} Act {stage.actNumber} · {stage.name}`
+	if difficulty then
+		stageName ..= ` · {TowerCampaignConfig.ReplayDifficultyNames[difficulty]}`
 	end
 	local ruleId: CampaignBattleRules.RuleId? = if stage.worldId == "world_boxer"
 		then "boxer_ring_tempo"
@@ -449,19 +464,13 @@ local function runTowerChallenge(
 		elseif stage.worldId == "world_orv" then "orv_scenario_directive"
 		elseif stage.id == "world_sololeveling_6" then "solo_shadow_wave"
 		else nil
-	local outcome, rounds, allAlliesAlive = fightSquad(
-		player,
-		stage.globalOrder,
-		`{world.code} Act {stage.actNumber} · {stage.name}`,
-		buildTowerEnemies(stage.id),
-		nil,
-		ruleId
-	)
+	local outcome, rounds, allAlliesAlive =
+		fightSquad(player, stage.globalOrder, stageName, buildTowerEnemies(stage.id, difficulty), nil, ruleId)
 	if not outcome or player.Parent ~= Players or towerStates[player] ~= towerState then
 		return
 	end
 
-	local firstClear = outcome == "victory" and not towerState.clearedStages[stage.id]
+	local firstClear = difficulty == nil and outcome == "victory" and not towerState.clearedStages[stage.id]
 	local paidRewards: TowerCampaignConfig.Rewards? = nil
 	local attemptStars: number? = nil
 	if outcome == "victory" then
@@ -471,8 +480,13 @@ local function runTowerChallenge(
 		end
 		local earned = TowerCampaignConfig.starsForVictory(rounds, allAlliesAlive)
 		attemptStars = earned
-		towerState.bestStars[stage.id] =
-			math.max(TowerCampaignConfig.getBestStars(towerState, towerState.bestStars, stage.id), earned)
+		if difficulty then
+			local best = towerState.difficultyStars[difficulty]
+			best[stage.id] = math.max(best[stage.id] or 0, earned)
+		else
+			towerState.bestStars[stage.id] =
+				math.max(TowerCampaignConfig.getBestStars(towerState, towerState.bestStars, stage.id), earned)
+		end
 		paidRewards = TowerCampaignConfig.getRewardsForClear(stage.id, firstClear)
 		if paidRewards then
 			local materialId = paidRewards.awakeningMaterialId
@@ -505,6 +519,7 @@ local function runTowerChallenge(
 		towerRewards = paidRewards,
 		towerAttemptStars = attemptStars,
 		towerRequestId = requestId,
+		towerDifficulty = difficulty,
 	}
 	resultRemote:FireClient(player, result)
 	sync(player)
@@ -515,7 +530,8 @@ local function onChallengeTower(
 	towerState: TowerState,
 	worldId: unknown,
 	stageId: unknown,
-	requestId: unknown
+	requestId: unknown,
+	difficulty: ReplayDifficulty?
 )
 	if typeof(worldId) ~= "string" or typeof(stageId) ~= "string" or fighting[player] then
 		return
@@ -533,7 +549,10 @@ local function onChallengeTower(
 	if not world or not stage or stage.worldId ~= world.id then
 		return
 	end
-	if not TowerCampaignConfig.isStageUnlocked(towerState, stage.id) then
+	local unlocked = if difficulty
+		then TowerCampaignConfig.isReplayUnlocked(towerState, towerState.difficultyStars, stage.id, difficulty)
+		else TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
+	if not unlocked then
 		return
 	end
 	local now = os.clock()
@@ -543,7 +562,7 @@ local function onChallengeTower(
 	lastChallenge[player] = now
 	fighting[player] = true
 	local ok, err = pcall(function(): unknown
-		runTowerChallenge(player, towerState, world, stage, requestId :: number?)
+		runTowerChallenge(player, towerState, world, stage, requestId :: number?, difficulty)
 		return nil
 	end)
 	if towerStates[player] == towerState then
@@ -554,7 +573,7 @@ local function onChallengeTower(
 	end
 end
 
-local function onAction(player: Player, action: unknown, arg1: unknown, arg2: unknown, arg3: unknown)
+local function onAction(player: Player, action: unknown, arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown)
 	local state = states[player]
 	local towerState = towerStates[player]
 	if not state or not towerState or typeof(action) ~= "string" then
@@ -575,7 +594,9 @@ local function onAction(player: Player, action: unknown, arg1: unknown, arg2: un
 	elseif action == Actions.MarkEpisodeSeen then
 		onMarkEpisodeSeen(player, state, arg1)
 	elseif action == Actions.ChallengeTower then
-		onChallengeTower(player, towerState, arg1, arg2, arg3)
+		onChallengeTower(player, towerState, arg1, arg2, arg3, nil)
+	elseif action == Actions.ChallengeTowerDifficulty and (arg4 == "hard" or arg4 == "nightmare") then
+		onChallengeTower(player, towerState, arg1, arg2, arg3, arg4)
 	end
 end
 
@@ -597,6 +618,7 @@ local function writeProfile(player: Player, profile: PlayerData.Profile)
 			awakeningMaterials = table.clone(towerState.awakeningMaterials),
 		}
 		profile.towerCampaignBestStars = table.clone(towerState.bestStars)
+		profile.towerCampaignDifficultyStars = copyDifficultyStars(towerState.difficultyStars)
 	end
 end
 
@@ -614,6 +636,7 @@ local function onPlayerAdded(player: Player)
 		clearedStages = progress.clearedStages,
 		awakeningMaterials = progress.awakeningMaterials,
 		bestStars = TowerCampaignConfig.sanitizeBestStars(profile.towerCampaignBestStars, progress),
+		difficultyStars = TowerCampaignConfig.sanitizeDifficultyStars(profile.towerCampaignDifficultyStars, progress),
 	}
 	player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, states[player].highestStage)
 	sync(player)

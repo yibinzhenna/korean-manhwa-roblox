@@ -39,6 +39,7 @@ type Act = StorylineConfig.Act
 type TowerStage = TowerCampaignConfig.Stage
 type TowerWorld = TowerCampaignConfig.World
 type TowerProgress = TowerCampaignConfig.Progress
+type ReplayDifficulty = TowerCampaignConfig.ReplayDifficulty
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -86,6 +87,7 @@ local noticeToken = 0
 local selectedAct = 1
 local selectedCampaign: StorylineRemotes.CampaignKind = "legacy"
 local selectedWorld = 1
+local selectedDifficulty: ReplayDifficulty? = nil
 local userPickedCampaign = false
 
 -- Helpers ----------------------------------------------------------------------------------------
@@ -571,6 +573,8 @@ new("UIListLayout", {
 
 local worldHeader: WebtoonPanel.CaptionBox
 local towerStarObjectives: TextLabel
+local difficultyBar: Frame
+local difficultyTabs: { [string]: TextButton } = {}
 do
 	local WT = UITheme.Webtoon
 	for _, world in TowerCampaignConfig.Worlds do
@@ -604,9 +608,40 @@ do
 		textSize = 15,
 	})
 	worldHeader.root.LayoutOrder = 0
+	difficultyBar = new("Frame", {
+		Name = "TowerDifficulty",
+		Size = UDim2.new(1, 0, 0, 44),
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		Visible = false,
+	}, towerList)
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, Viewport.GAP_MIN),
+	}, difficultyBar)
+	for index, key in { "normal", "hard", "nightmare" } do
+		local difficulty: ReplayDifficulty? = if key == "normal" then nil else key :: ReplayDifficulty
+		local tab: TextButton = new("TextButton", {
+			Name = key,
+			Size = UDim2.new(1 / 3, -math.ceil(2 * Viewport.GAP_MIN / 3), 1, 0),
+			LayoutOrder = index,
+		}, difficultyBar)
+		WebtoonPanel.button(tab, {
+			text = if difficulty then TowerCampaignConfig.ReplayDifficultyNames[difficulty] else "Normal",
+			surface = "dark",
+		})
+		tab.Activated:Connect(function()
+			if not busy and snapshot and snapshot.towerCampaignDifficultyStars then
+				selectedDifficulty = difficulty
+				render()
+			end
+		end)
+		difficultyTabs[key] = tab
+	end
 	towerStarObjectives = text(towerList, {
 		Name = "StarObjectives",
-		LayoutOrder = 1,
+		LayoutOrder = 2,
 		Size = UDim2.new(1, 0, 0, 36),
 		Text = `Win for one star\n+1 in {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds or fewer · +1 if all allies survive`,
 		TextWrapped = true,
@@ -623,7 +658,7 @@ do
 				size = UDim2.new(1, 0, 0, 78),
 				padding = 0,
 			})
-			card.LayoutOrder = stage.globalOrder + 1
+			card.LayoutOrder = stage.globalOrder + 2
 			card.Visible = false
 
 			local badge = new("Frame", {
@@ -715,12 +750,25 @@ local function renderTower(s: Snapshot?)
 	local towerState: TowerProgress = if s and s.towerCampaign
 		then s.towerCampaign
 		else TowerCampaignConfig.createDefault()
-	local bestStars = if s then s.towerCampaignBestStars else nil
+	local replayStars = if s then s.towerCampaignDifficultyStars else nil
+	local difficulty: ReplayDifficulty? = if replayStars then selectedDifficulty else nil
+	local bestStars = if difficulty and replayStars
+		then replayStars[difficulty]
+		elseif s then s.towerCampaignBestStars
+		else nil
 	towerStarObjectives.Visible = bestStars ~= nil
 	local teamPower = if s then s.teamPower else 0
 	local world = TowerCampaignConfig.Worlds[selectedWorld] :: TowerWorld
 	local worldOpen = s ~= nil and TowerCampaignConfig.isWorldUnlocked(towerState, world.id)
 	local cleared = TowerCampaignConfig.clearedCountInWorld(towerState, world.id)
+	if difficulty and bestStars then
+		cleared = 0
+		for _, stage in world.stages do
+			if bestStars[stage.id] then
+				cleared += 1
+			end
+		end
+	end
 	local material = world.awakeningMaterial
 	local owned = towerState.awakeningMaterials[material.id] or 0
 	sealGlyph.Text = world.code
@@ -753,11 +801,20 @@ local function renderTower(s: Snapshot?)
 		if not row.frame.Visible then
 			continue
 		end
-		local isCleared = TowerCampaignConfig.isStageCleared(towerState, stage.id)
-		local stageOpen = s ~= nil and TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
-		local needed = TowerCampaignConfig.recommendedPower(stage.id)
+		local isCleared = if difficulty
+			then bestStars ~= nil and bestStars[stage.id] ~= nil
+			else TowerCampaignConfig.isStageCleared(towerState, stage.id)
+		local stageOpen = s ~= nil
+			and (
+				if difficulty and replayStars
+					then TowerCampaignConfig.isReplayUnlocked(towerState, replayStars, stage.id, difficulty)
+					else TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
+			)
+		local needed = TowerCampaignConfig.recommendedPower(stage.id, difficulty)
 		if stageOpen and bestStars then
-			local best = TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)
+			local best = if difficulty
+				then bestStars[stage.id] or 0
+				else TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)
 			row.best.Text = `Best {best}/3 stars`
 			row.best.Visible = true
 			row.button.Position = UDim2.new(1, -120, 0, 31)
@@ -771,11 +828,14 @@ local function renderTower(s: Snapshot?)
 			elseif stageOpen then WT.Colors.Impact
 			else WT.Colors.InkMuted
 		row.button.AutoButtonColor = stageOpen and not busy
-		row.status.Text = if isCleared
-			then `Replay: {towerRewardText(stage.reclearRewards)}`
+		row.status.Text = if difficulty and not stageOpen
+			then (if difficulty == "hard" then "Clear Normal" else "Clear Hard")
+			elseif difficulty then `Rewards: {towerRewardText(stage.reclearRewards)}`
+			elseif isCleared then `Replay: {towerRewardText(stage.reclearRewards)}`
 			else `First clear: {towerRewardText(stage.firstClearRewards)}`
 		row.status.TextColor3 = if isCleared then WT.Colors.SystemCyan else WT.Colors.CaptionAccent
 		local weak = stageOpen and not isCleared and teamPower < needed
+		row.power.Text = `{stage.boss.name} · Rec. power {formatNumber(needed)}`
 		row.power.TextColor3 = if weak then WT.Colors.Impact else WT.Colors.TextLightMuted
 	end
 end
@@ -796,6 +856,16 @@ render = function()
 	worldBar.Visible = isTower
 
 	if isTower then
+		local difficultyAvailable = s ~= nil and s.towerCampaignDifficultyStars ~= nil
+		difficultyBar.Visible = difficultyAvailable
+		if not difficultyAvailable then
+			selectedDifficulty = nil
+		end
+		for key, tab in difficultyTabs do
+			tab.BackgroundColor3 = if key == (selectedDifficulty or "normal")
+				then WT.Colors.SystemCyanDeep
+				else WT.Colors.PanelDarkElevated
+		end
 		renderTower(s)
 		return
 	end
@@ -940,11 +1010,11 @@ local function waitForResult(index: number, hard: boolean): Result?
 	return nil
 end
 
-local function waitForTowerResult(stage: TowerStage): Result?
+local function waitForTowerResult(stage: TowerStage, difficulty: ReplayDifficulty?): Result?
 	local start = os.clock()
 	while os.clock() - start < (if fightStarted then FIGHT_TIMEOUT else START_TIMEOUT) do
 		local result = latestResult
-		if result and TowerCampaignScenes.matches(stage, result) then
+		if result and result.towerDifficulty == difficulty and TowerCampaignScenes.matches(stage, result) then
 			return result
 		end
 		task.wait(0.1)
@@ -970,7 +1040,17 @@ onChallengeTower = function(worldId: string, stageId: string)
 	if busy or not s or not s.towerCampaign or not world or not stage or stage.worldId ~= world.id then
 		return
 	end
-	if not TowerCampaignConfig.isStageUnlocked(s.towerCampaign, stage.id) then
+	local difficulty: ReplayDifficulty? = selectedDifficulty
+	local replayStars = s.towerCampaignDifficultyStars
+	local unlocked = if difficulty
+		then replayStars ~= nil and TowerCampaignConfig.isReplayUnlocked(
+			s.towerCampaign,
+			replayStars,
+			stage.id,
+			difficulty
+		)
+		else TowerCampaignConfig.isStageUnlocked(s.towerCampaign, stage.id)
+	if not unlocked then
 		return
 	end
 	busy = true
@@ -978,7 +1058,7 @@ onChallengeTower = function(worldId: string, stageId: string)
 
 	PanelRouter.close(PANEL_NAME)
 	task.wait(0.2)
-	if not TowerCampaignConfig.isStageCleared(s.towerCampaign, stage.id) then
+	if not difficulty and not TowerCampaignConfig.isStageCleared(s.towerCampaign, stage.id) then
 		TowerCampaignScenes.play(playerGui, TowerCampaignScenes.getOpening(stage), world.accent, "Start fight")
 	end
 
@@ -988,10 +1068,14 @@ onChallengeTower = function(worldId: string, stageId: string)
 		lastTowerRequestId = lastTowerRequestId % StorylineRemotes.MAX_TOWER_REQUEST_ID + 1
 		pendingTowerRequestId = lastTowerRequestId
 	end
-	send(Actions.ChallengeTower, world.id, stage.id, pendingTowerRequestId)
-	local result = waitForTowerResult(stage)
+	if difficulty then
+		send(Actions.ChallengeTowerDifficulty, world.id, stage.id, pendingTowerRequestId, difficulty)
+	else
+		send(Actions.ChallengeTower, world.id, stage.id, pendingTowerRequestId)
+	end
+	local result = waitForTowerResult(stage, difficulty)
 	pendingTowerRequestId = nil
-	if result and PanelRouter.current() == PanelRouter.NONE then
+	if not difficulty and result and PanelRouter.current() == PanelRouter.NONE then
 		TowerCampaignScenes.play(playerGui, TowerCampaignScenes.getVictory(stage, result), world.accent, "Continue")
 	end
 	if PanelRouter.current() == PanelRouter.NONE then
@@ -1001,7 +1085,10 @@ onChallengeTower = function(worldId: string, stageId: string)
 		showNotice("The Tower gate did not answer. Try again in a moment.")
 	elseif result.outcome == "victory" then
 		local rewards = result.towerRewards
-		local label = if result.firstClear then "First clear" else "Replay"
+		local label = if difficulty
+			then `{TowerCampaignConfig.ReplayDifficultyNames[difficulty]} cleared`
+			elseif result.firstClear then "First clear"
+			else "Replay"
 		local message = if rewards then `{label}! {towerRewardText(rewards)}` else "Victory!"
 		local nextWorld = TowerCampaignConfig.Worlds[world.order + 1]
 		if result.firstClear and stage.isWorldBoss and nextWorld then
@@ -1010,7 +1097,7 @@ onChallengeTower = function(worldId: string, stageId: string)
 		end
 		showNotice(towerVictoryNotice(result, message), UNLOCK_NOTICE_SECONDS)
 	else
-		local needed = TowerCampaignConfig.recommendedPower(stage.id)
+		local needed = TowerCampaignConfig.recommendedPower(stage.id, difficulty)
 		showNotice(TowerCampaignConfig.defeatAdvice(result.teamPower or s.teamPower, needed, formatNumber), 6)
 	end
 
