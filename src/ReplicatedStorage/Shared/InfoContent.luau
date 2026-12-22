@@ -378,17 +378,15 @@ end)
 define("DaoTree", function(): Entry
 	local headStart = DaoTreeConfig.get("past_life") :: DaoTreeConfig.Node
 	return {
-		title = "Dao Tree",
-		what = "Spend the Insight of your Dao Seals on lasting gifts. Spending never weakens the seals themselves.",
+		title = "Prestige Tree",
+		what = "Spend Insight on permanent upgrades. Spending keeps the bonus from your earned seals.",
 		how = {
-			"Every Dao Seal you earn is also 1 Insight. Tap a node, then Comprehend, to buy its next rank.",
+			"Every Prestige Seal you earn is also 1 Insight. Select a node, then press Upgrade to buy its next rank.",
 			"A node opens once the node above it has a rank.",
-			`{headStart.name} restarts each rebirth at up to {percent(
-				headStart.perRank * DaoTreeConfig.maxRank(headStart)
-			)} of your best stage. Stages you skip give no seals.`,
-			"Clear the scroll to get all Insight back, once per rebirth.",
+			`{headStart.name} restarts each run at up to {percent(headStart.perRank * DaoTreeConfig.maxRank(headStart))} of your best stage. Stages you skip give no seals.`,
+			"Refund ranks to get all Insight back, once per Prestige.",
 		},
-		tip = "Take Dao Heart first: every other path starts there.",
+		tip = "Upgrade Quick Charge first. Every other path starts there.",
 	}
 end)
 

@@ -145,7 +145,7 @@ for _, row in preview.rows do
 end
 assert(string.find(rowValues.now.Text, "Prestige Seals", 1, true))
 assert(string.find(rowValues.next.Text, "Prestige Seals", 1, true))
-assert(refs.treeButton.Text == "Dao Tree · 2 Insight", "the upgrade route shows available Insight")
+assert(refs.treeButton.Text == "Prestige Tree · 2 Insight", "the upgrade route shows available Insight")
 
 button.Activated.press()
 assert(button.Text == "Confirm Prestige", "the first press prompts for confirmation")

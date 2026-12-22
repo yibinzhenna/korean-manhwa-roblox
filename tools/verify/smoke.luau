@@ -3783,7 +3783,7 @@ end
 
 -- 4y. 悟道 Dao Tree: the saved keys `rebirth.dao` / `rebirth.runStart` through the real ProfileSchema.migrate,
 -- the real server refusing purchases and a respec it has no seals for (and ignoring junk arguments), and the
--- scroll: one node per DaoTreeConfig node with legible hanzi, two brush passes per link, the selected node's
+-- tree: one readable card per upgrade, a link per dependency, the selected node's
 -- next rank and cost, and a Comprehend press that sends only the node id.
 phase("dao tree")
 do
@@ -3958,38 +3958,40 @@ do
 			toClient(sync, snapshot)
 			ltask.wait(0.05)
 
-			local nodes, strokes = 0, 0
+			local nodes, links = 0, 0
 			for _, inst in METHODS.GetChildren(treeFrame) do
 				local name = S[inst].name
 				if string.sub(name, 1, 5) == "Node_" then
 					nodes += 1
 					local node = tree.get(string.sub(name, 6))
-					local hanzi = METHODS.FindFirstChild(inst, "Hanzi")
 					local rank = METHODS.FindFirstChild(inst, "Rank")
 					local title = METHODS.FindFirstChild(inst, "NodeName")
-					if not (node and hanzi and rank and title) then
-						fail(where, `{name} is not a DaoTreeConfig node with Hanzi / Rank / NodeName`)
+					if not (node and rank and title) then
+						fail(where, `{name} is not a Prestige Tree node with a name and rank`)
 					else
-						if hanzi.Text ~= node.hanzi or title.Text ~= node.name then
-							fail(where, `{name} shows {hanzi.Text} / {title.Text}`)
+						if title.Text ~= node.name then
+							fail(where, `{name} shows {title.Text}`)
 						end
 						local owned = snapshot.ranks[node.id] or 0
 						if rank.Text ~= `{owned}/{#node.costs}` then
 							fail(where, `{name} shows rank {rank.Text}, expected {owned}/{#node.costs}`)
 						end
-						measureText(where, `{node.id} hanzi`, hanzi, 26)
 						measureText(where, `{node.id} name`, title, 15)
 						measureText(where, `{node.id} rank`, rank, 15)
 					end
-				elseif string.sub(name, 1, 5) == "Brush" then
-					strokes += 1
+				elseif string.sub(name, 1, 5) == "Link_" then
+					local node = tree.get(string.sub(name, 6))
+					if not node or not node.requires then
+						fail(where, `{name} is not a valid prerequisite link`)
+					end
+					links += 1
 				end
 			end
 			if nodes ~= #tree.NODES then
 				fail(where, `the scroll draws {nodes} nodes for {#tree.NODES} in DaoTreeConfig`)
 			end
-			if strokes ~= (#tree.NODES - 1) * 2 then
-				fail(where, `the scroll draws {strokes} brush passes, expected two per link ({(#tree.NODES - 1) * 2})`)
+			if links ~= #tree.NODES - 1 then
+				fail(where, `the tree draws {links} links, expected {#tree.NODES - 1}`)
 			end
 			local insight = METHODS.FindFirstChild(gui, "Insight", true)
 			if not insight or not string.find(insight.Text, `Insight {snapshot.insight}`, 1, true) then
