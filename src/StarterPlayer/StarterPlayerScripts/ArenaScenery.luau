@@ -61,7 +61,7 @@ local WORLD_THEMES: { [string]: Theme } = {
 	},
 	world_eleceed = {
 		kind = "electric",
-		sky = ColorSequence.new(rgb(16, 80, 168), rgb(49, 160, 218)),
+		sky = ColorSequence.new(rgb(12, 23, 53), rgb(33, 74, 126)),
 		floor = ColorSequence.new(rgb(35, 86, 126), rgb(16, 37, 68)),
 		accent = rgb(147, 239, 255),
 	},
@@ -273,22 +273,31 @@ local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
 			prop(floor, x - 0.015, 0, 0.043, 0.026, accent, 0.55)
 		end
 	elseif theme.kind == "electric" then
-		for index = 1, 8 do
-			prop(sky, (index - 1) * 0.14, 0.12 + (index % 3) * 0.17, 0.2, 0.006, accent, 0.65, -24)
+		local concrete = rgb(37, 57, 87)
+		local glass = rgb(104, 195, 242)
+		-- Uneven Seoul rooftops frame the match without putting bright windows behind the HUD.
+		for index, x in { 0.03, 0.18, 0.7, 0.85 } do
+			local height = if index % 2 == 0 then 0.51 else 0.68
+			local building = prop(sky, x, 0.9 - height, 0.12, height, dark, 0.08)
+			building.Name = "SeoulRooftop"
+			prop(building, 0.16, 0.25, 0.68, 0.06, glass, 0.48)
+			prop(building, 0.16, 0.48, 0.46, 0.06, glass, 0.65)
 		end
-		for _, x in { 0.08, 0.88 } do
-			for index = 1, 4 do
-				prop(
-					sky,
-					x + (index % 2) * 0.025,
-					index * 0.18,
-					0.012,
-					0.22,
-					accent,
-					0.35,
-					if index % 2 == 0 then 28 else -28
-				)
-			end
+		local parapet = prop(sky, 0, 0.89, 1, 0.11, concrete, 0.04)
+		parapet.Name = "SeoulParapet"
+		prop(parapet, 0, 0, 1, 0.17, glass, 0.68)
+
+		-- Static Lightning Step traces sit to either side of the combat lanes.
+		for _, x in { 0.08, 0.82 } do
+			local trace = prop(sky, x, 0.16, 0.1, 0.018, accent, 0.19, -22)
+			trace.Name = "LightningStepTrace"
+			prop(sky, x + 0.054, 0.24, 0.036, 0.017, accent, 0.35, 31)
+			prop(sky, x + 0.068, 0.32, 0.063, 0.018, accent, 0.24, -24)
+		end
+		local drain = prop(floor, 0.07, 0.15, 0.09, 0.04, dark, 0.27, -12)
+		drain.Name = "AlleyDrain"
+		for index = 1, 3 do
+			prop(drain, index * 0.22, 0.19, 0.065, 0.62, glass, 0.68)
 		end
 	elseif theme.kind == "mana" then
 		for index, x in { 0.08, 0.2, 0.77, 0.89 } do

@@ -182,7 +182,8 @@ for _, stage in campaign.Stages do
 	local isFirstBoxerAct = stage.id == "world_boxer_1"
 	local isFirstLookismAct = stage.id == "world_lookism_1"
 	local isFirstUnordinaryAct = stage.id == "world_unordinary_1"
-	local hasBriefing = isFirstBoxerAct or isFirstLookismAct or isFirstUnordinaryAct
+	local isFirstEleceedAct = stage.id == "world_eleceed_1"
+	local hasBriefing = isFirstBoxerAct or isFirstLookismAct or isFirstUnordinaryAct or isFirstEleceedAct
 	local expectedOpeningPanels = if stage.isWorldBoss then 4 elseif hasBriefing then 2 else 1
 	check(#opening == expectedOpeningPanels, `{stage.id} opening panel count`)
 	check(opening[1].kind == "caption" and opening[1].title == stage.name, `{stage.id} opening caption title`)
@@ -218,6 +219,23 @@ for _, stage in campaign.Stages do
 		do
 			check(string.find(cue.text, phrase, 1, true) ~= nil, "Ability Surge briefing explains " .. phrase)
 		end
+	elseif isFirstEleceedAct then
+		local cue = opening[2]
+		check(cue.kind == "caption" and cue.title == "Lightning Step", "Alleyway Awakening has a rule briefing")
+		for _, phrase in
+			{
+				"+20 Speed when turn order is set in rounds 1 and 3",
+				"A fast ally can still act ahead of him",
+				"A durable frontline helps absorb early basic attacks",
+			}
+		do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Lightning Step briefing explains " .. phrase)
+		end
+	elseif stage.id == "world_eleceed_6" then
+		check(
+			string.find(opening[1].text, "A fast ally can act ahead of Kayden in rounds 1 and 3.", 1, true) ~= nil,
+			"Eleceed Act 6 reinforces Lightning Step without adding an entrance step"
+		)
 	elseif stage.id == "world_unordinary_6" then
 		check(
 			string.find(opening[1].text, "Stun John during his windup to weaken Amped Quartet.", 1, true) ~= nil,
@@ -327,6 +345,21 @@ playAndCheck(hallway, function()
 	buttons.Advance.Activated.fire()
 end, "Hallway Ambush briefing", unordinary.accent)
 check(elapsed == 2, "Ability Surge briefing adds one tap")
+
+local eleceed = campaign.Worlds[4]
+local alleyway = scenes.getOpening(eleceed.stages[1])
+playAndCheck(alleyway, function()
+	check(
+		visiblePanels.OpeningCaption == alleyway[elapsed].text,
+		"Alleyway Awakening renders the story before the briefing"
+	)
+	check(
+		buttons.Advance.Text == (if elapsed == 1 then "Next panel" else "Finish"),
+		"Lightning Step briefing is actionable"
+	)
+	buttons.Advance.Activated.fire()
+end, "Alleyway Awakening briefing", eleceed.accent)
+check(elapsed == 2, "Lightning Step briefing adds one tap")
 
 for _, campaignWorld in campaign.Worlds do
 	local stage = campaignWorld.stages[6]
