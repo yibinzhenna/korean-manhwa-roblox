@@ -454,6 +454,7 @@ type UnitView = {
 	-- Inner Energy (內力) meter; only heroes with a signature technique have one.
 	energyFill: Frame?,
 	energyShare: number?,
+	energyTween: Tween?,
 	-- Bosses: true while gathering force (the telegraph is up).
 	charging: boolean,
 	home: UDim2,
@@ -479,8 +480,18 @@ local function slotPosition(side: string, slot: number): Vector2
 	return spot
 end
 
+local function stopEnergyTween(view: UnitView)
+	local animation = view.energyTween
+	if animation then
+		view.energyTween = nil
+		animation:Cancel()
+		animation:Destroy()
+	end
+end
+
 local function clearField()
 	for _, view in views do
+		stopEnergyTween(view)
 		view.container:Destroy()
 	end
 	table.clear(views)
@@ -489,17 +500,18 @@ end
 -- Jade while it fills, gold when the technique is ready. `ratio` comes off the wire, so it is clamped.
 local function setEnergy(view: UnitView, ratio: unknown)
 	local fill = view.energyFill
-	if not fill or type(ratio) ~= "number" or ratio ~= ratio then
+	if not view.alive or not fill or type(ratio) ~= "number" or ratio ~= ratio then
 		return
 	end
 	local share = math.clamp(ratio, 0, 1)
 	if view.energyShare ~= share then
 		view.energyShare = share
+		stopEnergyTween(view)
 		local size = UDim2.fromScale(share, 1)
 		if WebtoonPanel.isReducedMotion() then
 			fill.Size = size
 		elseif fill.Size ~= size then
-			tween(fill, 0.2, { Size = size })
+			view.energyTween = tween(fill, 0.2, { Size = size })
 		end
 	end
 	if not view.charging then
@@ -1004,6 +1016,7 @@ end
 -- Ink dissolve, then the unit's body is destroyed. The view stays in `views` for the HP totals.
 local function killUnit(view: UnitView)
 	view.alive = false
+	stopEnergyTween(view)
 	setCharging(view, 0)
 	local container = view.container
 	for _, child in container:GetChildren() do
