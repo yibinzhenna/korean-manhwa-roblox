@@ -1921,6 +1921,20 @@ end
 
 local function renderBondsPopup()
 	clear(bondsList)
+	label(
+		bondsList,
+		`Heroes start each battle with +{BondConfig.CAMPAIGN_STARTING_ENERGY} Energy in their own Manhwa World.`,
+		{
+			Name = "CampaignSeriesPerk",
+			Size = UDim2.new(1, -8, 0, 42),
+			LayoutOrder = -#FormationConfig.Formations - 2,
+			TextSize = TS.Caption,
+			TextWrapped = true,
+			ZIndex = 33,
+		},
+		"paper",
+		"soft"
+	)
 	renderFormations()
 	local ids: { string } = {}
 	for _, heroId in getActiveTeam() do
