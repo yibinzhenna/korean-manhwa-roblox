@@ -5,6 +5,7 @@
 
 local HeroPixelSprites = require(script.Parent.Shared.HeroPixelSprites)
 local HeroRoster = require(script.Parent.HeroRoster)
+local RosterImageIds = require(script.Parent.Shared.RosterImageIds)
 
 local HeroSpriteAssets = {}
 
@@ -31,6 +32,11 @@ HeroSpriteAssets.Sprites = {
 	general_wei = "rbxassetid://78862409490642",
 	sovereign_xuan = "rbxassetid://140679767634572",
 } :: { [string]: string }
+for key, image in RosterImageIds do
+	if image ~= "" then
+		HeroSpriteAssets.Sprites[key] = image
+	end
+end
 
 -- Sprites are drawn facing right (toward the enemy line); set true for any that face left instead.
 HeroSpriteAssets.FacesLeft = {
@@ -171,18 +177,7 @@ function HeroSpriteAssets.HasSprite(heroIdOrName: string?, faction: string?): bo
 	return HeroSpriteAssets.GetSpriteKey(heroIdOrName, faction) ~= nil
 end
 
--- Crisp pixel-art ImageLabel for the hero, or nil when no sprite applies.
--- `flipX` makes the sprite face left; `locked` renders a dark Archive silhouette;
--- `exact` skips the faction fallback.
-function HeroSpriteAssets.CreateSpriteLabel(heroIdOrName: string?, faction: string?, opts: SpriteOptions?): ImageLabel?
-	local options: SpriteOptions = opts or {}
-	local key = if options.exact
-		then HeroSpriteAssets.GetExactKey(heroIdOrName)
-		else HeroSpriteAssets.GetSpriteKey(heroIdOrName, faction)
-	if not key then
-		return nil
-	end
-
+local function spriteLabel(key: string, options: SpriteOptions): ImageLabel
 	local sprite = Instance.new("ImageLabel")
 	sprite.Name = options.name or "HeroSprite"
 	sprite.Image = HeroSpriteAssets.Sprites[key]
@@ -216,14 +211,38 @@ function HeroSpriteAssets.CreateSpriteLabel(heroIdOrName: string?, faction: stri
 	return sprite
 end
 
--- Figures prefer an uploaded portrait, then authored or procedural art for that hero,
--- then the faction portrait. The layout options are shared with CreateSpriteLabel.
+-- `exact` skips the faction fallback. Prefer CreateHeroFigure when local art is available.
+function HeroSpriteAssets.CreateSpriteLabel(heroIdOrName: string?, faction: string?, opts: SpriteOptions?): ImageLabel?
+	local options: SpriteOptions = opts or {}
+	local key = if options.exact
+		then HeroSpriteAssets.GetExactKey(heroIdOrName)
+		else HeroSpriteAssets.GetSpriteKey(heroIdOrName, faction)
+	return if key then spriteLabel(key, options) else nil
+end
+
+local function renderLocal(heroId: string, artKey: string?, parent: Frame, options: SpriteOptions)
+	local renderOptions = {
+		flipX = options.flipX,
+		zIndex = options.zIndex,
+		tint = if options.locked then HeroSpriteAssets.LOCKED_TINT else nil,
+		transparency = options.imageTransparency,
+	}
+	if not artKey or not HeroPixelSprites.renderAuthored(artKey, parent, renderOptions) then
+		HeroPixelSprites.render(heroId, parent, renderOptions)
+	end
+end
+
+-- Keep authored or procedural figures available until an exact upload loads on this client.
 function HeroSpriteAssets.CreateHeroFigure(heroId: string?, faction: string?, opts: SpriteOptions?): GuiObject?
 	local options: SpriteOptions = opts or {}
-	if heroId == nil or HeroSpriteAssets.GetExactKey(heroId) ~= nil then
+	if heroId == nil then
 		return HeroSpriteAssets.CreateSpriteLabel(heroId, faction, options)
 	end
 	local artKey = HeroSpriteAssets.GetArtKey(heroId)
+	local exactKey = HeroSpriteAssets.GetExactKey(heroId)
+	if exactKey and exactKey ~= artKey then
+		return spriteLabel(exactKey, options)
+	end
 	local renderId = if artKey then artHeroIds[artKey] else heroId
 	if not HeroPixelSprites.has(renderId) then
 		return HeroSpriteAssets.CreateSpriteLabel(heroId, faction, options)
@@ -239,14 +258,41 @@ function HeroSpriteAssets.CreateHeroFigure(heroId: string?, faction: string?, op
 	if options.zIndex then
 		holder.ZIndex = options.zIndex
 	end
-	local renderOptions = {
-		flipX = options.flipX,
-		zIndex = options.zIndex,
-		tint = if options.locked then HeroSpriteAssets.LOCKED_TINT else nil,
-		transparency = options.imageTransparency,
-	}
-	if not artKey or not HeroPixelSprites.renderAuthored(artKey, holder, renderOptions) then
-		HeroPixelSprites.render(renderId, holder, renderOptions)
+	if exactKey then
+		local image = spriteLabel(exactKey, {
+			name = "UploadedHeroSprite",
+			flipX = options.flipX,
+			locked = options.locked,
+			imageTransparency = options.imageTransparency,
+			zIndex = options.zIndex,
+			parent = holder,
+		})
+		local fallback: Frame? = nil
+		local function refresh()
+			if image.Parent ~= holder then
+				return
+			end
+			local previous = fallback
+			if image.IsLoaded then
+				if previous then
+					previous:Destroy()
+					fallback = nil
+				end
+			elseif not previous then
+				local localArt = Instance.new("Frame")
+				localArt.Name = "FallbackHeroSprite"
+				localArt.Size = UDim2.fromScale(1, 1)
+				localArt.BackgroundTransparency = 1
+				localArt.ZIndex = holder.ZIndex
+				renderLocal(renderId, artKey, localArt, options)
+				localArt.Parent = holder
+				fallback = localArt
+			end
+		end
+		image:GetPropertyChangedSignal("IsLoaded"):Connect(refresh)
+		refresh()
+	else
+		renderLocal(renderId, artKey, holder, options)
 	end
 	holder:SetAttribute("SpriteKey", renderId)
 	if options.parent then

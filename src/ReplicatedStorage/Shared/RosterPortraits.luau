@@ -1,14 +1,12 @@
 --!strict
 
 local HeroRoster = require(script.Parent.Parent.HeroRoster)
+local RosterImageIds = require(script.Parent.RosterImageIds)
 local UITheme = require(script.Parent.UITheme)
 
 local RosterPortraits = {}
 
--- Add uploaded Roblox image URIs by HeroRoster ID. Omitted awakened art inherits the base portrait.
--- An empty entry means to show the hero's initials explicitly.
--- Example keys for the Arena: char_0001 (Gun Park) and char_0100 (Sung Jinwoo).
-RosterPortraits.Images = {} :: { [string]: string }
+RosterPortraits.Images = RosterImageIds
 
 export type Portrait = {
 	name: string,
@@ -29,7 +27,8 @@ function RosterPortraits.resolve(heroId: string): Portrait?
 			break
 		end
 	end
-	local image = RosterPortraits.Images[heroId] or (hero.awakensFrom and RosterPortraits.Images[hero.awakensFrom])
+	local base = if hero.awakensFrom then HeroRoster.getHero(hero.awakensFrom) else nil
+	local image = RosterImageIds[hero.artKey or hero.id] or (base and RosterImageIds[base.artKey or base.id])
 	return {
 		name = hero.name,
 		series = hero.series,
@@ -55,6 +54,7 @@ function RosterPortraits.create(heroId: string, surface: Color3, ink: Color3, zI
 	artwork.Size = UDim2.fromScale(1, 1)
 	artwork.Image = if portrait and portrait.image then portrait.image else ""
 	artwork.ScaleType = Enum.ScaleType.Fit
+	artwork.ResampleMode = Enum.ResamplerMode.Pixelated
 	artwork.ZIndex = zIndex + 1
 	artwork.Parent = holder
 
