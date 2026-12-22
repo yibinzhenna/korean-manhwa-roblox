@@ -8,8 +8,43 @@ local roblox = require("@lune/roblox")
 local root = "src/ReplicatedStorage"
 local pixelPath = `{root}/Shared/HeroPixelSprites`
 local authoredPath = `{root}/Shared/AuthoredHeroSpriteData`
+local loadedImages: { [any]: boolean } = {}
+local imageSignals: { [any]: () -> () } = {}
 local rowJoins = 0
 local rowReads = 0
+
+-- Lune provides real UI properties but cannot run the engine's CDN load or property signal.
+local function newInstance(className: string): any
+	local instance: any = roblox.Instance.new(className)
+	if className ~= "ImageLabel" then
+		return instance
+	end
+	return setmetatable({}, {
+		__index = function(_, key: string): any
+			if key == "IsLoaded" then
+				return loadedImages[instance] == true
+			elseif key == "GetPropertyChangedSignal" then
+				return function(_, property: string)
+					assert(property == "IsLoaded")
+					return {
+						Connect = function(_, callback: () -> ())
+							imageSignals[instance] = callback
+						end,
+					}
+				end
+			end
+			local value = instance[key]
+			return if type(value) == "function"
+				then function(_, ...)
+					return value(instance, ...)
+				end
+				else value
+		end,
+		__newindex = function(_, key: string, value: any)
+			instance[key] = value
+		end,
+	})
+end
 
 local function node(path: string): any
 	return setmetatable({ path = path }, {
@@ -31,7 +66,7 @@ local function loadModule(target: any): any
 			ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
 			NumberSequence = roblox.NumberSequence,
 			NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
-			Instance = roblox.Instance,
+			Instance = { new = newInstance },
 			Enum = roblox.Enum,
 			UDim = roblox.UDim,
 			UDim2 = roblox.UDim2,
@@ -133,6 +168,7 @@ assert(flippedRuns > 0 and flippedRuns == #normalRuns, "rendered rectangle count
 parent:Destroy()
 
 local roster = loadModule(node(`{root}/HeroRoster`))
+local imageIds = loadModule(node(`{root}/Shared/RosterImageIds`))
 local authoredCatalog = loadModule(node(authoredPath))
 local covered = {}
 local authoredCount = 0
@@ -146,13 +182,25 @@ local function rows(figure: any): { any }
 	return result
 end
 
-local function checkHero(hero: any)
+local function authoredFigure(holder: any): any
+	local fallback = holder:FindFirstChild("FallbackHeroSprite")
+	return (fallback or holder):FindFirstChild("AuthoredHeroSprite")
+end
+
+local function checkHero(hero: any, hasUpload: boolean)
 	local key = assert(assets.GetArtKey(hero.id))
 	local source = assert(assets.GetArtPath(hero.id))
 	local authored = fs.isFile(source)
 	local normalHolder = assert(assets.CreateHeroFigure(hero.id, hero.faction))
 	assert(normalHolder:GetAttribute("SpriteKey") == hero.id, hero.id)
-	local sprite = normalHolder:FindFirstChild("AuthoredHeroSprite")
+	local image = normalHolder:FindFirstChild("UploadedHeroSprite")
+	if hasUpload then
+		local expected = assert(imageIds[key], hero.id)
+		assert(image and image.Image == expected and assets.GetExactSprite(hero.name) == expected, hero.id)
+	else
+		assert(image == nil and assets.GetExactSprite(hero.id) == nil, `combat used the base upload for {hero.id}`)
+	end
+	local sprite = authoredFigure(normalHolder)
 	if authored then
 		local mirroredHolder = assert(assets.CreateHeroFigure(hero.id, hero.faction, { flipX = true }))
 		local lockedHolder = assert(assets.CreateHeroFigure(hero.id, hero.faction, {
@@ -162,11 +210,17 @@ local function checkHero(hero: any)
 			zIndex = 5,
 		}))
 		local normalRows = rows(assert(sprite, hero.id))
-		local mirroredRows = rows(assert(mirroredHolder:FindFirstChild("AuthoredHeroSprite"), hero.id))
-		local lockedRows = rows(assert(lockedHolder:FindFirstChild("AuthoredHeroSprite"), hero.id))
+		local mirroredRows = rows(assert(authoredFigure(mirroredHolder), hero.id))
+		local lockedRows = rows(assert(authoredFigure(lockedHolder), hero.id))
 		assert(#normalRows > 0 and #normalRows <= 32, hero.id)
-		assert(#normalHolder:GetDescendants() <= 66, hero.id)
+		assert(#normalHolder:GetDescendants() <= (if hasUpload then 68 else 66), hero.id)
 		assert(#normalRows == #mirroredRows and #normalRows == #lockedRows, hero.id)
+		if hasUpload then
+			local lockedImage = assert(lockedHolder:FindFirstChild("UploadedHeroSprite"))
+			assert(lockedImage.ImageRectOffset == roblox.Vector2.new(512, 0), hero.id)
+			assert(lockedImage.ImageRectSize == roblox.Vector2.new(-512, 512), hero.id)
+			assert(lockedImage.ImageColor3 == assets.LOCKED_TINT and lockedImage.ImageTransparency == 0.25, hero.id)
+		end
 		for index, row in normalRows do
 			local mirror = mirroredRows[index]
 			local lock = lockedRows[index]
@@ -193,15 +247,29 @@ local function checkHero(hero: any)
 		assert(authoredCatalog[key] == nil, hero.id)
 		assert(sprite == nil and normalHolder:FindFirstChild("HeroPixelSprite"), hero.id)
 	end
+	if image then
+		assert(authoredFigure(normalHolder), "pending or failed upload lost the local fallback")
+		loadedImages[image] = true
+		imageSignals[image]()
+		assert(
+			#normalHolder:GetChildren() == 1 and image.Parent == normalHolder,
+			"loaded figure kept the fallback frames"
+		)
+		loadedImages[image] = false
+		imageSignals[image]()
+		assert(authoredFigure(normalHolder), "an unavailable upload did not restore the fallback")
+		loadedImages[image] = nil
+		imageSignals[image] = nil
+	end
 	normalHolder:Destroy()
 end
 
 for _, hero in roster.LaunchHeroes do
 	assert(fs.isFile(assert(assets.GetArtPath(hero.id))), hero.id)
-	checkHero(hero)
+	checkHero(hero, true)
 end
 for _, path in roster.Awakenings do
-	checkHero(path.evolved)
+	checkHero(path.evolved, false)
 end
 for key, sprite in authoredCatalog do
 	-- Some authored alternates are staged before they have a gameplay awakening.

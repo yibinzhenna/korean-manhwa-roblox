@@ -74,6 +74,7 @@ root.HeroRoster = load("src/ReplicatedStorage/HeroRoster.luau")
 root.Shared.UITheme = load("src/ReplicatedStorage/Shared/UITheme.luau")
 root.Shared.Parent = root
 env.script = { Parent = root.Shared }
+root.Shared.RosterImageIds = load("src/ReplicatedStorage/Shared/RosterImageIds.luau")
 root.Shared.RosterPortraits = load("src/ReplicatedStorage/Shared/RosterPortraits.luau")
 root.HeroSpriteAssets = {
 	CreateHeroFigure = function(id: string, _faction: any, options: any)
