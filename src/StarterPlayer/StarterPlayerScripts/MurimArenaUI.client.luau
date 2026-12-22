@@ -1605,15 +1605,21 @@ local function layoutChrome()
 		waveBar.Size = UDim2.fromOffset(waveWidth, 24)
 		waveBar.Position = UDim2.new(0.5, -waveWidth / 2, 0, 56)
 		-- Reserve a gutter for the tutorial's Stages button even when it is hidden.
-		local challengeWidth = math.min(stageWidth - 24, 174, stageWidth + 2 * (stagesOffset - gap))
+		local preferredWidth = math.min(stageWidth - 24, 174)
+		local preferredLeft = (stageWidth - preferredWidth) / 2
+		local rightEdge = math.floor(math.min(preferredLeft + preferredWidth, stageWidth + stagesOffset - gap))
+		local leftEdge = math.max(0, rightEdge - preferredWidth)
+		local challengeWidth = rightEdge - leftEdge
 		challengeButton.Size = UDim2.fromOffset(challengeWidth, Viewport.TOUCH_MIN)
-		challengeButton.Position = UDim2.new(0.5, -challengeWidth / 2, 0, 86)
+		challengeButton.Position = UDim2.fromOffset(leftEdge, 86)
+		challengeButton.TextSize = if challengeWidth < 132 then 16 else TextSize.Button
 	else
 		stagePanel.Size = UDim2.fromOffset(400, 176)
 		waveBar.Size = UDim2.fromOffset(238, 26)
 		waveBar.Position = UDim2.new(0.5, -170, 0, 84)
 		challengeButton.Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN)
 		challengeButton.Position = UDim2.new(0.5, -95, 0, 124)
+		challengeButton.TextSize = TextSize.Button
 	end
 
 	local versusWidth = math.floor((stageWidth - 68) / 2)
