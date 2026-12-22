@@ -49,10 +49,11 @@ local PANEL_NAME = HeroLineupRemotes.PANEL_NAME
 
 local rgb = Color3.fromRGB
 local C = {
+	Shell = UITheme.Webtoon.Colors.PanelPaper:Lerp(UITheme.Webtoon.Colors.SystemCyan, 0.16),
 	Parchment = UITheme.Webtoon.Colors.PanelPaperShade,
 	Paper = UITheme.Webtoon.Colors.PanelPaper,
-	Tan = rgb(218, 224, 235),
-	TanDeep = rgb(202, 212, 230),
+	Tan = rgb(218, 235, 248),
+	TanDeep = rgb(198, 221, 241),
 	ParchmentDim = UITheme.Webtoon.Colors.InkMuted,
 	Lacquer = UITheme.Webtoon.Colors.PanelDark,
 	LacquerSoft = UITheme.Webtoon.Colors.PanelDarkElevated,
@@ -96,21 +97,19 @@ local FACTION_STYLE: { [string]: { color: Color3, mark: string } } = {
 }
 
 -- Card frame trim per rarity: outer edge, inner line, and an optional soft glow over the portrait.
-type Trim = { edge: Color3, inner: Color3, glow: Color3?, brackets: boolean }
+type Trim = { edge: Color3, inner: Color3, glow: Color3? }
 local RARITY_TRIM: { [string]: Trim } = {
-	Rare = { edge = rgb(96, 150, 120), inner = UITheme.Colors.JadePale, glow = nil, brackets = false },
-	Epic = { edge = rgb(122, 78, 168), inner = UITheme.Colors.Gold, glow = nil, brackets = true },
+	Rare = { edge = rgb(96, 150, 120), inner = UITheme.Colors.JadePale, glow = nil },
+	Epic = { edge = rgb(122, 78, 168), inner = UITheme.Colors.Gold, glow = nil },
 	Legendary = {
 		edge = UITheme.Colors.Gold,
 		inner = UITheme.Colors.GoldPale,
 		glow = rgb(240, 200, 110),
-		brackets = true,
 	},
 	Mythic = {
 		edge = UITheme.Colors.CinnabarBright,
 		inner = UITheme.Colors.Gold,
 		glow = rgb(232, 120, 80),
-		brackets = true,
 	},
 }
 
@@ -719,7 +718,12 @@ local panel = new("Frame", {
 	Active = true,
 }, screenGui)
 local backdrop = PanelRouter.backdrop(screenGui)
-WebtoonPanel.dress(panel, { surface = "paper", borderThickness = UITheme.Webtoon.Sizes.BorderHeavy })
+WebtoonPanel.dress(panel, {
+	surface = "paper",
+	borderThickness = UITheme.Webtoon.Sizes.BorderHeavy,
+	borderColor = C.JadeDeep,
+})
+panel.BackgroundColor3 = C.Shell
 local panelScale = new("UIScale", {}, panel)
 
 local function updateScale()
@@ -738,22 +742,22 @@ end
 local header = frame(panel, {
 	Name = "Header",
 	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = C.Lacquer,
+	BackgroundColor3 = C.JadeDeep,
 	ZIndex = 5,
 })
 frame(header, {
 	Position = UDim2.new(0, 0, 1, -2),
 	Size = UDim2.new(1, 0, 0, 2),
-	BackgroundColor3 = C.Gold,
+	BackgroundColor3 = C.Brass,
 	ZIndex = 6,
 })
-local titleLabel = label(header, "HEROES", {
+local titleLabel = label(header, "Heroines", {
 	Size = UDim2.new(1, 0, 1, 0),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
 	TextSize = TS.Title,
 	ZIndex = 6,
-}, "dark", "accent")
+}, "dark")
 local walletLabel = label(header, "", {
 	AnchorPoint = Vector2.new(1, 0),
 	-- Stops short of the info seal, which sits left of the close seal.
@@ -843,8 +847,8 @@ end)
 backButton.ZIndex = 7
 backButton.TextColor3 = UITheme.webtoonTextOn("dark")
 
-local closeButton = button(header, "X", C.Crimson, UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 8), function() end)
-WebtoonPanel.dress(header, { surface = "dark" })
+local closeButton = button(header, "X", C.Lacquer, UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 8), function() end)
+WebtoonPanel.dress(header, { surface = "system", borderColor = C.JadeDeep })
 closeButton.ZIndex = 7
 closeButton.TextSize = TS.Button
 InfoTip.attachBeside(closeButton, "Heroes")
@@ -1518,7 +1522,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		LayoutOrder = order,
 	}, parent)
 	corner(card, 6)
-	stroke(card, trim.edge, if inTeam then 3 else 2.5, 0)
+	stroke(card, if inTeam then C.Brass else trim.edge, if inTeam then 3 else 2.5, 0)
 	local innerLine = frame(card, {
 		Name = "TrimLine",
 		Position = UDim2.fromOffset(2, 2),
@@ -1527,19 +1531,6 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	})
 	corner(innerLine, 5)
 	stroke(innerLine, trim.inner, 1, 0.35)
-	if trim.brackets then
-		for _, spot in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
-			frame(card, {
-				Name = "Bracket",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(spot.X, if spot.X == 0 then 3 else -3, spot.Y, if spot.Y == 0 then 3 else -3),
-				Size = UDim2.fromOffset(8, 8),
-				Rotation = 45,
-				BackgroundColor3 = trim.edge,
-				ZIndex = 10,
-			})
-		end
-	end
 
 	local portrait = frame(card, {
 		Name = "Portrait",
@@ -1627,19 +1618,9 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 0, 1, -4),
 			Size = UDim2.new(1, -38, 0, 22),
-			BackgroundColor3 = C.Cinnabar,
+			BackgroundColor3 = C.JadeDeep,
 			ZIndex = 6,
 		})
-		gradient(ribbon, C.Crimson, C.Cinnabar)
-		for _, y in { 0, 1 } do
-			frame(ribbon, {
-				AnchorPoint = Vector2.new(0, y),
-				Position = UDim2.fromScale(0, y),
-				Size = UDim2.new(1, 0, 0, 1),
-				BackgroundColor3 = C.Gold,
-				ZIndex = 7,
-			})
-		end
 		label(ribbon, "IN TEAM", {
 			TextXAlignment = Enum.TextXAlignment.Center,
 			FontFace = NUMBERS,
@@ -3269,7 +3250,7 @@ end)
 
 -- Rendering and open/close -----------------------------------------------------------------------
 
-local TITLES = { lineup = "HEROES", detail = "HERO DETAIL", archive = "ARCHIVE" }
+local TITLES = { lineup = "Heroines", detail = "Hero Detail", archive = "Archive" }
 
 -- Phone layout: the panel becomes a 648px column inside the sheet, which is the only thing that scrolls.
 -- Lineup: the formation board on top, the whole roster (two columns of cards, as tall as it needs) below it.
@@ -3385,7 +3366,7 @@ end
 local sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
-	title = "Heroes",
+	title = TITLES.lineup,
 	scale = panelScale,
 	hide = closeButton,
 	measure = function(): Vector2
