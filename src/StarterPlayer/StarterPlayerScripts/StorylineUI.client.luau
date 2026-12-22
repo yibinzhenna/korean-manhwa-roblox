@@ -554,6 +554,17 @@ local towerRows: { [string]: TowerStageRow } = {}
 local worldTabs: { [number]: TextButton } = {}
 local onChallengeTower: (worldId: string, stageId: string) -> ()
 
+local TOWER_RULE_HEIGHT = 54
+local TOWER_RULE_PREVIEWS: { [string]: string } = {
+	boxer_ring_tempo = "Ring Tempo · The boss deals 15% more damage on odd rounds and takes 15% more on even rounds.",
+	lookism_crew_tag_in = "Crew Tag-In · After the boss falls, surviving escorts deal 15% more damage next round.",
+	unordinary_ability_surge = "Ability Surge · Once, surviving a hit that drops the boss to 75% HP or less grants it 25 Energy.",
+	eleceed_lightning_step = "Lightning Step · The boss gains 20 Speed for turn order in rounds 1 and 3.",
+	tbate_aether_lattice = "Aether Lattice · The first hit against the boss in rounds 2 and 4 deals 15% less damage.",
+	orv_scenario_directive = "Scenario Directive · In round 1, the boss aims basic attacks at the target with the lowest HP.",
+	solo_shadow_wave = "Shadow Wave · While Jinwoo is alive, his shadows deal 10% more damage in rounds 3 and 6.",
+}
+
 local worldBar = new("ScrollingFrame", {
 	Name = "WorldTabs",
 	Size = UDim2.new(1, -44, 0, 32),
@@ -733,7 +744,6 @@ do
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Visible = false,
 			})
-
 			towerRows[stage.id] = {
 				frame = card,
 				button = button,
@@ -742,6 +752,24 @@ do
 				best = best,
 				stage = stage,
 			}
+
+			local rule = TowerCampaignConfig.ruleForStage(stage)
+			if rule then
+				local baseHeight = card.Size.Y.Offset
+				card.Size += UDim2.fromOffset(0, TOWER_RULE_HEIGHT)
+				text(card, {
+					Name = "WorldRule",
+					Size = UDim2.new(1, -24, 0, TOWER_RULE_HEIGHT - 8),
+					Position = UDim2.fromOffset(12, baseHeight),
+					Text = TOWER_RULE_PREVIEWS[rule],
+					FontFace = WT.Faces.Caption,
+					TextSize = WT.TextSize.Caption,
+					TextColor3 = WT.Colors.TextLight,
+					TextWrapped = true,
+					TextTruncate = Enum.TextTruncate.None,
+					TextYAlignment = Enum.TextYAlignment.Top,
+				})
+			end
 		end
 	end
 end

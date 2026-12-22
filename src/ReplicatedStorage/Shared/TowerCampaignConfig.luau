@@ -79,6 +79,14 @@ export type Progress = {
 export type BestStars = { [string]: number }
 export type ReplayDifficulty = "hard" | "nightmare"
 export type DifficultyStars = { hard: BestStars, nightmare: BestStars }
+export type Rule =
+	"boxer_ring_tempo"
+	| "lookism_crew_tag_in"
+	| "unordinary_ability_surge"
+	| "eleceed_lightning_step"
+	| "tbate_aether_lattice"
+	| "orv_scenario_directive"
+	| "solo_shadow_wave"
 
 local TowerCampaignConfig = {}
 
@@ -93,6 +101,22 @@ TowerCampaignConfig.ReplayDifficultyNames = table.freeze({
 	hard = "Hard",
 	nightmare = "Nightmare",
 })
+
+local rulesByWorld: { [string]: Rule? } = {
+	world_boxer = "boxer_ring_tempo",
+	world_lookism = "lookism_crew_tag_in",
+	world_unordinary = "unordinary_ability_surge",
+	world_eleceed = "eleceed_lightning_step",
+	world_tbate = "tbate_aether_lattice",
+	world_orv = "orv_scenario_directive",
+}
+
+function TowerCampaignConfig.ruleForStage(stage: Stage): Rule?
+	if stage.id == "world_sololeveling_6" then
+		return "solo_shadow_wave"
+	end
+	return rulesByWorld[stage.worldId]
+end
 
 local REPLAY_SCALE = {
 	hard = { combat = 1.4, speed = 1.08 },
