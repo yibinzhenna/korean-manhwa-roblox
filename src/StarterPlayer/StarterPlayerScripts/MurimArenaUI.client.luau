@@ -1924,6 +1924,7 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		end
 	end
 	scenery.setBossWave(bossUid ~= nil)
+	scenery.setWorld(ArenaScenery.worldIdForBattle(payload.mode, payload.storyline, payload.stage, payload.stageName))
 	current = {
 		id = payload.id,
 		mode = payload.mode,
