@@ -440,7 +440,10 @@ local function runTowerChallenge(
 	if player.Parent ~= Players or towerStates[player] ~= towerState then
 		return
 	end
-	local ruleId: CampaignBattleRules.RuleId? = if stage.worldId == "world_boxer" then "boxer_ring_tempo" else nil
+	local ruleId: CampaignBattleRules.RuleId? = if stage.worldId == "world_boxer"
+		then "boxer_ring_tempo"
+		elseif stage.id == "world_sololeveling_6" then "solo_shadow_wave"
+		else nil
 	local outcome, rounds, allAlliesAlive = fightSquad(
 		player,
 		stage.globalOrder,
