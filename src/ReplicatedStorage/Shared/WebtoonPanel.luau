@@ -491,6 +491,37 @@ function WebtoonPanel.button(target: GuiButton, options: ButtonOptions?)
 	end
 end
 
+-- A short accent across the button on activation. Reuse the accent and tween on every press.
+function WebtoonPanel.bindPress(target: GuiButton, color: Color3?)
+	if target:FindFirstChild("WebtoonPress") then
+		return
+	end
+	local accent = Instance.new("Frame")
+	accent.Name = "WebtoonPress"
+	accent.Position = UDim2.fromOffset(6, 3)
+	accent.Size = UDim2.new(1, -12, 0, 2)
+	accent.BackgroundColor3 = color or WColors.SystemCyan
+	accent.BackgroundTransparency = 1
+	accent.BorderSizePixel = 0
+	accent.Active = false
+	accent.Selectable = false
+	accent.ZIndex = target.ZIndex + 1
+	accent.Parent = target
+	local fade = TweenService:Create(accent, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 })
+	target.Activated:Connect(function()
+		fade:Cancel()
+		if WebtoonPanel.isReducedMotion() then
+			accent.BackgroundTransparency = 1
+			return
+		end
+		accent.BackgroundTransparency = 0.12
+		fade:Play()
+	end)
+	target.Destroying:Connect(function()
+		fade:Destroy()
+	end)
+end
+
 -- Captions ----------------------------------------------------------------------------------------------
 
 -- High-contrast rectangular manhwa caption / narration box with a left accent stripe and optional tag.
