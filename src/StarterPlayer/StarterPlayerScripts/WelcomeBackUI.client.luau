@@ -194,7 +194,7 @@ local function show(summary: Summary)
 
 	local away = OfflineGainsConfig.formatDuration(summary.elapsedSeconds)
 	statRow(body, 3, "Time away", if summary.capped then `{away} (limit)` else away, Colors.Ink)
-	statRow(body, 4, "Qi earned", `+{OfflineGainsConfig.formatNumber(summary.qiGained)}`, Colors.SystemCyanDeep)
+	statRow(body, 4, "Progress earned", `+{OfflineGainsConfig.formatNumber(summary.qiGained)}`, Colors.SystemCyanDeep)
 	statRow(body, 5, "Offline efficiency", `{math.floor(summary.efficiency * 100 + 0.5)}%`, Colors.Ink)
 
 	if summary.giftGems > 0 then

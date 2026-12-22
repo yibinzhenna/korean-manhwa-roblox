@@ -333,7 +333,10 @@ do
 	local button = assert(card:FindFirstChild("Continue"))
 	local gift = assert(body:FindFirstChild("Return gift (6 days)"))
 	equal(gift.children[2].Text, "+120 Gems", "the welcome card preserves the server gift")
-	equal(body:FindFirstChild("Qi earned").children[2].Text, "+9,720", "the welcome card preserves server Qi")
+	local progress = assert(body:FindFirstChild("Progress earned"))
+	local progressCaption, progressAmount = progress.children[1], progress.children[2]
+	equal(progressCaption.Text, "Progress earned", "the welcome card uses the Arena Guide term")
+	equal(progressAmount.Text, "+9,720", "the welcome card preserves the server amount")
 	equal(body:FindFirstChild("Text").Text, summary.text, "the complete server summary remains")
 	equal(body.ClassName, "ScrollingFrame", "the reward details can scroll")
 	local layout = assert(body:FindFirstChild("UIListLayout"))
@@ -354,6 +357,16 @@ do
 		viewportChanged()
 		check(card.Size.X.Offset + 24 <= safe.X, "the popup fits the safe width")
 		check(card.Position.Y.Offset + card.Size.Y.Offset + 12 <= safe.Y, "the popup fits the safe height")
+		local bodyWidth = card.Size.X.Offset + body.Size.X.Offset
+		local rowWidth = bodyWidth * progress.Size.X.Scale + progress.Size.X.Offset
+		local captionWidth = rowWidth * progressCaption.Size.X.Scale + progressCaption.Size.X.Offset
+		local amountLeft = rowWidth * progressAmount.Position.X.Scale + progressAmount.Position.X.Offset
+		local captionHeight = progress.Size.Y.Offset * progressCaption.Size.Y.Scale + progressCaption.Size.Y.Offset
+		check(captionWidth >= 140 and captionWidth <= amountLeft, "progress caption fits before its amount")
+		check(
+			progressCaption.TextWrapped and captionHeight >= 2 * progressCaption.TextSize,
+			"progress caption can wrap"
+		)
 		local height = card.Size.Y.Offset
 		check(
 			body.Position.Y.Offset + height + body.Size.Y.Offset < height + button.Position.Y.Offset,
