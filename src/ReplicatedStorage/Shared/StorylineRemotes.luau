@@ -18,6 +18,8 @@ export type Snapshot = {
 	teamPower: number,
 	towerCampaign: TowerCampaignConfig.Progress?,
 	towerCampaignBestStars: TowerCampaignConfig.BestStars?,
+	-- Present when this server offers Hard and Nightmare Tower replays.
+	towerCampaignDifficultyStars: TowerCampaignConfig.DifficultyStars?,
 	towerSupportsRequestId: boolean?,
 }
 
@@ -41,6 +43,7 @@ export type Result = {
 	towerAttemptStars: number?,
 	-- Echoes the optional ChallengeTower request ID on any finished outcome.
 	towerRequestId: number?,
+	towerDifficulty: TowerCampaignConfig.ReplayDifficulty?,
 }
 
 local StorylineRemotes = {
@@ -59,6 +62,8 @@ StorylineRemotes.Actions = {
 	ChallengeHard = "ChallengeHard", -- (stage: number)
 	MarkEpisodeSeen = "MarkEpisodeSeen", -- (episodeId: string)
 	ChallengeTower = "ChallengeTower", -- (worldId: string, stageId: string, requestId: number?)
+	-- A separate action keeps older servers from interpreting a difficulty run as Normal.
+	ChallengeTowerDifficulty = "ChallengeTowerDifficulty", -- (worldId: string, stageId: string, requestId: number?, difficulty: ReplayDifficulty)
 }
 
 function StorylineRemotes.getRemote(name: string): RemoteEvent

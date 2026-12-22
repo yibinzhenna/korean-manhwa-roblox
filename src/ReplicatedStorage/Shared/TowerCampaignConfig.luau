@@ -77,6 +77,8 @@ export type Progress = {
 }
 
 export type BestStars = { [string]: number }
+export type ReplayDifficulty = "hard" | "nightmare"
+export type DifficultyStars = { hard: BestStars, nightmare: BestStars }
 
 local TowerCampaignConfig = {}
 
@@ -86,6 +88,16 @@ TowerCampaignConfig.WORLD_COUNT = 7
 TowerCampaignConfig.TOTAL_ACTS = 42
 TowerCampaignConfig.MAX_MATERIAL_COUNT = 1e6
 TowerCampaignConfig.QUICK_CLEAR_ROUNDS = 8
+
+TowerCampaignConfig.ReplayDifficultyNames = table.freeze({
+	hard = "Hard",
+	nightmare = "Nightmare",
+})
+
+local REPLAY_SCALE = {
+	hard = { combat = 1.4, speed = 1.08 },
+	nightmare = { combat = 1.9, speed = 1.16 },
+}
 
 -- Scaling constants calibrated to starter squad power (~1,150 on World 1 Act 1) and smooth progression:
 --   - Within a world: +17% per act (Acts 1->5), +29% World Boss step on Act 6.
@@ -753,6 +765,33 @@ function TowerCampaignConfig.isStageUnlocked(progress: Progress, stageId: string
 	return previous ~= nil and progress.clearedStages[previous.id] == true
 end
 
+function TowerCampaignConfig.isReplayUnlocked(
+	progress: Progress,
+	stars: DifficultyStars,
+	stageId: string,
+	difficulty: ReplayDifficulty
+): boolean
+	return stageById[stageId] ~= nil
+		and TowerCampaignConfig.isStageCleared(progress, stageId)
+		and (difficulty == "hard" or (difficulty == "nightmare" and stars.hard[stageId] ~= nil))
+end
+
+function TowerCampaignConfig.sanitizeDifficultyStars(raw: unknown, progress: Progress): DifficultyStars
+	local clean: DifficultyStars = { hard = {}, nightmare = {} }
+	if typeof(raw) ~= "table" then
+		return clean
+	end
+	local saved = raw :: { [string]: unknown }
+	clean.hard = TowerCampaignConfig.sanitizeBestStars(saved.hard, progress)
+	local nightmare = TowerCampaignConfig.sanitizeBestStars(saved.nightmare, progress)
+	for stageId, stars in nightmare do
+		if clean.hard[stageId] then
+			clean.nightmare[stageId] = stars
+		end
+	end
+	return clean
+end
+
 function TowerCampaignConfig.isWorldUnlocked(progress: Progress, worldId: string): boolean
 	local world = worldById[worldId]
 	if not world then
@@ -794,7 +833,10 @@ function TowerCampaignConfig.getRewardsForClear(stageId: string, firstClear: boo
 	return if firstClear then stage.firstClearRewards else stage.reclearRewards
 end
 
-function TowerCampaignConfig.buildEnemyTemplates(stageId: string): { BattleConfig.UnitTemplate }
+function TowerCampaignConfig.buildEnemyTemplates(
+	stageId: string,
+	difficulty: ReplayDifficulty?
+): { BattleConfig.UnitTemplate }
 	local stage = stageById[stageId]
 	if not stage then
 		return {}
@@ -829,12 +871,21 @@ function TowerCampaignConfig.buildEnemyTemplates(stageId: string): { BattleConfi
 			spd = math.max(85, boss.spd - 4 + idx),
 		})
 	end
+	if difficulty then
+		local scale = REPLAY_SCALE[difficulty]
+		for _, template in templates do
+			template.hp = math.round(template.hp * scale.combat)
+			template.atk = math.round(template.atk * scale.combat)
+			template.def = math.round(template.def * scale.combat)
+			template.spd = math.round(template.spd * scale.speed)
+		end
+	end
 	return templates
 end
 
-function TowerCampaignConfig.recommendedPower(stageId: string): number
+function TowerCampaignConfig.recommendedPower(stageId: string, difficulty: ReplayDifficulty?): number
 	local total = 0
-	for _, template in TowerCampaignConfig.buildEnemyTemplates(stageId) do
+	for _, template in TowerCampaignConfig.buildEnemyTemplates(stageId, difficulty) do
 		total += BattleConfig.unitPower(template)
 	end
 	return total

@@ -85,6 +85,7 @@ export type Profile = {
 	storyline: StorylineConfig.Progress,
 	towerCampaign: TowerCampaignConfig.Progress,
 	towerCampaignBestStars: TowerCampaignConfig.BestStars,
+	towerCampaignDifficultyStars: TowerCampaignConfig.DifficultyStars,
 	bounties: BountyConfig.SaveData,
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
@@ -161,6 +162,7 @@ function ProfileSchema.createDefault(): Profile
 		storyline = StorylineConfig.createDefault(),
 		towerCampaign = TowerCampaignConfig.createDefault(),
 		towerCampaignBestStars = {},
+		towerCampaignDifficultyStars = { hard = {}, nightmare = {} },
 		bounties = BountyConfig.createDefault(),
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
@@ -332,6 +334,10 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		towerCampaign = towerCampaign,
 		-- The separate top-level key lets older v1 servers carry the scores through unchanged.
 		towerCampaignBestStars = TowerCampaignConfig.sanitizeBestStars(data.towerCampaignBestStars, towerCampaign),
+		towerCampaignDifficultyStars = TowerCampaignConfig.sanitizeDifficultyStars(
+			data.towerCampaignDifficultyStars,
+			towerCampaign
+		),
 		-- Optional Daily Bounties key added without a version bump; missing data starts a fresh board.
 		bounties = BountyConfig.sanitize(data.bounties),
 		tower = TowerConfig.sanitize(data.tower, os.time()),
