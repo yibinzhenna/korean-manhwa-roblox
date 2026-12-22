@@ -10004,6 +10004,15 @@ do
 		ltask.wait(SETTLE)
 		toClient(storySync, snapshot)
 		local storyGui = METHODS.FindFirstChild(playerGui, "StorylineScroll")
+		local legacyTab = storyGui and METHODS.FindFirstChild(storyGui, "LegacyCampaignTab", true)
+		if legacyTab then
+			asClient(function()
+				fireIfExists(legacyTab, "Activated", nil, 1)
+			end)
+			ltask.wait(SETTLE)
+		else
+			fail(where, "cannot select Legacy to test the legacy finale")
+		end
 		local row = storyGui and METHODS.FindFirstChild(storyGui, `Stage{finale}`, true)
 		local button = row and METHODS.FindFirstChild(row, "Challenge")
 		-- The finale is a Normal first clear: leave 險境 Hard mode if an earlier press switched to it, after
