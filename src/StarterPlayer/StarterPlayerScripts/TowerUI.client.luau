@@ -218,7 +218,8 @@ end
 
 hubHeading("Challenges", "Challenges", 151)
 PanelRouter.opener(route(hub, "WeeklyClimb", "Weekly Climb", 179, 0), PANEL_NAME)
-PanelRouter.opener(route(hub, "Raid", "Demon Raid", 179, 1), "Raid")
+local raidButton = route(hub, "Raid", "Demon Raid", 179, 1)
+PanelRouter.opener(raidButton, "Raid")
 hubHeading("Roster", "Roster", 239)
 PanelRouter.opener(route(hub, "SummoningHall", "Summoning Hall", 267, 0), "SummoningHall")
 PanelRouter.opener(route(hub, "Heroes", "Heroes", 267, 1), "Heroes")
