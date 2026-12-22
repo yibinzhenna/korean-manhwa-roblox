@@ -48,6 +48,7 @@ local syncRemote = StorylineRemotes.getRemote(StorylineRemotes.SYNC)
 local resultRemote = StorylineRemotes.getRemote(StorylineRemotes.RESULT)
 local Actions = StorylineRemotes.Actions
 local PANEL_NAME = StorylineRemotes.PANEL_NAME
+local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
 
 local C = {
 	Parchment = UITheme.Colors.Parchment,
@@ -899,6 +900,13 @@ local function setOpen(open: boolean)
 	end
 	isOpen = open
 	if open then
+		-- The Tower Hub records the requested campaign on the client before opening this route.
+		-- Consume it before the default selection runs, even when the first sync is still pending.
+		if playerGui:GetAttribute(STORYLINE_CAMPAIGN_INTENT) == "tower" then
+			playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, nil)
+			selectedCampaign = "tower"
+			userPickedCampaign = true
+		end
 		local s = snapshot
 		if s then
 			if not userPickedCampaign then

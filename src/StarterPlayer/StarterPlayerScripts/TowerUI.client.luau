@@ -32,6 +32,7 @@ local Actions = TowerRemotes.Actions
 
 local PANEL_NAME = "Tower"
 local HUB_PANEL = "TowerHub"
+local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 
@@ -199,7 +200,10 @@ local story = button(
 	UDim2.new(1, -2 * GUTTER, 0, 47),
 	"system"
 )
-PanelRouter.opener(story, "Storyline")
+story.Activated:Connect(function()
+	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
+	PanelRouter.open("Storyline")
+end)
 
 local function hubHeading(name: string, title: string, y: number)
 	label(hub, title, {
