@@ -1113,6 +1113,19 @@ do
 	equal(claims, 1, "panel claim calls")
 	equal(attempts, 1, "panel attempt calls")
 	check(string.find(panel, 'InfoTip.attachBeside(closeButton, "Raid")', 1, true) ~= nil, "the panel has no info seal")
+	local bossStyle = "CombatVFXConfig.resolveStyle(template.faction, template.id, template.name).arc"
+	check(
+		string.find(panel, "RaidConfig.getBoss(s.highestStage)", 1, true) ~= nil
+			and string.find(panel, "local template = boss.templates[1]", 1, true) ~= nil
+			and string.find(panel, bossStyle, 1, true) ~= nil,
+		"the board does not use the selected boss's arena color"
+	)
+	check(
+		string.find(panel, "bossStage.Text = `Story stage {boss.stage}`", 1, true) ~= nil
+			and string.find(panel, "bossBorder.Color = accent", 1, true) ~= nil
+			and string.find(panel, "RaidConfig.formatReward(boss.reward)", 1, true) ~= nil,
+		"the boss stage, color and reward do not reach the board"
+	)
 	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
 	check(
 		string.find(tower, 'PanelRouter.opener(raidButton, "Raid")', 1, true) ~= nil,
