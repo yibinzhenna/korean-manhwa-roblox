@@ -1604,23 +1604,35 @@ local function checkSkipPlaque(where: string, guiName: string): any
 	local hanzi, caption = METHODS.FindFirstChild(button, "Hanzi"), METHODS.FindFirstChild(button, "Label")
 	if button.Size.X.Offset < 44 or button.Size.Y.Offset < 44 then
 		fail(where, `Skip plaque touch target is {button.Size}, under 44px`)
+	elseif not METHODS.FindFirstChild(button, "HoldRing") then
+		fail(where, "Skip plaque has no hold ring")
+	elseif gui.IgnoreGuiInset or gui.ScreenInsets == roblox.Enum.ScreenInsets.None then
+		fail(where, "Skip plaque ScreenGui ignores the safe-area insets")
+	elseif guiName == "PrologueSkip" then
+		if
+			hanzi
+			or not caption
+			or caption.Text ~= "Hold to Skip"
+			or caption.TextSize < 18
+			or caption.FontFace.Weight ~= roblox.Enum.FontWeight.Bold
+			or S[button].attrs.WebtoonPanel ~= true
+			or not METHODS.FindFirstChildOfClass(button, "UIStroke")
+		then
+			fail(where, "prologue Skip needs a bordered webtoon panel and a bold English label")
+		end
 	elseif not hanzi or hanzi.Text ~= "跳過" or hanzi.TextSize < 26 then
 		fail(where, `Skip plaque hanzi wrong: {hanzi and hanzi.Text} at {hanzi and hanzi.TextSize}px`)
 	elseif not caption or caption.TextSize < 15 or caption.FontFace.Weight ~= roblox.Enum.FontWeight.Bold then
 		fail(where, "Skip plaque caption must be bold Merriweather at 15px or more")
 	elseif not METHODS.FindFirstChild(button, "Lacquer") or not METHODS.FindFirstChild(button, "BrassCorner") then
 		fail(where, "Skip plaque lost its lacquer gradient or brass corners")
-	elseif not METHODS.FindFirstChild(button, "HoldRing") then
-		fail(where, "Skip plaque has no hold ring")
-	elseif gui.IgnoreGuiInset or gui.ScreenInsets == roblox.Enum.ScreenInsets.None then
-		fail(where, "Skip plaque ScreenGui ignores the safe-area insets")
 	end
 	return button
 end
 -- The title card as it stands; nil until the slam has landed.
 local function landedTitle(): any
-	local hanzi = childPath(playerGui, "PrologueCinematic/Overlay/Title/Hanzi")
-	return if hanzi and hanzi.TextTransparency == 0 then hanzi else nil
+	local main = childPath(playerGui, "PrologueCinematic/Overlay/Title/Hanzi")
+	return if main and main.TextTransparency == 0 then main else nil
 end
 -- Two boxes share pixels (with half a pixel of tolerance).
 local function overlaps(a: Box, b: Box): boolean
@@ -1643,39 +1655,43 @@ local function textGone(label: any): boolean
 end
 
 local function checkTitle(where: string)
-	local hanzi = waitUntil(3, landedTitle)
-	if not hanzi then
-		fail(where, "the 江湖傳說 title never appeared")
+	local main = waitUntil(3, landedTitle)
+	if not main then
+		fail(where, "the MANHWA title never appeared")
 		return
 	end
 	local overlay = childPath(playerGui, "PrologueCinematic/Overlay")
-	local latin, tagline = METHODS.FindFirstChild(overlay, "Latin"), METHODS.FindFirstChild(overlay, "Tagline")
+	local series, tagline = METHODS.FindFirstChild(overlay, "Latin"), METHODS.FindFirstChild(overlay, "Tagline")
+	local impact = METHODS.FindFirstChild(overlay, "ImpactCard")
 	local line = childPath(overlay, "Subtitle/Line")
 	local speaker = childPath(overlay, "Subtitle/Speaker")
-	if hanzi.Text ~= "江湖傳說" or hanzi.TextSize < 96 then
-		fail(where, `title hanzi wrong: {hanzi.Text} at {hanzi.TextSize}px`)
+	if main.Text ~= "MANHWA" or main.TextSize < 96 then
+		fail(where, `main title wrong: {main.Text} at {main.TextSize}px`)
 	elseif
-		not METHODS.FindFirstChild(hanzi, "DarkStroke") or not METHODS.FindFirstChildOfClass(hanzi, "UIGradient")
+		not METHODS.FindFirstChild(main, "DarkStroke")
+		or not impact
+		or S[impact].attrs.WebtoonPanel ~= true
+		or not METHODS.FindFirstChildOfClass(impact, "UIStroke")
 	then
-		fail(where, "title hanzi needs its dark stroke and gold gradient")
-	elseif not latin or latin.Text ~= "JIANGHU LEGENDS" or not tagline or tagline.Text ~= "Idle Adventures" then
-		fail(where, `title rows wrong: {latin and latin.Text} / {tagline and tagline.Text}`)
+		fail(where, "the main title needs an ink outline and a bordered impact panel")
+	elseif not series or series.Text ~= "WORLDS" or not tagline or tagline.Text ~= "Enter the Tower" then
+		fail(where, `title rows wrong: {series and series.Text} / {tagline and tagline.Text}`)
 	elseif not (line and speaker and textGone(line) and textGone(speaker)) then
 		fail(where, "a subtitle (or its outline) is still on screen under the title slam")
 	end
-	if not (latin and tagline and line) then
+	if not (series and tagline and line) then
 		return
 	end
 	-- Each row arrives on its own cue.
 	local full = waitUntil(3, function()
-		return textShown(latin) and textShown(tagline) and textShown(hanzi)
+		return textShown(series) and textShown(tagline) and textShown(main)
 	end)
 	if not full then
-		fail(where, "the Latin title and tagline never joined the hanzi")
+		fail(where, "the series title and tagline never joined the main title")
 	elseif LAYOUT then
 		local rows = {
-			{ name = "hanzi", box = layoutOf(S[hanzi].parent), text = hanzi, minimum = 26 },
-			{ name = "Latin title", box = layoutOf(latin), text = latin, minimum = 26 },
+			{ name = "main title", box = layoutOf(S[main].parent), text = main, minimum = 26 },
+			{ name = "series title", box = layoutOf(series), text = series, minimum = 26 },
 			{ name = "tagline", box = layoutOf(tagline), text = tagline, minimum = 15 },
 		}
 		local subtitleBox = layoutOf(S[line].parent)
@@ -1706,9 +1722,9 @@ local function checkTitle(where: string)
 	-- The card leaves on its own cue, before the film ends: nothing may sit frozen under the handoff.
 	local left = waitUntil(3, function()
 		return METHODS.FindFirstChild(playerGui, "PrologueCinematic") == nil
-			or (textGone(hanzi) and textGone(latin) and textGone(tagline))
+			or (textGone(main) and textGone(series) and textGone(tagline))
 	end)
-	if not left or S[hanzi].destroyed or not textGone(hanzi) then
+	if not left or S[main].destroyed or not textGone(main) then
 		fail(where, "the title card was still on screen when the film ended; it must fade out on its own cue")
 	end
 end
@@ -1759,6 +1775,11 @@ do
 		elseif line.TextSize < 18 then
 			fail(where, `subtitle text is {line.TextSize}px, under 18px`)
 		else
+			local subtitle = S[line].parent
+			local border = childPath(playerGui, "PrologueCinematic/Stage/Palace/ComicBorder")
+			if S[subtitle].attrs.WebtoonPanel ~= true or not border or S[border].attrs.WebtoonPanel ~= true then
+				fail(where, "the palace artwork and subtitle need webtoon panels")
+			end
 			measureText(where, "subtitle", line, 15)
 			local speaker = childPath(playerGui, "PrologueCinematic/Overlay/Subtitle/Speaker")
 			if speaker then

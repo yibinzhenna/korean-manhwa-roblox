@@ -1,14 +1,7 @@
 --!strict
 
--- The opening cinematic: ink drops bloom into the Azure Dragon palace, the coming-of-age toast turns to
--- betrayal, the painting tears onto a crimson sky, a jade light carries one stubborn heartbeat down, and
--- 江湖傳說 slams in before the screen hands over to Elder Shen.
---
--- It plays as four ink paintings on silk (palace, throne hall, crimson sky, rebirth), each with a red seal
--- and a vertical verse, its scenery in three planes that drift apart a few pixels for restrained
--- parallax. Everything is drawn from Frames, UIGradients, UIStrokes and tweens inside one ScreenGui; a
--- panel only shows an image when Shared/PrologueArt names an approved backdrop for it. The beats, timings, subtitles and sound hooks live in Shared/PrologueTimeline; this module
--- only draws what that state machine reports. Presentation only: it reads no remotes and grants nothing.
+-- The opening chapter plays as four illustrated panels, from the palace banquet to Tianyu's rebirth.
+-- PrologueArt supplies optional backdrops. PrologueTimeline drives the captions, effects and handoff.
 --
 -- PrologueCinematic.play(options) yields until the cinematic ends and returns true when it was skipped.
 
@@ -19,19 +12,20 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local MurimVFX = require(ReplicatedStorage.Shared.MurimVFX)
 local PrologueArt = require(ReplicatedStorage.Shared.PrologueArt)
 local PrologueTimeline = require(ReplicatedStorage.Shared.PrologueTimeline)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 script.Parent:WaitForChild("CombatVFX") -- sibling modules may be cloned after this module is required
 local CombatVFX = require(script.Parent.CombatVFX)
 script.Parent:WaitForChild("SkipPlaque")
 local SkipPlaque = require(script.Parent.SkipPlaque)
 
 local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local WebtoonColors = UITheme.Webtoon.Colors
+local WebtoonFaces = UITheme.Webtoon.Faces
 local TextSize = UITheme.TextSize
 
 local PrologueCinematic = {}
@@ -56,21 +50,19 @@ local STAGE_OVERSCAN = 1.05 -- room for the shake without showing an edge
 -- TextSize tops out at 100, so the title is drawn at 100px and enlarged by its UIScale.
 local TITLE_SIZE = 100
 local TITLE_REST_SCALE = 1.35
-local TITLE_LATIN_SIZE = 60
+local TITLE_SERIES_SIZE = 60
 local TITLE_TAGLINE_SIZE = 28
--- Title card rows on the overlay, top to bottom: hanzi, Latin title, rule, tagline. Each row clears the next,
--- and the tagline ends above the subtitle box.
-local TITLE_HANZI_Y = 140
-local TITLE_LATIN_Y = 276
+-- The tagline ends above the subtitle box.
+local TITLE_MAIN_Y = 140
+local TITLE_SERIES_Y = 276
 local TITLE_RULE_Y = 314
 local TITLE_TAGLINE_Y = 318 -- top edge
-local TITLE_SWASH = Vector2.new(760, 150)
+local TITLE_CARD = Vector2.new(760, 150)
 local SUBTITLE_HEIGHT = 120
 local SUBTITLE_FOOT = 62
 local SUBTITLE_SIZE = 24
 local SHOUT_SIZE = 46
 local SPEAKER_SIZE = TextSize.PlayerName
-local SUBTITLE_BACKING = 0.5
 local LETTERBOX = 0.09 -- height of each letterbox bar, as a share of the screen
 -- The overlay is scaled down to fit a phone (about 0.7), so the subtitle and speaker are drawn larger there:
 -- neither may land under this many pixels on screen.
@@ -88,9 +80,6 @@ local REBIRTH_SILK_TOP = Color3.fromRGB(10, 26, 22)
 local REBIRTH_SILK_BOTTOM = Color3.fromRGB(2, 6, 6)
 local TITLE_SILK_TOP = Color3.fromRGB(30, 12, 10)
 local TITLE_SILK_BOTTOM = Color3.fromRGB(5, 2, 2)
-local SEAL_RED = Color3.fromRGB(176, 34, 28)
-local SEAL_TEXT = Color3.fromRGB(250, 232, 206)
-local VERSE_TEXT = Color3.fromRGB(236, 222, 196)
 local SILHOUETTE = Color3.fromRGB(10, 8, 12)
 local LANTERN = Color3.fromRGB(240, 156, 72)
 local LANTERN_PALE = Color3.fromRGB(252, 208, 128)
@@ -101,9 +90,6 @@ local CRIMSON_DEEP = Color3.fromRGB(60, 6, 12)
 local JADE_LIGHT = Color3.fromRGB(170, 232, 200)
 local EMBER = Color3.fromRGB(255, 170, 70)
 local TITLE_GOLD_TOP = Color3.fromRGB(255, 236, 170)
-local TITLE_GOLD = Color3.fromRGB(217, 169, 78) -- #D9A94E
-local TITLE_GOLD_BOTTOM = Color3.fromRGB(184, 128, 44)
-local SHOUT_COLOR = Color3.fromRGB(255, 222, 160)
 
 -- Decaying shake offsets as fractions of the strength (x, y).
 local SHAKE_STEPS = { { 1, -0.6 }, { -0.8, 0.7 }, { 0.6, 0.4 }, { -0.4, -0.3 }, { 0.2, 0.15 }, { 0, 0 } }
@@ -129,7 +115,8 @@ type Scene = {
 	beam: Frame,
 	orb: Frame,
 	title: CanvasGroup,
-	swash: Frame,
+	titleCard: Frame,
+	titleCardBorder: UIStroke,
 	embers: Frame,
 	flash: Frame,
 	curtain: Frame,
@@ -138,12 +125,12 @@ type Scene = {
 	overlay: Frame,
 	titleHolder: Frame,
 	titleScale: UIScale,
-	titleHanzi: TextLabel,
-	titleLatin: TextLabel,
+	titleMain: TextLabel,
+	titleSeries: TextLabel,
 	titleTagline: TextLabel,
 	titleRule: Frame,
 	subtitle: Frame,
-	subtitleBacking: Frame,
+	subtitleBorder: UIStroke,
 	speaker: TextLabel,
 	line: TextLabel,
 	lineScale: UIScale,
@@ -224,7 +211,7 @@ end
 
 -- Ink painting kit ---------------------------------------------------------------------------------------
 -- Every panel is painted the same way: a silk ground with fibres and a darkened edge, soft ink-wash
--- peaks, tapered brush strokes, a red seal and a vertical verse. Panels hold their scenery in three
+-- peaks and tapered brush strokes. Panels hold their scenery in three
 -- planes (Far, Mid, Near) that drift apart a few pixels over their beat; an optional illustrated
 -- backdrop from PrologueArt sits between the scenery and the actors.
 
@@ -388,62 +375,6 @@ local function planes(scene: CanvasGroup): Planes
 	return made :: any
 end
 
--- One character per line: hanzi set as a vertical column.
-local function stacked(text: string): string
-	local chars = {}
-	for _, code in utf8.codes(text) do
-		table.insert(chars, utf8.char(code))
-	end
-	return table.concat(chars, "\n")
-end
-
--- The panel's seal (top right) and verse (down the left edge). The holder is kept on the part of the
--- stage the screen actually shows by fit(), so neither is cropped off on any window shape.
-local function marks(scene: CanvasGroup, panel: PrologueArt.Panel)
-	local holder: Frame = make("Frame", {
-		Name = "Marks",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = MARKS_Z,
-	}, scene)
-	local seal: Frame = make("Frame", {
-		Name = "Seal",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -150, LETTERBOX, 80),
-		Size = px(64, 64),
-		Rotation = -4,
-		BackgroundColor3 = SEAL_RED,
-		BackgroundTransparency = 0.1,
-		BorderSizePixel = 0,
-	}, holder)
-	make("UICorner", { CornerRadius = UDim.new(0, 5) }, seal)
-	make("UIStroke", { Color = SEAL_RED, Thickness = 2, Transparency = 0.35 }, seal)
-	local glyphs: TextLabel = make("TextLabel", {
-		Name = "Glyphs",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = stacked(panel.seal),
-	}, seal)
-	UITheme.applyHanzi(glyphs, 26)
-	glyphs.LineHeight = 0.9
-	glyphs.TextColor3 = SEAL_TEXT
-
-	local verse: TextLabel = make("TextLabel", {
-		Name = "Verse",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0, 150, LETTERBOX, 50),
-		Size = px(40, 160),
-		BackgroundTransparency = 1,
-		Text = stacked(panel.verse),
-	}, holder)
-	UITheme.applyHanzi(verse, 28)
-	verse.LineHeight = 1
-	verse.TextYAlignment = Enum.TextYAlignment.Top
-	verse.TextColor3 = VERSE_TEXT
-	verse.TextTransparency = 0.45
-end
-
 -- The approved illustrated backdrop, when PrologueArt names one, laid over the painted scenery.
 local function backdrop(scene: CanvasGroup, panel: PrologueArt.Panel)
 	local image = PrologueArt.imageFor(panel)
@@ -460,15 +391,23 @@ local function backdrop(scene: CanvasGroup, panel: PrologueArt.Panel)
 	}, scene)
 end
 
--- One painted panel: silk, three planes, its backdrop and marks.
+-- One illustrated panel with a border fitted to the visible slice of the stage.
 local function paint(scene: CanvasGroup, top: Color3, bottom: Color3, seed: number): Planes
 	silk(scene, top, bottom, seed)
 	local made = planes(scene)
 	local panel = PrologueArt.panel(scene.Name)
 	if panel then
 		backdrop(scene, panel)
-		marks(scene, panel)
 	end
+	local border = WebtoonPanel.frame(scene, {
+		name = "ComicBorder",
+		surface = "dark" :: WebtoonPanel.Surface,
+		anchorPoint = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		zIndex = MARKS_Z,
+		radius = 0,
+	})
+	border.BackgroundTransparency = 1
 	return made
 end
 
@@ -782,21 +721,11 @@ local function fadeText(text: TextLabel, seconds: number, shown: boolean)
 	end
 end
 
--- Gold calligraphy face: white text under a pale-to-deep gold gradient, inside a heavy ink outline.
-local function gild(text: TextLabel, outline: number)
-	text.TextColor3 = WHITE
-	make("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, TITLE_GOLD_TOP),
-			ColorSequenceKeypoint.new(0.55, TITLE_GOLD),
-			ColorSequenceKeypoint.new(1, TITLE_GOLD_BOTTOM),
-		}),
-	}, text)
+local function outlineTitle(text: TextLabel, outline: number)
 	make("UIStroke", {
 		Name = "DarkStroke",
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
-		Color = MurimFrame.INK_STROKE,
+		Color = WebtoonColors.Border,
 		Thickness = outline,
 		LineJoinMode = Enum.LineJoinMode.Round,
 	}, text)
@@ -805,32 +734,22 @@ end
 local function buildOverlay(scene: Scene, overlay: Frame)
 	local middle = OVERLAY.X / 2
 
-	-- The brush stroke the title lands on: wipes in from the left on the slam.
-	local swash: Frame = make("Frame", {
-		Name = "BrushStroke",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = px(middle - TITLE_SWASH.X / 2, TITLE_HANZI_Y + 6),
-		Size = px(0, TITLE_SWASH.Y),
-		Rotation = -3,
-		BackgroundColor3 = Color3.fromRGB(104, 22, 18),
-		BorderSizePixel = 0,
-	}, overlay)
-	make("UICorner", { CornerRadius = UDim.new(0, 48) }, swash)
-	make("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.5),
-			NumberSequenceKeypoint.new(0.12, 0.08),
-			NumberSequenceKeypoint.new(0.7, 0.18),
-			NumberSequenceKeypoint.new(1, 0.92),
-		}),
-	}, swash)
-	scene.swash = swash
+	scene.titleCard = WebtoonPanel.frame(overlay, {
+		name = "ImpactCard",
+		surface = "impact" :: WebtoonPanel.Surface,
+		anchorPoint = Vector2.new(0, 0.5),
+		position = px(middle - TITLE_CARD.X / 2, TITLE_MAIN_Y + 6),
+		size = px(0, TITLE_CARD.Y),
+		borderThickness = 3,
+	})
+	scene.titleCard.Rotation = -3
+	scene.titleCard.Visible = false
+	scene.titleCardBorder = scene.titleCard:FindFirstChildOfClass("UIStroke") :: UIStroke
 
-	-- The hero: giant gold hanzi in the sky above the mountains.
 	local holder: Frame = make("Frame", {
 		Name = "Title",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = px(middle, TITLE_HANZI_Y),
+		Position = px(middle, TITLE_MAIN_Y),
 		Size = px(620, 150),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -838,103 +757,79 @@ local function buildOverlay(scene: Scene, overlay: Frame)
 	}, overlay)
 	scene.titleHolder = holder
 	scene.titleScale = make("UIScale", { Scale = TITLE_REST_SCALE }, holder)
-	scene.titleHanzi = label(holder, "Hanzi", {
+	scene.titleMain = label(holder, "Hanzi", {
 		Size = UDim2.fromScale(1, 1),
-		Text = PrologueTimeline.TITLE_HANZI,
+		Text = PrologueTimeline.TITLE_MAIN,
+		FontFace = WebtoonFaces.Heading,
+		TextSize = TITLE_SIZE,
+		TextColor3 = UITheme.webtoonTextOn("impact"),
 	})
-	UITheme.applyHanzi(scene.titleHanzi, TITLE_SIZE)
-	gild(scene.titleHanzi, 5)
+	outlineTitle(scene.titleMain, 5)
 
-	-- Its own row below: the Latin title in the brush display face, same gold.
-	scene.titleLatin = label(overlay, "Latin", {
+	scene.titleSeries = label(overlay, "Latin", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = px(middle, TITLE_LATIN_Y),
+		Position = px(middle, TITLE_SERIES_Y),
 		Size = px(900, 70),
-		Text = PrologueTimeline.TITLE_LATIN,
-		FontFace = Faces.Display,
-		TextSize = TITLE_LATIN_SIZE,
+		Text = PrologueTimeline.TITLE_SERIES,
+		FontFace = WebtoonFaces.Heading,
+		TextSize = TITLE_SERIES_SIZE,
+		TextColor3 = UITheme.webtoonTextOn("dark"),
 		ZIndex = 2,
 	})
-	gild(scene.titleLatin, 4)
+	outlineTitle(scene.titleSeries, 4)
 
 	scene.titleRule = make("Frame", {
 		Name = "Rule",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = px(middle, TITLE_RULE_Y),
 		Size = px(0, 2),
-		BackgroundColor3 = Colors.Gold,
+		BackgroundColor3 = WebtoonColors.CaptionAccent,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 	}, overlay)
-	make("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, scene.titleRule)
-
-	-- Tagline: cream, on its own line under the rule.
 	scene.titleTagline = label(overlay, "Tagline", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = px(middle, TITLE_TAGLINE_Y),
 		Size = px(900, 36),
 		Text = PrologueTimeline.TITLE_TAGLINE,
-		FontFace = Faces.Title,
+		FontFace = WebtoonFaces.Caption,
 		TextSize = TITLE_TAGLINE_SIZE,
+		TextColor3 = UITheme.webtoonTextOn("dark"),
 		ZIndex = 2,
 	})
-	MurimFrame.textOn(scene.titleTagline, "dark")
 
-	-- Subtitles sit just above the lower letterbox bar.
-	scene.subtitle = make("Frame", {
-		Name = "Subtitle",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = px(middle, OVERLAY.Y - SUBTITLE_FOOT),
-		Size = px(860, SUBTITLE_HEIGHT),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-	}, overlay)
-	-- A soft band of ink behind the words, so a line stays readable over the brightest panel.
-	scene.subtitleBacking = make("Frame", {
-		Name = "Backing",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, 80, 1, 16),
-		BackgroundColor3 = BLACK,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 0,
-	}, scene.subtitle)
-	make("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.2, 0),
-			NumberSequenceKeypoint.new(0.8, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, scene.subtitleBacking)
+	scene.subtitle = WebtoonPanel.frame(overlay, {
+		name = "Subtitle",
+		surface = "caption" :: WebtoonPanel.Surface,
+		anchorPoint = Vector2.new(0.5, 1),
+		position = px(middle, OVERLAY.Y - SUBTITLE_FOOT),
+		size = px(860, SUBTITLE_HEIGHT),
+		zIndex = 2,
+	})
+	scene.subtitle.BackgroundTransparency = 1
+	scene.subtitleBorder = scene.subtitle:FindFirstChildOfClass("UIStroke") :: UIStroke
+	scene.subtitleBorder.Transparency = 1
 	scene.speaker = label(scene.subtitle, "Speaker", {
-		Size = UDim2.new(1, 0, 0, 26),
-		FontFace = Faces.Title,
+		Position = px(22, 10),
+		Size = UDim2.new(1, -44, 0, 30),
+		FontFace = WebtoonFaces.Caption,
 		TextSize = SPEAKER_SIZE,
+		TextColor3 = UITheme.webtoonTextOn("caption", "accent"),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 3,
 	})
-	MurimFrame.textOn(scene.speaker, "dark", "accent")
 	scene.line = label(scene.subtitle, "Line", {
-		Position = px(0, 30),
-		Size = UDim2.new(1, 0, 1, -30),
-		FontFace = Faces.Serif,
+		FontFace = WebtoonFaces.Dialogue,
 		TextSize = SUBTITLE_SIZE,
+		TextColor3 = UITheme.webtoonTextOn("caption"),
 		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		LineHeight = 1.15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 3,
 	})
-	MurimFrame.textOn(scene.line, "dark")
 	scene.lineScale = make("UIScale", { Scale = 1 }, scene.line)
 
 	-- Nothing is on screen until its cue.
-	for _, text in { scene.titleHanzi, scene.titleLatin, scene.titleTagline, scene.speaker, scene.line } do
+	for _, text in { scene.titleMain, scene.titleSeries, scene.titleTagline, scene.speaker, scene.line } do
 		fadeText(text, 0, false)
 	end
 end
@@ -951,16 +846,16 @@ local function fit(scene: Scene)
 	local cover = math.max(viewport.X / STAGE.X, viewport.Y / STAGE.Y) * STAGE_OVERSCAN
 	local contain = math.min(safe.X / OVERLAY.X, safe.Y / OVERLAY.Y)
 	scene.stageScale.Scale = math.max(cover, 0.1)
-	-- The slice of the stage left on screen once it is scaled to cover; the panel marks live inside it.
+	-- Keep the comic borders inside the visible slice of the stage and the letterbox.
 	local shown = Vector2.new(
 		math.min(STAGE.X, viewport.X / scene.stageScale.Scale),
 		math.min(STAGE.Y, viewport.Y / scene.stageScale.Scale)
 	)
+	local gutter = WebtoonPanel.gutterWidth(Viewport.isPhone()) / scene.stageScale.Scale
 	for _, canvas in { scene.palace, scene.throne, scene.crimson, scene.rebirth } do
-		local held = canvas:FindFirstChild("Marks")
-		if held and held:IsA("GuiObject") then
-			held.Position = px((STAGE.X - shown.X) / 2, (STAGE.Y - shown.Y) / 2)
-			held.Size = px(shown.X, shown.Y)
+		local border = canvas:FindFirstChild("ComicBorder")
+		if border and border:IsA("Frame") then
+			border.Size = px(shown.X - 2 * gutter, shown.Y * (1 - 2 * LETTERBOX) - 2 * gutter)
 		end
 	end
 	scene.overlayScale.Scale = math.clamp(contain, 0.3, 2)
@@ -1155,7 +1050,8 @@ local function clearSubtitle(run: Run, seconds: number)
 	local token = run.subtitleToken
 	fadeText(scene.speaker, seconds, false)
 	fadeText(scene.line, seconds, false)
-	tween(scene.subtitleBacking, seconds, { BackgroundTransparency = 1 })
+	tween(scene.subtitle, seconds, { BackgroundTransparency = 1 })
+	tween(scene.subtitleBorder, seconds, { Transparency = 1 })
 	later(run, seconds, function()
 		if run.subtitleToken == token then
 			scene.speaker.Text = ""
@@ -1171,16 +1067,20 @@ local function showSubtitle(run: Run, cue: PrologueTimeline.Cue)
 	local shout = cue.shout == true
 	scene.speaker.Text = cue.speaker or ""
 	scene.line.Text = cue.text or ""
-	scene.line.FontFace = if shout then Faces.Title else Faces.Serif
+	local lineTop = if cue.speaker then 38 else 10
+	scene.line.Position = px(22, lineTop)
+	scene.line.Size = UDim2.new(1, -44, 1, -lineTop - 10)
+	scene.line.FontFace = if shout then WebtoonFaces.Heading else WebtoonFaces.Dialogue
 	scene.line.TextSize = if shout then SHOUT_SIZE else readable(scene, SUBTITLE_SIZE)
-	scene.line.TextColor3 = if shout then SHOUT_COLOR else UITheme.textOn("dark")
+	scene.line.TextColor3 = UITheme.webtoonTextOn("caption", if shout then "accent" else nil)
 	scene.lineScale.Scale = if shout and not run.still then 1.35 else 1
 	if shout and not run.still then
 		tween(scene.lineScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
 	end
 	fadeText(scene.speaker, 0.25, true)
 	fadeText(scene.line, 0.25, true)
-	tween(scene.subtitleBacking, 0.25, { BackgroundTransparency = SUBTITLE_BACKING })
+	tween(scene.subtitle, 0.25, { BackgroundTransparency = 0 })
+	tween(scene.subtitleBorder, 0.25, { Transparency = 0 })
 	later(run, cue.hold or 2, function()
 		if run.subtitleToken == token then
 			clearSubtitle(run, PrologueTimeline.SUBTITLE_FADE)
@@ -1439,18 +1339,19 @@ local function titleSlam(run: Run)
 	scene.rebirth.GroupTransparency = 1
 	-- The title owns the screen: whatever line was still up goes first.
 	clearSubtitle(run, 0)
-	local swashSize = px(TITLE_SWASH.X, TITLE_SWASH.Y)
+	local cardSize = px(TITLE_CARD.X, TITLE_CARD.Y)
+	scene.titleCard.Visible = true
 	if run.still then
-		fadeText(scene.titleHanzi, 0.7, true)
-		tween(scene.swash, 0.7, { Size = swashSize })
+		scene.titleCard.Size = cardSize
+		fadeText(scene.titleMain, 0.7, true)
 		return
 	end
 	scene.titleScale.Scale = TITLE_REST_SCALE * 3.2
 	tween(scene.titleScale, 0.2, { Scale = TITLE_REST_SCALE }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	fadeText(scene.titleHanzi, 0.14, true)
+	fadeText(scene.titleMain, 0.14, true)
 	later(run, 0.2, function()
-		-- Impact: the stroke wipes in under the glyphs, a gold flare and one ripple.
-		tween(scene.swash, 0.28, { Size = swashSize }, Enum.EasingStyle.Quint)
+		-- The impact panel opens under the title with one flare and ripple.
+		tween(scene.titleCard, 0.28, { Size = cardSize }, Enum.EasingStyle.Quint)
 		scene.flash.BackgroundColor3 = TITLE_GOLD_TOP
 		scene.flash.BackgroundTransparency = 0.45
 		tween(scene.flash, 0.5, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
@@ -1461,7 +1362,7 @@ local function titleSlam(run: Run)
 end
 
 local function titleLatin(run: Run)
-	fadeText(run.scene.titleLatin, 0.6, true)
+	fadeText(run.scene.titleSeries, 0.6, true)
 end
 
 local function titleTagline(run: Run)
@@ -1474,11 +1375,12 @@ end
 local function titleOut(run: Run)
 	local scene = run.scene
 	local seconds = PrologueTimeline.TITLE_FADE
-	for _, text in { scene.titleHanzi, scene.titleLatin, scene.titleTagline } do
+	for _, text in { scene.titleMain, scene.titleSeries, scene.titleTagline } do
 		fadeText(text, seconds, false)
 	end
 	tween(scene.titleRule, seconds, { BackgroundTransparency = 1 })
-	tween(scene.swash, seconds, { BackgroundTransparency = 1 })
+	tween(scene.titleCard, seconds, { BackgroundTransparency = 1 })
+	tween(scene.titleCardBorder, seconds, { Transparency = 1 })
 end
 
 local function embers(run: Run)
@@ -1649,6 +1551,7 @@ local function film(session: Session, playerGui: Instance): boolean
 	local skip = SkipPlaque.create({
 		name = PrologueCinematic.SKIP_GUI_NAME,
 		displayOrder = PrologueCinematic.DISPLAY_ORDER + 1,
+		style = "webtoon",
 		onSkip = function()
 			handle(PrologueTimeline.skip(machine))
 		end,
@@ -1656,13 +1559,18 @@ local function film(session: Session, playerGui: Instance): boolean
 	session.skip = skip
 	skip.setVisible(true)
 
-	session.stepper = RunService.Heartbeat:Connect(function(dt: number)
+	-- Use the same clock for the beat timeline and watchdog, including when a frame is late.
+	local started = os.clock()
+	local lastFrame = started
+	session.stepper = RunService.Heartbeat:Connect(function()
 		if not finished then
+			local now = os.clock()
+			local dt = now - lastFrame
+			lastFrame = now
 			handle(PrologueTimeline.step(machine, dt))
 		end
 	end)
 	-- Second layer: whatever happens to the clock above, the film ends by MAX_SECONDS.
-	local started = os.clock()
 	while not finished and os.clock() - started < PrologueCinematic.MAX_SECONDS do
 		task.wait()
 	end
