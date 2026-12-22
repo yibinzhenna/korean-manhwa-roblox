@@ -562,6 +562,73 @@ do
 	)
 end
 
+-- Measure the production tree and actions against narrow phone rooms without shrinking touch targets.
+do
+	local roblox = require("@lune/roblox")
+	local source = fs.readFile("src/StarterPlayer/StarterPlayerScripts/DaoTreeUI.client.luau")
+	local centre = assert(string.match(source, "(local function centre.-\nend)"))
+	local measureSource = assert(string.match(source, "(local function measure.-\nend)"))
+	local views, links = {}, {}
+	for _, node in NODES do
+		table.insert(views, { node = node, button = {} })
+		if node.requires then
+			table.insert(links, { node = node, parent = Tree.get(node.requires), line = {} })
+		end
+	end
+	local target: any = {
+		Vector2 = roblox.Vector2,
+		UDim2 = roblox.UDim2,
+		Viewport = {
+			TOUCH_MIN = 44,
+			isPhone = function()
+				return true
+			end,
+		},
+		SCROLL_SIZE = roblox.Vector2.new(620, 600),
+		TREE_HEIGHT = tonumber(string.match(source, "local TREE_HEIGHT = (%d+)")),
+		NODE_HEIGHT = tonumber(string.match(source, "local NODE_HEIGHT = (%d+)")),
+		NODE_MAX_WIDTH = tonumber(string.match(source, "local NODE_MAX_WIDTH = (%d+)")),
+		views = views,
+		links = links,
+		title = {},
+		insightLabel = {},
+		rule = {},
+		tree = {},
+		detail = {},
+		detailNow = {},
+		detailNext = {},
+		buyButton = {},
+		respecButton = {},
+		backButton = {},
+		scroll = {},
+	}
+	local measure = luau.load(centre .. "\n" .. measureSource .. "\nreturn measure", { environment = target })()
+	for _, available in { 304, 350, 374, 620 } do
+		local size = measure(roblox.Vector2.new(available, 640))
+		check(size.X <= available, `Prestige Tree fits {available}px`)
+		check(not target.title.Visible, "phone sheet supplies the Prestige Tree title")
+		for _, view in views do
+			local node: any = view.button
+			check(
+				node.Size.X.Offset >= 44
+					and node.Size.Y.Offset >= 44
+					and node.Position.X.Offset - node.Size.X.Offset / 2 >= 0
+					and node.Position.X.Offset + node.Size.X.Offset / 2 <= size.X - 44,
+				`{view.node.id} stays on the panel at {available}px`
+			)
+		end
+		for _, action in { target.buyButton, target.respecButton, target.backButton } do
+			check(
+				action.Size.X.Offset >= 44
+					and action.Size.Y.Offset >= 44
+					and action.Position.X.Offset + action.Size.X.Offset <= size.X - 20
+					and action.Position.Y.Offset + action.Size.Y.Offset <= size.Y - 20,
+				`Prestige Tree actions remain reachable at {available}px`
+			)
+		end
+	end
+end
+
 if #failures > 0 then
 	for _, message in failures do
 		print(`FAIL  {message}`)

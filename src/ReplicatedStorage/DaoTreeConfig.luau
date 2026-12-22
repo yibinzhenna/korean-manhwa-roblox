@@ -51,7 +51,7 @@ local DaoTreeConfig = {
 local NODES: { Node } = {
 	{
 		id = "dao_heart",
-		name = "Dao Heart",
+		name = "Quick Charge",
 		hanzi = "道心",
 		effect = "qiRate",
 		perRank = 0.10,
@@ -61,7 +61,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "deep_breath",
-		name = "Deep Breath",
+		name = "Rapid Progress",
 		hanzi = "吐納",
 		effect = "qiRate",
 		perRank = 0.15,
@@ -72,7 +72,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "long_seclusion",
-		name = "Long Seclusion",
+		name = "Offline Reserve",
 		hanzi = "閉關",
 		effect = "offlineCap",
 		perRank = 2 * HOUR,
@@ -83,7 +83,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "heaven_and_earth",
-		name = "Heaven and Earth",
+		name = "Power Surge",
 		hanzi = "天地",
 		effect = "qiRate",
 		perRank = 0.50,
@@ -94,7 +94,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "past_life",
-		name = "Rebirth Head Start",
+		name = "Run Head Start",
 		hanzi = "前塵",
 		effect = "headStart",
 		perRank = 0.10,
@@ -105,7 +105,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "full_granary",
-		name = "Full Granary",
+		name = "Idle Earnings",
 		hanzi = "豐倉",
 		effect = "idleSpoils",
 		perRank = 0.20,
@@ -127,7 +127,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "myriad_treasures",
-		name = "Myriad Treasures",
+		name = "Double Spoils",
 		hanzi = "萬寶",
 		effect = "idleSpoils",
 		perRank = 1.00,
@@ -200,15 +200,15 @@ end
 function DaoTreeConfig.canBuy(ranks: Ranks, daoSeals: number, id: unknown): (number?, string?)
 	local node = DaoTreeConfig.get(id)
 	if not node then
-		return nil, "That insight is not on the scroll."
+		return nil, "That upgrade could not be found."
 	end
 	local rank = ranks[node.id] or 0
 	if rank >= #node.costs then
-		return nil, `{node.name} is fully comprehended.`
+		return nil, `{node.name} is at maximum rank.`
 	end
 	local parent = if node.requires then byId[node.requires] else nil
 	if parent and (ranks[parent.id] or 0) < 1 then
-		return nil, `Comprehend {parent.name} first.`
+		return nil, `Upgrade {parent.name} first.`
 	end
 	local cost = node.costs[rank + 1]
 	if DaoTreeConfig.insight(daoSeals, ranks) < cost then
@@ -219,10 +219,10 @@ end
 
 function DaoTreeConfig.canRespec(save: SaveData, rebirthCount: number): (boolean, string?)
 	if next(save.ranks) == nil then
-		return false, "There is nothing to forget."
+		return false, "There are no ranks to refund."
 	end
 	if rebirthCount <= save.respecAt then
-		return false, "You may clear the scroll once per rebirth."
+		return false, "You can refund ranks once per Prestige."
 	end
 	return true, nil
 end
@@ -241,7 +241,7 @@ function DaoTreeConfig.describe(node: Node, rank: number): string
 	local value = node.perRank * rank
 	local percent = math.floor(value * 100 + 0.5)
 	if node.effect == "qiRate" then
-		return `+{percent}% Qi`
+		return `+{percent}% breakthrough gain`
 	elseif node.effect == "idleSpoils" then
 		return `+{percent}% idle spoils`
 	elseif node.effect == "offlineCap" then

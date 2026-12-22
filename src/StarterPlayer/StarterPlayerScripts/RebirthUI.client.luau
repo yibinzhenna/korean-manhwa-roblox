@@ -382,7 +382,7 @@ local function secondaryButton(name: string, text: string, x: UDim, route: strin
 	return button
 end
 local spoilsButton = secondaryButton("OpenIdleSpoils", "Collect spoils", UDim.new(0, 16), "IdleSpoils")
-local treeButton = secondaryButton("OpenDaoTree", "Dao Tree", UDim.new(0.5, 5), "DaoTree")
+local treeButton = secondaryButton("OpenDaoTree", "Prestige Tree", UDim.new(0.5, 5), "DaoTree")
 
 local function measure(room: Vector2): Vector2
 	local width = math.min(room.X, SCROLL_SIZE.X)
@@ -440,7 +440,7 @@ local function render()
 	local required = if s then s.requiredStage else RebirthConfig.REQUIRED_STAGE
 	local cleared = currentCleared()
 	local seals = if s then s.daoSeals else 0
-	treeButton.Text = if s and s.insight > 0 then `Dao Tree · {s.insight} Insight` else "Dao Tree"
+	treeButton.Text = if s and s.insight > 0 then `Prestige Tree · {s.insight} Insight` else "Prestige Tree"
 	local view = RebirthPreview.build({
 		daoSeals = seals,
 		bestStage = if s then s.bestStage else 0,
