@@ -1357,7 +1357,7 @@ local towerNav = navButton(nav, "Tower", "Tower", "system")
 local towerButton = towerNav.button
 local heroesNav = navButton(nav, "Heroes", "Heroes", "dark")
 -- The onboarding focus resolves the existing Summon and Story instance names.
-local hallNav = navButton(root, "Summon", "Summon", "dark")
+local hallNav = navButton(root, "Summon", "Hall", "dark")
 local summonButton = hallNav.button
 summonButton.AnchorPoint = Vector2.new(0, 1)
 chrome(summonButton)
