@@ -4792,7 +4792,7 @@ do
 	end
 end
 
--- 5b. Elder Shen's onboarding scroll and its focus glow, at the first step ("I am ready").
+-- 5b. The onboarding panel and its focus glow, at the first step.
 phase("onboarding")
 do
 	local where = "onboarding"
@@ -4818,41 +4818,42 @@ do
 		METHODS.SetAttribute(player, "OnboardingStep", 0)
 		toClient(sync, ready)
 		local primary = waitUntil(2, function()
-			local button = findPath(gui, "Scroll/Content/Primary")
+			local button = findPath(gui, "GuidePanel/Content/Primary")
 			return if gui.Enabled and button and button.Visible then button else nil
 		end)
-		local scroll = findPath(gui, "Scroll")
-		local content = findPath(gui, "Scroll/Content")
+		local guide = findPath(gui, "GuidePanel")
+		local content = findPath(gui, "GuidePanel/Content")
 		local ring = findPath(gui, "FocusHighlight/Ring")
 		local halo = findPath(gui, "FocusHighlight/Halo")
 		if not primary then
-			fail(where, "the scroll never showed its 'I am ready' button for a player at step 0")
-		elseif primary.Text ~= "I am ready" then
+			fail(where, "the guide never showed its 'I'm Ready' button for a player at step 0")
+		elseif primary.Text ~= "I'm Ready" then
 			fail(where, `first step button reads "{primary.Text}"`)
+		elseif not guide or S[guide].attrs.WebtoonPanel ~= true then
+			fail(where, "the guide has no WebtoonPanel frame")
 		elseif not METHODS.FindFirstChildOfClass(content, "UIPadding") then
-			fail(where, "the scroll content has no UIPadding")
+			fail(where, "the guide content has no UIPadding")
 		elseif METHODS.FindFirstChild(gui, "Ring") or METHODS.FindFirstChild(gui, "BrushArrow") then
 			fail(where, "the old cinnabar ring / arrow highlight is still built")
 		elseif not (ring and halo and ring.Visible and halo.Visible) then
-			fail(where, "no focus glow is shown around the 'I am ready' button")
+			fail(where, "no focus glow is shown around the 'I'm Ready' button")
 		elseif LAYOUT then
-			local ROLLER = 16
-			local scrollBox = layoutOf(scroll)
-			table.insert(measurements, string.format("%-34s %s", `{where}: scroll`, describeBox(scrollBox)))
+			local guideBox = layoutOf(guide)
+			table.insert(measurements, string.format("%-34s %s", `{where}: panel`, describeBox(guideBox)))
 			if
-				scrollBox.x < SAFE_SIDE - 0.5
-				or scrollBox.x + scrollBox.w > VIEW_W - SAFE_SIDE + 0.5
-				or scrollBox.y + scrollBox.h > VIEW_H - SAFE_BOTTOM + 0.5
+				guideBox.x < SAFE_SIDE - 0.5
+				or guideBox.x + guideBox.w > VIEW_W - SAFE_SIDE + 0.5
+				or guideBox.y + guideBox.h > VIEW_H - SAFE_BOTTOM + 0.5
 			then
-				fail(where, `the scroll is {describeBox(scrollBox)}, outside the safe area`)
+				fail(where, `the guide is {describeBox(guideBox)}, outside the safe area`)
 			end
-			-- Every row sits between the rollers and inside the side frame; no two rows share pixels.
+			-- Keep copy and actions clear of the panel border and each other.
 			local minimums = { Speaker = 15, Counter = 15, Title = 15, Body = 17, Primary = 15, SkipTutorial = 15 }
 			local rows: { { name: string, box: Box } } = {}
 			for _, name in { "Speaker", "Counter", "Title", "Body", "SkipTutorial", "Primary" } do
 				local row = METHODS.FindFirstChild(content, name)
 				if not row or row.Visible == false then
-					fail(where, `scroll row {name} is missing or hidden on the first step`)
+					fail(where, `guide row {name} is missing or hidden on the first step`)
 					continue
 				end
 				local box = layoutOf(row)
@@ -4860,15 +4861,12 @@ do
 				measureText(where, name, row, minimums[name])
 				table.insert(measurements, string.format("%-34s %s", `{where}: {name} box`, describeBox(box)))
 				if
-					box.y < scrollBox.y + ROLLER + 3.5
-					or box.y + box.h > scrollBox.y + scrollBox.h - ROLLER - 3.5
-					or box.x < scrollBox.x + 15.5
-					or box.x + box.w > scrollBox.x + scrollBox.w - 15.5
+					box.y < guideBox.y + 3.5
+					or box.y + box.h > guideBox.y + guideBox.h - 3.5
+					or box.x < guideBox.x + 3.5
+					or box.x + box.w > guideBox.x + guideBox.w - 3.5
 				then
-					fail(
-						where,
-						`{name} ({describeBox(box)}) touches a roller or the edge of the scroll ({describeBox(scrollBox)})`
-					)
+					fail(where, `{name} ({describeBox(box)}) touches the guide border ({describeBox(guideBox)})`)
 				end
 			end
 			for i = 1, #rows do
@@ -4881,14 +4879,6 @@ do
 							)})`
 						)
 					end
-				end
-			end
-			-- The step counter keeps out of the brass cloud curl in the top-right corner (44x30, set in 12px).
-			local corner: Box =
-				{ x = scrollBox.x + scrollBox.w - 60, y = scrollBox.y, w = 60, h = ROLLER + 36, scale = 1 }
-			for _, row in rows do
-				if row.name == "Counter" and overlaps(row.box, corner) then
-					fail(where, `the step counter ({describeBox(row.box)}) sits on the brass corner ornament`)
 				end
 			end
 			-- The glow is anchored to the button itself: same box, grown by a few pixels on every side, and
@@ -4923,7 +4913,7 @@ do
 			end
 			local pointer = findPath(gui, "FocusHighlight/Pointer")
 			if pointer and pointer.Visible then
-				fail(where, "the brush pointer is shown for a button inside the scroll, where it would cover text")
+				fail(where, "the brush pointer is shown for a button inside the guide, where it would cover text")
 			end
 		end
 		local more = childPath(playerGui, "MurimArena/Root/BottomNav/More")
@@ -4933,21 +4923,21 @@ do
 		local stages = board and childPath(board, "StagesButton")
 		if more and dockClose and stages then
 			press(more)
-			if not isShown(scroll) or not isShown(stages) or dock.DisplayOrder <= gui.DisplayOrder then
+			if not isShown(guide) or not isShown(stages) or dock.DisplayOrder <= gui.DisplayOrder then
 				fail(where, "More must draw above the expanded tutorial so its first row remains accessible")
 			end
 			press(dockClose)
-			if not isShown(scroll) or isShown(stages) then
+			if not isShown(guide) or isShown(stages) then
 				fail(where, "closing More did not return to the expanded tutorial")
 			end
 		else
 			fail(where, "More and its close and Stages buttons are missing")
 		end
-		-- Skipping the tutorial takes the glow away with the scroll.
+		-- Skipping the tutorial takes the glow away with the guide.
 		METHODS.SetAttribute(player, "OnboardingStep", 999)
 		ltask.wait(0.05)
 		if gui.Enabled or (ring and ring.Visible) then
-			fail(where, "the scroll or its focus glow stayed on screen after onboarding finished")
+			fail(where, "the guide or its focus glow stayed on screen after onboarding finished")
 		end
 		mutedRemotes[sync] = nil
 	end

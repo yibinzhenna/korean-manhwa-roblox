@@ -1,9 +1,8 @@
 --!strict
 
--- Elder Shen's onboarding overlay: a parchment scroll with his portrait, plus a gold focus glow
--- (Shared/FocusHighlight) around the exact control to press. Steps come from Shared/OnboardingConfig; progress is the server-owned
--- `OnboardingStep` attribute. The client only reports what it saw (never rewards), never writes ActivePanel and
--- never touches the battle: the overlay sinks no input except its own two buttons.
+-- The arena guide shows the current onboarding step and points to the next control.
+-- Progress comes from the server-owned `OnboardingStep` attribute. The guide forwards observed
+-- actions to the server and leaves the rest of the game interactive.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,38 +12,32 @@ local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local FocusHighlight = require(ReplicatedStorage.Shared.FocusHighlight)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Step = OnboardingConfig.Step
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-local Colors = UITheme.Colors
-local TextSize = UITheme.TextSize
-local Faces = UITheme.Faces
+local Theme = UITheme.Webtoon
+local TextSize = Theme.TextSize
+local Faces = Theme.Faces
 
-local SCROLL_SIZE = Vector2.new(640, 252)
-local FOLDED_SIZE = UDim2.fromOffset(420, 76)
-local PORTRAIT = 132
+local PANEL_WIDTH = 640
+local FOLDED_WIDTH = 420
+local PORTRAIT = 116
 local SCAN_INTERVAL = 0.25
--- Clear space between a roller and the content, and between the content and the scroll's side edges.
-local ROLLER_GAP = 12
-local SIDE_GAP = 24
 local HEADER_HEIGHT = 26
-local PLAQUE_WIDTH = 252
+local SPEAKER_WIDTH = 156
 -- Room around the highlighted button for its glow, so the glow never lies on a neighbour.
 local BUTTON_GAP = 16
--- The step counter stops this far short of the content's right edge, clear of the brass cloud corner.
-local CORNER_CLEAR = 40
--- Phone: the scroll fits between the stage banner and the bottom bar, with both buttons in a right-hand column.
 local PHONE_TOP = 136
-local PHONE_BAR = 64
-local PHONE_COLUMN = 156
+local PHONE_COLUMN = 142
+local SKIP_WIDTH = 124
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local instance = Instance.new(className) :: any
@@ -72,9 +65,9 @@ local function text(
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
+		TextColor3 = UITheme.webtoonTextOn("paper", tone),
 		Text = "",
 	}, parent)
-	MurimFrame.textOn(label, "parchment", tone)
 	return label
 end
 
@@ -89,95 +82,79 @@ local gui: ScreenGui = make("ScreenGui", {
 	Enabled = false,
 }, playerGui)
 
-local scroll: Frame = make("Frame", {
-	Name = "Scroll",
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 112),
-	Size = UDim2.fromOffset(SCROLL_SIZE.X, SCROLL_SIZE.Y),
-	BackgroundTransparency = 1,
-	ZIndex = 2,
-}, gui)
-MurimFrame.dress(scroll, { inset = 4 })
+local panel = WebtoonPanel.frame(gui, {
+	name = "GuidePanel",
+	anchorPoint = Vector2.new(0.5, 0),
+	surface = "paper" :: WebtoonPanel.Surface,
+	borderThickness = Theme.Sizes.BorderHeavy,
+	active = false,
+	zIndex = 2,
+})
 
-local portraitFrame: Frame = make("Frame", {
-	Name = "Portrait",
-	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, -PORTRAIT // 3, 0.5, 0),
-	Size = UDim2.fromOffset(PORTRAIT, PORTRAIT),
-	BackgroundColor3 = Colors.Lacquer,
-	ZIndex = 3,
-}, scroll)
-make("UICorner", { CornerRadius = UDim.new(1, 0) }, portraitFrame)
-make("UIStroke", { Color = Colors.Gold, Thickness = 3 }, portraitFrame)
-local portrait: ImageLabel = make("ImageLabel", {
-	Name = "ElderShen",
+local portraitFrame = WebtoonPanel.frame(panel, {
+	name = "Portrait",
+	anchorPoint = Vector2.new(0, 0.5),
+	surface = "dark" :: WebtoonPanel.Surface,
+	clipsDescendants = true,
+	active = false,
+	zIndex = 3,
+})
+make("ImageLabel", {
+	Name = "GuidePortrait",
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
 	Image = HeroSpriteAssets.GetExactSprite(OnboardingConfig.GUIDE.spriteKey) or OnboardingConfig.GUIDE.image,
 	ScaleType = Enum.ScaleType.Crop,
 	ZIndex = 4,
 }, portraitFrame)
-make("UICorner", { CornerRadius = UDim.new(1, 0) }, portrait)
 
 local content: Frame = make("Frame", {
 	Name = "Content",
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
 	ZIndex = 3,
-}, scroll)
--- Keeps every row clear of the rollers, the portrait and the side frame.
+}, panel)
 local contentPadding: UIPadding = make("UIPadding", {}, content)
 
--- Nameplate: a crimson-lacquer plaque on its own row.
 local speaker: TextLabel = make("TextLabel", {
 	Name = "Speaker",
-	Size = UDim2.fromOffset(PLAQUE_WIDTH, HEADER_HEIGHT),
-	FontFace = Faces.Button,
+	Size = UDim2.fromOffset(SPEAKER_WIDTH, HEADER_HEIGHT),
+	FontFace = Faces.Caption,
 	TextSize = TextSize.Caption,
-	Text = `{string.upper(OnboardingConfig.GUIDE.name)}  ·  {OnboardingConfig.GUIDE.title}`,
+	Text = `{OnboardingConfig.GUIDE.name} · {OnboardingConfig.GUIDE.title}`,
+	TextColor3 = UITheme.webtoonTextOn("caption"),
 	ZIndex = 3,
 }, content)
-MurimFrame.plaque(speaker, Colors.Cinnabar)
-speaker.TextColor3 = UITheme.textOn("dark")
-local counter = text(content, "Counter", TextSize.Caption, Faces.Numbers, "soft")
+WebtoonPanel.dress(speaker, { surface = "caption", borderColor = Theme.Colors.Border })
+local counter = text(content, "Counter", TextSize.Caption, Faces.Caption, "soft")
 counter.AnchorPoint = Vector2.new(1, 0)
 counter.Size = UDim2.fromOffset(56, HEADER_HEIGHT)
 counter.TextXAlignment = Enum.TextXAlignment.Right
 counter.TextYAlignment = Enum.TextYAlignment.Center
 counter.TextWrapped = false
-local title = text(content, "Title", TextSize.Heading, Faces.Title)
-local body = text(content, "Body", TextSize.Body, Faces.Body)
-local status = text(content, "Status", TextSize.Caption, Faces.Numbers, "soft")
+local title = text(content, "Title", TextSize.Heading, Faces.Heading)
+local body = text(content, "Body", TextSize.Dialogue, Faces.Dialogue)
+local status = text(content, "Status", TextSize.Caption, Faces.Caption, "soft")
 status.TextYAlignment = Enum.TextYAlignment.Center
 status.TextTruncate = Enum.TextTruncate.AtEnd
 
 local skipButton: TextButton = make("TextButton", {
 	Name = "SkipTutorial",
 	AnchorPoint = Vector2.new(1, 1),
-	BackgroundColor3 = Colors.Lacquer,
-	FontFace = Faces.Button,
-	TextSize = TextSize.Small,
 	Text = "Skip Tutorial",
-	AutoButtonColor = true,
 	ZIndex = 4,
 }, content)
-MurimFrame.button(skipButton)
-skipButton.TextColor3 = UITheme.textOn("dark", "soft")
+WebtoonPanel.button(skipButton, { surface = "dark", textSize = TextSize.Caption, minTouch = false })
 
 local primary: TextButton = make("TextButton", {
 	Name = "Primary",
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.fromScale(1, 1),
-	BackgroundColor3 = Colors.Cinnabar,
-	FontFace = Faces.Button,
-	TextSize = TextSize.Button,
 	Text = "",
-	AutoButtonColor = true,
 	Visible = false,
 	ZIndex = 4,
 }, content)
-MurimFrame.button(primary)
-primary.TextColor3 = UITheme.textOn("dark")
+WebtoonPanel.button(primary, { surface = "system", minTouch = false })
 
 local focus = FocusHighlight.new(gui)
 
@@ -308,10 +285,10 @@ local function updateStatus(step: Step)
 		local state = cultivation
 		if state and state.nextRealmQiRequired then
 			local qi = math.floor(state.qi)
-			status.Text = `Qi {qi} / {state.nextRealmQiRequired}  ·  next: {state.nextRealmName or "?"}`
+			status.Text = `Qi {qi} / {state.nextRealmQiRequired} · {state.nextRealmName or "Next realm"}`
 			primary.AutoButtonColor = qi >= state.nextRealmQiRequired
 		else
-			status.Text = "Qi gathers..."
+			status.Text = "Building Qi…"
 		end
 	elseif step.kind == "goldGained" and lastGold then
 		status.Text = `Coins {lastGold}`
@@ -327,63 +304,60 @@ local function setPadding(top: number, left: number, right: number)
 	contentPadding.PaddingRight = UDim.new(0, right)
 end
 
--- Folded (a panel is open): a slim strip at the top with the hint and Skip Tutorial only.
-local function layoutFolded(phone: boolean)
-	scroll.Size = FOLDED_SIZE
-	scroll.Position = UDim2.new(0.5, 0, 0, 10)
-	portraitFrame.Size = UDim2.fromOffset(64, 64)
-	portraitFrame.Position = UDim2.new(0, -18, 0.5, 0)
-	setPadding(12, if phone then 20 else 60, 12)
+-- Keep the hint and Skip Tutorial above a routed panel without covering its controls.
+local function layoutFolded(phone: boolean, safeWidth: number)
+	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
+	panel.Size = UDim2.fromOffset(math.min(FOLDED_WIDTH, safeWidth - 16), buttonHeight + 16)
+	panel.Position = UDim2.new(0.5, 0, 0, 10)
+	portraitFrame.Size = UDim2.fromOffset(40, 40)
+	portraitFrame.Position = UDim2.new(0, 8, 0.5, 0)
+	setPadding(8, if phone then 12 else 60, 12)
 	title.Position = UDim2.new()
-	title.Size = UDim2.new(1, -132, 1, 0)
+	title.Size = UDim2.new(1, -(SKIP_WIDTH + BUTTON_GAP), 1, 0)
+	title.TextSize = if phone then TextSize.Dialogue else TextSize.Heading
 	title.TextYAlignment = Enum.TextYAlignment.Center
+	skipButton.Size = UDim2.fromOffset(SKIP_WIDTH, buttonHeight)
 	skipButton.Position = UDim2.fromScale(1, 1)
 end
 
--- Desktop and tablet: nameplate row, title, body, then a button row along the foot.
-local function layoutWide()
-	local buttonHeight = 34
-	scroll.Size = UDim2.fromOffset(SCROLL_SIZE.X, SCROLL_SIZE.Y)
-	scroll.Position = UDim2.new(0.5, 0, 0, 112)
+-- Move the actions beside the copy on landscape phones to leave room for the arena controls.
+local function layoutExpanded(phone: boolean, safe: Vector2, hasPrimary: boolean)
+	local width = math.min(PANEL_WIDTH, safe.X - 16)
+	local sideActions = phone and width >= 520
+	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
+	local height = 212
+	local top = if phone then PHONE_TOP else 112
+	if sideActions then
+		height = math.clamp(safe.Y - Viewport.PHONE_BAR - top, 140, 172)
+	end
+	panel.Size = UDim2.fromOffset(width, height)
+	panel.Position = UDim2.new(0.5, 0, 0, top)
 	portraitFrame.Size = UDim2.fromOffset(PORTRAIT, PORTRAIT)
-	portraitFrame.Position = UDim2.new(0, -PORTRAIT // 3, 0.5, 0)
-	setPadding(MurimFrame.ROLLER_HEIGHT + ROLLER_GAP, PORTRAIT - PORTRAIT // 3 + 16, SIDE_GAP)
-	counter.Position = UDim2.new(1, -CORNER_CLEAR, 0, 0)
-	title.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 10)
-	title.Size = UDim2.new(1, 0, 0, 28)
-	title.TextYAlignment = Enum.TextYAlignment.Top
-	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 42)
-	body.Size = UDim2.new(1, 0, 1, -(HEADER_HEIGHT + 42 + buttonHeight + 20))
-	status.AnchorPoint = Vector2.new(0, 1)
-	status.Position = UDim2.fromScale(0, 1)
-	status.Size = UDim2.new(1, -(156 + 124 + BUTTON_GAP * 2), 0, buttonHeight)
-	primary.Size = UDim2.fromOffset(156, buttonHeight)
-	skipButton.Size = UDim2.fromOffset(124, buttonHeight)
-	skipButton.Position = UDim2.new(1, -(156 + BUTTON_GAP), 1, 0)
-end
+	portraitFrame.Position = UDim2.new(0, 14, 0.5, 0)
+	setPadding(if phone then 10 else 14, if phone then 12 else PORTRAIT + 28, if phone then 12 else 14)
 
--- Phone: no portrait, text on the left and the two touch-sized buttons stacked on the right.
-local function layoutPhone()
-	local safe = Viewport.safeSize()
-	local touch = Viewport.TOUCH_MIN
-	local column = PHONE_COLUMN + BUTTON_GAP + 4
-	local height = math.clamp(safe.Y - PHONE_BAR - PHONE_TOP, 160, 172)
-	scroll.Size = UDim2.fromOffset(math.min(safe.X - 16, 734), height)
-	scroll.Position = UDim2.new(0.5, 0, 0, PHONE_TOP)
-	setPadding(MurimFrame.ROLLER_HEIGHT + 4, SIDE_GAP, SIDE_GAP - 4)
-	counter.Position = UDim2.new(1, -column, 0, 0)
-	title.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 3)
-	title.Size = UDim2.new(1, -column, 0, 26)
+	local actionColumn = if sideActions then PHONE_COLUMN + BUTTON_GAP else 0
+	local actionRow = if sideActions then 0 else buttonHeight + 8
+	local bodyTop = HEADER_HEIGHT + 32
+	counter.Position = UDim2.new(1, -actionColumn, 0, 0)
+	title.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 4)
+	title.Size = UDim2.new(1, -actionColumn, 0, 26)
+	title.TextSize = TextSize.Heading
 	title.TextYAlignment = Enum.TextYAlignment.Top
-	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 30)
-	body.Size = UDim2.new(1, -column, 1, -(HEADER_HEIGHT + 30))
-	-- The status line shares the nameplate row, between the plaque and the counter.
-	status.AnchorPoint = Vector2.new()
-	status.Position = UDim2.fromOffset(PLAQUE_WIDTH + 10, 0)
-	status.Size = UDim2.new(1, -(PLAQUE_WIDTH + 10 + column + 60), 0, HEADER_HEIGHT)
-	primary.Size = UDim2.fromOffset(PHONE_COLUMN, touch)
-	skipButton.Size = UDim2.fromOffset(PHONE_COLUMN, touch)
-	skipButton.Position = UDim2.new(1, 0, 1, -(touch + BUTTON_GAP))
+	body.Position = UDim2.fromOffset(0, bodyTop)
+	body.Size = UDim2.new(1, -actionColumn, 1, -(bodyTop + actionRow + 20))
+	status.AnchorPoint = Vector2.new(0, 1)
+	status.Position = UDim2.new(0, 0, 1, -actionRow)
+	status.Size = UDim2.new(1, -actionColumn, 0, 20)
+	local primaryWidth = if phone and not sideActions
+		then math.min(PHONE_COLUMN, math.floor((width - 24 - BUTTON_GAP) / 2))
+		else PHONE_COLUMN
+	primary.Size = UDim2.fromOffset(primaryWidth, buttonHeight)
+	skipButton.Size =
+		UDim2.fromOffset(if sideActions then PHONE_COLUMN else math.min(SKIP_WIDTH, primaryWidth), buttonHeight)
+	local skipX = if hasPrimary and not sideActions then -(primaryWidth + BUTTON_GAP) else 0
+	local skipY = if hasPrimary and sideActions then -(buttonHeight + BUTTON_GAP) else 0
+	skipButton.Position = UDim2.new(1, skipX, 1, skipY)
 end
 
 -- The summon reveal covers the whole screen and draws above the guide; the guide waits for it to close
@@ -402,12 +376,11 @@ local function render()
 	end
 	folded = PanelRouter.current() ~= PanelRouter.NONE
 	local phone = Viewport.isPhone()
+	local safe = Viewport.safeSize()
 	if folded then
-		layoutFolded(phone)
-	elseif phone then
-		layoutPhone()
+		layoutFolded(phone, safe.X)
 	else
-		layoutWide()
+		layoutExpanded(phone, safe, step.button ~= nil)
 	end
 	portraitFrame.Visible = not phone
 	speaker.Visible = not folded
@@ -453,7 +426,7 @@ primary.Activated:Connect(function()
 		if state and state.nextRealmQiRequired and state.qi >= state.nextRealmQiRequired then
 			Remotes.GetRemote(Remotes.RequestBreakthrough):FireServer()
 		else
-			status.Text = "Your vessel is not yet full. Fight on; Qi gathers on its own."
+			status.Text = "Keep fighting to build Qi."
 		end
 	end
 end)
@@ -547,7 +520,7 @@ end
 playerGui.ChildAdded:Connect(onRevealChanged)
 playerGui.ChildRemoved:Connect(onRevealChanged)
 
--- Rotation, window resizes and safe-area changes re-flow the scroll.
+-- Rotation, window resize and safe-area changes reflow the guide.
 Viewport.onChanged(function()
 	render()
 end)
