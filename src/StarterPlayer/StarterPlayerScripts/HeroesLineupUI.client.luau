@@ -76,9 +76,6 @@ local C = {
 	RosterPaper = rgb(244, 251, 255),
 	RosterBorder = rgb(106, 154, 181),
 	PortraitLocked = rgb(217, 232, 244),
-	StoneLight = rgb(192, 220, 235),
-	Stone = rgb(139, 183, 204),
-	Pillar = rgb(55, 101, 128),
 	ATK = rgb(178, 52, 40),
 	HP = rgb(52, 138, 96),
 	DEF = rgb(58, 104, 160),
@@ -92,12 +89,29 @@ local NUMBERS = UITheme.Webtoon.Faces.Heading
 local TS = UITheme.TextSize
 local GOLD_HEX = "#F6C844"
 
-local FACTION_STYLE: { [string]: { color: Color3, mark: string } } = {
-	MountHua = { color = rgb(140, 44, 70), mark = "MH" },
-	Wudang = { color = rgb(44, 52, 112), mark = "WU" },
-	Tang = { color = rgb(38, 106, 80), mark = "TC" },
-	Blood = { color = rgb(112, 20, 26), mark = "BS" },
+local SeriesUI = {
+	all = "All Series",
+	legacy = "Legacy",
+	labels = {
+		["The Beginning After the End"] = "TBATE",
+		["Omniscient Reader's Viewpoint"] = "ORV",
+	} :: { [string]: string },
+	colors = {} :: { [string]: Color3 },
 }
+for _, bond in BondConfig.SeriesBonds do
+	SeriesUI.colors[bond.key] = bond.color
+end
+
+function SeriesUI.matches(hero: Hero, selection: string): boolean
+	if selection == SeriesUI.legacy then
+		return hero.series == nil
+	end
+	return hero.series ~= nil and (selection == SeriesUI.all or hero.series == selection)
+end
+
+function SeriesUI.color(series: string?): Color3
+	return (series and SeriesUI.colors[series]) or C.RosterBorder
+end
 
 local PANEL_SIZE = Vector2.new(1000, 620)
 local HEADER_HEIGHT = 52
@@ -111,7 +125,7 @@ local view = "lineup"
 local selectedHeroId: string? = nil
 local selectedSkill = 0
 local detailTab = "Upgrade"
-local factionFilter = "All"
+local seriesFilter = SeriesUI.all
 local searchText = ""
 local archiveSearch = ""
 local noticeToken = 0
@@ -308,11 +322,6 @@ local function totalGold(): number
 	return (storyCoins or 0) + reserve
 end
 
-local function sectColor(factionId: string): Color3
-	local style = FACTION_STYLE[factionId]
-	return if style then style.color else HeroRoster.Factions[factionId].color
-end
-
 local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?, paper: boolean?): Frame
 	local row = frame(parent, { BackgroundTransparency = 1, Size = UDim2.fromOffset(size * 5 + 10, size) })
 	new("UIListLayout", {
@@ -341,25 +350,6 @@ local function starRow(parent: Instance, stars: number, size: number, props: { [
 		end
 	end
 	return row
-end
-
-local function factionSeal(parent: Instance, factionId: string, diameter: number, dim: boolean?): Frame
-	local size = math.max(diameter, 30)
-	local seal = frame(parent, {
-		Name = "SectSeal",
-		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = if dim then C.Silhouette else sectColor(factionId):Lerp(C.Lacquer, 0.25),
-	})
-	corner(seal, 3)
-	stroke(seal, C.Brass, 1.5, if dim then 0.6 else 0.15)
-	local style = FACTION_STYLE[factionId]
-	local glyph = label(seal, if style then style.mark else "", {
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = SANS_BOLD,
-		TextSize = TS.Caption,
-	}, "dark")
-	glyph.TextTransparency = if dim then 0.5 else 0
-	return seal
 end
 
 -- Small lacquer plaque with cream Oswald text.
@@ -805,7 +795,6 @@ end
 -- View 1: Lineup ---------------------------------------------------------------------------------
 
 local MAP_SIZE = Vector2.new(476, 290)
-local RAIL_HEIGHT = 22
 local SLOT_POSITIONS = {
 	Vector2.new(0.32, 0.34),
 	Vector2.new(0.68, 0.34),
@@ -827,112 +816,41 @@ new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, teamTabs)
 
--- Formation board: the current lineup remains readable against a cool, quiet court.
+-- Two tactical lanes preserve slot order for front- and back-line formation effects.
 local map = frame(leftPanel, {
 	Name = "FormationMap",
 	Position = UDim2.fromOffset(0, 42),
 	Size = UDim2.fromOffset(MAP_SIZE.X, MAP_SIZE.Y),
-	BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundColor3 = C.RosterDark,
 	ClipsDescendants = true,
 })
-corner(map, 6)
-stroke(map, C.Lacquer, 3, 0)
-gradient(map, C.StoneLight, C.Stone)
+corner(map, 4)
+stroke(map, C.RosterBorder, 1.5, 0)
 do
-	local rowHeight, stoneWidth = 32, 60
-	local rows = math.ceil((MAP_SIZE.Y - RAIL_HEIGHT) / rowHeight)
-	for row = 0, rows do
-		local y = RAIL_HEIGHT + row * rowHeight
-		frame(map, {
-			Name = "Joint",
-			Position = UDim2.fromOffset(0, y),
-			Size = UDim2.new(1, 0, 0, 1),
-			BackgroundColor3 = C.InkLine,
-			BackgroundTransparency = 0.6,
+	for index, name in { "Front line", "Back line" } do
+		local y = (index - 1) * 140 + 9
+		local lane = frame(map, {
+			Name = if index == 1 then "FrontLane" else "BackLane",
+			Position = UDim2.fromOffset(8, y),
+			Size = UDim2.new(1, -16, 0, 132),
+			BackgroundColor3 = if index == 1 then rgb(25, 62, 92) else rgb(20, 51, 78),
 		})
-		local offset = if row % 2 == 0 then 0 else stoneWidth / 2
-		for col = 0, math.ceil(MAP_SIZE.X / stoneWidth) do
-			frame(map, {
-				Name = "Joint",
-				Position = UDim2.fromOffset(offset + col * stoneWidth, y),
-				Size = UDim2.fromOffset(1, rowHeight),
-				BackgroundColor3 = C.InkLine,
-				BackgroundTransparency = 0.65,
-			})
-		end
-	end
-
-	-- A faint formation circle painted across the courtyard.
-	local rings: { { size: Vector2, color: Color3, transparency: number } } = {
-		{ size = Vector2.new(330, 190), color = C.InkLine, transparency = 0.72 },
-		{ size = Vector2.new(270, 150), color = C.Cinnabar, transparency = 0.78 },
-	}
-	for _, ring in rings do
-		local circle = frame(map, {
-			Name = "FormationCircle",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, RAIL_HEIGHT + (MAP_SIZE.Y - RAIL_HEIGHT) / 2),
-			Size = UDim2.fromOffset(ring.size.X, ring.size.Y),
-			BackgroundTransparency = 1,
+		stroke(lane, C.RosterBorder, 1, 0.45)
+		local nameplate = frame(lane, {
+			Position = UDim2.fromOffset(2, 2),
+			Size = UDim2.fromOffset(93, 22),
+			BackgroundColor3 = C.RosterDark,
 		})
-		round(circle)
-		stroke(circle, ring.color, 2, ring.transparency)
-	end
-
-	for _, x in { 0, 1 } do
-		local pillar = frame(map, {
-			Name = "Pillar",
-			AnchorPoint = Vector2.new(x, 0),
-			Position = UDim2.new(x, 0, 0, RAIL_HEIGHT),
-			Size = UDim2.new(0, 12, 1, -RAIL_HEIGHT),
-			BackgroundColor3 = C.Pillar,
-		})
-		gradient(pillar, C.Pillar, C.Pillar:Lerp(C.Lacquer, 0.5))
-		frame(pillar, { Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = C.Brass })
-	end
-
-	local eave = frame(map, { Name = "Eave", Size = UDim2.new(1, 0, 0, RAIL_HEIGHT), BackgroundColor3 = C.Lacquer })
-	gradient(eave, C.LacquerSoft, C.Lacquer)
-	for i = 0, 15 do
-		local tile = frame(eave, {
-			Position = UDim2.fromOffset(i * 31 - 2, 0),
-			Size = UDim2.fromOffset(27, 8),
-			BackgroundColor3 = rgb(54, 50, 50),
-		})
-		corner(tile, 3)
-	end
-	frame(map, {
-		Name = "EaveTrim",
-		Position = UDim2.fromOffset(0, RAIL_HEIGHT),
-		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = C.Gold,
-	})
-	local shadow = frame(map, {
-		Position = UDim2.fromOffset(0, RAIL_HEIGHT + 2),
-		Size = UDim2.new(1, 0, 0, 8),
-		BackgroundColor3 = C.InkLine,
-		BackgroundTransparency = 0.6,
-	})
-	new("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new(0, 1),
-	}, shadow)
-
-	for _, x in { 0.08, 0.92 } do
-		local lantern = frame(map, {
-			Name = "Lantern",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(x, 0, 0, RAIL_HEIGHT + 4),
-			Size = UDim2.fromOffset(14, 20),
-			BackgroundColor3 = C.Crimson,
-		})
-		corner(lantern, 5)
-		stroke(lantern, C.Gold, 1, 0.3)
-		frame(lantern, {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 1, 0),
-			Size = UDim2.fromOffset(2, 7),
-			BackgroundColor3 = C.Gold,
+		label(nameplate, name, {
+			TextSize = TS.Caption,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = C.RosterPaper,
+		}, "dark")
+		frame(lane, {
+			Position = UDim2.new(0, 104, 0, 12),
+			Size = UDim2.new(1, -116, 0, 1),
+			BackgroundColor3 = C.Brass,
+			BackgroundTransparency = 0.65,
 		})
 	end
 end
@@ -988,7 +906,7 @@ local bondsBox = frame(leftPanel, {
 corner(bondsBox, 4)
 stroke(bondsBox, C.LacquerSoft, 2, 0)
 gradient(bondsBox, C.Paper, C.Tan)
-label(bondsBox, "Active Bonds", {
+label(bondsBox, "Series Bonds", {
 	Position = UDim2.fromOffset(12, 4),
 	Size = UDim2.fromOffset(220, 32),
 	FontFace = SERIF_BOLD,
@@ -1125,24 +1043,26 @@ do
 	}, "dark", "accent")
 end
 
-local factionPills = frame(rightPanel, {
+local seriesFilters = frame(rightPanel, {
+	Name = "SeriesFilters",
 	Position = UDim2.fromOffset(10, 52),
-	Size = UDim2.new(1, -20, 0, 36),
+	Size = UDim2.new(1, -20, 0, 78),
 	BackgroundTransparency = 1,
 })
-new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 6),
+local seriesGrid = new("UIGridLayout", {
+	CellSize = UDim2.fromOffset(86, 36),
+	CellPadding = UDim2.fromOffset(6, 6),
+	FillDirectionMaxCells = 5,
 	SortOrder = Enum.SortOrder.LayoutOrder,
-}, factionPills)
+}, seriesFilters)
 
 local CARD_SIZE = Vector2.new(148, 214)
 local CARD_GAP = Vector2.new(6, 8)
 local PORTRAIT_HEIGHT = 104
 local grid = new("ScrollingFrame", {
 	Name = "Roster",
-	Position = UDim2.fromOffset(8, 96),
-	Size = UDim2.new(1, -16, 1, -104),
+	Position = UDim2.fromOffset(8, 138),
+	Size = UDim2.new(1, -16, 1, -146),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 6,
@@ -1160,7 +1080,7 @@ new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }, 
 -- Phone: the sheet is the only thing that scrolls, so the roster is a plain two-column frame that is as tall
 -- as its cards and the panel grows with it.
 local PHONE_ROSTER_COLUMNS = 2
-local PHONE_ROSTER_TOP = 112
+local PHONE_ROSTER_TOP = 162
 local rosterFlow = frame(rightPanel, {
 	Name = "RosterFlow",
 	Position = UDim2.fromOffset(8, PHONE_ROSTER_TOP),
@@ -1180,14 +1100,6 @@ local function rosterFlowHeight(): number
 	local rows = math.ceil(rosterCount / PHONE_ROSTER_COLUMNS)
 	return math.max(CARD_SIZE.Y, rows * (CARD_SIZE.Y + CARD_GAP.Y) - CARD_GAP.Y)
 end
-
-local FACTION_FILTERS = {
-	{ id = "All", text = "All", width = 52 },
-	{ id = "MountHua", text = "Mount Hua", width = 112 },
-	{ id = "Wudang", text = "Wudang", width = 98 },
-	{ id = "Tang", text = "Tang", width = 80 },
-	{ id = "Blood", text = "Blood", width = 86 },
-}
 
 local function matchesSearch(hero: Hero, query: string): boolean
 	if query == "" then
@@ -1233,25 +1145,16 @@ local function renderSlots()
 		local hero = if heroId ~= EMPTY then HeroRoster.getHero(heroId) else nil
 		local state = if heroId ~= EMPTY then getHeroState(heroId) else nil
 
-		-- Formation seal painted on the flagstones under the slot.
-		local seal = frame(holder, {
-			Name = "FormationSeal",
+		local platform = frame(holder, {
+			Name = "SlotPlatform",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0, 84),
 			Size = UDim2.fromOffset(94, 34),
-			BackgroundColor3 = C.Cinnabar,
-			BackgroundTransparency = if hero then 0.72 else 0.86,
+			BackgroundColor3 = if hero then SeriesUI.color(hero.series) else C.RosterBorder,
+			BackgroundTransparency = if hero then 0.53 else 0.82,
 		})
-		round(seal)
-		stroke(seal, C.InkLine, 2, 0.25)
-		local ring = frame(seal, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(66, 20),
-			BackgroundTransparency = 1,
-		})
-		round(ring)
-		stroke(ring, C.Gold, 1, 0.3)
+		corner(platform, 4)
+		stroke(platform, C.Brass, 1, if hero then 0.45 else 0.72)
 
 		if hero and state then
 			local figure = buildFigure(hero)
@@ -1261,19 +1164,18 @@ local function renderSlots()
 			figure.ZIndex = 2
 			figure.Parent = holder
 
-			-- Lacquer name plaque; long names wrap and the plaque grows upward.
+			-- Long names wrap inside their slot.
 			local plaque = frame(holder, {
 				Name = "NamePlaque",
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.fromScale(0.5, 1),
 				Size = UDim2.fromOffset(110, 0),
 				AutomaticSize = Enum.AutomaticSize.Y,
-				BackgroundColor3 = C.Lacquer,
+				BackgroundColor3 = C.RosterDark,
 				ZIndex = 4,
 			})
 			corner(plaque, 4)
-			stroke(plaque, C.Gold, 1.5, 0.15)
-			gradient(plaque, C.LacquerSoft, C.Lacquer)
+			stroke(plaque, C.RosterBorder, 1.5, 0.15)
 			new("UIListLayout", {
 				HorizontalAlignment = Enum.HorizontalAlignment.Center,
 				SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1340,8 +1242,6 @@ local function renderSlots()
 	end
 end
 
-local MAX_BOND_SLIPS = 4
-
 local function renderActiveBonds()
 	clear(bondPills)
 	local ids: { string } = {}
@@ -1350,21 +1250,20 @@ local function renderActiveBonds()
 			table.insert(ids, heroId)
 		end
 	end
-	local active = BondConfig.evaluate(ids)
+	local active: { BondConfig.ActiveBond } = {}
+	for _, bond in BondConfig.evaluate(ids) do
+		if bond.kind == "Series" then
+			table.insert(active, bond)
+		end
+	end
 	if #active == 0 then
-		label(bondPills, "No bonds yet. Field 2 heroes of one faction or style.", {
+		label(bondPills, "Deploy 2 heroes from the same series to unlock a bond.", {
 			FontFace = SANS,
 			TextSize = TS.Caption,
 		}, "paper", "soft")
 		return
 	end
-	-- The box holds four slips (two rows). A fifth bond (two sects, two styles and a sworn bond) folds the
-	-- last slip into a pointer to the Bonds list, which shows every one.
-	local shown = if #active > MAX_BOND_SLIPS then MAX_BOND_SLIPS - 1 else #active
 	for order, bond in active do
-		if order > shown then
-			break
-		end
 		local slip = frame(bondPills, { BackgroundColor3 = C.Paper, LayoutOrder = order })
 		corner(slip, 3)
 		stroke(slip, C.ParchmentDim, 1.5, 0)
@@ -1397,25 +1296,6 @@ local function renderActiveBonds()
 			TextSize = TS.Small,
 			TextWrapped = false,
 		}, "paper", "accent")
-	end
-	if #active > shown then
-		local more = frame(bondPills, { Name = "MoreBonds", BackgroundColor3 = C.Paper, LayoutOrder = shown + 1 })
-		corner(more, 3)
-		stroke(more, C.ParchmentDim, 1.5, 0)
-		label(more, `+{#active - shown} more bonds awake`, {
-			Position = UDim2.fromOffset(8, 2),
-			Size = UDim2.new(1, -12, 0, 20),
-			FontFace = SERIF_BOLD,
-			TextSize = TS.Caption,
-			TextWrapped = false,
-		}, "paper")
-		label(more, "Press Bonds to see all", {
-			Position = UDim2.fromOffset(8, 21),
-			Size = UDim2.new(1, -12, 0, 20),
-			FontFace = SANS,
-			TextSize = TS.Small,
-			TextWrapped = false,
-		}, "paper", "soft")
 	end
 end
 
@@ -1465,7 +1345,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 
 	local portrait = RosterPortraits.create(
 		shown.id,
-		if state then C.RosterDark:Lerp(sectColor(shown.faction), 0.22) else C.PortraitLocked,
+		if state then C.RosterDark:Lerp(SeriesUI.color(shown.series), 0.22) else C.PortraitLocked,
 		if state then C.RosterPaper else C.RosterDark,
 		2
 	)
@@ -1527,7 +1407,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		TextSize = TS.HeroName,
 		LayoutOrder = 1,
 	}, "paper")
-	label(plate, shown.series or HeroRoster.Factions[shown.faction].name, {
+	label(plate, shown.series or SeriesUI.legacy, {
 		Name = "Series",
 		Size = UDim2.new(1, 0, 0, 14),
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -1610,7 +1490,7 @@ local function renderGrid()
 	clear(grid)
 	clear(rosterFlow)
 	local list = sortedHeroes(function(hero)
-		return (factionFilter == "All" or hero.faction == factionFilter) and matchesSearch(hero, searchText)
+		return SeriesUI.matches(hero, seriesFilter) and matchesSearch(hero, searchText)
 	end)
 	local phone = Viewport.isPhone()
 	rosterCount = #list
@@ -1621,42 +1501,36 @@ local function renderGrid()
 	end
 end
 
--- Faction filters use the faction color and English name.
-local function renderFactionPills()
-	clear(factionPills)
-	for order, filter in FACTION_FILTERS do
-		local active = factionFilter == filter.id
-		local isAll = filter.id == "All"
-		local color = if isAll then C.Rosewood else sectColor(filter.id)
-		local b = button(
-			factionPills,
-			"",
-			if active then color else color:Lerp(C.Lacquer, 0.45),
-			UDim2.fromOffset(filter.width, touch(36)),
-			UDim2.new(),
-			function()
-				factionFilter = filter.id
-				render()
-			end
-		)
-		b.LayoutOrder = order
-		rim(b, if active then C.Brass else C.BrassDark, if active then 2 else UITheme.Webtoon.Sizes.Border)
-		local x = 6
-		if not isAll then
-			local seal = factionSeal(b, filter.id, 30)
-			seal.Position = UDim2.fromOffset(3, 3)
-			x = 38
+local function renderSeriesFilters()
+	local function addFilter(controlName: string, value: string, displayName: string, order: number, accent: Color3)
+		local active = seriesFilter == value
+		local existing = seriesFilters:FindFirstChild(controlName)
+		local control: TextButton
+		if existing and existing:IsA("TextButton") then
+			control = existing
+		else
+			control = button(seriesFilters, displayName, C.RosterDark, UDim2.new(), UDim2.new(), function()
+				if seriesFilter == value then
+					return
+				end
+				seriesFilter = value
+				renderSeriesFilters()
+				renderGrid()
+				resizePanel()
+			end)
+			control.Name = controlName
+			control.LayoutOrder = order
+			control.TextSize = TS.Filter
+			control.TextColor3 = C.RosterPaper
 		end
-		label(b, filter.text, {
-			Position = UDim2.fromOffset(x, 0),
-			Size = UDim2.new(1, -x - 6, 1, -2),
-			TextXAlignment = if isAll then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left,
-			FontFace = NUMBERS,
-			TextSize = TS.Filter,
-			TextWrapped = false,
-			TextTransparency = if active then 0 else 0.1,
-		}, "dark")
+		control.BackgroundColor3 = if active then C.JadeButton else C.RosterDark
+		rim(control, if active then C.Brass else accent, if active then 2 else 1)
 	end
+	addFilter("AllSeriesFilter", SeriesUI.all, SeriesUI.all, 1, C.RosterBorder)
+	for order, bond in BondConfig.SeriesBonds do
+		addFilter(bond.id, bond.key, SeriesUI.labels[bond.key] or bond.key, order + 1, bond.color)
+	end
+	addFilter("LegacyFilter", SeriesUI.legacy, SeriesUI.legacy, #BondConfig.SeriesBonds + 2, C.RosterBorder)
 end
 
 -- The deployed team's power as the arena fights with it (passives, bonds and squad level included): the
@@ -1673,7 +1547,7 @@ local function renderLineup()
 	renderTeamTabs()
 	renderSlots()
 	renderActiveBonds()
-	renderFactionPills()
+	renderSeriesFilters()
 	renderGrid()
 	cpValue.Text = `CP {formatNumber(teamPower())}`
 	ownedLabel.Text = `Owned {goldNumber(`{ownedCount()} / {#AwakenUI.roster()}`)}`
@@ -1681,7 +1555,7 @@ end
 
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	searchText = searchBox.Text
-	if view == "lineup" then
+	if isOpen and view == "lineup" then
 		renderGrid()
 		resizePanel()
 	end
@@ -1713,7 +1587,7 @@ local bondsHeader = frame(bondsModal, {
 	ZIndex = 32,
 })
 WebtoonPanel.dress(bondsHeader, { surface = "dark" })
-label(bondsHeader, "FORMATION & BONDS", {
+label(bondsHeader, "FORMATIONS & SERIES BONDS", {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
 	TextSize = TS.Heading,
@@ -1814,6 +1688,9 @@ local function renderBondsPopup()
 	end
 	for order, entry in BondConfig.getProgress(ids) do
 		local bond = entry.bond
+		if bond.kind ~= "Series" then
+			continue
+		end
 		local maxCount = bond.tiers[#bond.tiers].count
 		local row = frame(bondsList, {
 			Size = UDim2.new(1, -8, 0, 22 * math.max(2, #bond.tiers) + 10),
@@ -1840,7 +1717,7 @@ local function renderBondsPopup()
 			ZIndex = 35,
 		}, "dark")
 		inkRule(row, UDim2.fromOffset(55, 6), UDim2.new(0, 2, 1, -12), true)
-		label(row, `{bond.name}  ·  {bond.kind}`, {
+		label(row, bond.name, {
 			Position = UDim2.fromOffset(64, 4),
 			Size = UDim2.fromOffset(236, 22),
 			FontFace = SERIF_BOLD,
@@ -1897,7 +1774,6 @@ end
 local DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend", "Arts" }
 
 local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: number)
-	local faction = HeroRoster.Factions[hero.faction]
 	local stage = frame(parent, {
 		Name = "Stage",
 		Position = UDim2.fromOffset(14, 12),
@@ -1917,7 +1793,7 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 		TextSize = 26,
 		TextWrapped = true,
 	}, "dark")
-	label(stage, hero.series or faction.name, {
+	label(stage, hero.series or SeriesUI.legacy, {
 		Position = UDim2.fromOffset(16, 78),
 		Size = UDim2.new(1, -32, 0, 23),
 		FontFace = SANS,
@@ -1927,7 +1803,7 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 
 	local portrait = RosterPortraits.create(
 		hero.id,
-		if owned then C.RosterDark:Lerp(sectColor(hero.faction), 0.32) else C.PortraitLocked,
+		if owned then C.RosterDark:Lerp(SeriesUI.color(hero.series), 0.32) else C.PortraitLocked,
 		if owned then C.RosterPaper else C.RosterDark,
 		2
 	)
@@ -2000,7 +1876,7 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number)
 		local medallion = new("TextButton", {
 			Position = UDim2.fromOffset(x + 38, 176),
 			Size = UDim2.fromOffset(66, 66),
-			BackgroundColor3 = if index == 1 then C.Crimson else sectColor(hero.faction),
+			BackgroundColor3 = if index == 1 then C.Crimson else SeriesUI.color(hero.series),
 			Text = "",
 			AutoButtonColor = true,
 			BorderSizePixel = 0,
@@ -3058,43 +2934,52 @@ local function renderArchive()
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextWrapped = false,
 			}, if state then "paper" else "dark", if state then "base" else "soft")
-			local seal = factionSeal(cell, hero.faction, 24, state == nil)
-			seal.AnchorPoint = Vector2.new(0.5, 0)
-			seal.Position = UDim2.new(0.5, 0, 0, 154)
+			label(
+				cell,
+				if state then (SeriesUI.labels[shown.series or ""] or shown.series or SeriesUI.legacy) else "Locked",
+				{
+					Position = UDim2.fromOffset(4, 154),
+					Size = UDim2.new(1, -8, 0, 22),
+					TextXAlignment = Enum.TextXAlignment.Center,
+					TextSize = TS.Caption,
+					TextWrapped = false,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				},
+				if state then "paper" else "dark",
+				"soft"
+			)
 			cell.Activated:Connect(function()
 				openDetail(hero.id)
 			end)
 		end
 	end
 
-	for index, factionId in HeroRoster.FactionOrder do
-		local faction = HeroRoster.Factions[factionId]
+	for index = 1, #BondConfig.SeriesBonds + 1 do
+		local bond = BondConfig.SeriesBonds[index]
+		local series = if bond then bond.key else SeriesUI.legacy
 		local have, count = 0, 0
 		for _, hero in roster do
-			if hero.faction == factionId then
+			if SeriesUI.matches(hero, series) then
 				count += 1
 				if getHeroState(hero.id) then
 					have += 1
 				end
 			end
 		end
-		-- Phone: two rows of chips with the next-chest line under them.
-		local narrow = Viewport.isPhone()
-		local perRow = if narrow then 3 else #HeroRoster.FactionOrder
 		local chip = frame(archiveFooter, {
-			Position = UDim2.fromOffset(((index - 1) % perRow) * 160, 10 + ((index - 1) // perRow) * 48),
-			Size = UDim2.fromOffset(150, 40),
-			BackgroundColor3 = C.Lacquer,
+			Position = UDim2.fromOffset(((index - 1) % 4) * 145, 6 + ((index - 1) // 4) * 43),
+			Size = UDim2.fromOffset(138, 36),
+			BackgroundColor3 = C.RosterDark,
 		})
-		corner(chip, 6)
-		stroke(chip, sectColor(factionId), 2, 0)
-		local seal = factionSeal(chip, factionId, 30)
-		seal.Position = UDim2.fromOffset(5, 5)
-		label(chip, `{faction.short}  {have}/{count}`, {
-			Position = UDim2.fromOffset(42, 0),
-			Size = UDim2.new(1, -46, 1, 0),
+		corner(chip, 4)
+		stroke(chip, if bond then bond.color else C.RosterBorder, 1.5, 0)
+		label(chip, `{SeriesUI.labels[series] or series}  {have}/{count}`, {
+			Position = UDim2.fromOffset(6, 0),
+			Size = UDim2.new(1, -12, 1, 0),
 			FontFace = NUMBERS,
-			TextSize = TS.Small,
+			TextSize = TS.Caption,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 		}, "dark")
 	end
 	-- 英雄譜 Collection bonus, then the next chest.
@@ -3106,15 +2991,15 @@ local function renderArchive()
 		)
 	local narrow = Viewport.isPhone()
 	label(archiveFooter, reward, {
-		Position = if narrow then UDim2.fromOffset(0, 108) else UDim2.fromOffset(650, 4),
-		Size = if narrow then UDim2.new(1, 0, 0, 36) else UDim2.new(1, -650, 1, -8),
+		Position = if narrow then UDim2.fromOffset(0, 96) else UDim2.fromOffset(594, 4),
+		Size = if narrow then UDim2.new(1, 0, 0, 46) else UDim2.new(1, -594, 1, -8),
 		TextSize = TS.Caption,
 	}, "dark")
 end
 
 archiveSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	archiveSearch = archiveSearchBox.Text
-	if view == "archive" then
+	if isOpen and view == "archive" then
 		renderArchive()
 	end
 end)
@@ -3151,7 +3036,7 @@ local function layoutPanel(): Vector2
 		else UDim2.fromOffset(32, 32)
 	bondsClose.Position = if stacked then UDim2.new(1, -Viewport.TOUCH_MIN - 2, 0, 1) else UDim2.new(1, -40, 0, 7)
 
-	-- Lineup: taller team tabs above the board, a touch-height tool row and sect row above the roster.
+	-- Lineup: taller team tabs and touch-height tools and series filters on a phone.
 	local lift = if stacked then PHONE_TAB_LIFT else 0
 	local rowHeight = if stacked then Viewport.TOUCH_MIN else 34
 	local rowTop = if stacked then 8 else 10
@@ -3175,8 +3060,10 @@ local function layoutPanel(): Vector2
 	archiveButton.Position = UDim2.fromOffset(264, rowTop)
 	recruitButton.Size = UDim2.fromOffset(116, rowHeight)
 	recruitButton.Position = UDim2.fromOffset(358, rowTop)
-	factionPills.Size = UDim2.new(1, -20, 0, if stacked then Viewport.TOUCH_MIN else 36)
-	factionPills.Position = UDim2.fromOffset(10, if stacked then 60 else 52)
+	local filterHeight = if stacked then Viewport.TOUCH_MIN else 36
+	seriesGrid.CellSize = UDim2.fromOffset(86, filterHeight)
+	seriesFilters.Size = UDim2.new(1, -20, 0, filterHeight * 2 + 6)
+	seriesFilters.Position = UDim2.fromOffset(10, if stacked then 60 else 52)
 
 	-- Detail.
 	local stage = detailView:FindFirstChild("Stage")
@@ -3199,8 +3086,8 @@ local function layoutPanel(): Vector2
 	local meridianHeight = if stacked then Viewport.TOUCH_MIN else 36
 	-- The Spirit Beast row sits above it, at the same height.
 	local rowsHeight = 2 * (meridianHeight + 8)
-	local gridHeight = if stacked then archiveGridHeight() else 380 - rowsHeight
-	local footerHeight = if stacked then 148 else 72
+	local gridHeight = if stacked then archiveGridHeight() else 356 - rowsHeight
+	local footerHeight = if stacked then 148 else 96
 	local archiveHeight = if stacked then gridTop + gridHeight + rowsHeight + footerHeight + 36 else 544
 	meridianRow.Position = UDim2.new(0, 14, 1, -footerHeight - 10 - meridianHeight - 4)
 	meridianRow.Size = UDim2.new(1, -28, 0, meridianHeight)

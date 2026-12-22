@@ -41,6 +41,24 @@ end
 local dark = roblox.Color3.fromRGB(17, 42, 65)
 local lockedSurface = roblox.Color3.fromRGB(217, 232, 244)
 local light = roblox.Color3.fromRGB(244, 251, 255)
+local seriesSource = assert(source:match("(local SeriesUI = {.-)local PANEL_SIZE"))
+local seriesUI = luau.load(seriesSource .. "\nreturn SeriesUI", {
+	debugName = "Heroines series filters",
+	environment = {
+		C = { RosterBorder = dark },
+		BondConfig = { SeriesBonds = { { key = "Lookism", color = light } } },
+	},
+})()
+
+local lookism, solo, legacy = { series = "Lookism" }, { series = "Solo Leveling" }, {}
+assert(source:find("local seriesFilter = SeriesUI.all", 1, true))
+assert(seriesUI.matches(lookism, seriesUI.all) and seriesUI.matches(solo, seriesUI.all))
+assert(not seriesUI.matches(legacy, seriesUI.all) and seriesUI.matches(legacy, seriesUI.legacy))
+assert(not seriesUI.matches(lookism, seriesUI.legacy) and not seriesUI.matches(solo, "Lookism"))
+assert(seriesUI.matches(lookism, "Lookism") and seriesUI.color("Lookism") == light and seriesUI.color(nil) == dark)
+assert(source:find('"FrontLane" else "BackLane"', 1, true))
+assert(not source:find('"Lantern"', 1, true) and not source:find('"Eave"', 1, true))
+assert(source:find('bond.kind == "Series"', 1, true) and source:find('bond.kind ~= "Series"', 1, true))
 local owned, equipped = false, false
 local sent, selected, portraitId
 local hero = { id = "char_0001", name = "Gun Park", series = "Lookism", rarity = "Mythic", faction = "Wudang" }
@@ -78,6 +96,7 @@ local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
 			end,
 		},
 		HeroRoster = { Rarities = { Mythic = { label = "Mythic", color = light, unlockShards = 50 } } },
+		SeriesUI = seriesUI,
 		RosterPortraits = {
 			create = function(id, surface, ink)
 				portraitId = id
@@ -119,9 +138,6 @@ local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
 		corner = function() end,
 		stroke = function() end,
 		rim = function() end,
-		sectColor = function()
-			return dark
-		end,
 		touch = function()
 			return 44
 		end,
@@ -162,6 +178,4 @@ find(activeCard, "TeamAction").click()
 assert(sent[1] == "RemoveSlot" and sent[2] == 2)
 assert(source:match("render = function%b()%s+if not isOpen then%s+return"), "closed roster still rebuilds")
 
-print(
-	"rosterheroinesui: named portraits, locked/owned/deployed states, detail and team actions, and hidden render guard OK"
-)
+print("rosterheroinesui: series and Legacy filters, formation lanes, portraits and team actions OK")
