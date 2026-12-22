@@ -294,6 +294,10 @@ local function load(target: any): any
 end
 
 local Raid = load(ReplicatedStorage.Shared.RaidConfig)
+local Battle = load(ReplicatedStorage.BattleConfig)
+local Heroes = load(ReplicatedStorage.HeroRoster)
+local Sprites = load(ReplicatedStorage.HeroSpriteAssets)
+local Techniques = load(ReplicatedStorage.Shared.Techniques)
 local Remotes = load(ReplicatedStorage.Shared.RaidRemotes)
 local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Tower = load(ReplicatedStorage.Shared.TowerConfig)
@@ -664,7 +668,7 @@ end
 do
 	local player = join("locked", Raid.UNLOCK_STAGE - 1, nil)
 	local fought, before = #fights, totalGranted()
-	send(player, Remotes.Actions.Attempt, { highestStage = 40, manhwaClearedThrough = 42 })
+	send(player, Remotes.Actions.Attempt, nil, { highestStage = 40, manhwaClearedThrough = 42 })
 	local _, notice = last(player)
 	equal(#fights, fought, "a locked player fought")
 	equal(notice and notice.ok, false, "locked notice")
@@ -684,8 +688,8 @@ do
 		local before = table.clone(granted)
 		nextOutcome = if attempt == 1 then "defeat" else "timeout"
 		nextDamage = 1000 * attempt + 0.5
-		-- Whatever else the client sends is ignored.
-		send(player, Remotes.Actions.Attempt, 125, { damage = 1e9 })
+		-- The week confirms the preview. Client data after it does not set the tier or damage.
+		send(player, Remotes.Actions.Attempt, Tower.getWeekId(clock), { highestStage = 125, damage = 1e9 })
 		equal(#fights, fought + 1, `raid {attempt}: fights`)
 		local fightRecord = fights[#fights]
 		equal(fightRecord.player, player, `raid {attempt}: player`)
@@ -1161,7 +1165,7 @@ do
 	end
 
 	nextOutcome, nextDamage = "timeout", 555
-	send(entry, Remotes.Actions.Attempt, { bossStage = 125, damage = boss.hp })
+	send(entry, Remotes.Actions.Attempt, Tower.getWeekId(clock), { bossStage = 125, damage = boss.hp })
 	equal(#fights, fought + 2, "only the Manhwa entrant's eligible attempts reach the arena")
 	local encounter = fights[#fights]
 	local enemy = encounter.enemies[1]
@@ -1191,6 +1195,162 @@ do
 	equal(last(rejoin).damage, 855, "reconnect preserves weekly damage")
 end
 
+-- Weekly identities retain the exact tier combat and reward inputs across versions.
+do
+	local appearances = {}
+	for week = THIS_WEEK, THIS_WEEK + 6 do
+		local variant = Raid.getBoss(20, week)
+		local key = Sprites.GetExactKey(variant.bossName)
+		check(key ~= nil and Sprites.Sprites[key] ~= nil, "weekly variant resolves to uploaded roster art")
+		check(variant.variantWorld ~= nil and not appearances[variant.bossName], "each of the seven weeks has a distinct world roster identity")
+		appearances[variant.bossName] = true
+		equal(Raid.getBoss(20, week + 7).bossName, variant.bossName, "the weekly rotation repeats")
+		for _, stage in { 20, 35, 75, Storyline.STAGE_COUNT } do
+			local legacy = Raid.getBoss(stage)
+			local updated = Raid.getBoss(stage, week)
+			local before, after = legacy.templates[1], updated.templates[1]
+			equal(updated.bossName, variant.bossName, "all eligible tiers share the same identity for a week")
+			equal(after.name, variant.bossName, "the Arena receives the weekly identity")
+			equal(updated.hp, legacy.hp, "weekly variant has the same Raid HP")
+			equal(updated.weakness, legacy.weakness, "weekly variant has the same combat counter")
+			for key, value in before do
+				if key ~= "name" then
+					equal(after[key], value, `stage {stage} week {week}: unchanged combat {key}`)
+				end
+			end
+			equal(Techniques.get(after.id, true), Techniques.get(before.id, true), "boss technique is identical")
+			for currency, value in legacy.reward do
+				equal(updated.reward[currency], value, `stage {stage}: unchanged {currency} payout`)
+			end
+		end
+	end
+
+	local CombatPassives = load(ReplicatedStorage.Shared.HeroPassives)
+	local LineupBattleSquad = load(ServerScriptService.Lineup.LineupBattleSquad)
+	local function fightVariant(template, squad, arenaLevel, seed)
+		local allies = Battle.buildSquad(squad, arenaLevel)
+		local enemies = Battle.buildSquad({ template }, 1)
+		local enemy = enemies[1]
+		enemy.side, enemy.uid, enemy.isBoss = "enemy", "e1", true
+		local battle = Battle.newBattle(allies, enemies)
+		local passives = CombatPassives.applyToSquad(allies, {}, arenaLevel)
+		CombatPassives.attach(battle, passives)
+		local randomState = seed
+		local function random()
+			randomState = (randomState * 48271) % 2147483647
+			return randomState / 2147483647
+		end
+		for round = 1, Battle.STORY_ROUND_CAP do
+			battle.round = round
+			CombatPassives.onRoundStart(battle, passives)
+			for _, actor in Battle.turnOrder(battle) do
+				local skip, _, beforeHp = CombatPassives.beforeAct(battle, passives, actor)
+				if not skip then
+					local action = Battle.act(battle, actor, random)
+					if action then
+						local extra = CombatPassives.afterAct(battle, passives, actor, action, beforeHp)
+						for _ = 1, CombatPassives.MAX_EXTRA_ACTIONS_PER_TURN do
+							if not extra or Battle.outcome(battle) or actor.hp <= 0 then
+								break
+							end
+							local bonusHp = {}
+							for _, unit in battle.units do
+								bonusHp[unit.uid] = unit.hp
+							end
+							local bonus = Battle.act(battle, actor, random)
+							if not bonus then
+								break
+							end
+							extra = CombatPassives.afterAct(battle, passives, actor, bonus, bonusHp)
+						end
+					end
+				end
+				if Battle.outcome(battle) then
+					break
+				end
+			end
+			if Battle.outcome(battle) then
+				break
+			end
+		end
+		return enemy.maxHp - math.max(enemy.hp, 0), Battle.outcome(battle) or "timeout", battle.round
+	end
+	for _, ids in { Heroes.STARTERS, Heroes.RIFT_STARTERS } do
+		local heroStats = {}
+		for _, id in ids do
+			heroStats[id] = Heroes.computeStats(id, 1, 1)
+		end
+		local squad = LineupBattleSquad.build(ids, heroStats)
+		local basePower = 0
+		for _, unit in Battle.buildSquad(squad, 1) do
+			basePower += Battle.unitPower(unit)
+		end
+		for _, stage in { 20, 35, 75 } do
+			local power = Storyline.recommendedPower(stage)
+			local level = math.max(1, math.floor(math.log(power / basePower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
+			for _, seed in { 7919, 15838, 23757 } do
+				local damage, outcome, rounds = fightVariant(Raid.getBoss(stage).templates[1], squad, level, seed)
+				for week = THIS_WEEK, THIS_WEEK + 6 do
+					local variant = Raid.getBoss(stage, week).templates[1]
+					local newDamage, newOutcome, newRounds = fightVariant(variant, squad, level, seed)
+					equal(newDamage, damage, "weekly appearance preserves raw ranked damage for the same fight")
+					equal(newOutcome, outcome, "weekly appearance preserves the seeded outcome")
+					equal(newRounds, rounds, "weekly appearance preserves the seeded round count")
+				end
+			end
+		end
+	end
+end
+
+-- A fight retains its start-week variant even when its score is credited after the weekly reset.
+do
+	local boundary = Tower.getResetTime(NOW)
+	clock = boundary - 1
+	local entrant = join("weekly variant rolls while fighting", 20, nil)
+	local startWeek = Tower.getWeekId(clock)
+	local newWeek = Tower.getWeekId(boundary)
+	local original = Raid.getBoss(20, startWeek).bossName
+	local newBoss = Raid.getBoss(20, newWeek).bossName
+	check(original ~= newBoss, "weekly boundary chooses a different boss identity")
+	duringFight = function()
+		duringFight = nil
+		local run = fights[#fights]
+		equal(run.enemies[1].name, original, "fight starts with the scheduled weekly variant")
+		equal(last(entrant).weekResetsAt, boundary, "in-flight snapshot gives the server reset")
+		clock = boundary + 1
+		equal(run.enemies[1].name, original, "the live enemy keeps its identity at rollover")
+	end
+	nextOutcome, nextDamage = "timeout", 321
+	send(entrant, Remotes.Actions.Attempt, startWeek)
+	equal(last(entrant).damage, 321, "completed fight contributes in its ending week")
+	equal(last(entrant).used, 1, "completed fight spends one attempt in its ending day")
+	equal(last(entrant).weekResetsAt, Tower.getResetTime(clock), "new snapshot identifies the next weekly variant")
+	clock += COOLDOWN
+	local reportsBefore, fightsBefore, grantsBefore = #reports, #fights, totalGranted()
+	local current = last(entrant)
+	for _, invalid in { startWeek, newWeek + 1, newWeek + 0.5, tostring(newWeek), false, {}, math.huge, 0 / 0 } do
+		send(entrant, Remotes.Actions.Attempt, invalid)
+		local refreshed, notice = last(entrant)
+		check(notice and notice.ok == false, "stale or malformed expected week returns a refusal")
+		equal(refreshed.weekResetsAt, Tower.getResetTime(clock), "refusal includes the new server reset")
+		equal(refreshed.used, current.used, "the refused attempt is still available")
+		equal(refreshed.cooldownEndsAt, current.cooldownEndsAt, "the refusal preserves the cooldown")
+		equal(refreshed.damage, current.damage, "the refusal preserves weekly damage")
+		equal(refreshed.worldTotal, current.worldTotal, "the refusal preserves community contribution")
+		equal(#fights, fightsBefore, "the refused attempt never enters the arena")
+		equal(#reports, reportsBefore, "the refused attempt never updates rank")
+		equal(totalGranted(), grantsBefore, "the refused attempt never pays")
+	end
+	send(entrant, Remotes.Actions.Attempt, newWeek)
+	equal(#fights, fightsBefore + 1, "refresh and confirmation allow the immediate retry")
+	equal(fights[#fights].enemies[1].name, newBoss, "the current week's confirmation gets the new variant")
+	local legacy = join("action-only client after weekly boundary", 20, nil)
+	send(legacy, Remotes.Actions.Attempt)
+	equal(#fights, fightsBefore + 2, "action-only clients can still start a raid")
+	equal(fights[#fights].enemies[1].name, newBoss, "action-only clients receive the server's current variant")
+	clock = NOW
+end
+
 -- Wiring ----------------------------------------------------------------------------------------------------
 do
 	local arena = fs.readFile("src/ServerScriptService/AutoBattleService.server.luau")
@@ -1212,21 +1372,21 @@ do
 	local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/RaidUI.client.luau")
 	local _, fires = string.gsub(panel, "actionRemote:FireServer%(", "")
 	local _, refreshes = string.gsub(panel, "actionRemote:FireServer%(Actions%.Refresh%)", "")
-	local _, attempts = string.gsub(panel, "actionRemote:FireServer%(Actions%.Attempt%)", "")
+	local _, attempts = string.gsub(panel, "actionRemote:FireServer%(Actions%.Attempt, previewWeek%(s%)%)", "")
 	local _, claims = string.gsub(panel, "actionRemote:FireServer%(Actions%.Claim%)", "")
-	equal(fires, refreshes + attempts + claims, "the panel sends something other than an action name")
+	equal(fires, refreshes + attempts + claims, "the panel only sends documented raid arguments")
 	equal(claims, 1, "panel claim calls")
 	equal(attempts, 1, "panel attempt calls")
 	check(string.find(panel, 'InfoTip.attachBeside(closeButton, "Raid")', 1, true) ~= nil, "the panel has no info seal")
 	local bossStyle = "CombatVFXConfig.resolveStyle(template.faction, template.id, template.name).arc"
 	check(
-		string.find(panel, "RaidConfig.getBoss(s.highestStage)", 1, true) ~= nil
+		string.find(panel, "RaidConfig.getBoss(s.highestStage, previewWeek(s))", 1, true) ~= nil
 			and string.find(panel, "local template = boss.templates[1]", 1, true) ~= nil
 			and string.find(panel, bossStyle, 1, true) ~= nil,
 		"the board does not use the selected boss's arena color"
 	)
 	check(
-		string.find(panel, "bossStage.Text = `Murim Chronicles Stage {boss.stage}`", 1, true) ~= nil
+		string.find(panel, "Weekly Raid variant · Tier {boss.stage}", 1, true) ~= nil
 			and string.find(panel, "bossBorder.Color = accent", 1, true) ~= nil
 			and string.find(panel, "RaidConfig.formatReward(boss.reward)", 1, true) ~= nil,
 		"the boss stage, color and reward do not reach the board"
@@ -1240,8 +1400,15 @@ do
 
 	local start = assert(string.find(panel, "local BOARD_SIZE", 1, true))
 	local finish = assert(string.find(panel, "local function showNotice", start, true))
+	local attemptStart = assert(string.find(panel, "attemptButton.Activated:Connect(function()", finish, true))
+	local attemptEnd = assert(string.find(panel, "syncRemote.OnClientEvent:Connect", attemptStart, true))
+	local clickSource = string.sub(panel, attemptStart, attemptEnd - 1)
+	clickSource = string.gsub(clickSource, "attemptButton%.Activated:Connect", "captureAttempt", 1)
+	local activate
+	local sent = {}
 	local phone, safe = true, roblox.Vector2.new(320, 435)
-	local raidView = luau.load(string.sub(panel, start, finish - 1) .. [[
+	local viewNow = NOW
+	local raidView = luau.load(string.sub(panel, start, finish - 1) .. clickSource .. [[
 		return {
 			measure = measureRaid,
 			render = function(state)
@@ -1286,9 +1453,17 @@ do
 				end,
 			},
 			Workspace = { GetServerTimeNow = function()
-				return NOW
+				return viewNow
 			end },
 			RaidConfig = Raid,
+			TowerConfig = Tower,
+			Actions = Remotes.Actions,
+			actionRemote = { FireServer = function(_, ...)
+				table.insert(sent, { ... })
+			end },
+			captureAttempt = function(listener)
+				activate = listener
+			end,
 			PANEL_TITLE = "Demon Raid",
 			InfoTip = { attachBeside = function() end },
 			PanelRouter = {
@@ -1296,6 +1471,9 @@ do
 					return {}
 				end,
 				hide = function() end,
+				isOpen = function()
+					return true
+				end,
 			},
 			CombatVFXConfig = { resolveStyle = function()
 				return { arc = roblox.Color3.new(0, 1, 1) }
@@ -1347,13 +1525,34 @@ do
 	viewState.highestStage = Raid.UNLOCK_STAGE
 	viewState.fights = 1
 	raidView.render(viewState)
-	local boss = Raid.getBoss(viewState.highestStage)
+	local boss = Raid.getBoss(viewState.highestStage, Tower.getWeekId(viewState.weekResetsAt - 1))
 	equal(raidView.bossName.Text, boss.bossName, "real boss name reaches the preview")
+	equal(raidView.bossStage.Text, "Weekly Raid variant · Tier 20", "weekly identity is presented as a Raid variant")
 	check(string.find(raidView.bossDetail.Text, Raid.formatDamage(boss.hp), 1, true) ~= nil, "personal boss HP is shown")
 	check(string.find(raidView.bossReward.Text, Raid.formatReward(boss.reward), 1, true) ~= nil, "per-attempt payout is shown")
 	equal(raidView.damage.Text, Raid.formatDamage(viewState.damage), "weekly damage remains personal")
 	check(string.find(raidView.joint.Text, tostring(viewState.worldTotal), 1, true) ~= nil, "community card uses server fight count")
 	check(raidView.attempt.Selectable and raidView.claim.Selectable, "eligible actions are keyboard/gamepad selectable")
+	local originalBoundary = viewState.weekResetsAt
+	assert(activate)()
+	equal(#sent, 1, "an eligible activation sends one request")
+	equal(sent[1][1], Remotes.Actions.Attempt, "an eligible activation sends the Attempt action")
+	equal(sent[1][2], Tower.getWeekId(originalBoundary - 1), "an eligible activation confirms the displayed week")
+	viewNow = originalBoundary
+	assert(activate)()
+	equal(#sent, 1, "a click between heartbeats at reset sends no stale attempt")
+	raidView.render(viewState)
+	equal(raidView.bossName.Text, boss.bossName, "client waits for the authoritative reset snapshot")
+	equal(raidView.attempt.Text, "Updating raid boss…", "expired preview explains the disabled attempt")
+	check(not raidView.attempt.Active and not raidView.attempt.Selectable, "expired attempt is disabled for touch and focus")
+	viewState.weekResetsAt = Tower.getResetTime(viewNow)
+	raidView.render(viewState)
+	equal(raidView.bossName.Text, Raid.getBoss(20, Tower.getWeekId(viewNow)).bossName, "new server snapshot advances the preview")
+	check(raidView.attempt.Active and raidView.attempt.Selectable, "refreshed preview restores touch and focus")
+	assert(activate)()
+	equal(#sent, 2, "the new week can be attempted after the server responds")
+	equal(sent[2][2], Tower.getWeekId(viewNow), "the new attempt confirms the freshly displayed week")
+	viewNow, viewState.weekResetsAt = NOW, originalBoundary
 	viewState.fighting = true
 	raidView.render(viewState)
 	check(not raidView.attempt.Active and not raidView.claim.Active, "in-progress raid disables both actions")

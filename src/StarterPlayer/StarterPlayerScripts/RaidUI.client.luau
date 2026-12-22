@@ -14,6 +14,7 @@ local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
+local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
@@ -281,6 +282,10 @@ local claimButton = action(community, "JointClaim", "Community reward", 111)
 
 -- Rendering --------------------------------------------------------------------------------------------
 
+local function previewWeek(s: Snapshot): number
+	return TowerConfig.getWeekId(s.weekResetsAt - 1)
+end
+
 local function cooldownLeft(s: Snapshot): number
 	return math.max(0, math.ceil(s.cooldownEndsAt - Workspace:GetServerTimeNow()))
 end
@@ -316,10 +321,12 @@ local function renderClock()
 	if not RaidConfig.isUnlocked(s.highestStage) then
 		attemptsValue.Text = ""
 		styleAction(attemptButton, "Raid locked", false)
-	elseif left <= 0 then
-		styleAction(attemptButton, "No raids left today", false)
 	elseif s.fighting then
 		styleAction(attemptButton, "Raid in progress", false)
+	elseif now >= s.weekResetsAt then
+		styleAction(attemptButton, "Updating raid boss…", false)
+	elseif left <= 0 then
+		styleAction(attemptButton, "No raids left today", false)
 	elseif wait > 0 then
 		styleAction(attemptButton, `Next raid in {wait}s`, false)
 	else
@@ -366,13 +373,17 @@ end
 local function render()
 	renderJoint()
 	local s = snapshot
-	local boss = if s and RaidConfig.isUnlocked(s.highestStage) then RaidConfig.getBoss(s.highestStage) else nil
+	local boss = if s and RaidConfig.isUnlocked(s.highestStage)
+		then RaidConfig.getBoss(s.highestStage, previewWeek(s))
+		else nil
 	local accent = Colors.SystemCyan
 	bossStage.Text = ""
 	if boss then
 		local template = boss.templates[1]
 		accent = CombatVFXConfig.resolveStyle(template.faction, template.id, template.name).arc
-		bossStage.Text = `Murim Chronicles Stage {boss.stage}`
+		bossStage.Text = if boss.variantWorld
+			then `Weekly Raid variant · Tier {boss.stage}`
+			else `Raid Tier {boss.stage}`
 	end
 	bossStage.TextColor3 = accent
 	bossBorder.Color = accent
@@ -451,6 +462,10 @@ end)
 
 attemptButton.Activated:Connect(function()
 	local s = snapshot
+	if s and Workspace:GetServerTimeNow() >= s.weekResetsAt then
+		renderClock()
+		return
+	end
 	if
 		s
 		and PanelRouter.isOpen(PANEL_NAME)
@@ -459,7 +474,7 @@ attemptButton.Activated:Connect(function()
 		and not s.fighting
 		and cooldownLeft(s) <= 0
 	then
-		actionRemote:FireServer(Actions.Attempt)
+		actionRemote:FireServer(Actions.Attempt, previewWeek(s))
 	end
 end)
 
