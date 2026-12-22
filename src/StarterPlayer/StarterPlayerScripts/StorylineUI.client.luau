@@ -89,6 +89,7 @@ local selectedAct = 1
 local selectedCampaign: StorylineRemotes.CampaignKind = "legacy"
 local selectedWorld = 1
 local selectedDifficulty: ReplayDifficulty? = nil
+local needsTowerProgressFocus = true
 local userPickedCampaign = false
 
 -- Helpers ----------------------------------------------------------------------------------------
@@ -592,6 +593,7 @@ do
 		corner(tab, 4)
 		tab.Activated:Connect(function()
 			if not busy then
+				needsTowerProgressFocus = false
 				selectedWorld = world.order
 				render()
 			end
@@ -964,17 +966,27 @@ local function rescale()
 	panelScale.Scale = math.clamp(math.min(viewport.X / (PANEL_SIZE.X + 40), viewport.Y / (PANEL_SIZE.Y + 40)), 0.5, 1)
 end
 
+local function focusTowerProgress(s: Snapshot)
+	if not needsTowerProgressFocus or not s.towerCampaign then
+		return
+	end
+	needsTowerProgressFocus = false
+	local nextAct = math.min(TowerCampaignConfig.totalCleared(s.towerCampaign) + 1, TowerCampaignConfig.TOTAL_ACTS)
+	selectedWorld = TowerCampaignConfig.Stages[nextAct].worldOrder
+end
+
 local function setOpen(open: boolean)
 	if open == isOpen then
 		return
 	end
 	isOpen = open
 	if open then
-		-- The Tower Hub records the requested campaign on the client before opening this route.
-		-- Consume it before the default selection runs, even when the first sync is still pending.
+		-- The Tower and Today entries lead to Normal campaign progress. Generic opens keep the player's selection.
 		if playerGui:GetAttribute(STORYLINE_CAMPAIGN_INTENT) == "tower" then
 			playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, nil)
 			selectedCampaign = "tower"
+			selectedDifficulty = nil
+			needsTowerProgressFocus = true
 			userPickedCampaign = true
 		end
 		local s = snapshot
@@ -982,14 +994,7 @@ local function setOpen(open: boolean)
 			if not userPickedCampaign then
 				selectedCampaign = chooseDefaultCampaign(s)
 			end
-			local tower = s.towerCampaign
-			if tower then
-				local nextStage = TowerCampaignConfig.Stages[math.min(
-					TowerCampaignConfig.totalCleared(tower) + 1,
-					TowerCampaignConfig.TOTAL_ACTS
-				)]
-				selectedWorld = nextStage.worldOrder
-			end
+			focusTowerProgress(s)
 			local next = StorylineConfig.getActForStage(math.min(s.highestStage + 1, StorylineConfig.STAGE_COUNT))
 			selectedAct = if next then next.number else 1
 		end
@@ -1219,6 +1224,7 @@ end
 
 syncRemote.OnClientEvent:Connect(function(payload: Snapshot)
 	snapshot = payload
+	focusTowerProgress(payload)
 	if not userPickedCampaign then
 		selectedCampaign = chooseDefaultCampaign(payload)
 	end

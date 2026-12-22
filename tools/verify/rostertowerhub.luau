@@ -137,17 +137,30 @@ local function storylineFixture()
 	end
 	local sync
 	local dispatches = 0
+	local stages = {}
+	for act = 1, 42 do
+		stages[act] = { worldOrder = math.ceil(act / 6) }
+	end
 	local fixture = luau.load([[
 			local selectedCampaign, userPickedCampaign = "legacy", false
 			local selectedWorld, selectedAct = 1, 1
+			local selectedDifficulty
+			local needsTowerProgressFocus = true
 			local isOpen, snapshot
 		]] .. section("local function chooseDefaultCampaign", "-- Layout") .. section(
-		"local function setOpen(",
+		"local function focusTowerProgress(",
 		"-- Scene flow"
 	) .. section("syncRemote.OnClientEvent:Connect", "resultRemote.OnClientEvent:Connect") .. [[
 				return {
 					open = setOpen,
 					mode = function() return selectedCampaign end,
+					difficulty = function() return selectedDifficulty or "normal" end,
+					world = function() return selectedWorld end,
+					pickReplay = function(difficulty, world)
+						selectedDifficulty = difficulty
+						selectedWorld = world
+						needsTowerProgressFocus = false
+					end,
 					pickLegacy = function()
 						selectedCampaign = "legacy"
 						userPickedCampaign = true
@@ -159,10 +172,10 @@ local function storylineFixture()
 			playerGui = playerGui,
 			STORYLINE_CAMPAIGN_INTENT = campaignIntent,
 			TowerCampaignConfig = {
-				Stages = { { worldOrder = 1 } },
+				Stages = stages,
 				TOTAL_ACTS = 42,
-				totalCleared = function()
-					return 0
+				totalCleared = function(progress)
+					return progress.fixtureCleared
 				end,
 			},
 			StorylineConfig = {
@@ -192,8 +205,12 @@ local function storylineFixture()
 			} },
 		},
 	})()
-	fixture.sync = function()
-		sync({ highestStage = 15, towerCampaign = { clearedStages = {}, awakeningMaterials = {} } })
+	fixture.sync = function(cleared: number?)
+		sync({
+			highestStage = 15,
+			towerCampaign = { fixtureCleared = cleared or 0 },
+			towerCampaignDifficultyStars = { hard = {}, nightmare = {} },
+		})
 	end
 	fixture.dispatches = function()
 		return dispatches
@@ -203,15 +220,17 @@ end
 
 local returning = storylineFixture()
 attributes[campaignIntent] = nil
-returning.sync()
+returning.sync(6)
 returning.open(true)
 returning.pickLegacy()
+returning.pickReplay("nightmare", 1)
 returning.open(false)
 openStoryline = returning.open
 story.activate()
 assert(returning.mode() == "tower", "the Tower Hub overrides a returning player's last Legacy tab")
+assert(returning.difficulty() == "normal" and returning.world() == 2, "progress opens the next Normal world")
 assert(attributes[campaignIntent] == nil, "the intent must be consumed once")
-returning.sync()
+returning.sync(6)
 assert(returning.mode() == "tower", "a later sync must not restore the Legacy default")
 returning.pickLegacy()
 returning.open(false)
@@ -225,7 +244,21 @@ assert(returning.dispatches() == 4, "Storyline still requests only a sync on eac
 local beforeSync = storylineFixture()
 openStoryline = beforeSync.open
 story.activate()
-beforeSync.sync()
+beforeSync.sync(12)
 assert(beforeSync.mode() == "tower", "the campaign intent works before the first snapshot")
+assert(beforeSync.difficulty() == "normal" and beforeSync.world() == 3, "late saved progress selects its Normal world")
+beforeSync.pickReplay("hard", 1)
+beforeSync.open(false)
+beforeSync.sync(12)
+beforeSync.open(true)
+assert(beforeSync.difficulty() == "hard" and beforeSync.world() == 1, "returning from a replay keeps tier and world")
+beforeSync.sync(42)
+assert(beforeSync.difficulty() == "hard" and beforeSync.world() == 1, "ordinary sync keeps replay selection")
+beforeSync.open(false)
+story.activate()
+assert(
+	beforeSync.difficulty() == "normal" and beforeSync.world() == 7,
+	"completed progress opens the last Normal world"
+)
 
-print("rostertowerhub: all 13 routes, touch layout, and returning-player campaign selection OK")
+print("rostertowerhub: all 13 routes, touch layout, and Normal progress or remembered replay selection OK")
