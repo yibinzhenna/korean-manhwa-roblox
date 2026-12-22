@@ -7,7 +7,7 @@
 --   2. StorylineService server-authoritative Tower branch: unlock validation, combat runner reuse,
 --      first-clear vs re-clear reward enforcement, Act 6 Awakening material persistence, and zero
 --      legacy storyline leakage.
---   3. StorylineUI wiring for the 7x6 World/Act selector without dialogue cutscenes.
+--   3. StorylineUI wiring for the 7x6 World/Act selector and campaign cutscenes.
 -- Run with: lune run tools/verify/towercampaign.luau
 
 local fs = require("@lune/fs")
@@ -505,7 +505,14 @@ do
 	check(string.find(uiSrc, "TowerCampaignTab", 1, true) ~= nil, "StorylineUI has Manhwa Worlds tab")
 	check(string.find(uiSrc, "WorldTabs", 1, true) ~= nil, "StorylineUI has WorldTabs selector")
 	check(string.find(uiSrc, "Actions.ChallengeTower", 1, true) ~= nil, "StorylineUI dispatches Actions.ChallengeTower")
-	check(string.find(uiSrc, "playWebtoon", 1, true) == nil, "StorylineUI skips dialogue cutscenes for Manhwa Worlds")
+	check(
+		string.find(uiSrc, "TowerCampaignScenes.getOpening", 1, true) ~= nil,
+		"StorylineUI plays Tower opening panels"
+	)
+	check(
+		string.find(uiSrc, "TowerCampaignScenes.getVictory", 1, true) ~= nil,
+		"StorylineUI plays Tower victory panels"
+	)
 end
 
 if #failures > 0 then

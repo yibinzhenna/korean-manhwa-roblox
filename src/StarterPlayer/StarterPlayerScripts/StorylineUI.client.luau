@@ -25,6 +25,8 @@ script.Parent:WaitForChild("StorylineDialogue") -- sibling modules may be cloned
 local StorylineDialogue = require(script.Parent.StorylineDialogue)
 script.Parent:WaitForChild("BossEntrance")
 local BossEntrance = require(script.Parent.BossEntrance)
+script.Parent:WaitForChild("TowerCampaignScenes")
+local TowerCampaignScenes = require(script.Parent.TowerCampaignScenes)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 
@@ -904,11 +906,11 @@ local function waitForResult(index: number, hard: boolean): Result?
 	return nil
 end
 
-local function waitForTowerResult(stageId: string): Result?
+local function waitForTowerResult(stage: TowerStage): Result?
 	local start = os.clock()
 	while os.clock() - start < (if fightStarted then FIGHT_TIMEOUT else START_TIMEOUT) do
 		local result = latestResult
-		if result and result.campaign == "tower" and result.stageId == stageId then
+		if result and TowerCampaignScenes.matches(stage, result) then
 			return result
 		end
 		task.wait(0.1)
@@ -935,13 +937,19 @@ onChallengeTower = function(worldId: string, stageId: string)
 	busy = true
 	render()
 
-	-- No cutscenes: the fight starts straight away in the arena.
-	latestResult = nil
-	fightStarted = false
 	PanelRouter.close(PANEL_NAME)
 	task.wait(0.2)
+	if not TowerCampaignConfig.isStageCleared(s.towerCampaign, stage.id) then
+		TowerCampaignScenes.play(playerGui, TowerCampaignScenes.getOpening(stage), world.accent, "Start fight")
+	end
+
+	latestResult = nil
+	fightStarted = false
 	send(Actions.ChallengeTower, world.id, stage.id)
-	local result = waitForTowerResult(stage.id)
+	local result = waitForTowerResult(stage)
+	if result and PanelRouter.current() == PanelRouter.NONE then
+		TowerCampaignScenes.play(playerGui, TowerCampaignScenes.getVictory(stage, result), world.accent, "Continue")
+	end
 	if PanelRouter.current() == PanelRouter.NONE then
 		PanelRouter.open(PANEL_NAME)
 	end
