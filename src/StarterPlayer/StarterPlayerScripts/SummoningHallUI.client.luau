@@ -732,7 +732,7 @@ local function updateRotationText()
 			rotationStatus.Text = `{windowText} · Ends in {formatExpiry(remaining)}`
 		else
 			rotationBox.BackgroundColor3 = WColors.Impact
-			rotationStatus.TextColor3 = WColors.TextLight
+			rotationStatus.TextColor3 = WColors.Border
 			rotationStatus.Text = `ROTATION ENDED ({windowText}) · Pulls locked`
 		end
 	else
