@@ -381,6 +381,16 @@ end
 -- 2. StorylineService server-authoritative Tower branch -----------------------------------------
 
 do
+	local historical = TowerCampaign.sanitize({ clearedStages = { world_boxer_1 = true } })
+	equal(TowerCampaign.getBestStars(historical, {}, "world_boxer_1"), 1, "an old clear starts at one star")
+	equal(TowerCampaign.getBestStars(historical, {}, "world_boxer_2"), 0, "an uncleared act has no stars")
+	equal(TowerCampaign.starsForVictory(8, nil), 2, "missing survivor metadata still permits a valid speed bonus")
+	for _, rounds in { 0, -1, 1.5, 0 / 0, math.huge } do
+		equal(TowerCampaign.starsForVictory(rounds, false), 1, `invalid short win at {tostring(rounds)} rounds`)
+	end
+end
+
+do
 	local function makeSignal()
 		local listeners: { (...any) -> () } = {}
 		return {
@@ -452,7 +462,10 @@ do
 	local arenaBridge = makeNode("Folder", "ArenaBattleBridge", fakeServerStorage)
 	local runStoryline = makeNode("BindableFunction", "RunStoryline", arenaBridge)
 	local fights: { { stage: number, name: string, count: number, ruleId: string? } } = {}
-	local nextOutcome: string = "victory"
+	local nextOutcome: string? = "victory"
+	local nextRounds = 8
+	local nextAlliesAlive: any = false
+	local beforeResult: (() -> ())? = nil
 	runStoryline.OnInvoke = function(
 		_player: any,
 		stageNum: number,
@@ -463,13 +476,20 @@ do
 	)
 		equal(boost, nil, "campaign rule does not occupy the existing stat boost slot")
 		table.insert(fights, { stage = stageNum, name = stageName, count = #enemies, ruleId = ruleId })
-		return nextOutcome, 4
+		if beforeResult then
+			beforeResult()
+		end
+		return nextOutcome, nextRounds, 917, nextAlliesAlive
 	end
 
 	local econBridge = makeNode("Folder", "StoryEconomyBridge", fakeServerStorage)
 	local granted = { coins = 0, gems = 0, spiritIron = 0, edicts = 0 }
 	local grantCoins = makeNode("BindableFunction", "GrantCoins", econBridge)
+	local beforeCoinGrant: (() -> ())? = nil
 	grantCoins.OnInvoke = function(_player: any, amount: number)
+		if beforeCoinGrant then
+			beforeCoinGrant()
+		end
 		granted.coins += amount
 		return true
 	end
@@ -504,7 +524,9 @@ do
 		waitForProfile = function(plr: any)
 			return profiles[plr]
 		end,
-		releaseSection = function() end,
+		releaseSection = function(plr: any, name: string)
+			writers[name](plr, profiles[plr])
+		end,
 	}
 	local fakeGearService = {
 		grantSpiritIron = function(_plr: any, amount: number)
@@ -589,9 +611,9 @@ do
 		}
 	end
 
-	local function send(plr: any, action: string, arg1: any?, arg2: any?)
+	local function send(plr: any, action: string, arg1: any?, arg2: any?, ...: any)
 		now += 2
-		actionRemote.OnServerEvent:fire(plr, action, arg1, arg2)
+		actionRemote.OnServerEvent:fire(plr, action, arg1, arg2, ...)
 	end
 
 	local plr = makePlayer(42)
@@ -604,6 +626,7 @@ do
 
 	local firstSync = syncRemote._sent[#syncRemote._sent].payload
 	check(firstSync ~= nil and firstSync.towerCampaign ~= nil, "initial sync includes towerCampaign")
+	equal(firstSync.towerSupportsRequestId, true, "initial sync advertises Tower result correlation")
 	equal(firstSync.highestStage, 0, "fresh player starts at legacy stage 0")
 
 	-- Invalid / locked requests are rejected without running combat.
@@ -613,10 +636,15 @@ do
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_boxer_1")
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
 	equal(#fights, 0, "invalid and locked World challenges do not run combat")
+	local maxRequestId = StorylineRemotes.MAX_TOWER_REQUEST_ID
+	for _, invalidId in { "1", true, {}, 0, -1, 1.5, maxRequestId + 1, math.huge, 0 / 0 } do
+		send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", invalidId)
+		equal(#fights, 0, `malformed Tower request ID {invalidId} does not run combat`)
+	end
 
 	-- Defeat on W1 Act 1 grants no rewards and does not unlock Act 2.
 	nextOutcome = "defeat"
-	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", maxRequestId)
 	equal(#fights, 1, "W1 Act 1 defeat ran through ArenaBattleBridge.RunStoryline")
 	equal(fights[1].ruleId, "boxer_ring_tempo", "W1 Act 1 selects Ring Tempo on the server")
 	local defeatRes = resultRemote._sent[#resultRemote._sent].payload
@@ -624,6 +652,8 @@ do
 	equal(defeatRes.outcome, "defeat", "defeat outcome")
 	equal(defeatRes.firstClear, false, "defeat is not firstClear")
 	equal(defeatRes.towerRewards, nil, "defeat grants no rewards")
+	equal(defeatRes.towerAttemptStars, nil, "defeat grants no score")
+	equal(defeatRes.towerRequestId, maxRequestId, "defeat echoes the upper-bound request ID")
 	equal(granted.coins + granted.gems + granted.spiritIron + granted.edicts, 0, "defeat grants no currencies")
 
 	-- First clear of W1 Act 1 grants Gems + Edicts + Coins + Spirit Iron; legacy stage untouched.
@@ -632,6 +662,8 @@ do
 	local s1 = TowerCampaign.getStage("world_boxer_1")
 	local winRes = resultRemote._sent[#resultRemote._sent].payload
 	equal(winRes.firstClear, true, "W1 Act 1 win is firstClear")
+	equal(winRes.towerAttemptStars, 2, "eight rounds earns the speed bonus with a casualty")
+	equal(winRes.towerRequestId, nil, "a challenge from an older client omits the request ID")
 	equal(granted.gems, s1.firstClearRewards.gems, "W1 Act 1 first clear grants Gems")
 	equal(granted.coins, s1.firstClearRewards.coins, "W1 Act 1 first clear grants Coins")
 	equal(granted.spiritIron, s1.firstClearRewards.spiritIron, "W1 Act 1 first clear grants Spirit Iron")
@@ -643,13 +675,62 @@ do
 	local edictsBeforeReplay = granted.edicts
 	local coinsBeforeReplay = granted.coins
 	local ironBeforeReplay = granted.spiritIron
-	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	nextRounds, nextAlliesAlive = 9, true
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", 1)
 	local replayRes = resultRemote._sent[#resultRemote._sent].payload
 	equal(replayRes.firstClear, false, "W1 Act 1 re-clear is not firstClear")
+	equal(replayRes.towerRequestId, 1, "replay echoes its own request ID")
+	equal(replayRes.towerAttemptStars, 2, "nine rounds with all allies alive earns just the survival bonus")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_boxer_1,
+		2,
+		"bonuses from separate wins do not combine"
+	)
 	equal(granted.gems, gemsBeforeReplay, "re-clear grants 0 Gems")
 	equal(granted.edicts, edictsBeforeReplay, "re-clear grants 0 Edicts")
 	equal(granted.coins - coinsBeforeReplay, s1.reclearRewards.coins, "re-clear grants reduced Coins")
 	equal(granted.spiritIron - ironBeforeReplay, s1.reclearRewards.spiritIron, "re-clear grants reduced Spirit Iron")
+
+	nextRounds = 8
+	beforeResult = function()
+		beforeResult = nil
+		local attempts = #fights
+		send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+		equal(#fights, attempts, "an in-flight Tower battle blocks another attempt after the cooldown")
+	end
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	beforeResult = nil
+	equal(
+		resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars,
+		3,
+		"a replay can improve the best to three stars"
+	)
+
+	nextRounds, nextAlliesAlive = 9, "truthy"
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", 3, true)
+	equal(
+		resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars,
+		1,
+		"malformed bridge and client metadata cannot add a bonus"
+	)
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_boxer_1,
+		3,
+		"a slower replay cannot lower the best"
+	)
+	nextOutcome, nextRounds, nextAlliesAlive = "timeout", 1, true
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", 4)
+	local timeout = resultRemote._sent[#resultRemote._sent].payload
+	equal(timeout.outcome, "timeout", "timeout is reported")
+	equal(timeout.towerRequestId, 4, "timeout echoes its request ID")
+	equal(timeout.towerAttemptStars, nil, "timeout grants no score")
+	local beforeAbandoned = #resultRemote._sent
+	nextOutcome = "interrupted"
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	nextOutcome = nil
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	equal(#resultRemote._sent, beforeAbandoned, "interrupted and abandoned battles send no Tower result")
+	nextOutcome, nextRounds = "victory", 8
 
 	-- Clear W1 Acts 2..6 (unlocks W2 Act 1, grants +3 boxer_tape on Act 6 first clear), then farm Act 6 (+1 boxer_tape, 0 Gems).
 	for act = 2, 6 do
@@ -657,7 +738,22 @@ do
 		equal(fights[#fights].ruleId, "boxer_ring_tempo", `W1 Act {act} selects Ring Tempo`)
 	end
 	local gemsAfterW1 = granted.gems
+	beforeCoinGrant = function()
+		beforeCoinGrant = nil
+		local attempts = #fights
+		send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_6")
+		equal(#fights, attempts, "Tower reward settlement blocks another attempt after the cooldown")
+		local duringSettlement: any = {}
+		writers.storyline(plr, duringSettlement)
+		equal(duringSettlement.towerCampaignBestStars.world_boxer_6, 3, "score is saved before the external grant")
+		equal(
+			duringSettlement.towerCampaign.awakeningMaterials.boxer_tape,
+			4,
+			"replay material is saved with its score"
+		)
+	end
 	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_6")
+	beforeCoinGrant = nil
 	equal(fights[#fights].ruleId, "boxer_ring_tempo", "Act 6 replay selects Ring Tempo")
 	equal(granted.gems, gemsAfterW1, "Act 6 re-clear grants 0 Gems")
 
@@ -667,7 +763,7 @@ do
 	equal(#fights, fightsBeforeW2 + 1, "World 2 Act 1 unlocked after World 1 Act 6")
 	equal(fights[#fights].ruleId, nil, "another World does not select Ring Tempo")
 
-	local saved = {
+	local saved: any = {
 		storyline = StorylineConfig.createDefault(),
 		towerCampaign = TowerCampaign.createDefault(),
 	}
@@ -675,11 +771,40 @@ do
 	equal(saved.storyline.highestStage, 0, "writeProfile keeps legacy storyline at 0")
 	equal(saved.towerCampaign.clearedStages.world_boxer_6, true, "writeProfile saves W1 Act 6 clear")
 	equal(saved.towerCampaign.clearedStages.world_lookism_1, true, "writeProfile saves W2 Act 1 clear")
-	equal(saved.towerCampaign.awakeningMaterials.boxer_tape, 4, "writeProfile saves 3 first-clear + 1 re-clear boxer_tape")
+	equal(
+		saved.towerCampaign.awakeningMaterials.boxer_tape,
+		4,
+		"writeProfile saves 3 first-clear + 1 re-clear boxer_tape"
+	)
+	equal(saved.towerCampaignBestStars.world_boxer_1, 3, "writeProfile saves the best replay score")
 	local fightsBeforeLegacy = #fights
 	send(plr, Actions.Challenge, 1)
 	equal(#fights, fightsBeforeLegacy + 1, "legacy Act 1 uses the same arena bridge")
 	equal(fights[#fights].ruleId, nil, "legacy Act 1 does not select Ring Tempo")
+	equal(
+		resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars,
+		nil,
+		"legacy victories have no Tower score"
+	)
+
+	local reconnected = makePlayer(plr.UserId)
+	beforeResult = function()
+		playerRemoving:fire(plr)
+		plr.Parent = nil
+		profiles[reconnected] = profiles[plr]
+		playerAdded:fire(reconnected)
+	end
+	local resultsBeforeDisconnect = #resultRemote._sent
+	local coinsBeforeDisconnect = granted.coins
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_6")
+	beforeResult = nil
+	equal(#resultRemote._sent, resultsBeforeDisconnect, "late completion does not send a result after disconnect")
+	equal(granted.coins, coinsBeforeDisconnect, "late completion does not grant replay Coins")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_boxer_1,
+		3,
+		"reconnect restores the saved best"
+	)
 end
 
 -- 3. StorylineUI wiring -------------------------------------------------------------------------

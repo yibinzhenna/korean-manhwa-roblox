@@ -76,6 +76,8 @@ export type Progress = {
 	awakeningMaterials: { [string]: number },
 }
 
+export type BestStars = { [string]: number }
+
 local TowerCampaignConfig = {}
 
 TowerCampaignConfig.CAMPAIGN_KEY = "towerCampaign"
@@ -83,6 +85,7 @@ TowerCampaignConfig.ACTS_PER_WORLD = 6
 TowerCampaignConfig.WORLD_COUNT = 7
 TowerCampaignConfig.TOTAL_ACTS = 42
 TowerCampaignConfig.MAX_MATERIAL_COUNT = 1e6
+TowerCampaignConfig.QUICK_CLEAR_ROUNDS = 8
 
 -- Scaling constants calibrated to starter squad power (~1,150 on World 1 Act 1) and smooth progression:
 --   - Within a world: +17% per act (Acts 1->5), +29% World Boss step on Act 6.
@@ -709,6 +712,33 @@ end
 
 function TowerCampaignConfig.isStageCleared(progress: Progress, stageId: string): boolean
 	return progress.clearedStages[stageId] == true
+end
+
+function TowerCampaignConfig.starsForVictory(rounds: number, allAlliesAlive: boolean?): number
+	local quickClear = rounds >= 1 and rounds <= TowerCampaignConfig.QUICK_CLEAR_ROUNDS and rounds % 1 == 0
+	return 1 + (if quickClear then 1 else 0) + (if allAlliesAlive == true then 1 else 0)
+end
+
+function TowerCampaignConfig.getBestStars(progress: Progress, bestStars: BestStars, stageId: string): number
+	return if TowerCampaignConfig.isStageCleared(progress, stageId) then bestStars[stageId] or 1 else 0
+end
+
+function TowerCampaignConfig.sanitizeBestStars(raw: unknown, progress: Progress): BestStars
+	local clean: BestStars = {}
+	if typeof(raw) ~= "table" then
+		return clean
+	end
+	local saved = raw :: { [string]: unknown }
+	for _, stage in stageOrderList do
+		if not TowerCampaignConfig.isStageCleared(progress, stage.id) then
+			break
+		end
+		local stars = saved[stage.id]
+		if typeof(stars) == "number" and stars >= 1 and stars <= 3 and stars % 1 == 0 then
+			clean[stage.id] = stars
+		end
+	end
+	return clean
 end
 
 function TowerCampaignConfig.isStageUnlocked(progress: Progress, stageId: string): boolean
