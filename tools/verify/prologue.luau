@@ -253,8 +253,18 @@ local artNames = {
 	fracture = "BlueRift",
 	title = "TowerRises",
 }
+local uploadedArt = {
+	SubwayPlatform = "rbxassetid://119093199241867",
+	BlueRift = "rbxassetid://72551095498258",
+	TowerRises = "rbxassetid://95637097707784",
+}
 for beat, name in artNames do
 	check(Art.Beats[beat] == name, `{beat}: missing illustration`)
+	local uploaded = Art.draw(stage, name)
+	local image = uploaded:FindFirstChild("UploadedArt")
+	check(image and image.Image == uploadedArt[name], `{beat}: draws the matching uploaded illustration`)
+	uploaded:Destroy()
+	Art.ASSET_IDS[name] = ""
 	local panel = Art.draw(stage, name)
 	check(panel.Name == name and panel.Parent == stage, `{beat}: art is mounted as one panel`)
 	local count = #panel:GetDescendants()
