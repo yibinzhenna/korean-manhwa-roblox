@@ -344,6 +344,7 @@ local function sync(player: Player)
 			awakeningMaterials = table.clone(towerState.awakeningMaterials),
 		},
 		towerCampaignBestStars = table.clone(towerState.bestStars),
+		towerSupportsRequestId = true,
 	}
 	syncRemote:FireClient(player, snapshot)
 end
@@ -432,7 +433,8 @@ local function runTowerChallenge(
 	player: Player,
 	towerState: TowerState,
 	world: TowerCampaignConfig.World,
-	stage: TowerCampaignConfig.Stage
+	stage: TowerCampaignConfig.Stage,
+	requestId: number?
 )
 	local power = teamPower(player)
 	if player.Parent ~= Players or towerStates[player] ~= towerState then
@@ -494,14 +496,29 @@ local function runTowerChallenge(
 		stageId = stage.id,
 		towerRewards = paidRewards,
 		towerAttemptStars = attemptStars,
+		towerRequestId = requestId,
 	}
 	resultRemote:FireClient(player, result)
 	sync(player)
 end
 
-local function onChallengeTower(player: Player, towerState: TowerState, worldId: unknown, stageId: unknown)
+local function onChallengeTower(
+	player: Player,
+	towerState: TowerState,
+	worldId: unknown,
+	stageId: unknown,
+	requestId: unknown
+)
 	if typeof(worldId) ~= "string" or typeof(stageId) ~= "string" or fighting[player] then
 		return
+	end
+	if requestId ~= nil then
+		if
+			typeof(requestId) ~= "number"
+			or not (requestId >= 1 and requestId <= StorylineRemotes.MAX_TOWER_REQUEST_ID and requestId % 1 == 0)
+		then
+			return
+		end
 	end
 	local world = TowerCampaignConfig.getWorld(worldId)
 	local stage = TowerCampaignConfig.getStage(stageId)
@@ -518,7 +535,7 @@ local function onChallengeTower(player: Player, towerState: TowerState, worldId:
 	lastChallenge[player] = now
 	fighting[player] = true
 	local ok, err = pcall(function(): unknown
-		runTowerChallenge(player, towerState, world, stage)
+		runTowerChallenge(player, towerState, world, stage, requestId :: number?)
 		return nil
 	end)
 	if towerStates[player] == towerState then
@@ -529,7 +546,7 @@ local function onChallengeTower(player: Player, towerState: TowerState, worldId:
 	end
 end
 
-local function onAction(player: Player, action: unknown, arg1: unknown, arg2: unknown)
+local function onAction(player: Player, action: unknown, arg1: unknown, arg2: unknown, arg3: unknown)
 	local state = states[player]
 	local towerState = towerStates[player]
 	if not state or not towerState or typeof(action) ~= "string" then
@@ -550,7 +567,7 @@ local function onAction(player: Player, action: unknown, arg1: unknown, arg2: un
 	elseif action == Actions.MarkEpisodeSeen then
 		onMarkEpisodeSeen(player, state, arg1)
 	elseif action == Actions.ChallengeTower then
-		onChallengeTower(player, towerState, arg1, arg2)
+		onChallengeTower(player, towerState, arg1, arg2, arg3)
 	end
 end
 

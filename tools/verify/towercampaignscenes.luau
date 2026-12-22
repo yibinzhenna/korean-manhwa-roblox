@@ -23,7 +23,11 @@ local function passthrough(value: any): any
 end
 
 local campaign = loadModule(`{SHARED}/TowerCampaignConfig.luau`, {
-	script = { Parent = { Parent = { BattleConfig = {} } } },
+	script = { Parent = { Parent = { BattleConfig = {
+		unitPower = function()
+			return 100
+		end,
+	} } } },
 	require = passthrough,
 	Color3 = roblox.Color3,
 })
@@ -247,6 +251,39 @@ check(
 	"a first boss clear shows both the attempt score and the world unlock"
 )
 
+local receive, currentResult = luau.load([[
+		local latestResult = nil
+		local pendingTowerRequestId = 2
+		local resultRemote = { OnClientEvent = { Connect = function(self, callback)
+			self.handler = callback
+		end } }
+	]] .. section("resultRemote.OnClientEvent:Connect", "BattleRemotes.get(BattleRemotes.BattleStart)") .. [[
+		return function(requestId, payload)
+			pendingTowerRequestId = requestId
+			resultRemote.OnClientEvent.handler(payload)
+		end, function()
+			return latestResult
+		end
+	]], { debugName = "Tower result correlation" })()
+local staleAttempt = resultFor(finale)
+staleAttempt.towerRequestId = 1
+staleAttempt.towerAttemptStars = 3
+local retry = resultFor(finale)
+retry.towerRequestId = 2
+retry.towerAttemptStars = 1
+receive(2, staleAttempt)
+check(currentResult() == nil, "a delayed same-act result cannot satisfy a retry")
+receive(2, resultFor(finale))
+check(currentResult() == nil, "a correlated retry ignores a result with no request ID")
+receive(2, retry)
+check(currentResult() == retry, "a retry receives its own attempt score")
+receive(2, staleAttempt)
+check(currentResult() == retry, "a stale result cannot overwrite a matched retry")
+local oldResult = resultFor(finale)
+receive(nil, oldResult)
+check(currentResult() == oldResult, "old-server results still reach the stage matcher")
+
+local renderTower = section("local function renderTower", "render = function()")
 local actCard = section("local card = WebtoonPanel.frame(towerList", "towerRows[stage.id] = {")
 local width = 390
 for _, phone in { true, false } do
@@ -300,25 +337,58 @@ for _, phone in { true, false } do
 	})()
 	check(best.Name == "BestStars", "the Act card has a dedicated best-score label")
 	check(not phone or challenge.Size.Y.Offset >= 44, "phone challenge still has a 44px touch target")
+	local objectives = {} :: any
+	local rows = {}
+	for _, stage in world.stages do
+		rows[stage.id] = {
+			frame = {},
+			button = if stage.actNumber == 1 then challenge else {},
+			best = if stage.actNumber == 1 then best else {},
+			power = {},
+			status = {},
+			stage = stage,
+		}
+	end
+	local render = luau.load(renderTower .. "return renderTower", {
+		debugName = "Tower replay visibility",
+		environment = {
+			UDim2 = roblox.UDim2,
+			UITheme = { Webtoon = { Colors = style } },
+			TowerCampaignConfig = campaign,
+			towerStarObjectives = objectives,
+			selectedWorld = 1,
+			sealGlyph = {},
+			actTitle = {},
+			progressLabel = {},
+			worldHeader = { text = {}, accent = {} },
+			worldTabs = {},
+			towerRows = rows,
+			formatNumber = tostring,
+			towerRewardText = function()
+				return "Rewards"
+			end,
+		},
+	})()
+	local historicalClear = campaign.sanitize({ clearedStages = { world_boxer_1 = true } })
+	local snapshot = { towerCampaign = historicalClear, teamPower = 100 }
+	render(snapshot)
+	check(not objectives.Visible and not best.Visible, "old sync hides star objectives and labels")
+	check(challenge.Position.Y.Scale == 0.5, "old sync centers the replay button")
+	snapshot.towerCampaignBestStars = {}
+	render(snapshot)
+	check(objectives.Visible and best.Visible and best.Text == "Best 1/3 stars", "empty score map shows historic clear")
+	local nextAct = rows[world.stages[2].id]
+	check(nextAct.best.Visible and nextAct.best.Text == "Best 0/3 stars", "unlocked act shows zero stars")
+	check(not rows[world.stages[3].id].best.Visible, "locked act hides best stars")
+	snapshot.towerCampaignBestStars.world_boxer_1 = 3
+	render(snapshot)
+	check(best.Text == "Best 3/3 stars", "Act cards show what the server syncs")
 	local bottom = challenge.Position.Y.Offset + challenge.Size.Y.Offset * (1 - challenge.AnchorPoint.Y)
 	check(bottom < best.Position.Y.Offset, "best score sits below the challenge touch target")
 	check(best.Position.Y.Offset + best.Size.Y.Offset <= card.size.Y.Offset, "best score stays inside the Act card")
 	local left = width * best.Position.X.Scale + best.Position.X.Offset
 	check(left >= 0 and left + best.Size.X.Offset <= width, "best score stays inside the Act card width")
 end
-
-local renderTower = section("local function renderTower", "render = function()")
-check(
-	string.find(renderTower, "s.towerCampaignBestStars or emptyBestStars", 1, true) ~= nil,
-	"old sync uses the empty-score fallback"
-)
-check(
-	string.find(renderTower, "TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)", 1, true) ~= nil,
-	"Act cards read the shared server score interpretation"
-)
-local oldProgress = campaign.sanitize({ clearedStages = { world_boxer_1 = true } })
-check(campaign.getBestStars(oldProgress, {}, "world_boxer_1") == 1, "old cleared acts show one star")
-check(campaign.getBestStars(oldProgress, {}, "world_boxer_2") == 0, "uncleared acts show zero stars")
 
 print(`towercampaignscenes: {checks} checks across the 42 openings, 7 entrances, 7 endings, and player controls`)
 print("towercampaignscenes: OK")

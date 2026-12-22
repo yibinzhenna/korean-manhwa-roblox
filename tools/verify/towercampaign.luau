@@ -626,6 +626,7 @@ do
 
 	local firstSync = syncRemote._sent[#syncRemote._sent].payload
 	check(firstSync ~= nil and firstSync.towerCampaign ~= nil, "initial sync includes towerCampaign")
+	equal(firstSync.towerSupportsRequestId, true, "initial sync advertises Tower result correlation")
 	equal(firstSync.highestStage, 0, "fresh player starts at legacy stage 0")
 
 	-- Invalid / locked requests are rejected without running combat.
@@ -635,10 +636,15 @@ do
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_boxer_1")
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
 	equal(#fights, 0, "invalid and locked World challenges do not run combat")
+	local maxRequestId = StorylineRemotes.MAX_TOWER_REQUEST_ID
+	for _, invalidId in { "1", true, {}, 0, -1, 1.5, maxRequestId + 1, math.huge, 0 / 0 } do
+		send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", invalidId)
+		equal(#fights, 0, `malformed Tower request ID {invalidId} does not run combat`)
+	end
 
 	-- Defeat on W1 Act 1 grants no rewards and does not unlock Act 2.
 	nextOutcome = "defeat"
-	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", maxRequestId)
 	equal(#fights, 1, "W1 Act 1 defeat ran through ArenaBattleBridge.RunStoryline")
 	equal(fights[1].ruleId, "boxer_ring_tempo", "W1 Act 1 selects Ring Tempo on the server")
 	local defeatRes = resultRemote._sent[#resultRemote._sent].payload
@@ -647,6 +653,7 @@ do
 	equal(defeatRes.firstClear, false, "defeat is not firstClear")
 	equal(defeatRes.towerRewards, nil, "defeat grants no rewards")
 	equal(defeatRes.towerAttemptStars, nil, "defeat grants no score")
+	equal(defeatRes.towerRequestId, maxRequestId, "defeat echoes the upper-bound request ID")
 	equal(granted.coins + granted.gems + granted.spiritIron + granted.edicts, 0, "defeat grants no currencies")
 
 	-- First clear of W1 Act 1 grants Gems + Edicts + Coins + Spirit Iron; legacy stage untouched.
@@ -656,6 +663,7 @@ do
 	local winRes = resultRemote._sent[#resultRemote._sent].payload
 	equal(winRes.firstClear, true, "W1 Act 1 win is firstClear")
 	equal(winRes.towerAttemptStars, 2, "eight rounds earns the speed bonus with a casualty")
+	equal(winRes.towerRequestId, nil, "a challenge from an older client omits the request ID")
 	equal(granted.gems, s1.firstClearRewards.gems, "W1 Act 1 first clear grants Gems")
 	equal(granted.coins, s1.firstClearRewards.coins, "W1 Act 1 first clear grants Coins")
 	equal(granted.spiritIron, s1.firstClearRewards.spiritIron, "W1 Act 1 first clear grants Spirit Iron")
@@ -668,9 +676,10 @@ do
 	local coinsBeforeReplay = granted.coins
 	local ironBeforeReplay = granted.spiritIron
 	nextRounds, nextAlliesAlive = 9, true
-	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", 1)
 	local replayRes = resultRemote._sent[#resultRemote._sent].payload
 	equal(replayRes.firstClear, false, "W1 Act 1 re-clear is not firstClear")
+	equal(replayRes.towerRequestId, 1, "replay echoes its own request ID")
 	equal(replayRes.towerAttemptStars, 2, "nine rounds with all allies alive earns just the survival bonus")
 	equal(
 		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_boxer_1,
@@ -710,9 +719,10 @@ do
 		"a slower replay cannot lower the best"
 	)
 	nextOutcome, nextRounds, nextAlliesAlive = "timeout", 1, true
-	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1")
+	send(plr, Actions.ChallengeTower, "world_boxer", "world_boxer_1", 4)
 	local timeout = resultRemote._sent[#resultRemote._sent].payload
 	equal(timeout.outcome, "timeout", "timeout is reported")
+	equal(timeout.towerRequestId, 4, "timeout echoes its request ID")
 	equal(timeout.towerAttemptStars, nil, "timeout grants no score")
 	local beforeAbandoned = #resultRemote._sent
 	nextOutcome = "interrupted"

@@ -78,6 +78,8 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local snapshot: Snapshot? = nil
 local fightStarted = false
 local latestResult: Result? = nil
+local lastTowerRequestId = 0
+local pendingTowerRequestId: number? = nil
 local isOpen = false
 local busy = false
 local noticeToken = 0
@@ -182,8 +184,8 @@ local function towerRewardText(rewards: TowerCampaignConfig.Rewards): string
 	return table.concat(parts, ", ")
 end
 
-local function send(action: string, arg1: any?, arg2: any?)
-	actionRemote:FireServer(action, arg1, arg2)
+local function send(action: string, ...: any)
+	actionRemote:FireServer(action, ...)
 end
 
 local function chooseDefaultCampaign(s: Snapshot): StorylineRemotes.CampaignKind
@@ -545,7 +547,6 @@ type TowerStageRow = {
 	stage: TowerStage,
 }
 local towerRows: { [string]: TowerStageRow } = {}
-local emptyBestStars: TowerCampaignConfig.BestStars = {}
 local worldTabs: { [number]: TextButton } = {}
 local onChallengeTower: (worldId: string, stageId: string) -> ()
 
@@ -569,6 +570,7 @@ new("UIListLayout", {
 }, worldBar)
 
 local worldHeader: WebtoonPanel.CaptionBox
+local towerStarObjectives: TextLabel
 do
 	local WT = UITheme.Webtoon
 	for _, world in TowerCampaignConfig.Worlds do
@@ -602,13 +604,14 @@ do
 		textSize = 15,
 	})
 	worldHeader.root.LayoutOrder = 0
-	text(towerList, {
+	towerStarObjectives = text(towerList, {
 		Name = "StarObjectives",
 		LayoutOrder = 1,
 		Size = UDim2.new(1, 0, 0, 36),
 		Text = `Win for one star\n+1 in {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds or fewer · +1 if all allies survive`,
 		TextWrapped = true,
 		TextColor3 = C.InkSoft,
+		Visible = false,
 	})
 
 	for _, world in TowerCampaignConfig.Worlds do
@@ -671,7 +674,7 @@ do
 				Name = "Challenge",
 				Size = UDim2.fromOffset(108, if Viewport.isPhone() then Viewport.TOUCH_MIN else 38),
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(1, -120, 0, 31),
+				Position = UDim2.new(1, -120, 0.5, 0),
 				BackgroundColor3 = WT.Colors.Impact,
 				FontFace = WT.Faces.Heading,
 				TextSize = 15,
@@ -690,6 +693,7 @@ do
 				FontFace = WT.Faces.Caption,
 				TextColor3 = WT.Colors.CaptionAccent,
 				TextXAlignment = Enum.TextXAlignment.Center,
+				Visible = false,
 			})
 
 			towerRows[stage.id] = {
@@ -711,7 +715,8 @@ local function renderTower(s: Snapshot?)
 	local towerState: TowerProgress = if s and s.towerCampaign
 		then s.towerCampaign
 		else TowerCampaignConfig.createDefault()
-	local bestStars = if s then s.towerCampaignBestStars or emptyBestStars else emptyBestStars
+	local bestStars = if s then s.towerCampaignBestStars else nil
+	towerStarObjectives.Visible = bestStars ~= nil
 	local teamPower = if s then s.teamPower else 0
 	local world = TowerCampaignConfig.Worlds[selectedWorld] :: TowerWorld
 	local worldOpen = s ~= nil and TowerCampaignConfig.isWorldUnlocked(towerState, world.id)
@@ -751,8 +756,15 @@ local function renderTower(s: Snapshot?)
 		local isCleared = TowerCampaignConfig.isStageCleared(towerState, stage.id)
 		local stageOpen = s ~= nil and TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
 		local needed = TowerCampaignConfig.recommendedPower(stage.id)
-		local best = TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)
-		row.best.Text = `Best {best}/3 stars`
+		if stageOpen and bestStars then
+			local best = TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)
+			row.best.Text = `Best {best}/3 stars`
+			row.best.Visible = true
+			row.button.Position = UDim2.new(1, -120, 0, 31)
+		else
+			row.best.Visible = false
+			row.button.Position = UDim2.new(1, -120, 0.5, 0)
+		end
 		row.button.Text = if isCleared then "Replay" elseif stageOpen then "Challenge" else "Locked"
 		row.button.BackgroundColor3 = if isCleared
 			then WT.Colors.PanelDarkElevated
@@ -972,8 +984,13 @@ onChallengeTower = function(worldId: string, stageId: string)
 
 	latestResult = nil
 	fightStarted = false
-	send(Actions.ChallengeTower, world.id, stage.id)
+	if s.towerSupportsRequestId then
+		lastTowerRequestId = lastTowerRequestId % StorylineRemotes.MAX_TOWER_REQUEST_ID + 1
+		pendingTowerRequestId = lastTowerRequestId
+	end
+	send(Actions.ChallengeTower, world.id, stage.id, pendingTowerRequestId)
 	local result = waitForTowerResult(stage)
+	pendingTowerRequestId = nil
 	if result and PanelRouter.current() == PanelRouter.NONE then
 		TowerCampaignScenes.play(playerGui, TowerCampaignScenes.getVictory(stage, result), world.accent, "Continue")
 	end
@@ -1114,7 +1131,10 @@ syncRemote.OnClientEvent:Connect(function(payload: Snapshot)
 end)
 
 resultRemote.OnClientEvent:Connect(function(payload: Result)
-	latestResult = payload
+	-- Filter before storing so a delayed result cannot replace the pending attempt's result.
+	if payload.towerRequestId == pendingTowerRequestId then
+		latestResult = payload
+	end
 end)
 
 BattleRemotes.get(BattleRemotes.BattleStart).OnClientEvent:Connect(function(payload: BattleRemotes.StartPayload)

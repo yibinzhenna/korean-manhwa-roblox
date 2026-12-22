@@ -18,6 +18,7 @@ export type Snapshot = {
 	teamPower: number,
 	towerCampaign: TowerCampaignConfig.Progress?,
 	towerCampaignBestStars: TowerCampaignConfig.BestStars?,
+	towerSupportsRequestId: boolean?,
 }
 
 export type Outcome = "victory" | "defeat" | "timeout"
@@ -38,6 +39,8 @@ export type Result = {
 	towerRewards: TowerCampaignConfig.Rewards?,
 	-- Score earned on this Tower victory. The saved best is sent with the snapshot.
 	towerAttemptStars: number?,
+	-- Echoes the optional ChallengeTower request ID on any finished outcome.
+	towerRequestId: number?,
 }
 
 local StorylineRemotes = {
@@ -47,6 +50,7 @@ local StorylineRemotes = {
 	RESULT = "StorylineResult",
 	PANEL_NAME = "Storyline",
 	ACTIVE_PANEL_ATTRIBUTE = "ActivePanel",
+	MAX_TOWER_REQUEST_ID = 2147483647,
 }
 
 StorylineRemotes.Actions = {
@@ -54,7 +58,7 @@ StorylineRemotes.Actions = {
 	Challenge = "Challenge", -- (stage: number)
 	ChallengeHard = "ChallengeHard", -- (stage: number)
 	MarkEpisodeSeen = "MarkEpisodeSeen", -- (episodeId: string)
-	ChallengeTower = "ChallengeTower", -- (worldId: string, stageId: string)
+	ChallengeTower = "ChallengeTower", -- (worldId: string, stageId: string, requestId: number?)
 }
 
 function StorylineRemotes.getRemote(name: string): RemoteEvent
