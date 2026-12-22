@@ -337,19 +337,12 @@ do
 	local oldItem, ownedItem = itemAt[slotId][1], itemAt[slotId][2]
 	local emitted, refreshes = {}, 0
 	local scroll = { CanvasPosition = roblox.Vector2.new(0, 260) }
-	local colors = {
-		Ink = true,
-		InkSoft = true,
-		White = true,
-		GoldPale = true,
-		Tan = true,
-		TanDeep = true,
-		Lacquer = true,
-		LacquerSoft = true,
-		JadeButton = true,
-		JadeDeep = true,
-		Crimson = true,
-	}
+	local themeEnvironment = { Color3 = roblox.Color3, Enum = roblox.Enum, Font = roblox.Font }
+	local theme = luau.load(fs.readFile(`{ROOT}/Shared/UITheme.luau`), { environment = themeEnvironment })()
+	local palette = assert(panel:match("(local Theme =.-)local PANEL_SIZE"))
+	local colors, faces = luau.load(palette .. "return C, Faces", {
+		environment = { UITheme = theme, Color3 = roblox.Color3 },
+	})()
 	local viewport = { safeWidth = 320, phone = true }
 	armory.FindFirstAncestorWhichIsA = function()
 		return if viewport.phone then scroll else nil
@@ -388,8 +381,22 @@ do
 		Vector2 = roblox.Vector2,
 		Enum = roblox.Enum,
 		C = colors,
-		MurimFrame = { carve = function() end, button = function() end },
-		decorate = function() end,
+		Faces = faces,
+		WebtoonPanel = {
+			dress = function(target, options)
+				target.surface = options.surface
+				target.borderColor = options.borderColor
+			end,
+			button = function(target, options)
+				target.surface = options.surface
+				target.TextSize = options.textSize
+				target.TextColor3 = theme.webtoonTextOn(options.surface)
+				target.AutoButtonColor = true
+				if options.surface == "impact" then
+					target.BackgroundColor3 = theme.Webtoon.Colors.Impact
+				end
+			end,
+		},
 		slotName = function()
 			return "Weapon"
 		end,
@@ -409,7 +416,7 @@ do
 				return if id == heroId then { name = "Gun Park" } else nil
 			end,
 		},
-		EconomyConfig = { CURRENCY_HANZI = "", CURRENCY_NAME = "Spirit Iron" },
+		EconomyConfig = { CURRENCY_HANZI = "靈鐵", CURRENCY_NAME = "Spirit Iron" },
 		GearConfig = GearConfig,
 		Actions = {
 			Upgrade = "Upgrade",
@@ -426,7 +433,9 @@ do
 	env.getSlotState = function(id, slot)
 		return env.snapshot.heroes[id][slot] or { item = "", refine = 0 }
 	end
-	local builders = assert(panel:match("(local function label%b().-)local function formatStats"))
+	check(string.find(panel, "WebtoonPanel.dress(panel", 1, true) ~= nil, "Armory shell should use Webtoon chrome")
+	check(string.find(panel, 'style = "webtoon"', 1, true) ~= nil, "Armory phone sheet should use Webtoon chrome")
+	local builders = assert(panel:match("(local function dressTile%b().-)local function formatStats"))
 	local layout = assert(panel:match("(local function render%b().-)local function updateScale"))
 	local open, redraw = luau.load(builders .. layout .. "\nreturn GearPanel.open, render", {
 		debugName = "Armory panel layout",
@@ -455,6 +464,20 @@ do
 		check(#args == #expected and table.concat(args, ":") == table.concat(expected, ":"), `{text}: request changed`)
 	end
 
+	local function luminance(color: Color3): number
+		local function linear(channel: number): number
+			return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
+		end
+		return 0.2126 * linear(color.R) + 0.7152 * linear(color.G) + 0.0722 * linear(color.B)
+	end
+
+	local function verifyUnequipContrast(button: any)
+		local light = luminance(button.TextColor3)
+		local dark = luminance(button.BackgroundColor3)
+		check((light + 0.05) / (dark + 0.05) >= 4.5, "Unequip text contrast must be at least 4.5:1")
+		check(not button.AutoButtonColor, "Unequip must keep the warning fill during interaction")
+	end
+
 	-- At 320px the previous centered panel exposed only 28px of Equip and 18px of Refine all.
 	local oldPanelLeft = (320 - 500) / 2
 	check(320 - (oldPanelLeft + 12 + 370) == 28, "old Equip clip was not reproduced")
@@ -470,14 +493,29 @@ do
 			"Armory fits safe width"
 		)
 		readBounds(armory, size.X.Offset, size.Y.Offset, viewport.phone)
+		check(wallet.Text == "2000 Spirit Iron", "Armory balance should use English currency text")
+		check(
+			body.children[1].surface == "dark" and body.children[1].BackgroundColor3 == colors.Equipped,
+			"equipped card theme"
+		)
+		check(
+			body.children[2].surface == "dark" and body.children[2].BackgroundColor3 == colors.Item,
+			"inventory row theme"
+		)
+		check(buttons.Unequip.surface == "impact" and buttons.Equip.surface == "system", "Armory action styling")
+		verifyUnequipContrast(buttons.Unequip)
+		verifyRequest("Unequip", { "Unequip", heroId, slotId })
+		verifyUnequipContrast(buttons.Unequip)
 		if viewport.phone then
 			check(scroll.CanvasPosition == roblox.Vector2.zero, "opening another gear slot resets scroll")
 			scroll.CanvasPosition = roblox.Vector2.new(0, 200)
 			redraw()
 			check(scroll.CanvasPosition.Y == 200, "sync preserves the current Armory scroll")
+			table.clear(buttons)
+			readBounds(armory, size.X.Offset, size.Y.Offset, true)
+			verifyUnequipContrast(buttons.Unequip)
 		end
 		verifyRequest(`Refine {GearConfig.getRefineCost(0, 1)}`, { "Upgrade", heroId, slotId })
-		verifyRequest("Unequip", { "Unequip", heroId, slotId })
 		verifyRequest(`Forge {GearConfig.getItem(oldItem).forgeCost}`, { "Forge", oldItem })
 		verifyRequest("Equip", { "Equip", heroId, ownedItem })
 		verifyRequest("Refine all", { "UpgradeAll", heroId })
