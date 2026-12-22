@@ -202,7 +202,7 @@ local function respec(player: Player, save: SaveData)
 	save.dao.ranks = {}
 	save.dao.respecAt = save.count
 	RebirthBonus.setTree(player, save.dao.ranks, true)
-	reply(player, true, `The scroll is cleared. {refunded} Insight returned.`)
+	reply(player, true, `Ranks refunded. {refunded} Insight returned.`)
 end
 
 local handlers: { [string]: (Player, SaveData, unknown) -> () } = {
