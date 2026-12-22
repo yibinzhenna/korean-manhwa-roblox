@@ -1254,8 +1254,11 @@ local function onPlayerAdded(player: Player)
 	if not profile or player.Parent ~= Players or states[player] then
 		return
 	end
-	local fresh = profile.lastSeen == 0 and profile.starterDraft.status == "pending"
-	local starters = if profile.heroes then {} elseif fresh then HeroRoster.RIFT_STARTERS else HeroRoster.STARTERS
+	-- A partial onboarding save can set lastSeen before a lineup has been saved.
+	local starters = if profile.heroes
+		then {}
+		elseif profile.starterDraft.status == "pending" then HeroRoster.RIFT_STARTERS
+		else HeroRoster.STARTERS
 	local state = createState(starters)
 	if profile.heroes then
 		applySave(state, profile.heroes)

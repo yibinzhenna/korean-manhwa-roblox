@@ -1494,13 +1494,17 @@ do
 	equal(roles.ranged, 1, "one ranged hero covers the back line")
 	equal(roles.support, 1, "one support heals the lineup")
 
-	local legacy = { lastSeen = 0, starterDraft = StarterDraftConfig.sanitize(nil, true) }
+	local legacy = { lastSeen = 100, starterDraft = StarterDraftConfig.sanitize(nil, true) }
 	local legacyTemplates = join(legacy)
 	for slot, entry in legacyTemplates do
 		equal(entry.id, HeroRoster.STARTERS[slot], `older profile without heroes keeps legacy slot {slot}`)
 	end
 	local pendingReturning = { lastSeen = 100, starterDraft = StarterDraftConfig.createDefault() }
-	equal(join(pendingReturning)[1].id, HeroRoster.STARTERS[1], "returning without heroes keeps the legacy default")
+	local pendingTemplates = join(pendingReturning)
+	equal(#pendingTemplates, 5, "rejoining a pending draft without saved heroes still deploys five Rift starters")
+	for slot, entry in pendingTemplates do
+		equal(entry.id, HeroRoster.RIFT_STARTERS[slot], `a partial onboarding save keeps Rift starter slot {slot}`)
+	end
 	legacy.heroes.heroes.lin_mei.level = 8
 	legacy.heroes.teams[1][1], legacy.heroes.teams[1][5] = legacy.heroes.teams[1][5], legacy.heroes.teams[1][1]
 	legacy.starterDraft = StarterDraftConfig.createDefault()
