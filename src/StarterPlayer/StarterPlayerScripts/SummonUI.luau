@@ -41,11 +41,13 @@ local LEGENDARY_RANK = Summons.getRarityRank("legendary")
 
 local summonGui: ScreenGui? = nil
 local isAnimating = false
+local tutorialReveal: ScreenGui? = nil
+local tutorialPresented = false
 local animationClosedEvent = Instance.new("BindableEvent")
 
 local SummonUI = {}
 
--- Fires with `isTutorial: boolean` whenever a summon reveal is dismissed.
+-- Fires with `isTutorial: boolean` when recruitment is confirmed or a regular summon reveal is dismissed.
 SummonUI.AnimationClosed = animationClosedEvent.Event
 
 local function getRarityTier(rarityId: string): Summons.RarityTier
@@ -525,7 +527,90 @@ local function createRevealButton(name: string, parent: Instance, text: string, 
 	return button
 end
 
-local function playSummonAnimation(highestRarity: string, entries: { DisplayEntry }, isTutorial: boolean)
+local function playRecruitmentConfirmation()
+	if tutorialPresented then
+		return
+	end
+	tutorialPresented = true
+
+	local theme = UITheme.Webtoon
+	local screenGui = Instance.new("ScreenGui")
+	-- The onboarding guide waits for this screen to leave PlayerGui.
+	screenGui.Name = "SummonReveal"
+	screenGui.ResetOnSpawn = false
+	screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	screenGui.DisplayOrder = 31
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+	local overlay = Instance.new("Frame")
+	overlay.Name = "RecruitmentOverlay"
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundColor3 = Color3.fromRGB(8, 17, 33)
+	overlay.BorderSizePixel = 0
+	overlay.Active = true
+	overlay.Parent = screenGui
+
+	local panel = Instance.new("CanvasGroup")
+	panel.Name = "RecruitmentConfirmation"
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.Size = UDim2.new(1, -32, 0, 208)
+	panel.BackgroundColor3 = Color3.fromRGB(16, 36, 63)
+	panel.BorderSizePixel = 0
+	panel.Parent = overlay
+	addCorner(panel, 12)
+	addStroke(panel, theme.Colors.SystemCyan, 0.55, 1)
+
+	local size = Instance.new("UISizeConstraint")
+	size.MaxSize = Vector2.new(440, 208)
+	size.Parent = panel
+
+	local title = createLabel("Title", panel, "Recruitment active", theme.Faces.Heading, 30, theme.Colors.TextLight)
+	title.Position = UDim2.fromOffset(20, 20)
+	title.Size = UDim2.new(1, -40, 0, 42)
+
+	local body = createLabel(
+		"NextStep",
+		panel,
+		"Next, choose your starter heroes in the Starter Draft.",
+		UITheme.Faces.Body,
+		17,
+		theme.Colors.TextLightMuted
+	)
+	body.Position = UDim2.fromOffset(20, 65)
+	body.Size = UDim2.new(1, -40, 0, 55)
+
+	local continueButton = Instance.new("TextButton")
+	continueButton.Name = "ContinueButton"
+	continueButton.Position = UDim2.new(0, 20, 1, -68)
+	continueButton.Size = UDim2.new(1, -40, 0, 48)
+	continueButton.BackgroundColor3 = theme.Colors.SystemCyan
+	continueButton.Text = "Continue"
+	continueButton.TextColor3 = Color3.fromRGB(10, 24, 43)
+	continueButton.FontFace = theme.Faces.Action
+	continueButton.TextSize = 20
+	continueButton.BorderSizePixel = 0
+	continueButton.Parent = panel
+	addCorner(continueButton, 6)
+	continueButton.Activated:Connect(function()
+		if tutorialReveal ~= screenGui then
+			return
+		end
+		tutorialReveal = nil
+		screenGui:Destroy()
+		animationClosedEvent:Fire(true)
+	end)
+
+	local animate = not reducedMotion()
+	panel.GroupTransparency = if animate then 1 else 0
+	tutorialReveal = screenGui
+	screenGui.Parent = playerGui
+	if animate then
+		tween(panel, 0.18, { GroupTransparency = 0 })
+	end
+end
+
+local function playSummonAnimation(highestRarity: string, entries: { DisplayEntry })
 	if isAnimating then
 		return
 	end
@@ -540,7 +625,7 @@ local function playSummonAnimation(highestRarity: string, entries: { DisplayEntr
 		end
 		animGui:Destroy()
 		isAnimating = false
-		animationClosedEvent:Fire(isTutorial)
+		animationClosedEvent:Fire(false)
 	end
 
 	-- The cards are laid out for a tall screen. On a short one (a phone in landscape) they are scaled to
@@ -592,6 +677,14 @@ local function playSummonAnimation(highestRarity: string, entries: { DisplayEntr
 end
 
 local function onSummonResult(result: Summons.SummonResult)
+	if result.isTutorial == true then
+		playRecruitmentConfirmation()
+		return
+	end
+	if tutorialReveal then
+		return
+	end
+
 	local entries = {}
 	for _, pull in result.pulls do
 		local entry = resolvePull(pull)
@@ -601,12 +694,12 @@ local function onSummonResult(result: Summons.SummonResult)
 	end
 
 	if #entries > 0 then
-		playSummonAnimation(result.highestRarity, entries, result.isTutorial == true)
+		playSummonAnimation(result.highestRarity, entries)
 	end
 end
 
 local function requestSummon(summonType: string)
-	if isAnimating then
+	if isAnimating or tutorialReveal then
 		return
 	end
 	RemotesModule.GetRemote(RemotesModule.RequestSummon):FireServer(summonType)
