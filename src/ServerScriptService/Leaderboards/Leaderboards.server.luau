@@ -18,6 +18,7 @@ local LeaderboardScores = require(script.Parent.LeaderboardScores)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
+local ProgressionStores = require(script.Parent.Parent.Persistence.ProgressionStores)
 local StudioStores = require(script.Parent.Parent.Persistence.StudioStores)
 
 -- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
@@ -39,7 +40,7 @@ local PRIZE_WALLET_SECONDS = 3
 
 local service = LeaderboardService.new({
 	getStore = function(name: string): any
-		return DataStoreService:GetOrderedDataStore(name)
+		return DataStoreService:GetOrderedDataStore(ProgressionStores.current(name))
 	end,
 	getName = function(userId: number): string
 		return Players:GetNameFromUserIdAsync(userId)

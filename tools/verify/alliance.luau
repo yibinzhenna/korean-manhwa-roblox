@@ -451,6 +451,8 @@ local B = boot()
 local Config = A.load(ReplicatedStorage.Shared.AllianceConfig)
 local Remotes = A.load(ReplicatedStorage.Shared.AllianceRemotes)
 local Schema = A.load(ServerScriptService.Persistence.ProfileSchema)
+local ProgressionStores = A.load(ServerScriptService.Persistence.ProgressionStores)
+local ACTIVE_STORE = ProgressionStores.current(Config.STORE)
 local Actions = Remotes.Actions
 local WEEK = Config.getWeekId(NOW)
 local MAX = Config.MAX_MEMBERS
@@ -460,11 +462,11 @@ local function has(source: string, text: string): boolean
 	return string.find(source, text, 1, true) ~= nil
 end
 local function stored(id: number): any
-	return (storeData[Config.STORE] or {})[Config.recordKey(id)]
+	return (storeData[ACTIVE_STORE] or {})[Config.recordKey(id)]
 end
 local function openIds(): string
 	local ids = {}
-	for _, entry in Config.sanitizeOpen((storeData[Config.STORE] or {})[Config.OPEN_KEY]) do
+	for _, entry in Config.sanitizeOpen((storeData[ACTIVE_STORE] or {})[Config.OPEN_KEY]) do
 		table.insert(ids, `{entry.id}:{entry.count}`)
 	end
 	return table.concat(ids, ",")
@@ -738,7 +740,7 @@ do
 	equal(A.coins[novice], 99999, "founding while locked costs Coins")
 	notice = A.act(novice, Actions.Join, 1)
 	equal(notice and notice.ok, false, "joining while locked")
-	equal(next(storeData[Config.STORE] or {}), nil, "a locked player wrote to the store")
+	equal(next(storeData[ACTIVE_STORE] or {}), nil, "a locked player wrote to the store")
 	A.quit(novice)
 
 	-- Founding.
@@ -853,7 +855,7 @@ do
 
 	-- Ranking: the round writes the alliance's total, once per change; a refresh shows the top alliances.
 	do
-		local week = ordered[Config.rankStore(WEEK)] or {}
+		local week = ordered[ProgressionStores.current(Config.rankStore(WEEK))] or {}
 		local record = Config.sanitizeRecord(stored(1), NOW)
 		equal(week[Config.rankKey(record)], mine, "the round ranks the points of server A")
 		local writes = orderedWrites
@@ -922,7 +924,7 @@ do
 
 	-- A free seat the list lost (two servers wrote it out of order) is listed again by the points round.
 	do
-		local store = storeData[Config.STORE]
+		local store = storeData[ACTIVE_STORE]
 		local kept = copy(store[Config.OPEN_KEY])
 		local record = copy(stored(1))
 		record.members["202"] = nil

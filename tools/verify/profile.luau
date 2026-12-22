@@ -689,7 +689,15 @@ do
 end
 
 local function fakeDatabase(initial: any): any
-	local database: any = { value = initial, calls = 0 }
+	local database: any = { value = initial, calls = 0, reads = 0 }
+	function database:GetAsync(key: string)
+		equal(key, "player_42", "archived profile key")
+		self.reads += 1
+		if self.beforeRead then
+			self.beforeRead()
+		end
+		return Schema.clone(self.value)
+	end
 	function database:UpdateAsync(key: string, transform: (any) -> any)
 		equal(key, "player_42", "profile key")
 		self.calls += 1
@@ -708,7 +716,7 @@ local function fakeDatabase(initial: any): any
 end
 
 local fakeJobs = 0
-local function bootPersistence(database: any, studio: boolean?): any
+local function bootPersistence(database: any, studio: boolean?, archived: any?): any
 	fakeJobs += 1
 	local jobId = `fake-job-{fakeJobs}`
 	local persistence = ServerScriptService.Persistence
@@ -751,7 +759,11 @@ local function bootPersistence(database: any, studio: boolean?): any
 	end
 	local services: { [string]: any } = {
 		DataStoreService = {
-			GetDataStore = function()
+			GetDataStore = function(_, name: string)
+				if name == "MurimPlayerProfiles" then
+					return archived or fakeDatabase(nil)
+				end
+				equal(name, "MurimPlayerProfiles_RiftV1", "active profile namespace")
 				return database
 			end,
 		},
@@ -851,11 +863,14 @@ clock = 1800000000
 
 do
 	local db = fakeDatabase(nil)
-	local a = bootPersistence(db).store
+	local archived = fakeDatabase(nil)
+	local a = bootPersistence(db, false, archived).store
 	local b = bootPersistence(db)
 	local ok, raw, revision, readOnly = a.acquire(42, "a")
 	check(ok and not readOnly, "a new profile acquires a write lock")
-	equal(raw, nil, "a new profile returns nil to migrate")
+	equal(Schema.migrate(raw).starterDraft.status, "pending", "a new profile enters with its draft pending")
+	equal(archived.reads, 1, "a first acquisition checks for archived purchase records")
+	equal(archived.calls, 0, "a first acquisition does not write to the archive")
 	equal(revision, 1, "first acquisition revision")
 	equal(db.value.version, Schema.VERSION, "a new row has the current version")
 	local blocked: boolean? = nil
@@ -864,7 +879,7 @@ do
 	end)
 	b.advance(4)
 	equal(blocked, false, "an active foreign lock blocks another server")
-	equal(db.calls, 4, "the foreign lock is retried a bounded number of times")
+	equal(db.calls, 5, "one seed probe plus the normal acquisition and bounded foreign lock retries")
 	equal(db.value._sessionLock.id, "a", "retries didn't steal the lock")
 
 	local snapshot = Schema.createDefault()
@@ -878,6 +893,135 @@ do
 	equal(newest.coins, 123, "rejoining server sees the final snapshot")
 	equal(newest._sessionLock, nil, "the snapshot excludes lock metadata")
 	equal(afterRelease, nextRevision + 1, "rejoin bumps the released revision")
+end
+
+do
+	local db = fakeDatabase(nil)
+	local old = {
+		version = Schema.VERSION + 1,
+		coins = 999,
+		gems = 888,
+		spiritStonesPurchased = 6000,
+		spiritStonesCredited = 3500,
+		spiritStonesRefunded = 4000,
+		story = { prologueDone = true },
+		tutorialDone = true,
+		onboardingStep = 999,
+		starterDraft = { status = "claimed", claimedHeroId = "mei_lan" },
+		stages = { highestCleared = 42 },
+		towerCampaign = { clearedStages = { world_boxer_1 = true } },
+		towerCampaignBestStars = { world_boxer_1 = 3 },
+		unknownProgress = { route = true },
+	}
+	local archived = fakeDatabase(old)
+	local a = bootPersistence(db, false, archived).store
+	local ok, raw, revision, readOnly = a.acquire(42, "first Rift session")
+	check(ok and not readOnly, "an archived newer schema does not change active write eligibility")
+	equal(raw.version, Schema.VERSION, "only the active schema version enters the new profile")
+	equal(raw.coins, defaults.coins, "archived Coins do not transfer")
+	equal(raw.gems, defaults.gems, "archived Gems do not transfer")
+	equal(raw.stages.highestCleared, 0, "archived Arena progress does not transfer")
+	equal(next(raw.towerCampaign.clearedStages), nil, "archived campaign progress does not transfer")
+	equal(next(raw.towerCampaignBestStars), nil, "archived stars do not transfer")
+	equal(raw.unknownProgress, nil, "unknown archive data does not transfer")
+	equal(raw.spiritStonesPurchased, old.spiritStonesPurchased, "historic purchases transfer")
+	equal(raw.spiritStonesCredited, old.spiritStonesCredited, "historic credits transfer")
+	equal(raw.spiritStonesRefunded, old.spiritStonesRefunded, "historic refunds transfer")
+	equal(raw.spiritStones, defaults.spiritStones, "the legacy currency balance does not transfer")
+	local fresh = Schema.migrate(raw)
+	equal(fresh.story.prologueDone, false, "the new prologue plays for a migrated player")
+	equal(fresh.tutorialDone, false, "recruitment is available")
+	equal(fresh.onboardingStep, 0, "onboarding begins at the first step")
+	equal(fresh.starterDraft.status, "pending", "the Starter Draft is pending after migration")
+	check(
+		fresh.summoning.edicts > defaults.summoning.edicts,
+		"the existing settlement repays only the owed purchase delta"
+	)
+	equal(fresh.spiritStonesRefunded, old.spiritStonesPurchased, "the settled profile marks the refund")
+	check(a.releaseLock(42, "first Rift session", revision), "leaving before the first save releases the seed lock")
+
+	local b = bootPersistence(db, false, archived).store
+	local rejoined, stillFresh, nextRevision = b.acquire(42, "second Rift session")
+	check(rejoined, "someone leaving during the new intro can rejoin")
+	equal(Schema.migrate(stillFresh).starterDraft.status, "pending", "the stored seed is still fresh on rejoin")
+	equal(archived.reads, 1, "existing active profiles bypass the archive")
+	fresh.coins = fresh.coins + 42
+	check(
+		b.save(42, fresh, "second Rift session", nextRevision, true),
+		"the settlement and active progress save together"
+	)
+	local loaded, saved = a.acquire(42, "third Rift session")
+	check(loaded, "settled active profile loads normally")
+	equal(saved.coins, fresh.coins, "Rift Coins survive rejoin")
+	equal(Schema.migrate(saved).summoning.edicts, fresh.summoning.edicts, "the purchase delta is never carried twice")
+	equal(archived.reads, 1, "settled profiles do not check the archive again")
+	equal(archived.calls, 0, "archive remains read-only")
+	equal(archived.value, old, "republishing the old build would see the original profile")
+end
+
+do
+	local db = fakeDatabase(nil)
+	local archived =
+		fakeDatabase({ spiritStonesPurchased = 700, spiritStonesCredited = 700, spiritStonesRefunded = 700 })
+	local a = bootPersistence(db, false, archived).store
+	local b = bootPersistence(db, false, archived).store
+	archived.beforeRead = function()
+		archived.beforeRead = nil
+		local acquired, raw, revision = b.acquire(42, "race winner")
+		check(acquired, "a racing session can seed while another is reading the archive")
+		local profile = Schema.migrate(raw)
+		profile.coins = 765
+		profile.story.prologueDone = true
+		check(b.save(42, profile, "race winner", revision, true), "the racing session publishes active progress")
+	end
+	local acquired, raw = a.acquire(42, "race loser")
+	check(acquired, "the other session may acquire after the winner releases")
+	equal(raw.coins, 765, "a stale seed cannot overwrite the racing winner")
+	equal(raw.story.prologueDone, true, "the racing winner's intro progress survives")
+	equal(raw.spiritStonesPurchased, 700, "the racing seed cannot duplicate a purchase ledger")
+	equal(archived.calls, 0, "neither racing session writes to the archive")
+end
+
+do
+	local db = fakeDatabase(nil)
+	local archived = fakeDatabase({ spiritStonesPurchased = 700 })
+	archived.beforeRead = function()
+		error("archive read temporarily failed")
+	end
+	local server = bootPersistence(db, false, archived)
+	local acquired: boolean? = nil
+	server.spawn(function()
+		acquired = server.store.acquire(42, "no archive access")
+	end)
+	server.advance(4)
+	equal(acquired, false, "an unreadable archive fails closed")
+	equal(archived.reads, 3, "archive reads retry a bounded number of times")
+	equal(db.value, nil, "archive failure leaves the active key untouched")
+	archived.beforeRead = nil
+	local retried, raw = server.store.acquire(42, "archive recovered")
+	check(retried, "a later join can carry the restored purchase ledger")
+	equal(raw.spiritStonesPurchased, 700, "recovery does not lose the purchase ledger")
+end
+
+do
+	local active = fakeDatabase(nil)
+	local archived = fakeDatabase({ spiritStonesPurchased = 700 })
+	local server = bootPersistence(active, true, archived)
+	local finished = false
+	archived.beforeRead = function()
+		server.wait(6)
+	end
+	server.spawn(function()
+		local ok, raw, revision = server.store.acquire(42, "archive stalled in Studio")
+		check(ok and raw == nil, "a stalled archive goes to Studio memory on the usual timeout")
+		check(server.store.releaseLock(42, "archive stalled in Studio", revision), "the Studio fallback lock releases")
+		finished = true
+	end)
+	server.advance(5.5)
+	check(finished, "Studio does not wait indefinitely for the archive")
+	server.advance(1)
+	equal(active.value, nil, "a cancelled archival read cannot initialize a real profile")
+	equal(archived.calls, 0, "timing out an archive read cannot modify the archive")
 end
 
 do

@@ -494,6 +494,10 @@ end
 local serverSource = fs.readFile("src/ServerScriptService/Leaderboards/Leaderboards.server.luau")
 check(string.find(serverSource, "GetOrderedDataStore", 1, true) ~= nil, "server must use an OrderedDataStore")
 check(
+	string.find(serverSource, "GetOrderedDataStore(ProgressionStores.current(name))", 1, true) ~= nil,
+	"the live board must use the release namespace for reads and writes"
+)
+check(
 	select(2, string.gsub(serverSource, "OnServerEvent", "")) == 1,
 	"the server must listen to exactly one remote (the board request)"
 )

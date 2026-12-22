@@ -9,8 +9,10 @@ local RunService = game:GetService("RunService")
 
 local PlayerDataMemoryStore = require(script.Parent.PlayerDataMemoryStore)
 local ProfileSchema = require(script.Parent.ProfileSchema)
+local ProgressionStores = require(script.Parent.ProgressionStores)
 
-local STORE_NAME = "MurimPlayerProfiles"
+local ARCHIVED_STORE_NAME = "MurimPlayerProfiles"
+local STORE_NAME = ProgressionStores.current(ARCHIVED_STORE_NAME)
 local MAX_ATTEMPTS = 3
 local RETRY_BASE_DELAY = 1
 local LOCK_TTL = 180
@@ -24,6 +26,7 @@ local ProfileStore = {}
 local IS_STUDIO = RunService:IsStudio()
 
 local cachedStore: DataStore? = nil
+local cachedArchive: DataStore? = nil
 local useMemoryStore = false
 -- Pin existing Studio sessions to the backend that granted their lock.
 local studioSessions: { [string]: boolean } = {}
@@ -65,6 +68,17 @@ end
 
 local function keyFor(userId: number): string
 	return `player_{userId}`
+end
+
+local function readArchive(userId: number): unknown
+	local archive: DataStore =
+		assert(cachedArchive or DataStoreService:GetDataStore(ARCHIVED_STORE_NAME), "archive DataStore unavailable")
+	cachedArchive = archive
+	local archived = archive:GetAsync(keyFor(userId))
+	if archived ~= nil and typeof(archived) ~= "table" then
+		error("archived profile has an invalid format")
+	end
+	return archived
 end
 
 local function withRetry(label: string, callback: () -> boolean): boolean
@@ -168,19 +182,26 @@ function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, u
 		local revision = 0
 		local readOnly = false
 		local acquired = false
-		local ok = withRetry(`acquire {userId}`, function()
+		local needsArchive = false
+		local seed: ProfileSchema.Profile? = nil
+		local function tryAcquire(): boolean
 			if cancelled and backend then
 				return true
 			end
 			update(backend, userId, function(stored: any): any
 				acquired = false
 				readOnly = false
+				needsArchive = false
 				if cancelled and backend then
 					return nil
 				end
 				if isNewer(stored) then
 					raw = withoutLock(stored)
 					readOnly = true
+					return nil
+				end
+				if backend and stored == nil and seed == nil then
+					needsArchive = true
 					return nil
 				end
 				local lock = lockFor(stored)
@@ -196,16 +217,35 @@ function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, u
 				end
 				local previous = if lock and typeof(lock.revision) == "number" then lock.revision else 0
 				revision = previous + 1
-				raw = withoutLock(stored)
-				local result: any = if typeof(stored) == "table"
-					then table.clone(stored)
+				local initial = if stored == nil then seed else stored
+				raw = withoutLock(initial)
+				local result: any = if typeof(initial) == "table"
+					then table.clone(initial)
 					else { version = ProfileSchema.VERSION }
 				result._sessionLock = { id = sessionToken, expiresAt = now + LOCK_TTL, revision = revision }
 				acquired = true
 				return result
 			end)
-			return acquired or readOnly or cancelled
-		end)
+			return acquired or readOnly or needsArchive or cancelled
+		end
+
+		local ok = withRetry(`acquire {userId}`, tryAcquire)
+		if ok and needsArchive and not cancelled then
+			-- The first update stopped without writing. Read the archive outside its callback, then
+			-- seed only if the active key is still empty when UpdateAsync checks it again.
+			local archived: unknown = nil
+			local archiveOk = withRetry(`read archived profile {userId}`, function()
+				if not cancelled then
+					archived = readArchive(userId)
+				end
+				return true
+			end)
+			if not archiveOk or cancelled then
+				return false, nil, 0, false
+			end
+			seed = ProfileSchema.createFreshFromArchive(archived)
+			ok = withRetry(`initialize {userId}`, tryAcquire)
+		end
 		if ok and acquired then
 			return true, raw, revision, false
 		elseif ok and readOnly then

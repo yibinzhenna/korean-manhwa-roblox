@@ -29,10 +29,13 @@ local DuelLog = require(script.Parent.DuelLog)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
 local LeaderboardScores = require(script.Parent.Leaderboards.LeaderboardScores)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
+local ProgressionStores = require(script.Parent.Persistence.ProgressionStores)
 local StudioStores = require(script.Parent.Persistence.StudioStores)
 
 -- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
 local DataStoreService = StudioStores.service()
+local DEFENSE_STORE = ProgressionStores.current(DuelConfig.DEFENSE_STORE)
+local POWER_STORE = ProgressionStores.current(DuelConfig.POWER_STORE)
 
 local SECTION_NAME = "duels"
 local STAGE_ATTRIBUTE = StorylineConfig.STAGE_ATTRIBUTE
@@ -155,8 +158,8 @@ local function publish(player: Player, state: State, defense: DuelConfig.Defense
 	state.publishedAt = now
 	local key = tostring(player.UserId)
 	local ok, err = pcall(function()
-		DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE):SetAsync(key, defense)
-		DataStoreService:GetOrderedDataStore(DuelConfig.POWER_STORE):SetAsync(key, power)
+		DataStoreService:GetDataStore(DEFENSE_STORE):SetAsync(key, defense)
+		DataStoreService:GetOrderedDataStore(POWER_STORE):SetAsync(key, power)
 	end)
 	if not ok then
 		-- Not published: try again on the next roll.
@@ -176,7 +179,7 @@ local function readRivals(
 	local ok, err = pcall(function()
 		local low, high = DuelConfig.band(power)
 		-- Alternate ends of the band so rerolls reach both weaker and stronger rivals.
-		local page = DataStoreService:GetOrderedDataStore(DuelConfig.POWER_STORE)
+		local page = DataStoreService:GetOrderedDataStore(POWER_STORE)
 			:GetSortedAsync(roll % 2 == 0, DuelConfig.CANDIDATE_COUNT, low, high)
 			:GetCurrentPage()
 		local keys: { string } = {}
@@ -185,7 +188,7 @@ local function readRivals(
 				table.insert(keys, item.key)
 			end
 		end
-		local store = DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE)
+		local store = DataStoreService:GetDataStore(DEFENSE_STORE)
 		for _, key in DuelConfig.pickRivals(keys, selfKey, roll // 2, DuelConfig.RIVAL_COUNT) do
 			local defense = DuelConfig.sanitizeDefense((store:GetAsync(key)))
 			if defense then
@@ -447,7 +450,7 @@ local function avenge(player: Player, state: State, line: unknown, at: unknown)
 	end
 	state.busy = true
 	local ok, stored = pcall(function(): unknown
-		return DataStoreService:GetDataStore(DuelConfig.DEFENSE_STORE):GetAsync(key)
+		return DataStoreService:GetDataStore(DEFENSE_STORE):GetAsync(key)
 	end)
 	if states[player] ~= state then
 		return

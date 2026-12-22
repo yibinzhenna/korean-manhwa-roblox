@@ -272,6 +272,7 @@ local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Battle = load(ReplicatedStorage.BattleConfig)
 local Leaderboards = load(ReplicatedStorage.Shared.LeaderboardConfig)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
+local ProgressionStores = load(ServerScriptService.Persistence.ProgressionStores)
 
 local DAY = 86400
 -- Wednesday 2026-12-09 12:00:00 UTC.
@@ -289,7 +290,9 @@ local function storeData(name: string): { [string]: any }
 	stores[name] = stores[name] or {}
 	return stores[name]
 end
+local openedStores: { [string]: boolean } = {}
 local function fakeStore(name: string, ordered: boolean): any
+	openedStores[name] = true
 	local data = storeData(name)
 	local store = {}
 	function store.SetAsync(_, key: string, value: any)
@@ -643,8 +646,12 @@ do
 		-- The one write made for a defender is the challenge log's, and only to its own store.
 		local logSource = fs.readFile("src/ServerScriptService/DuelLog.luau")
 		local _, storesNamed = string.gsub(logSource, "GetDataStore%(", "")
-		local _, logStores = string.gsub(logSource, "GetDataStore%(DuelConfig%.LOG_STORE%)", "")
+		local _, logStores = string.gsub(logSource, "GetDataStore%(LOG_STORE%)", "")
 		equal(storesNamed, logStores, "DuelLog opens a store other than the log's")
+		check(
+			string.find(logSource, "ProgressionStores.current(DuelConfig.LOG_STORE)", 1, true) ~= nil,
+			"DuelLog must use the active release namespace"
+		)
 		check(storesNamed == 2, "DuelLog store calls")
 		check(string.find(logSource, "SetAsync", 1, true) == nil, "DuelLog overwrites a list")
 		for _, banned in { "GrantGems", "StoryEconomyBridge", "PlayerData" } do
@@ -721,8 +728,8 @@ do
 	end
 	local Actions = Remotes.Actions
 	local COOLDOWN = Duel.ATTEMPT_COOLDOWN_SECONDS
-	local powerStore = storeData(Duel.POWER_STORE)
-	local defenseStore = storeData(Duel.DEFENSE_STORE)
+	local powerStore = storeData(ProgressionStores.current(Duel.POWER_STORE))
+	local defenseStore = storeData(ProgressionStores.current(Duel.DEFENSE_STORE))
 
 	-- Locked: no rivals, no store traffic, no fight.
 	local novice = join("novice", Duel.UNLOCK_STAGE - 1, 5, nil)
@@ -923,7 +930,7 @@ do
 		end
 
 		-- 戰書 The defender gets one line in their challenge log; the challenger's own log is untouched.
-		local logStore = storeData(Duel.LOG_STORE)
+		local logStore = storeData(ProgressionStores.current(Duel.LOG_STORE))
 		local defenderKey = if rival.name == "Strong Shu" then "9003" else "9001"
 		local written = logStore[defenderKey]
 		equal(written and #written, 1, "the defender's log after one duel")
@@ -1467,6 +1474,11 @@ do
 		end
 	end
 	equal(logWarnings, 1, "DuelLog warnings for failed store calls")
+end
+
+for _, archived in { Duel.POWER_STORE, Duel.DEFENSE_STORE, Duel.LOG_STORE } do
+	equal(openedStores[archived], nil, `archived duel store {archived} must not be accessed`)
+	equal(openedStores[ProgressionStores.current(archived)], true, `release duel store for {archived} was not used`)
 end
 
 if #failures > 0 then
