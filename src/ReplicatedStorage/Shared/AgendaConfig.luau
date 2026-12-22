@@ -198,7 +198,8 @@ local function rush(state: State): Item
 		return entry
 	end
 	if not BossRushConfig.isUnlocked(snapshot.highestStage) then
-		lock(entry, BossRushConfig.UNLOCK_STAGE)
+		entry.locked = true
+		entry.text = BossRushConfig.UNLOCK_HINT
 		return entry
 	end
 	-- Never an alert: a boss the team cannot beat yet would leave the dot lit all day.

@@ -470,6 +470,10 @@ local function runTowerChallenge(
 		-- Commit campaign progress together before any external grant can yield.
 		if firstClear then
 			towerState.clearedStages[stage.id] = true
+			player:SetAttribute(
+				TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE,
+				TowerCampaignConfig.clearedThrough(towerState)
+			)
 		end
 		local earned = TowerCampaignConfig.starsForVictory(rounds, allAlliesAlive)
 		attemptStars = earned
@@ -632,6 +636,7 @@ local function onPlayerAdded(player: Player)
 		difficultyStars = TowerCampaignConfig.sanitizeDifficultyStars(profile.towerCampaignDifficultyStars, progress),
 	}
 	player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, states[player].highestStage)
+	player:SetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE, TowerCampaignConfig.clearedThrough(progress))
 	sync(player)
 end
 

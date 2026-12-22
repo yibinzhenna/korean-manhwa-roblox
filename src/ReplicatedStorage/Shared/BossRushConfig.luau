@@ -1,13 +1,13 @@
 --!strict
 
--- 群雄戰 Boss Rush: a daily gauntlet of RUNG_COUNT story bosses the player has already beaten, each stronger
--- than it was in the story. The Boss Rush service (server) owns the saved state, the cooldown, the fights and
+-- Boss Rush: a daily gauntlet of RUNG_COUNT legacy story bosses, each stronger than it was in the story.
+-- The Boss Rush service (server) owns the saved state, the cooldown, the fights and
 -- every grant; clients only read these definitions to render the panel.
 --
 -- The day: `getDayId(now)` is the whole number of UTC days since the Unix epoch, from the server's os.time().
 -- There is no reset job: `rollover` is applied lazily, on load and on every request.
 --
--- The bosses: the last WINDOW story stages the player has cleared are cut into RUNG_COUNT equal bands, oldest
+-- The bosses: the last WINDOW story stages at the player's rotation level are cut into RUNG_COUNT equal bands, oldest
 -- first. Rung r fights one stage from band r, picked by the day id, so the three bosses change from day to
 -- day and the last rung is always among the player's newest clears. The squad is the story stage's own
 -- (StorylineConfig.buildEnemyTemplates) with HP and ATK x RUNG_SCALE[r].
@@ -18,6 +18,10 @@
 
 local BattleConfig = require(script.Parent.Parent.BattleConfig)
 local StorylineConfig = require(script.Parent.StorylineConfig)
+local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
+
+local LEGACY_UNLOCK_STAGE = 10
+local MANHWA_UNLOCK_STAGE = assert(TowerCampaignConfig.getStage("world_lookism_6"))
 
 export type Reward = {
 	coins: number,
@@ -48,9 +52,10 @@ export type SaveData = {
 local BossRushConfig = {
 	SECONDS_PER_DAY = 86400,
 	RUNG_COUNT = 3,
-	-- Story stages the player must have cleared before the rush opens.
-	UNLOCK_STAGE = 10,
-	-- How many of the player's newest cleared stages the bosses are drawn from; RUNG_COUNT x BAND.
+	UNLOCK_STAGE = LEGACY_UNLOCK_STAGE,
+	MANHWA_UNLOCK_STAGE = MANHWA_UNLOCK_STAGE.globalOrder,
+	UNLOCK_HINT = `Clear Lookism Act {MANHWA_UNLOCK_STAGE.actNumber} or Murim Chronicles Stage {LEGACY_UNLOCK_STAGE}`,
+	-- How many legacy stages the boss rotation draws from; RUNG_COUNT x BAND.
 	BAND = 3,
 	WINDOW = 9,
 	RUNG_SCALE = { 1.1, 1.25, 1.4 },
@@ -91,6 +96,19 @@ function BossRushConfig.isUnlocked(highest: unknown): boolean
 	return BossRushConfig.readHighest(highest) >= BossRushConfig.UNLOCK_STAGE
 end
 
+function BossRushConfig.rotationHighest(legacyHighest: unknown, manhwaClearedThrough: unknown): number
+	local highest = BossRushConfig.readHighest(legacyHighest)
+	if highest >= LEGACY_UNLOCK_STAGE or not isFiniteNumber(manhwaClearedThrough) then
+		return highest
+	end
+	local cleared = manhwaClearedThrough :: number
+	return if cleared >= BossRushConfig.MANHWA_UNLOCK_STAGE
+			and cleared <= TowerCampaignConfig.TOTAL_ACTS
+			and cleared % 1 == 0
+		then LEGACY_UNLOCK_STAGE
+		else highest
+end
+
 local function readRung(rung: unknown): number
 	if not isFiniteNumber(rung) then
 		return 1
@@ -98,8 +116,7 @@ local function readRung(rung: unknown): number
 	return math.clamp(math.floor(rung :: number), 1, BossRushConfig.RUNG_COUNT)
 end
 
--- The story stage fought on the rung that day by a player whose highest cleared stage is `highest`. Always
--- a stage the player has cleared; a later rung is always a later stage.
+-- The legacy story stage fought on the rung that day for the given rotation level. A later rung is a later stage.
 function BossRushConfig.rungStage(dayId: number, rung: number, highest: number): number
 	local top = math.max(BossRushConfig.UNLOCK_STAGE, BossRushConfig.readHighest(highest))
 	local index = readRung(rung)
