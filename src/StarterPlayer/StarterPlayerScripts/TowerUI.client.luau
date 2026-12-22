@@ -10,6 +10,7 @@ local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -31,12 +32,18 @@ local Actions = TowerRemotes.Actions
 
 local PANEL_NAME = "Tower"
 local HUB_PANEL = "TowerHub"
+local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 
 local CREAM = UITheme.webtoonTextOn("dark")
 local GOLD = UITheme.webtoonTextOn("dark", "accent")
 local DIM = UITheme.webtoonTextOn("dark", "soft")
+local SLATE = Color3.fromRGB(13, 21, 36)
+local SURFACE = Color3.fromRGB(24, 38, 58)
+local BORDER = Color3.fromRGB(74, 111, 146)
+local ICE = Color3.fromRGB(145, 219, 255)
+local GUTTER = 12
 
 local snapshot: Snapshot? = nil
 local noticeToken = 0
@@ -99,10 +106,10 @@ local function button(
 	return control
 end
 
-local function page(name: string, title: string, tag: string, contentHeight: number, headerHeight: number)
+local function page(name: string, title: string, tag: string?, contentHeight: number, headerHeight: number)
 	local shade = PanelRouter.backdrop(screenGui, 0.3)
 	shade.Name = name .. "Shade"
-	shade.BackgroundColor3 = Colors.Page
+	shade.BackgroundColor3 = SLATE
 	shade:SetAttribute("FullBleed", true)
 	PanelRouter.hide(shade)
 
@@ -112,29 +119,32 @@ local function page(name: string, title: string, tag: string, contentHeight: num
 		size = UDim2.new(1, -24, 1, -24),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
-		borderColor = Colors.SystemCyan,
+		borderColor = BORDER,
 		active = true,
 	})
+	root.BackgroundColor3 = SLATE
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = Vector2.new(520, headerHeight + contentHeight)
 	limit.Parent = root
 
-	local tagLabel = label(root, tag, {
+	local tagLabel = label(root, tag or "", {
 		Name = "Tag",
 		Position = UDim2.fromOffset(14, 8),
 		Size = UDim2.new(1, -124, 0, 20),
-		TextColor3 = Colors.SystemCyan,
+		TextColor3 = ICE,
+		Visible = tag ~= nil,
 	})
 	label(root, title, {
 		Name = "Title",
-		Position = UDim2.fromOffset(14, 28),
+		Position = UDim2.fromOffset(14, if tag then 28 else 14),
 		Size = UDim2.new(1, -124, 0, 34),
 		FontFace = Faces.Heading,
 		TextSize = TextSize.ChapterTitle,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	local back =
-		button(root, "Back", "Battle", UDim2.new(1, -96, 0, 12), UDim2.fromOffset(84, Viewport.TOUCH_MIN), "dark")
+		button(root, "Back", "Arena", UDim2.new(1, -96, 0, 12), UDim2.fromOffset(84, Viewport.TOUCH_MIN), "dark")
+	back.BackgroundColor3 = SURFACE
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "Scroll"
@@ -143,61 +153,92 @@ local function page(name: string, title: string, tag: string, contentHeight: num
 	scroll.CanvasSize = UDim2.fromOffset(0, contentHeight)
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.ScrollBarThickness = 5
-	scroll.ScrollBarImageColor3 = Colors.SystemCyan
+	scroll.ScrollBarImageColor3 = ICE
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.Parent = root
 	return shade, root, scroll, back, tagLabel
 end
 
-local function route(
-	parent: Instance,
-	name: string,
-	text: string,
-	y: number,
-	column: number,
-	surface: WebtoonPanel.Surface
-): TextButton
-	return button(parent, name, text, UDim2.new(column * 0.5, 10, 0, y), UDim2.new(0.5, -20, 0, 48), surface)
+local function route(parent: Instance, name: string, text: string, y: number, column: number): TextButton
+	local inset = if column == 0 then GUTTER else Viewport.GAP_MIN / 2
+	local width = UDim2.new(0.5, -GUTTER - Viewport.GAP_MIN / 2, 0, 48)
+	local control = button(parent, name, text, UDim2.new(column * 0.5, inset, 0, y), width, "dark")
+	control.BackgroundColor3 = SURFACE
+	return control
 end
 
-local hubShade, _, hub, hubBack = page("Hub", "The Tower", "CROSSOVER HUB", 532, 68)
-WebtoonPanel.caption(hub, {
-	name = "Arrival",
-	tag = "SYSTEM MESSAGE",
-	text = "Heroes from different worlds have gathered here. Choose your next move.",
-	accentColor = Colors.SystemCyan,
-	position = UDim2.fromOffset(10, 4),
-	size = UDim2.new(1, -20, 0, 90),
+local hubShade, _, hub, hubBack = page("Hub", "Tower Hub", nil, 588, 68)
+local campaign = WebtoonPanel.frame(hub, {
+	name = "Campaign",
+	surface = "dark" :: "dark",
+	borderColor = BORDER,
+	position = UDim2.fromOffset(GUTTER, 4),
+	size = UDim2.new(1, -2 * GUTTER, 0, 136),
 })
-PanelRouter.opener(route(hub, "Storyline", "Storyline", 106, 0, "impact"), "Storyline")
-PanelRouter.opener(route(hub, "SummoningHall", "Summoning Hall", 106, 1, "paper"), "SummoningHall")
-PanelRouter.opener(route(hub, "Heroes", "Heroes", 162, 0, "paper"), "Heroes")
-PanelRouter.opener(route(hub, "WeeklyClimb", "Weekly Climb", 162, 1, "system"), PANEL_NAME)
-
-label(hub, "SIDE MODES", {
-	Name = "SideModes",
-	Position = UDim2.fromOffset(10, 220),
-	Size = UDim2.new(1, -20, 0, 22),
+campaign.BackgroundColor3 = SURFACE
+label(campaign, "Campaign", {
+	Name = "Title",
+	Position = UDim2.fromOffset(GUTTER, 8),
+	Size = UDim2.new(1, -2 * GUTTER, 0, 24),
+	FontFace = Faces.Heading,
+	TextSize = 20,
+	TextColor3 = ICE,
+})
+label(campaign, `Challenge bosses across {TowerCampaignConfig.WORLD_COUNT} worlds.`, {
+	Name = "CampaignDescription",
+	Position = UDim2.fromOffset(GUTTER, 35),
+	Size = UDim2.new(1, -2 * GUTTER, 0, 32),
 	TextColor3 = DIM,
+	TextWrapped = true,
 })
+local story = button(
+	campaign,
+	"Storyline",
+	"Manhwa Worlds",
+	UDim2.fromOffset(GUTTER, 77),
+	UDim2.new(1, -2 * GUTTER, 0, 47),
+	"system"
+)
+story.Activated:Connect(function()
+	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
+	PanelRouter.open("Storyline")
+end)
+
+local function hubHeading(name: string, title: string, y: number)
+	label(hub, title, {
+		Name = name,
+		Position = UDim2.fromOffset(GUTTER, y),
+		Size = UDim2.new(1, -2 * GUTTER, 0, 22),
+		FontFace = Faces.Heading,
+		TextSize = 18,
+		TextColor3 = ICE,
+	})
+end
+
+hubHeading("Challenges", "Challenges", 151)
+PanelRouter.opener(route(hub, "WeeklyClimb", "Weekly Climb", 179, 0), PANEL_NAME)
+PanelRouter.opener(route(hub, "Raid", "Demon Raid", 179, 1), "Raid")
+hubHeading("Roster", "Roster", 239)
+PanelRouter.opener(route(hub, "SummoningHall", "Summoning Hall", 267, 0), "SummoningHall")
+PanelRouter.opener(route(hub, "Heroes", "Heroes", 267, 1), "Heroes")
+hubHeading("SideModes", "More activities", 327)
+
 local function sideRoute(name: string, text: string, index: number): TextButton
-	return route(hub, name, text, 248 + ((index - 1) // 2) * 56, (index - 1) % 2, "dark")
+	return route(hub, name, text, 355 + ((index - 1) // 2) * 56, (index - 1) % 2)
 end
 local rankingsButton = sideRoute("Rankings", "Rankings", 1)
 local rushButton = sideRoute("BossRush", "Boss Rush", 2)
 local duelButton = sideRoute("Duels", "Duels", 3)
 local featButton = sideRoute("Feats", "Feats", 4)
-local raidButton = sideRoute("Raid", "Demon Raid", 5)
-local realmButton = sideRoute("Realm", "Secret Realm", 6)
-local allianceButton = sideRoute("Alliance", "Alliance", 7)
-local trialButton = sideRoute("SectTrials", "Sect Trials", 8)
-local agendaButton = sideRoute("Agenda", "Today", 9)
+local realmButton = sideRoute("Realm", "Secret Realm", 5)
+local allianceButton = sideRoute("Alliance", "Alliance", 6)
+local trialButton = sideRoute("SectTrials", "Sect Trials", 7)
+local agendaButton = sideRoute("Agenda", "Today", 8)
 PanelRouter.opener(rankingsButton, "Rankings")
 PanelRouter.opener(rushButton, "BossRush")
 PanelRouter.opener(duelButton, "Duels")
 PanelRouter.opener(featButton, "Feats")
-PanelRouter.opener(raidButton, "Raid")
 PanelRouter.opener(realmButton, "Realm")
 PanelRouter.opener(allianceButton, "Alliance")
 PanelRouter.opener(trialButton, "SectTrials")
@@ -229,7 +270,7 @@ end
 player:GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE):Connect(renderAgenda)
 renderAgenda()
 
-local shade, climb, board, closeButton, climbTag = page("Climb", "Weekly Climb", "THE TOWER", 474, 104)
+local shade, climb, board, closeButton, climbTag = page("Climb", "Weekly Climb", "WEEKLY TOWER", 474, 104)
 InfoTip.attach(climb, "Tower", UDim2.new(1, -56, 0, 80))
 local subtitle = label(climb, "", {
 	Name = "Notice",
@@ -247,7 +288,7 @@ local function strip(name: string, y: number, height: number, borderColor: Color
 		position = UDim2.fromOffset(10, y),
 		size = UDim2.new(1, -20, 0, height),
 	})
-	panel.BackgroundColor3 = Colors.PanelDarkElevated
+	panel.BackgroundColor3 = SURFACE
 	return panel
 end
 
