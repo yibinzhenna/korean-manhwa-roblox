@@ -286,6 +286,38 @@ local function resolve(key: string): GuiObject?
 	return if found and shown(found) then found else nil
 end
 
+local function positionPortraitGuide(target: GuiObject?)
+	if folded or not Viewport.isPhone() then
+		return
+	end
+	local safe = Viewport.safeSize()
+	if safe.X >= safe.Y then
+		return
+	end
+
+	local top = PHONE_TOP
+	if target and target:IsA("GuiButton") and not target:IsDescendantOf(gui) then
+		local targetMin = target.AbsolutePosition - gui.AbsolutePosition
+		local targetMax = targetMin + target.AbsoluteSize
+		local height = panel.Size.Y.Offset
+		local left = (safe.X - panel.Size.X.Offset) / 2
+		local right = safe.X - left
+		if targetMin.X < right and targetMax.X > left and targetMin.Y < top + height and targetMax.Y > top then
+			local gap = Viewport.GAP_MIN
+			local below = math.ceil(targetMax.Y + gap)
+			local above = math.floor(targetMin.Y - height - gap)
+			if below + height <= safe.Y - gap then
+				top = below
+			elseif above >= gap then
+				top = above
+			end
+		end
+	end
+	if panel.Position.Y.Offset ~= top then
+		panel.Position = UDim2.new(0.5, 0, 0, top)
+	end
+end
+
 local function refreshTarget()
 	local step = currentStep()
 	local found: GuiObject? = nil
@@ -301,6 +333,7 @@ local function refreshTarget()
 		end
 	end
 	focus.setTarget(found, { pointer = pointer })
+	positionPortraitGuide(found)
 end
 
 local function updateStatus(step: Step)
