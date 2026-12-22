@@ -14,6 +14,7 @@
 local MurimFrame = require(script.Parent.MurimFrame)
 local UITheme = require(script.Parent.UITheme)
 local Viewport = require(script.Parent.Viewport)
+local WebtoonPanel = require(script.Parent.WebtoonPanel)
 
 local PhoneSheet = {}
 
@@ -38,6 +39,8 @@ export type Options = {
 	-- The panel's own UIScale: held at 1 while the sheet hosts it.
 	scale: UIScale?,
 	title: string,
+	-- Optional system-blue chrome for roster screens.
+	style: "webtoon"?,
 	onClose: () -> (),
 	-- The object whose Visible the sheet follows (the panel itself unless it sits inside a routed root).
 	visibleFrom: GuiObject?,
@@ -67,6 +70,8 @@ function PhoneSheet.attach(options: Options): Sheet
 	local home = panel.Parent
 	local host = options.host or home
 	local follow = options.visibleFrom or panel
+	local webtoon = options.style == "webtoon"
+	local theme = UITheme.Webtoon
 	local homeAnchor, homePosition = panel.AnchorPoint, panel.Position
 	local hosted = false
 	local frame: Frame? = nil
@@ -116,14 +121,21 @@ function PhoneSheet.attach(options: Options): Sheet
 		sheet.Active = true
 		sheet.ZIndex = z
 		sheet:SetAttribute("PhoneSheet", true)
-		MurimFrame.dress(sheet, { inset = 4 })
+		if webtoon then
+			WebtoonPanel.dress(sheet, { surface = "dark", borderColor = theme.Colors.SystemCyanDeep })
+		else
+			MurimFrame.dress(sheet, { inset = 4 })
+		end
 
-		-- Signboard hung from the top roller: carved crimson lacquer with a sheen and a brass rim.
 		local plaque = Instance.new("Frame")
 		plaque.Name = "Header"
 		plaque.ZIndex = z + 2
 		plaque.Parent = sheet
-		MurimFrame.plaque(plaque)
+		if webtoon then
+			WebtoonPanel.dress(plaque, { surface = "system", borderColor = theme.Colors.SystemCyan })
+		else
+			MurimFrame.plaque(plaque)
+		end
 
 		local caption = Instance.new("TextLabel")
 		caption.Name = "Title"
@@ -135,7 +147,13 @@ function PhoneSheet.attach(options: Options): Sheet
 		caption.TextTruncate = Enum.TextTruncate.AtEnd
 		caption.ZIndex = z + 3
 		caption.Parent = plaque
-		MurimFrame.title(caption, UITheme.TextSize.Heading)
+		if webtoon then
+			caption.FontFace = theme.Faces.Heading
+			caption.TextSize = theme.TextSize.Heading
+			caption.TextColor3 = theme.Colors.TextLight
+		else
+			MurimFrame.title(caption, UITheme.TextSize.Heading)
+		end
 
 		local close = Instance.new("TextButton")
 		close.Name = "SheetClose"
@@ -145,7 +163,16 @@ function PhoneSheet.attach(options: Options): Sheet
 		close.TextSize = UITheme.TextSize.Heading
 		close.ZIndex = z + 3
 		close.Parent = sheet
-		MurimFrame.closeSeal(close)
+		if webtoon then
+			WebtoonPanel.button(close, {
+				surface = "dark",
+				text = UITheme.Glyphs.Close,
+				textSize = theme.TextSize.Button,
+				minTouch = false,
+			})
+		else
+			MurimFrame.closeSeal(close)
+		end
 		close.Activated:Connect(options.onClose)
 
 		local body = Instance.new("ScrollingFrame")
@@ -153,7 +180,7 @@ function PhoneSheet.attach(options: Options): Sheet
 		body.BackgroundTransparency = 1
 		body.BorderSizePixel = 0
 		body.ScrollBarThickness = 6
-		body.ScrollBarImageColor3 = MurimFrame.BRASS_DARK
+		body.ScrollBarImageColor3 = if webtoon then theme.Colors.SystemCyan else MurimFrame.BRASS_DARK
 		body.ScrollingDirection = Enum.ScrollingDirection.Y
 		body.ZIndex = z + 1
 		body.Parent = sheet
