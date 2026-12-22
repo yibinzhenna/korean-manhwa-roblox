@@ -10,6 +10,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -176,9 +177,211 @@ for _, name in fs.readDir("src/StarterPlayer/StarterPlayerScripts") do
 	local source = fs.readFile(`src/StarterPlayer/StarterPlayerScripts/{name}`)
 	check(string.find(source, "returnGift", 1, true) == nil, `{name} computes the return gift`)
 end
-local ui = squash(fs.readFile("src/StarterPlayer/StarterPlayerScripts/WelcomeBackUI.client.luau"))
+local welcomeSource = fs.readFile("src/StarterPlayer/StarterPlayerScripts/WelcomeBackUI.client.luau")
+local ui = squash(welcomeSource)
 check(string.find(ui, "giftGems = math.floor(number(data.giftGems))", 1, true) ~= nil, "UI must read giftGems")
 check(string.find(ui, "if summary.giftGems > 0 then statRow(", 1, true) ~= nil, "UI must show the gift row")
+do
+	local function signal(): any
+		local event: any = {}
+		event.Connect = function(_, listener)
+			event.listener = listener
+		end
+		event.Once = event.Connect
+		return event
+	end
+	local function instance(className: string): any
+		local object: any = {
+			ClassName = className,
+			children = {},
+			attributes = {},
+			Destroying = signal(),
+			Activated = signal(),
+		}
+		local contentSizeChanged = signal()
+		if className == "UIListLayout" then
+			object.Name = className
+			object.AbsoluteContentSize = roblox.Vector2.new(0, 268)
+		end
+		object.GetPropertyChangedSignal = function()
+			return contentSizeChanged
+		end
+		object.AbsoluteContentSizeChanged = contentSizeChanged
+		object.FindFirstChild = function(_, name)
+			for _, child in object.children do
+				if child.Name == name then
+					return child
+				end
+			end
+			return nil
+		end
+		object.GetAttribute = function(_, name)
+			return object.attributes[name]
+		end
+		object.SetAttribute = function(_, name, value)
+			object.attributes[name] = value
+		end
+		object.Destroy = function()
+			if object.Destroying.listener then
+				object.Destroying.listener()
+			end
+			local parent = object.Parent
+			if parent then
+				table.remove(parent.children, assert(table.find(parent.children, object)))
+				rawset(object, "Parent", nil)
+			end
+		end
+		setmetatable(object, {
+			__newindex = function(_, key, value)
+				if key == "Parent" then
+					table.insert(value.children, object)
+				end
+				rawset(object, key, value)
+			end,
+		})
+		return object
+	end
+	local gui = instance("ScreenGui")
+	local safe, phone = roblox.Vector2.new(320, 730), true
+	local viewportChanged: () -> ()
+	local timers: { { seconds: number, callback: () -> () } } = {}
+	local viewport = {
+		safeSize = function()
+			return safe
+		end,
+		isPhone = function()
+			return phone
+		end,
+		onChanged = function(listener)
+			viewportChanged = listener
+		end,
+		TOUCH_MIN = 44,
+	}
+	local constants = assert(welcomeSource:match("(local PANEL_WIDTH =.-)local screenGui"))
+	local layoutAndSanitizer =
+		assert(welcomeSource:match("(local function panelMetrics%b().-)local function getScreenGui"))
+	local view = assert(welcomeSource:match("(local function statRow%b().-)local folder"))
+	local read, show = luau.load(
+		constants
+			.. "local showToken, refreshLayout = 0, nil\n"
+			.. layoutAndSanitizer
+			.. view
+			.. "\nreturn readSummary, show",
+		{
+			debugName = "Welcome Back card",
+			environment = {
+				UDim = roblox.UDim,
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				Color3 = roblox.Color3,
+				Enum = roblox.Enum,
+				TweenInfo = { new = function() end },
+				Instance = { new = instance },
+				Viewport = viewport,
+				getScreenGui = function()
+					return gui
+				end,
+				OfflineGainsConfig = Config,
+				UITheme = {
+					Faces = {},
+					Sizes = { BodyText = 16, SmallText = 15 },
+					TextSize = { Caption = 15 },
+					Webtoon = { TextSize = { Heading = 22 } },
+				},
+				Colors = {},
+				Faces = {},
+				WebtoonPanel = { dress = function() end, button = function() end },
+				TweenService = {
+					Create = function(_, target, _, props)
+						local completed = signal()
+						return {
+							Completed = completed,
+							Play = function()
+								for key, value in props do
+									target[key] = value
+								end
+								if completed.listener then
+									completed.listener()
+								end
+							end,
+						}
+					end,
+				},
+				task = {
+					delay = function(seconds, callback)
+						table.insert(timers, { seconds = seconds, callback = callback })
+					end,
+				},
+			},
+		}
+	)()
+	check(read({ title = "Invalid" }) == nil, "malformed welcome events still do not display")
+	local summary = assert(read({
+		title = "Welcome back!",
+		text = "Here are your offline gains while you were away.",
+		elapsedSeconds = DAY * 6,
+		qiGained = 9720,
+		capped = true,
+		efficiency = 0.5,
+		giftGems = 120,
+		giftDays = 6,
+	}))
+	check((320 - 420) / 2 + 22 == -28, "the former card clipped its first 28px of body on a 320px phone")
+	show(summary)
+	local card = assert(gui:FindFirstChild("WelcomeBackPanel"))
+	local body = assert(card:FindFirstChild("Body"))
+	local button = assert(card:FindFirstChild("Continue"))
+	local gift = assert(body:FindFirstChild("Return gift (6 days)"))
+	equal(gift.children[2].Text, "+120 Gems", "the welcome card preserves the server gift")
+	equal(body:FindFirstChild("Qi earned").children[2].Text, "+9,720", "the welcome card preserves server Qi")
+	equal(body:FindFirstChild("Text").Text, summary.text, "the complete server summary remains")
+	equal(body.ClassName, "ScrollingFrame", "the reward details can scroll")
+	local layout = assert(body:FindFirstChild("UIListLayout"))
+	layout.AbsoluteContentSize = roblox.Vector2.new(0, 340)
+	layout.AbsoluteContentSizeChanged.listener()
+	equal(body.CanvasSize.Y.Offset, 340, "wrapped content updates the scrollable height")
+	for _, dimensions in
+		{
+			{ 320, 730, true },
+			{ 366, 785, true },
+			{ 390, 764, true },
+			{ 812, 280, true },
+			{ 1024, 600, false },
+		}
+	do
+		safe = roblox.Vector2.new(dimensions[1], dimensions[2])
+		phone = dimensions[3] == true
+		viewportChanged()
+		check(card.Size.X.Offset + 24 <= safe.X, "the popup fits the safe width")
+		check(card.Position.Y.Offset + card.Size.Y.Offset + 12 <= safe.Y, "the popup fits the safe height")
+		local height = card.Size.Y.Offset
+		check(
+			body.Position.Y.Offset + height + body.Size.Y.Offset < height + button.Position.Y.Offset,
+			"Continue is below the scroll area"
+		)
+		check(height + button.Position.Y.Offset + button.Size.Y.Offset < height, "Continue remains inside the popup")
+		check(not phone or button.Size.Y.Offset >= 44, "Continue has a full phone tap area")
+		if safe.Y == 280 then
+			check(body.CanvasSize.Y.Offset > height + body.Size.Y.Offset, "short landscape scrolls the whole summary")
+		end
+	end
+	equal(timers[1].seconds, 20, "auto-dismiss timing remains")
+	local regular = table.clone(summary)
+	regular.giftGems, regular.giftDays = 0, 0
+	show(regular)
+	local replacement = assert(gui:FindFirstChild("WelcomeBackPanel"))
+	check(card.Parent == nil and replacement ~= card, "a new server summary replaces the current card")
+	local replacementBody = assert(replacement:FindFirstChild("Body"))
+	equal(#replacementBody.children, #body.children - 1, "a summary without a gift omits the gift row")
+	timers[1].callback()
+	check(replacement.Parent == gui, "the old timer cannot close the replacement")
+	replacement:FindFirstChild("Continue").Activated.listener()
+	check(replacement.Parent == nil, "Continue dismisses the current card")
+	show(summary)
+	timers[3].callback()
+	check(gui:FindFirstChild("WelcomeBackPanel") == nil, "auto-dismiss closes the current card")
+end
+
 local info = fs.readFile("src/ReplicatedStorage/Shared/InfoContent.luau")
 check(string.find(info, "OfflineGainsConfig.RETURN_GEMS_PER_DAY", 1, true) ~= nil, "help text must use the config")
 

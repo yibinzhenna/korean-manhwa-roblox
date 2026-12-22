@@ -1,6 +1,6 @@
 --!strict
 
--- Calm parchment "welcome back" panel for the server's offline (seclusion) cultivation summary.
+-- Welcome Back card for the server's offline gain summary.
 -- Display only: Qi was already applied server-side, and nothing is sent back to the server.
 
 local Players = game:GetService("Players")
@@ -10,36 +10,33 @@ local TweenService = game:GetService("TweenService")
 local OfflineGainsConfig = require(ReplicatedStorage.Shared.OfflineGainsConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Summary = OfflineGainsConfig.Summary
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
-local Colors = UITheme.Colors
-local PANEL_SIZE = UDim2.fromOffset(420, 236)
-local GIFT_EXTRA_HEIGHT = 46
-local SHOWN_POSITION = UDim2.new(0.5, 0, 0, 96)
-local HIDDEN_POSITION = UDim2.new(0.5, 0, 0, 84)
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local PANEL_WIDTH = 420
+local PANEL_PADDING = 14
+local SCREEN_GAP = 12
 local FADE = TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local AUTO_DISMISS_SECONDS = 20
 
 local screenGui: ScreenGui? = nil
 local showToken = 0
+local refreshLayout: (() -> ())? = nil
 
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stroke(parent: GuiObject, color: Color3, transparency: number)
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Thickness = 1
-	s.Transparency = transparency
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
+local function panelMetrics(safe: Vector2, contentHeight: number, phone: boolean): (number, number, number, number)
+	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
+	local chrome = buttonHeight + PANEL_PADDING * 3
+	local preferredTop = if phone then 60 else 96
+	local top = math.min(preferredTop, math.max(SCREEN_GAP, safe.Y - chrome - 64 - SCREEN_GAP))
+	local width = math.clamp(safe.X - SCREEN_GAP * 2, 1, PANEL_WIDTH)
+	local height = math.min(math.max(contentHeight, 64) + chrome, math.max(1, safe.Y - top - SCREEN_GAP))
+	return width, height, top, buttonHeight
 end
 
 local function label(parent: Instance, props: { [string]: any }): TextLabel
@@ -47,8 +44,8 @@ local function label(parent: Instance, props: { [string]: any }): TextLabel
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextWrapped = true
-	l.FontFace = UITheme.Faces.Serif
-	l.TextColor3 = Colors.Lacquer
+	l.FontFace = UITheme.Faces.Body
+	l.TextColor3 = Colors.Ink
 	l.TextSize = UITheme.Sizes.BodyText
 	for key, value in props do
 		(l :: any)[key] = value
@@ -103,15 +100,15 @@ local function statRow(parent: Instance, order: number, caption: string, value: 
 	local row = Instance.new("Frame")
 	row.Name = caption
 	row.BackgroundTransparency = 1
-	row.Size = UDim2.new(1, 0, 0, 22)
+	row.Size = UDim2.new(1, -8, 0, 36)
 	row.LayoutOrder = order
 	row.Parent = parent
 
 	label(row, {
 		Text = caption,
 		Size = UDim2.new(0.55, 0, 1, 0),
-		TextColor3 = Colors.ParchmentDim:Lerp(Colors.Lacquer, 0.45),
-		TextSize = UITheme.Sizes.SmallText + 1,
+		TextColor3 = Colors.InkMuted,
+		TextSize = UITheme.TextSize.Caption,
 	})
 	label(row, {
 		Text = value,
@@ -119,7 +116,7 @@ local function statRow(parent: Instance, order: number, caption: string, value: 
 		Size = UDim2.new(0.45, 0, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = valueColor,
-		FontFace = UITheme.Faces.Title,
+		FontFace = Faces.Action,
 		TextSize = UITheme.Sizes.BodyText,
 	})
 end
@@ -129,7 +126,7 @@ local function hide(panel: CanvasGroup)
 		return
 	end
 	panel:SetAttribute("Closing", true)
-	local fade = TweenService:Create(panel, FADE, { GroupTransparency = 1, Position = HIDDEN_POSITION })
+	local fade = TweenService:Create(panel, FADE, { GroupTransparency = 1 })
 	fade.Completed:Connect(function()
 		panel:Destroy()
 	end)
@@ -148,81 +145,57 @@ local function show(summary: Summary)
 	local panel = Instance.new("CanvasGroup")
 	panel.Name = "WelcomeBackPanel"
 	panel.AnchorPoint = Vector2.new(0.5, 0)
-	-- Phone: a touch-sized Continue button, and the plaque starts higher so it clears the bottom bar.
-	local phone = Viewport.isPhone()
-	local lift = if phone then UDim2.fromOffset(0, -36) else UDim2.new()
-	panel.Size = if phone then PANEL_SIZE + UDim2.fromOffset(0, 12) else PANEL_SIZE
-	if summary.giftGems > 0 then
-		-- One more row, and a third line of text.
-		panel.Size += UDim2.fromOffset(0, GIFT_EXTRA_HEIGHT)
-	end
-	panel.Position = HIDDEN_POSITION + lift
-	panel.BackgroundColor3 = Colors.Parchment
 	panel.GroupTransparency = 1
-	panel.Parent = gui
-	corner(panel, UITheme.Sizes.CornerRadius)
-	stroke(panel, Colors.GoldMuted, 0.2)
+	WebtoonPanel.dress(panel, { surface = "paper", borderColor = Colors.SystemCyanDeep })
+	panel.BackgroundColor3 = Color3.fromRGB(228, 243, 255)
 
 	local accent = Instance.new("Frame")
-	accent.Name = "JadeRule"
+	accent.Name = "Accent"
 	accent.BorderSizePixel = 0
-	accent.BackgroundColor3 = Colors.JadeDark
+	accent.BackgroundColor3 = Colors.SystemCyan
 	accent.Size = UDim2.new(1, 0, 0, 4)
 	accent.Parent = panel
 
-	local seal = Instance.new("TextLabel")
-	seal.Name = "Seal"
-	seal.AnchorPoint = Vector2.new(1, 0)
-	seal.Position = UDim2.new(1, -18, 0, 20)
-	seal.Size = UDim2.fromOffset(72, 40)
-	seal.BackgroundColor3 = Colors.Cinnabar
-	seal.BackgroundTransparency = 0.1
-	seal.Text = "閉關"
-	seal.TextColor3 = Colors.Parchment
-	UITheme.applyHanzi(seal, 28)
-	seal.Parent = panel
-	corner(seal, 4)
-
-	local body = Instance.new("Frame")
+	local body = Instance.new("ScrollingFrame")
 	body.Name = "Body"
 	body.BackgroundTransparency = 1
-	body.Position = UDim2.fromOffset(22, 20)
-	body.Size = UDim2.new(1, -44, 1, -36)
+	body.BorderSizePixel = 0
+	body.Position = UDim2.fromOffset(PANEL_PADDING, PANEL_PADDING)
+	body.ScrollingDirection = Enum.ScrollingDirection.Y
+	body.ScrollBarThickness = 5
+	body.ScrollBarImageColor3 = Colors.SystemCyanDeep
+	body.Active = true
 	body.Parent = panel
 
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, 8)
 	layout.Parent = body
 
 	label(body, {
 		Name = "Title",
 		Text = summary.title,
-		Size = UDim2.new(1, -48, 0, 28),
-		TextSize = UITheme.Sizes.TitleText,
-		FontFace = UITheme.Faces.Serif,
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextSize = UITheme.Webtoon.TextSize.Heading,
+		FontFace = Faces.Heading,
 		LayoutOrder = 1,
 	})
 	label(body, {
 		Name = "Text",
 		Text = summary.text,
-		Size = UDim2.new(1, -48, 0, if summary.giftGems > 0 then 58 else 40),
-		TextColor3 = Colors.Lacquer:Lerp(Colors.ParchmentDim, 0.25),
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextColor3 = Colors.InkMuted,
 		TextSize = UITheme.Sizes.SmallText + 1,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		LayoutOrder = 2,
 	})
 
 	local away = OfflineGainsConfig.formatDuration(summary.elapsedSeconds)
-	statRow(body, 3, "Time in seclusion", if summary.capped then `{away} (limit)` else away, Colors.Lacquer)
-	statRow(body, 4, "Qi gathered", `+{OfflineGainsConfig.formatNumber(summary.qiGained)}`, Colors.JadeDark)
-	statRow(
-		body,
-		5,
-		"Seclusion efficiency",
-		`{math.floor(summary.efficiency * 100 + 0.5)}%`,
-		Colors.GoldMuted:Lerp(Colors.Lacquer, 0.3)
-	)
+	statRow(body, 3, "Time away", if summary.capped then `{away} (limit)` else away, Colors.Ink)
+	statRow(body, 4, "Qi earned", `+{OfflineGainsConfig.formatNumber(summary.qiGained)}`, Colors.SystemCyanDeep)
+	statRow(body, 5, "Offline efficiency", `{math.floor(summary.efficiency * 100 + 0.5)}%`, Colors.Ink)
 
 	if summary.giftGems > 0 then
 		statRow(
@@ -230,34 +203,40 @@ local function show(summary: Summary)
 			6,
 			`Return gift ({summary.giftDays} days)`,
 			`+{OfflineGainsConfig.formatNumber(summary.giftGems)} Gems`,
-			Colors.Cinnabar
+			Colors.SystemCyanDeep
 		)
 	end
 
 	local button = Instance.new("TextButton")
 	button.Name = "Continue"
-	button.LayoutOrder = 7
-	button.Size = UDim2.new(1, 0, 0, if phone then Viewport.TOUCH_MIN else 32)
-	button.AutoButtonColor = false
-	button.BackgroundColor3 = Colors.JadeDark
-	button.Text = "Continue cultivating"
-	button.TextColor3 = Colors.Parchment
-	button.FontFace = UITheme.Faces.Serif
-	button.TextSize = UITheme.Sizes.BodyText
-	button.Parent = body
-	corner(button, 6)
-
-	button.MouseEnter:Connect(function()
-		TweenService:Create(button, FADE, { BackgroundColor3 = Colors.Jade:Lerp(Colors.JadeDark, 0.5) }):Play()
-	end)
-	button.MouseLeave:Connect(function()
-		TweenService:Create(button, FADE, { BackgroundColor3 = Colors.JadeDark }):Play()
-	end)
+	button.Text = "Continue"
+	button.Selectable = true
+	button.Parent = panel
+	WebtoonPanel.button(button, { surface = "system", minTouch = false })
 	button.Activated:Connect(function()
 		hide(panel)
 	end)
 
-	TweenService:Create(panel, FADE, { GroupTransparency = 0, Position = SHOWN_POSITION + lift }):Play()
+	local function relayout()
+		local contentHeight = math.ceil(layout.AbsoluteContentSize.Y)
+		local width, height, top, buttonHeight = panelMetrics(Viewport.safeSize(), contentHeight, Viewport.isPhone())
+		panel.Position = UDim2.new(0.5, 0, 0, top)
+		panel.Size = UDim2.fromOffset(width, height)
+		body.Size = UDim2.new(1, -PANEL_PADDING * 2, 1, -buttonHeight - PANEL_PADDING * 3)
+		body.CanvasSize = UDim2.fromOffset(0, contentHeight)
+		button.Size = UDim2.new(1, -PANEL_PADDING * 2, 0, buttonHeight)
+		button.Position = UDim2.new(0, PANEL_PADDING, 1, -buttonHeight - PANEL_PADDING)
+	end
+	refreshLayout = relayout
+	panel.Destroying:Once(function()
+		if refreshLayout == relayout then
+			refreshLayout = nil
+		end
+	end)
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(relayout)
+	panel.Parent = gui
+	relayout()
+	TweenService:Create(panel, FADE, { GroupTransparency = 0 }):Play()
 
 	task.delay(AUTO_DISMISS_SECONDS, function()
 		if token == showToken and panel.Parent then
@@ -265,6 +244,13 @@ local function show(summary: Summary)
 		end
 	end)
 end
+
+Viewport.onChanged(function()
+	local reflow = refreshLayout
+	if reflow then
+		reflow()
+	end
+end)
 
 local folder = ReplicatedStorage:WaitForChild(OfflineGainsConfig.REMOTES_FOLDER_NAME)
 local remote = folder:WaitForChild(OfflineGainsConfig.SUMMARY_REMOTE_NAME) :: RemoteEvent
