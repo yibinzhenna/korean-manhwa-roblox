@@ -56,6 +56,17 @@ local signatureGeneration = 0
 local activeCount = 0
 local lastTechniqueTag = -math.huge
 
+type ImpactCut = { ink: Frame, edge: Frame, gradient: UIGradient }
+type ImpactSlot = {
+	holder: CanvasGroup,
+	cuts: { ImpactCut },
+	point: Frame?,
+	animation: Tween?,
+	token: number,
+}
+local impactSlots: { [Instance]: ImpactSlot } = {}
+local freeImpacts: { ImpactSlot } = {}
+
 local function seconds(base: number): number
 	return CombatVFXConfig.duration(base, speed)
 end
@@ -109,12 +120,25 @@ local function release(instance: Instance)
 	if active[instance] then
 		active[instance] = nil
 		activeCount -= 1
-		instance:Destroy()
+		local impact = impactSlots[instance]
+		if impact then
+			impact.token += 1
+			local animation = impact.animation
+			if animation then
+				animation:Cancel()
+				animation:Destroy()
+				impact.animation = nil
+			end
+			instance.Parent = nil
+			table.insert(freeImpacts, impact)
+		else
+			instance:Destroy()
+		end
 	end
 end
 
--- Parents a transient effect to the layer and destroys it after `lifetime` seconds.
-local function track(instance: GuiObject, lifetime: number)
+-- Parents a transient effect to the layer until its lifetime expires.
+local function track(instance: GuiObject, lifetime: number, impact: ImpactSlot?)
 	local parent = layer
 	if not parent then
 		instance:Destroy()
@@ -123,7 +147,16 @@ local function track(instance: GuiObject, lifetime: number)
 	instance.Parent = parent
 	active[instance] = true
 	activeCount += 1
-	task.delay(lifetime, release, instance)
+	if impact then
+		local token = impact.token
+		task.delay(lifetime, function()
+			if impact.token == token then
+				release(instance)
+			end
+		end)
+	else
+		task.delay(lifetime, release, instance)
+	end
 end
 
 local function hasRoom(): boolean
@@ -151,51 +184,92 @@ end
 
 -- Impact cuts --------------------------------------------------------------------------------------
 
-local function impactCuts(style: Style, center: UDim2, facing: number, crit: boolean)
-	local still = reducedMotion()
-	local duration = seconds(T.SLASH_SECONDS)
+local function acquireImpact(): ImpactSlot
+	local reusable = table.remove(freeImpacts)
+	if reusable then
+		return reusable
+	end
 	local holder: CanvasGroup = make("CanvasGroup", {
 		Name = "ImpactCuts",
 		Size = UDim2.fromOffset(210, 160),
-		Position = center,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 	})
+	local slot: ImpactSlot = { holder = holder, cuts = {}, token = 0 }
+	impactSlots[holder] = slot
+	return slot
+end
+
+local function buildImpactPoint(holder: CanvasGroup): Frame
+	local point = blank(UDim2.fromOffset(12, 12), UDim2.fromScale(0.5, 0.5), 6)
+	point.Rotation = 45
+	point.BackgroundTransparency = 0.05
+	point.Parent = holder
+	return point
+end
+
+local function impactCuts(style: Style, center: UDim2, facing: number, crit: boolean)
+	if not layer then
+		return
+	end
+	local still = reducedMotion()
+	local duration = seconds(T.SLASH_SECONDS)
+	local slot = acquireImpact()
+	local holder = slot.holder
+	holder.Position = center
+	holder.GroupTransparency = 0
 	local accent = if crit then CombatVFXConfig.Callouts.crit.color else style.arc
-	for index, cut in CombatVFXConfig.impactCuts(style.shape, still) do
+	local cuts = CombatVFXConfig.impactCuts(style.shape, still)
+	for index, cut in cuts do
+		local parts = slot.cuts[index]
+		if not parts then
+			local ink = blank(UDim2.new(), UDim2.new(), 4)
+			ink.BackgroundColor3 = P.Ink
+			ink.BackgroundTransparency = 0.06
+			ink.Parent = holder
+			local edge = blank(UDim2.new(), UDim2.new(), 5)
+			edge.BackgroundColor3 = P.Paper
+			edge.BackgroundTransparency = 0
+			local gradient: UIGradient = make("UIGradient", {}, edge)
+			edge.Parent = holder
+			parts = { ink = ink, edge = edge, gradient = gradient }
+			slot.cuts[index] = parts
+		end
 		local length = style.size * cut.length * (if crit then 1.18 else 1)
 		local width = math.max(2, style.thickness + (if crit then 2 else 0) - index + 1)
 		local offset = UDim2.new(0.5, 0, 0.5, cut.offset)
 		local rotation = cut.angle * facing
-		local ink = blank(UDim2.fromOffset(length + 8, width + 4), offset, 4)
-		ink.Rotation = rotation
-		ink.BackgroundColor3 = P.Ink
-		ink.BackgroundTransparency = 0.06
-		ink.Parent = holder
-		local edge = blank(UDim2.fromOffset(length, width), offset, 5)
-		edge.Rotation = rotation
-		edge.BackgroundColor3 = P.Paper
-		edge.BackgroundTransparency = 0
-		make("UIGradient", {
-			Color = ColorSequence.new(accent, style.edge),
-			Rotation = if facing > 0 then 0 else 180,
-		}, edge)
-		edge.Parent = holder
+		parts.ink.Size = UDim2.fromOffset(length + 8, width + 4)
+		parts.ink.Position = offset
+		parts.ink.Rotation = rotation
+		parts.ink.Visible = true
+		parts.edge.Size = UDim2.fromOffset(length, width)
+		parts.edge.Position = offset
+		parts.edge.Rotation = rotation
+		parts.edge.Visible = true
+		parts.gradient.Color = ColorSequence.new(accent, style.edge)
+		parts.gradient.Rotation = if facing > 0 then 0 else 180
+	end
+	for index = #cuts + 1, #slot.cuts do
+		local parts = slot.cuts[index]
+		parts.ink.Visible = false
+		parts.edge.Visible = false
 	end
 	if not still then
-		local point = blank(UDim2.fromOffset(12, 12), UDim2.fromScale(0.5, 0.5), 6)
-		point.Rotation = 45
+		local point = slot.point or buildImpactPoint(holder)
+		slot.point = point
 		point.BackgroundColor3 = if crit then P.Signal else style.flash
-		point.BackgroundTransparency = 0.05
-		point.Parent = holder
+		point.Visible = true
+	elseif slot.point then
+		slot.point.Visible = false
 	end
-	track(holder, duration + 0.05)
+	track(holder, duration + 0.05, slot)
 	local goal: { [string]: any } = { GroupTransparency = 1 }
 	if not still then
 		goal.Position = center + UDim2.fromOffset(20 * facing, 0)
 	end
-	tween(holder, duration, goal, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	slot.animation = tween(holder, duration, goal, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 end
 
 local function techniqueTag(style: Style, from: UDim2)
@@ -305,6 +379,12 @@ end
 -- `shakeRoot` is the frame nudged by CombatVFX.shake (the arena root); it must rest at a fixed Position.
 function CombatVFX.mount(field: Frame, figHeight: number, shakeRoot: GuiObject?)
 	if layer then
+		CombatVFX.clear()
+		for _, impact in freeImpacts do
+			impact.holder:Destroy()
+		end
+		table.clear(impactSlots)
+		table.clear(freeImpacts)
 		layer:Destroy()
 	end
 	figureHeight = figHeight
