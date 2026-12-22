@@ -16,6 +16,87 @@ assert(SPARKLES <= ArenaScenery.PARTICLE_CAP, "scenery particle budget exceeded"
 local P = CombatVFXConfig.Palette
 local rgb = Color3.fromRGB
 
+export type Theme = {
+	kind: string,
+	sky: ColorSequence,
+	floor: ColorSequence,
+	accent: Color3,
+}
+
+local DEFAULT_THEME: Theme = {
+	kind = "default",
+	sky = ColorSequence.new(rgb(19, 24, 46), rgb(83, 122, 159)),
+	floor = ColorSequence.new(rgb(87, 114, 146), rgb(39, 53, 76)),
+	accent = P.Cyan,
+}
+
+local WORLD_IDS = {
+	"world_boxer",
+	"world_lookism",
+	"world_unordinary",
+	"world_eleceed",
+	"world_tbate",
+	"world_orv",
+	"world_sololeveling",
+}
+
+local WORLD_THEMES: { [string]: Theme } = {
+	world_boxer = {
+		kind = "ring",
+		sky = ColorSequence.new(rgb(12, 10, 15), rgb(45, 30, 23)),
+		floor = ColorSequence.new(rgb(115, 96, 76), rgb(47, 44, 48)),
+		accent = rgb(255, 208, 133),
+	},
+	world_lookism = {
+		kind = "street",
+		sky = ColorSequence.new(rgb(7, 10, 32), rgb(34, 24, 66)),
+		floor = ColorSequence.new(rgb(32, 44, 62), rgb(12, 18, 31)),
+		accent = rgb(245, 66, 190),
+	},
+	world_unordinary = {
+		kind = "campus",
+		sky = ColorSequence.new(rgb(69, 55, 104), rgb(176, 115, 124)),
+		floor = ColorSequence.new(rgb(80, 80, 101), rgb(40, 45, 62)),
+		accent = rgb(244, 194, 102),
+	},
+	world_eleceed = {
+		kind = "electric",
+		sky = ColorSequence.new(rgb(16, 80, 168), rgb(49, 160, 218)),
+		floor = ColorSequence.new(rgb(35, 86, 126), rgb(16, 37, 68)),
+		accent = rgb(147, 239, 255),
+	},
+	world_tbate = {
+		kind = "mana",
+		sky = ColorSequence.new(rgb(43, 29, 86), rgb(26, 113, 119)),
+		floor = ColorSequence.new(rgb(45, 86, 92), rgb(34, 29, 64)),
+		accent = rgb(133, 245, 217),
+	},
+	world_orv = {
+		kind = "stars",
+		sky = ColorSequence.new(rgb(3, 5, 15), rgb(18, 25, 44)),
+		floor = ColorSequence.new(rgb(58, 62, 72), rgb(19, 23, 35)),
+		accent = rgb(189, 210, 255),
+	},
+	world_sololeveling = {
+		kind = "shadow",
+		sky = ColorSequence.new(rgb(3, 2, 12), rgb(27, 18, 61)),
+		floor = ColorSequence.new(rgb(38, 36, 72), rgb(10, 12, 25)),
+		accent = rgb(135, 92, 244),
+	},
+}
+
+function ArenaScenery.worldIdForBattle(mode: string, storyline: boolean?, stage: number, stageName: string): string?
+	if mode ~= "story" or storyline ~= true or stage < 1 or stage > 42 or stage % 1 ~= 0 then
+		return nil
+	end
+	local code = string.match(stageName, "^W([1-7]) Act ")
+	local order = math.ceil(stage / 6)
+	if code == nil or tonumber(code) ~= order then
+		return nil
+	end
+	return WORLD_IDS[order]
+end
+
 local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?, z: number?): Frame
 	local f = Instance.new("Frame")
 	f.Size = size
@@ -55,7 +136,7 @@ local function buildSkyline(hall: Frame)
 	local sky = frame(hall, UDim2.fromScale(1, 1), UDim2.new(), P.Paper)
 	sky.Name = "BreachSky"
 	sky.ClipsDescendants = true
-	gradient(sky, 90, ColorSequence.new(rgb(19, 24, 46), rgb(83, 122, 159)))
+	gradient(sky, 90, DEFAULT_THEME.sky)
 
 	local gate = frame(sky, UDim2.fromScale(0.28, 0.85), UDim2.fromScale(0.36, 0.08), rgb(24, 38, 65), 2)
 	gate.Name = "BreachGate"
@@ -86,7 +167,7 @@ local function buildFloor(root: Instance, wallHeight: number)
 	local floor = frame(root, UDim2.fromScale(1, 1 - wallHeight), UDim2.fromScale(0, wallHeight), P.Paper)
 	floor.Name = "Floor"
 	floor.ClipsDescendants = true
-	gradient(floor, 90, ColorSequence.new(rgb(87, 114, 146), rgb(39, 53, 76)))
+	gradient(floor, 90, DEFAULT_THEME.floor)
 	for row = 1, 5 do
 		local y = (row / 5) ^ 1.7 * 0.94
 		local join = frame(floor, UDim2.new(1, 0, 0, 2), UDim2.fromScale(0, y), P.Ink, 2)
@@ -100,7 +181,112 @@ local function buildFloor(root: Instance, wallHeight: number)
 	end
 end
 
+-- All props are static and stay below the field (5) and banners (7).
+local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
+	local function prop(
+		parent: Frame,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		color: Color3,
+		alpha: number,
+		rotation: number?
+	): Frame
+		local part = frame(parent, UDim2.fromScale(w, h), UDim2.fromScale(x, y), color, 2)
+		part.BackgroundTransparency = alpha
+		part.Rotation = rotation or 0
+		return part
+	end
+	local dark = rgb(10, 14, 28)
+	local accent = theme.accent
+	if theme.kind == "ring" then
+		for _, x in { 0.05, 0.78 } do
+			local light = prop(sky, x, -0.1, 0.17, 1.1, accent, 0.65, if x < 0.5 then -18 else 18)
+			gradient(light, 90, ColorSequence.new(accent, P.Paper), NumberSequence.new(0.3, 1))
+		end
+		for index = 1, 10 do
+			prop(sky, (index - 1) / 10, 0.79, 0.085, 0.21, dark, 0.1)
+		end
+		for index = 1, 3 do
+			prop(floor, 0, index * 0.045, 1, 0.009, rgb(222, 66, 66), 0.22)
+			prop(floor, 0, 0.84 + index * 0.045, 1, 0.009, rgb(64, 136, 242), 0.22)
+		end
+	elseif theme.kind == "street" then
+		for index = 1, 6 do
+			local x = (index - 1) * 0.18
+			prop(sky, x, 0.52 + (index % 2) * 0.12, 0.16, 0.48, dark, 0.08)
+			local neon = if index % 2 == 0 then P.Cyan else accent
+			prop(sky, x + 0.025, 0.58 + (index % 2) * 0.12, 0.08, 0.035, neon, 0.22)
+			prop(floor, x + 0.025, 0.04, 0.06, 0.18, neon, 0.9)
+		end
+	elseif theme.kind == "campus" then
+		prop(sky, 0.2, 0.43, 0.6, 0.57, dark, 0.14)
+		prop(sky, 0.16, 0.4, 0.68, 0.04, dark, 0.1)
+		for index = 1, 7 do
+			prop(sky, 0.23 + (index - 1) * 0.08, 0.53, 0.035, 0.12, accent, 0.65)
+		end
+		for _, x in { 0.07, 0.88 } do
+			local aura = prop(sky, x, 0.14, 0.05, 0.86, accent, 0.6)
+			gradient(aura, 90, nil, NumberSequence.new(1, 0.2))
+		end
+	elseif theme.kind == "electric" then
+		for index = 1, 8 do
+			prop(sky, (index - 1) * 0.14, 0.12 + (index % 3) * 0.17, 0.2, 0.006, accent, 0.65, -24)
+		end
+		for _, x in { 0.08, 0.88 } do
+			for index = 1, 4 do
+				prop(
+					sky,
+					x + (index % 2) * 0.025,
+					index * 0.18,
+					0.012,
+					0.22,
+					accent,
+					0.35,
+					if index % 2 == 0 then 28 else -28
+				)
+			end
+		end
+	elseif theme.kind == "mana" then
+		for index, x in { 0.08, 0.2, 0.77, 0.89 } do
+			prop(sky, x, 0.22 + (index % 2) * 0.15, 0.035, 0.28, accent, 0.4, 10)
+			local orb = prop(sky, x - 0.015, 0.14 + (index % 2) * 0.15, 0.065, 0.06, accent, 0.68, 45)
+			gradient(orb, 90, nil, NumberSequence.new(0.4, 1))
+		end
+	elseif theme.kind == "stars" then
+		prop(sky, 0.3, 0.44, 0.4, 0.56, dark, 0)
+		prop(sky, 0.33, 0.48, 0.34, 0.52, rgb(3, 4, 10), 0)
+		prop(sky, 0, 0.91, 1, 0.04, accent, 0.65)
+		for index = 1, 12 do
+			local star = frame(
+				sky,
+				UDim2.fromOffset(2, 2),
+				UDim2.fromScale((index * 0.137) % 1, (index * 0.173) % 0.4),
+				accent,
+				3
+			)
+			star.BackgroundTransparency = 0.2
+		end
+		for _, x in { 0.1, 0.87 } do
+			prop(sky, x, 0.25, 0.002, 0.55, accent, 0.65)
+			for index = 1, 3 do
+				prop(sky, x - 0.003, 0.25 + (index - 1) * 0.27, 0.008, 0.012, accent, 0.1)
+			end
+		end
+	elseif theme.kind == "shadow" then
+		prop(sky, 0.32, 0.17, 0.36, 0.83, accent, 0.65)
+		prop(sky, 0.35, 0.23, 0.3, 0.77, dark, 0)
+		prop(sky, 0.39, 0.1, 0.22, 0.18, dark, 0, 45)
+		for index, x in { 0.06, 0.14, 0.23, 0.75, 0.84, 0.92 } do
+			local shard = prop(sky, x, 0.65 + (index % 2) * 0.1, 0.035, 0.28, accent, 0.3, if x < 0.5 then -18 else 18)
+			gradient(shard, 90, ColorSequence.new(P.Cyan, accent), NumberSequence.new(0.1, 0.8))
+		end
+	end
+end
+
 export type Scenery = {
+	setWorld: (worldId: string?) -> (),
 	setBossWave: (boss: boolean) -> (),
 	sparkle: (position: UDim2) -> (),
 }
@@ -112,6 +298,21 @@ function ArenaScenery.build(root: Instance, wallHeight: number): Scenery
 	local hall = frame(root, UDim2.fromScale(1, wallHeight), UDim2.new(), nil)
 	hall.Name = "PalaceWall"
 	buildSkyline(hall)
+
+	local sky = hall:FindFirstChild("BreachSky") :: Frame
+	local floor = root:FindFirstChild("Floor") :: Frame
+	local skyGradient = sky:FindFirstChildOfClass("UIGradient") :: UIGradient
+	local floorGradient = floor:FindFirstChildOfClass("UIGradient") :: UIGradient
+	local originalProps: { Frame } = {}
+	for _, parent in { sky, floor } do
+		for _, child in parent:GetChildren() do
+			if child:IsA("Frame") then
+				table.insert(originalProps, child)
+			end
+		end
+	end
+	local activeWorld: string? = nil
+	local themeContainers: { Frame } = {}
 
 	-- Ink closing in from the screen edges while a boss is on the field.
 	local vignette = frame(root, UDim2.fromScale(1, 1), UDim2.new(), nil, 7)
@@ -144,6 +345,32 @@ function ArenaScenery.build(root: Instance, wallHeight: number): Scenery
 	local sparkleToken = 0
 
 	return {
+		setWorld = function(worldId: string?)
+			local nextWorld = if worldId and WORLD_THEMES[worldId] then worldId else nil
+			if nextWorld == activeWorld then
+				return
+			end
+			activeWorld = nextWorld
+			for _, container in themeContainers do
+				container:Destroy()
+			end
+			table.clear(themeContainers)
+			local theme = if nextWorld then WORLD_THEMES[nextWorld] else DEFAULT_THEME
+			skyGradient.Color = theme.sky
+			floorGradient.Color = theme.floor
+			for _, original in originalProps do
+				original.Visible = nextWorld == nil
+			end
+			if nextWorld then
+				local skyProps = frame(sky, UDim2.fromScale(1, 1), UDim2.new(), nil, 2)
+				skyProps.Name = "WorldThemeSky"
+				local floorProps = frame(floor, UDim2.fromScale(1, 1), UDim2.new(), nil, 2)
+				floorProps.Name = "WorldThemeFloor"
+				table.insert(themeContainers, skyProps)
+				table.insert(themeContainers, floorProps)
+				buildTheme(skyProps, floorProps, theme)
+			end
+		end,
 		setBossWave = function(boss: boolean)
 			if boss == bossShown then
 				return
