@@ -189,20 +189,28 @@ function placeChest(scale: number)
 		chestButton.Position = UDim2.new(1, -18, 0, 62)
 	end
 end
-local chestFrame = frame(chestButton, UDim2.fromOffset(68, 68), UDim2.fromOffset(8, 0), C.Lacquer, 11)
+local chestFrame = frame(chestButton, UDim2.fromOffset(68, 68), UDim2.fromOffset(8, 0), Color3.fromHex("#D5EAF9"), 11)
 round(chestFrame, 6)
-stroke(chestFrame, C.Gold, 2)
-local chestInner = frame(chestFrame, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), C.LacquerDeep, 12)
+stroke(chestFrame, Color3.fromHex("#5689B5"), 2)
+local chestInner = frame(chestFrame, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), Color3.fromHex("#185984"), 12)
 round(chestInner, 6)
-local chestGlyph = label(chestInner, "寶", UDim2.fromScale(1, 1), UDim2.new(), 34, C.GoldPale, TITLE_FONT, 13)
-UITheme.applyHanzi(chestGlyph, 34)
-local readyDot = frame(chestFrame, UDim2.fromOffset(16, 16), UDim2.new(1, -10, 0, -6), C.Gold, 14)
+label(
+	chestInner,
+	"Idle",
+	UDim2.fromScale(1, 1),
+	UDim2.new(),
+	18,
+	Color3.fromHex("#ECF7FF"),
+	UITheme.Webtoon.Faces.Action,
+	13
+)
+local readyDot = frame(chestFrame, UDim2.fromOffset(16, 16), UDim2.new(1, -10, 0, -6), Color3.fromHex("#67D7FF"), 14)
 round(readyDot)
-stroke(readyDot, C.LacquerDeep, 2)
+stroke(readyDot, Color3.fromHex("#152F4C"), 2)
 readyDot.Visible = false
-local chestPlate = frame(chestButton, UDim2.fromOffset(84, 26), UDim2.fromOffset(0, 72), C.Parchment, 13)
+local chestPlate = frame(chestButton, UDim2.fromOffset(84, 26), UDim2.fromOffset(0, 72), Color3.fromHex("#ECF7FF"), 13)
 round(chestPlate)
-stroke(chestPlate, C.Lacquer, 1.5)
+stroke(chestPlate, Color3.fromHex("#5689B5"), 1.5)
 local chestTimer =
 	label(chestPlate, "Spoils", UDim2.fromScale(1, 1), UDim2.new(), UITheme.TextSize.NavLabel, C.Ink, BOLD_FONT, 14)
 
