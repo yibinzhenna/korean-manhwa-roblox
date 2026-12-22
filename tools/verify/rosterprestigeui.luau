@@ -170,6 +170,7 @@ assert(desktop == roblox.Vector2.new(460, 756), "desktop restores the compact la
 assert(rowValues.record.Size.Y.Offset == 20, "desktop restores the compact preview rows")
 
 assert(string.find(source, 'PRESTIGE_HERO_ID = "char_0100"', 1, true))
+assert(string.find(source, "RosterPortraits.create(PRESTIGE_HERO_ID", 1, true))
 assert(string.find(source, '"OpenIdleSpoils", "Collect spoils"', 1, true))
 assert(string.find(source, 'PANEL_NAME = "Rebirth"', 1, true))
 print("rosterprestigeui: hero identity, progress, previews, confirmation, feedback, and phone layout OK")

@@ -8,7 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 local RebirthPreview = require(ReplicatedStorage:WaitForChild("RebirthPreview"))
@@ -19,6 +18,7 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local RebirthCinematicFX = require(script.Parent:WaitForChild("RebirthCinematicFX"))
@@ -219,21 +219,14 @@ closeButton.BackgroundColor3 = SURFACE
 InfoTip.attachBeside(closeButton, "Rebirth")
 
 local spotlight = card(UDim2.new(1, -32, 0, 94), UDim2.fromOffset(16, 56), CARD, "PrestigeSpotlight")
-local portrait = frame(spotlight, UDim2.fromOffset(72, 70), UDim2.fromOffset(12, 12), SURFACE)
-portrait.Name = "PortraitArt"
-portrait:SetAttribute("HeroId", PRESTIGE_HERO_ID)
+local portrait = RosterPortraits.create(PRESTIGE_HERO_ID, SURFACE, ICE, 2)
+portrait.Size = UDim2.fromOffset(72, 70)
+portrait.Position = UDim2.fromOffset(12, 12)
 corner(portrait, 4)
 stroke(portrait, BORDER, 0)
-label(portrait, "SJ", {
-	Name = "PortraitPlaceholder",
-	Size = UDim2.fromScale(1, 1),
-	FontFace = Webtoon.Faces.Heading,
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextSize = 28,
-	TextColor3 = ICE,
-})
+portrait.Parent = spotlight
 
-local hero = HeroRoster.getHero(PRESTIGE_HERO_ID)
+local hero = RosterPortraits.resolve(PRESTIGE_HERO_ID)
 label(spotlight, if hero then hero.name else "Sung Jinwoo", {
 	Name = "FeaturedHero",
 	Position = UDim2.fromOffset(96, 10),
