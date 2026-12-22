@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StoryEconomyNet = {
 	FOLDER_NAME = "StoryEconomyRemotes",
 	ClearEpisode = "ClearEpisode", -- Compatibility only; the server ignores requests.
-	UpgradeGear = "UpgradeGear",
 	BuyShopItem = "BuyShopItem",
 	StoryEconomySync = "StoryEconomySync",
 	StoryEconomyNotice = "StoryEconomyNotice",
@@ -13,7 +12,6 @@ local StoryEconomyNet = {
 
 StoryEconomyNet.RemoteNames = {
 	StoryEconomyNet.ClearEpisode,
-	StoryEconomyNet.UpgradeGear,
 	StoryEconomyNet.BuyShopItem,
 	StoryEconomyNet.StoryEconomySync,
 	StoryEconomyNet.StoryEconomyNotice,

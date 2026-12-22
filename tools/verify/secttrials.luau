@@ -734,7 +734,7 @@ do
 	equal(snapshot.cooldownEndsAt, clock + COOLDOWN, "cooldown after a win")
 	local first = Trials.getFloor(1).reward
 	equal(granted.coins, first.coins, "Coins after floor 1")
-	equal(granted.spiritIron, first.spiritIron, "Spirit Iron after floor 1")
+	equal(granted.spiritIron, 0, "no retired Spirit Iron after floor 1")
 	equal(granted.gems, first.gems, "Gems after floor 1")
 	equal(granted.edicts, first.edicts, "Edicts after floor 1")
 

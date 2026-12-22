@@ -20,7 +20,6 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
 local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
-local GearService = require(script.Parent.Gear.GearService)
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
 local HeraldHook = require(script.Parent.Herald.HeraldHook)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
@@ -109,9 +108,6 @@ end
 local function grantReward(player: Player, reward: TowerConfig.Reward)
 	invokeEconomy(player, "GrantCoins", reward.coins)
 	invokeEconomy(player, "GrantGems", reward.gems)
-	if reward.spiritIron > 0 then
-		GearService.grantSpiritIron(player, reward.spiritIron)
-	end
 	if reward.edicts > 0 then
 		local summoning = ServerStorage:FindFirstChild("SummoningBridge")
 		local grantEdicts = if summoning then summoning:FindFirstChild("GrantEdicts") else nil

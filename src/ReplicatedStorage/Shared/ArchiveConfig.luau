@@ -144,9 +144,6 @@ function ArchiveConfig.formatReward(prize: Reward): string
 	if prize.gems > 0 then
 		table.insert(parts, `{ArchiveConfig.formatNumber(prize.gems)} Jade Gems`)
 	end
-	if prize.spiritIron > 0 then
-		table.insert(parts, `{ArchiveConfig.formatNumber(prize.spiritIron)} Spirit Iron`)
-	end
 	return table.concat(parts, "  ·  ")
 end
 

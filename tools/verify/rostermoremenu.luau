@@ -124,7 +124,7 @@ env.script = {
 
 local dock = load("src/ReplicatedStorage/Shared/MurimFrame.luau")
 local gui, playerGui = instance("ScreenGui"), instance("PlayerGui")
-local routes = { "Stages", "Bounty", "Tower", "Gear", "Shop", "ManhwaIndex", "Rebirth", "Today" }
+local routes = { "Stages", "Bounty", "Tower", "Shop", "ManhwaIndex", "Rebirth", "Today" }
 local buttons = {}
 -- Routes are registered by independent scripts and can arrive in a different order.
 for i = #routes, 1, -1 do
@@ -139,7 +139,7 @@ for i = #routes, 1, -1 do
 	assert(button:GetAttribute("MurimDock") and button:GetAttribute("WebtoonPanel"))
 	assert(not button:FindFirstChild("Seal"), "the legacy seal is still visible")
 end
-for _, retired in { "Codex", "Deeds", "Ladder", "Alchemy", "Sect" } do
+for _, retired in { "Codex", "Deeds", "Ladder", "Gear", "Alchemy", "Sect" } do
 	assert(not pcall(dock.dockButton, gui, playerGui, retired, "", retired), retired .. " still owns a dock slot")
 end
 local overlay = assert(playerGui:FindFirstChild("MurimDock"))
@@ -193,4 +193,4 @@ guiService.SelectedObject = buttons[4]
 backdrop.Activated:Fire()
 assert(not board.Visible and guiService.SelectedObject == nil, "closing left focus on a hidden route")
 
-print("More menu: eight routes and responsive touch targets, directional focus and dismissal verified")
+print("More menu: seven routes and responsive touch targets, directional focus and dismissal verified")

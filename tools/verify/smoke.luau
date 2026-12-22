@@ -2445,36 +2445,14 @@ do
 					end
 				end
 			end
-			local value: any = nil
+			local balances = 0
 			for _, pill in METHODS.GetChildren(wallet) do
-				if S[pill].class == "Frame" and pill.LayoutOrder == 3 then
-					value = childPath(pill, "Value")
-					break
+				if S[pill].class == "Frame" and childPath(pill, "Value") then
+					balances += 1
 				end
 			end
-			if not value then
-				fail(where, "Spirit Iron has no balance label")
-			else
-				local abbreviated = false
-				local previous = player:GetAttribute("MurimSpiritIron")
-				local watch = value:GetPropertyChangedSignal("Text"):Connect(function()
-					abbreviated = abbreviated or value.Text == "1.0T"
-				end)
-				asClient(function()
-					METHODS.SetAttribute(player, "MurimSpiritIron", 1e12)
-				end)
-				waitUntil(SETTLE, function()
-					return abbreviated
-				end)
-				watch:Disconnect()
-				if not abbreviated or layoutOf(value).w < 50 then
-					fail(where, `Spirit Iron never fit the trillion balance in its {layoutOf(value).w}px label`)
-				end
-				asClient(function()
-					if player:GetAttribute("MurimSpiritIron") == 1e12 then
-						METHODS.SetAttribute(player, "MurimSpiritIron", previous)
-					end
-				end)
+			if balances ~= 2 then
+				fail(where, "the Arena wallet should show only Won and Gems")
 			end
 		end
 	end
@@ -4453,7 +4431,7 @@ do
 	end
 	local dock = findGui("MurimDock")
 	local opener = dock and METHODS.FindFirstChild(dock, "ManhwaIndexButton", true)
-	for _, route in { "Codex", "Deeds", "Ladder", "Alchemy", "Sect" } do
+	for _, route in { "Codex", "Deeds", "Ladder", "Alchemy", "Sect", "Gear" } do
 		if dock and METHODS.FindFirstChild(dock, route .. "Button", true) then
 			fail(where, `retired More menu entry {route} still exists`)
 		end
@@ -4631,8 +4609,7 @@ if not SKIP_SERVER.HeroLineupService then
 			if
 				not waitUntil(2, function()
 					return player:GetAttribute("ActivePanel") == "Storyline" and act and act.Visible
-				end)
-				or challenges ~= 0
+				end) or challenges ~= 0
 			then
 				fail(where, "the route did not open Boxer Act 1 without auto-starting combat")
 			end

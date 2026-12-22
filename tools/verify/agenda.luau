@@ -365,8 +365,7 @@ do
 		check(
 			string.find(scripts, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil
 				or string.find(remotes, `PANEL_NAME = "{entry.panel}"`, 1, true) ~= nil
-				-- The shop registers its pages by name: `{ "Shop", ... }` in StoryEconomyUI.
-				or string.find(scripts, `\{ "{entry.panel}", `, 1, true) ~= nil,
+				or string.find(scripts, `PanelRouter.register("{entry.panel}",`, 1, true) ~= nil,
 			`{entry.id} opens {entry.panel}, which no panel is named`
 		)
 	end

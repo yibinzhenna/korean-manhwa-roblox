@@ -382,7 +382,10 @@ do
 		local text = string.lower(entryText(hall))
 		check(not UITheme.isHanzi(entryText(hall)), "SummoningHall info entry must stay in English")
 		check(string.find(text, "first standard 10x", 1, true) ~= nil, "SummoningHall info must explain first 10x")
-		check(string.find(text, "limited pity is separate", 1, true) ~= nil, "SummoningHall info must state separate limited pity")
+		check(
+			string.find(text, "limited pity is separate", 1, true) ~= nil,
+			"SummoningHall info must state separate limited pity"
+		)
 		check(string.find(text, "rotation", 1, true) ~= nil, "SummoningHall info must mention rotation expiry")
 	end
 
@@ -407,10 +410,7 @@ do
 		check(not UITheme.isHanzi(body), "Prestige help uses English copy")
 		check(string.find(body, "Prestige Seals", 1, true) ~= nil, "Prestige help must name the earned currency")
 		check(string.find(body, "squad level and XP", 1, true) ~= nil, "Prestige help must explain reset costs")
-		check(
-			string.find(body, "heroes, gear and Gems", 1, true) ~= nil,
-			"Prestige help must explain retained progress"
-		)
+		check(string.find(body, "heroes and Gems", 1, true) ~= nil, "Prestige help must explain retained progress")
 	end
 end
 

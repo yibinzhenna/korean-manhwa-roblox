@@ -400,7 +400,7 @@ do
 	equal(Rush.getRung(TODAY, 0 / 0, 50).rung, 1, "a NaN rung clamps to 1")
 	equal(
 		Rush.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-		"600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron",
+		"600 Coins · 15 Gems · 1 Edict",
 		"formatReward"
 	)
 end
@@ -679,7 +679,7 @@ do
 		equal(state.cooldownEndsAt, clock + COOLDOWN, `rung {rung}: cooldown`)
 		check(notice and notice.ok == true, `rung {rung}: no win notice`)
 		for currency, amount in expected.reward do
-			expectedTotal[currency] += amount
+			expectedTotal[currency] += if currency == "spiritIron" then 0 else amount
 		end
 		for currency, amount in expectedTotal do
 			equal(granted[currency], amount, `after rung {rung}: {currency} granted`)
@@ -829,7 +829,7 @@ do
 		equal(granted.coins - oldCoins, reward.coins, "entry still pays the legacy rung Coins")
 		equal(granted.gems - oldGems, reward.gems, "entry still pays the legacy rung Gems")
 		equal(granted.edicts - oldEdicts, reward.edicts, "entry still pays the legacy rung Edicts")
-		equal(granted.spiritIron - oldIron, reward.spiritIron, "entry still pays the legacy rung Spirit Iron")
+		equal(granted.spiritIron - oldIron, 0, "entry never pays the retired gear material")
 		local snapshotFields = 0
 		local entrySnapshot = last(entry)
 		for _ in entrySnapshot do

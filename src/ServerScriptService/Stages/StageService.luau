@@ -7,8 +7,7 @@
 --   with `StageService.recordProgress(player, highestCleared, level, xp)`, and registers
 --   `StageService.bindBattle({ grantXp = ... })` so collected Hero XP levels the live squad.
 --   Sect Rebirth calls `StageService.resetForRebirth(player)`; idle spoils accrue at the RebirthBonus multiplier.
---   Collected Coins go through ServerStorage.StoryEconomyBridge.GrantCoins; Spirit Iron caches pay out as
---   idle-wave drops through `GearService.grantIdleCaches`.
+-- Collected Coins are paid through ServerStorage.StoryEconomyBridge.GrantCoins.
 -- Saved as the profile key `stages`.
 
 local Players = game:GetService("Players")
@@ -17,13 +16,11 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local StageRemotes = require(ReplicatedStorage.StageRemotes)
 
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
-local GearService = require(script.Parent.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 local RebirthBonus = require(script.Parent.Parent.Rebirth.RebirthBonus)
 
@@ -219,10 +216,6 @@ local function collect(player: Player, save: SaveData)
 	end
 	local stage = StageConfig.farmStage(save.highestCleared)
 	local rewards = StageConfig.toRewards(pot, stage)
-	if rewards.ironCaches > 0 and player:GetAttribute(EconomyConfig.BALANCE_ATTRIBUTE) == nil then
-		reply(player, false, "The armory is still opening. Try again shortly.")
-		return
-	end
 
 	-- 奇遇 The day's first chest with enough time in it also pays a chance encounter.
 	local encounter = if StageConfig.encounterReady(save, pot.seconds, now)
@@ -251,7 +244,7 @@ local function collect(player: Player, save: SaveData)
 		seconds = 0,
 		coins = math.max(0, pot.coins - rewards.coins),
 		xp = math.max(0, pot.xp - rewards.xp),
-		ironCaches = math.max(0, pot.ironCaches - rewards.ironCaches),
+		ironCaches = pot.ironCaches,
 	}
 	save.idleMark = now
 
@@ -266,7 +259,6 @@ local function collect(player: Player, save: SaveData)
 			save.bank.xp += rewards.xp
 		end
 	end
-	GearService.grantIdleCaches(player, stage, rewards.ironCaches)
 	collecting[player] = nil
 	BountyProgress.record(player, "spoils")
 
@@ -276,7 +268,7 @@ local function collect(player: Player, save: SaveData)
 		capped = StageConfig.isCapped(pot),
 		coins = rewards.coins,
 		xp = xpGranted,
-		spiritIron = rewards.spiritIron,
+		spiritIron = 0,
 		levelUp = levelUp,
 		encounter = met,
 	})

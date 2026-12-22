@@ -346,7 +346,6 @@ local resets = listCard(UDim.new(0, 16), "Resets", {
 }, WARNING)
 local kept = listCard(UDim.new(0.5, 5), "Kept", {
 	"Heroes & stars",
-	"Hero gear",
 	"Gems",
 	"Earned Prestige Seals",
 }, SUCCESS)

@@ -102,7 +102,6 @@ AnalyticsFunnel.Events = {
 	-- The Train button levelled the deployed team. Value: the levels gained.
 	TeamTrain = "TeamTrain",
 	-- Refine all refined a hero's gear. Value: the refine levels bought.
-	GearRefineAll = "GearRefineAll",
 	-- Claim all on the Daily Bounties board. Value: the bounties and chests claimed.
 	BountyClaimAll = "BountyClaimAll",
 	-- A destined hero was named in the Summoning Hall.

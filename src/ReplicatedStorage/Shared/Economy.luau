@@ -38,7 +38,7 @@ local Economy = {
 	SECONDS_PER_DAY = 86400,
 }
 
-Economy.CategoryOrder = { "Coin Pouches", "Recruitment Edicts", "Refinement" }
+Economy.CategoryOrder = { "Coin Pouches", "Recruitment Edicts" }
 
 Economy.ShopItems = {
 	{
@@ -72,22 +72,6 @@ Economy.ShopItems = {
 		description = "A ten-fold summon in the Summoning Hall (10x).",
 		gemCost = 360,
 		grant = { edicts = 10 },
-	},
-	{
-		id = "refinement_scroll",
-		category = "Refinement",
-		name = "Refinement Scroll",
-		description = "Halves the Coin cost of one gear upgrade.",
-		gemCost = 15,
-		grant = { refinementScrolls = 1 },
-	},
-	{
-		id = "refinement_bundle",
-		category = "Refinement",
-		name = "Refinement Scroll Bundle",
-		description = "Five scrolls bound with gold thread.",
-		gemCost = 60,
-		grant = { refinementScrolls = 5 },
 	},
 } :: { ShopItem }
 

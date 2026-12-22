@@ -6,7 +6,6 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Economy = require(ReplicatedStorage.Shared.Economy)
-local Gear = require(ReplicatedStorage.Shared.Gear)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
@@ -43,19 +42,13 @@ local Faces = {
 	Button = UITheme.Faces.Button,
 }
 
--- Hanzi seals for the 2x2 armory plaques: sword, robe, talisman, manual.
-local ARMORY_SEALS = { "劍", "袍", "符", "典" }
-
 local EASE = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local PANEL_SIZE = Vector2.new(640, 480)
 local PANEL_POSITION = UDim2.fromScale(0.5, 0.5)
 
-type PageName = string
+type PageName = "Shop"
 
 local snapshot: Snapshot? = nil
 local activePage: PageName? = nil
-local selectedCharacterId = Gear.Characters[1].id
-local useScroll = false
 local toastToken = 0
 
 -- Small UI construction helpers ------------------------------------------------
@@ -80,25 +73,6 @@ local function stroke(parent: GuiObject, color: Color3, transparency: number?): 
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = parent
 	return s
-end
-
-local function pad(parent: GuiObject, px: number)
-	local p = Instance.new("UIPadding")
-	p.PaddingTop = UDim.new(0, px)
-	p.PaddingBottom = UDim.new(0, px)
-	p.PaddingLeft = UDim.new(0, px)
-	p.PaddingRight = UDim.new(0, px)
-	p.Parent = parent
-end
-
-local function listLayout(parent: GuiObject, direction: Enum.FillDirection, spacing: number): UIListLayout
-	local l = Instance.new("UIListLayout")
-	l.FillDirection = direction
-	l.Padding = UDim.new(0, spacing)
-	l.SortOrder = Enum.SortOrder.LayoutOrder
-	l.VerticalAlignment = Enum.VerticalAlignment.Center
-	l.Parent = parent
-	return l
 end
 
 local function frame(parent: Instance, size: UDim2, position: UDim2?, color: Color3?): Frame
@@ -147,68 +121,6 @@ local function label(parent: Instance, text: string, size: UDim2, options: Label
 	return l
 end
 
-type ButtonStyle = "primary" | "ghost" | "disabled"
-
-local function styleButton(button: TextButton, buttonStroke: UIStroke, style: ButtonStyle)
-	button:SetAttribute("Style", style)
-	button.AutoButtonColor = false
-	if style == "primary" then
-		button.BackgroundColor3 = Palette.Jade
-		button.TextColor3 = Palette.Lacquer
-		buttonStroke.Color = Palette.JadeMuted
-	elseif style == "ghost" then
-		button.BackgroundColor3 = Palette.LacquerRaised
-		button.TextColor3 = Palette.Gold
-		buttonStroke.Color = Palette.GoldDim
-	else
-		button.BackgroundColor3 = Palette.LacquerRaised
-		button.TextColor3 = Palette.PaperDim
-		buttonStroke.Color = Palette.LacquerHover
-	end
-end
-
-local function button(parent: Instance, text: string, size: UDim2, style: ButtonStyle, onActivate: () -> ()): TextButton
-	local b = Instance.new("TextButton")
-	b.Size = size
-	b.BorderSizePixel = 0
-	b.Text = text
-	b.FontFace = Faces.Button
-	b.TextSize = UITheme.Sizes.SmallText
-	b.Parent = parent
-	corner(b, 4)
-	local s = stroke(b, Palette.GoldDim, 0.2)
-	styleButton(b, s, style)
-	MurimFrame.button(b)
-
-	local function restingColor(): Color3
-		return if b:GetAttribute("Style") == "primary" then Palette.Jade else Palette.LacquerRaised
-	end
-	b.MouseEnter:Connect(function()
-		if b:GetAttribute("Style") == "disabled" then
-			return
-		end
-		local hover = if b:GetAttribute("Style") == "primary" then Palette.JadeHover else Palette.LacquerHover
-		tween(b, { BackgroundColor3 = hover })
-	end)
-	b.MouseLeave:Connect(function()
-		tween(b, { BackgroundColor3 = restingColor() })
-	end)
-	b.Activated:Connect(function()
-		if b:GetAttribute("Style") ~= "disabled" then
-			onActivate()
-		end
-	end)
-	return b
-end
-
-local function clearChildren(parent: Instance)
-	for _, child in parent:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-end
-
 local function formatNumber(value: number): string
 	local text = tostring(math.floor(value))
 	local formatted = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
@@ -232,66 +144,9 @@ screenGui.DisplayOrder = 5
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
--- Gear / Shop toggles (bottom-right, beside Codex) --------------------------------
+local shopTab = MurimFrame.dockButton(screenGui, playerGui, "Shop", "◇", "Shop")
 
-local tabButtons: { [PageName]: TextButton } = {}
-for _, entry in { { "Gear", "劍" }, { "Shop", "◇" } } do
-	local page = entry[1]
-	local tab = MurimFrame.dockButton(screenGui, playerGui, page, entry[2], page)
-	tabButtons[page] = tab
-end
-
--- Panel ---------------------------------------------------------------------------
-
-local panel = Instance.new("CanvasGroup")
-panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y)
-panel.AnchorPoint = Vector2.new(0.5, 0.5)
-panel.Position = PANEL_POSITION
-panel.BackgroundColor3 = Palette.Lacquer
-panel.BorderSizePixel = 0
-panel.GroupTransparency = 1
-panel.Active = true
-panel.Parent = screenGui
-local backdrop = PanelRouter.backdrop(screenGui)
-corner(panel, 6)
-local panelStroke = stroke(panel, UITheme.Colors.Lacquer, 0)
-panelStroke.Thickness = 3
-pad(panel, 16)
-
-local headerTitle = label(panel, "Forge & Refine", UDim2.new(1, -40, 0, 26), {
-	font = Faces.Title,
-	textSize = 20,
-	color = Palette.Gold,
-})
-label(panel, "Spend Coins to strengthen each disciple's equipment.", UDim2.new(1, -40, 0, 18), {
-	position = UDim2.fromOffset(0, 32),
-	color = Palette.PaperDim,
-	textSize = 15,
-})
-local headerRule = frame(panel, UDim2.new(1, 0, 0, 1), UDim2.fromOffset(0, 52), Palette.GoldDim)
-headerRule.BackgroundTransparency = 0.6
-
-local closeButton = button(panel, UITheme.Glyphs.Close, UDim2.fromOffset(30, 30), "ghost", function() end)
-closeButton.Position = UDim2.new(1, -30, 0, 0)
-MurimFrame.closeSeal(closeButton)
-InfoTip.attachBeside(closeButton, "Gear")
-PhoneSheet.attach({
-	panel = panel,
-	designSize = PANEL_SIZE,
-	title = "Gear & Shop",
-	hide = closeButton,
-	onClose = function()
-		PanelRouter.close()
-	end,
-})
-MurimFrame.dress(panel, { bleed = 16 })
-MurimFrame.shelf(headerTitle)
-headerTitle.Size = UDim2.new(0, 320, 0, 28)
-
-local body = frame(panel, UDim2.new(1, 0, 1, -64), UDim2.fromOffset(0, 64))
-
--- Toast -------------------------------------------------------------------------
+-- Toast
 
 local toast = Instance.new("CanvasGroup")
 toast.Name = "Toast"
@@ -361,142 +216,6 @@ local function showNotice(notice: Notice)
 			end
 		end)
 	end)
-end
-
--- Gear page ---------------------------------------------------------------------
-
-local gearPage = frame(body, UDim2.fromScale(1, 1))
-local characterTabs = frame(gearPage, UDim2.new(1, 0, 0, 40))
-listLayout(characterTabs, Enum.FillDirection.Horizontal, 8)
-Viewport.touchRow(characterTabs, 40)
-local gearInfo = label(gearPage, "", UDim2.new(1, -176, 0, 28), {
-	position = UDim2.fromOffset(0, 48),
-	textSize = 15,
-	color = Palette.PaperDim,
-})
-local scrollToggle: TextButton
-local renderGear: () -> ()
-scrollToggle = button(gearPage, "", UDim2.fromOffset(168, 28), "ghost", function()
-	useScroll = not useScroll
-	renderGear()
-end)
-Viewport.adapt(
-	scrollToggle,
-	{ Size = UDim2.fromOffset(168, 28), Position = UDim2.new(1, -168, 0, 48) },
-	{ Size = UDim2.fromOffset(168, Viewport.TOUCH_MIN), Position = UDim2.new(1, -168, 0, 38) }
-)
-scrollToggle.TextSize = 15
-
-local gearGrid = frame(gearPage, UDim2.new(1, 0, 1, -86), UDim2.fromOffset(0, 86))
-
-renderGear = function()
-	local state = snapshot
-	if not state then
-		return
-	end
-
-	clearChildren(characterTabs)
-	for index, character in Gear.Characters do
-		local tab = button(
-			characterTabs,
-			`{character.name}\n{character.title}`,
-			UDim2.new(1 / #Gear.Characters, -6, 1, 0),
-			if character.id == selectedCharacterId then "primary" else "ghost",
-			function()
-				selectedCharacterId = character.id
-				renderGear()
-			end
-		)
-		tab.LayoutOrder = index
-		tab.TextSize = 15
-	end
-
-	local slotLevels = state.gearLevels[selectedCharacterId] or {}
-	local characterPower = Gear.getCharacterPower(slotLevels)
-	gearInfo.Text =
-		`Team Power {state.powerRating}  ·  This disciple +{characterPower}  ·  Scrolls {state.refinementScrolls}`
-
-	if useScroll and state.refinementScrolls <= 0 then
-		useScroll = false
-	end
-	local toggleStroke = scrollToggle:FindFirstChildOfClass("UIStroke")
-	if toggleStroke then
-		if state.refinementScrolls <= 0 then
-			scrollToggle.Text = "No Refinement Scrolls"
-			styleButton(scrollToggle, toggleStroke, "disabled")
-		else
-			scrollToggle.Text = if useScroll then "Refinement Scroll: On" else "Refinement Scroll: Off"
-			styleButton(scrollToggle, toggleStroke, if useScroll then "primary" else "ghost")
-		end
-	end
-
-	clearChildren(gearGrid)
-	local grid = gearGrid:FindFirstChildOfClass("UIGridLayout")
-	if not grid then
-		local g = Instance.new("UIGridLayout")
-		g.CellSize = UDim2.new(0.5, -5, 0.5, -5)
-		g.CellPadding = UDim2.fromOffset(10, 10)
-		g.SortOrder = Enum.SortOrder.LayoutOrder
-		g.Parent = gearGrid
-	end
-
-	for index, slotId in Gear.SlotOrder do
-		local slot = Gear.Slots[slotId]
-		local level = slotLevels[slotId] or 0
-		local bonus = Gear.getPowerBonus(slotId, level)
-		local nextGain = Gear.getPowerBonus(slotId, level + 1) - bonus
-		local cost = Gear.getUpgradeCost(slotId, level, useScroll)
-
-		local card = frame(gearGrid, UDim2.fromScale(1, 1), nil, Palette.LacquerRaised)
-		card.LayoutOrder = index
-		corner(card, 4)
-		stroke(card, Palette.GoldDim, 0.6)
-		pad(card, 12)
-		MurimFrame.carve(card)
-		MurimFrame.waxSeal(card, ARMORY_SEALS[index] or "器", 32, UDim2.new(1, -32, 0, 22))
-
-		label(card, slot.name, UDim2.new(0.6, 0, 0, 20), { font = Faces.Title, textSize = 16, color = Palette.Gold })
-		label(card, slot.stat, UDim2.new(0.4, 0, 0, 20), {
-			position = UDim2.fromScale(0.6, 0),
-			textSize = 15,
-			color = Palette.PaperDim,
-			xAlign = Enum.TextXAlignment.Right,
-		})
-		label(card, if level == 0 then "Unforged" else `Lv {level} / {Gear.MAX_LEVEL}`, UDim2.new(1, 0, 0, 18), {
-			position = UDim2.fromOffset(0, 24),
-			font = Faces.Title,
-			textSize = 15,
-			color = Palette.Paper,
-		})
-		local gainText = if cost then `  ·  next +{nextGain}` else ""
-		label(card, `Power +{bonus}{gainText}`, UDim2.new(1, 0, 0, 16), {
-			position = UDim2.fromOffset(0, 44),
-			textSize = 15,
-			color = Palette.Jade,
-		})
-		label(card, slot.description, UDim2.new(1, 0, 0, 16), {
-			position = UDim2.fromOffset(0, 62),
-			textSize = 15,
-			color = Palette.PaperDim,
-		})
-
-		local actionText: string
-		local style: ButtonStyle
-		if not cost then
-			actionText = "Perfected"
-			style = "disabled"
-		else
-			local verb = if level == 0 then "Forge" else "Refine"
-			actionText = `{verb}  ·  {formatNumber(cost)} Coins`
-			style = if state.coins >= cost then "primary" else "disabled"
-		end
-		local upgradeHeight = if Viewport.isPhone() then Viewport.TOUCH_MIN else 30
-		local upgrade = button(card, actionText, UDim2.new(1, 0, 0, upgradeHeight), style, function()
-			fire(StoryEconomyNet.UpgradeGear, selectedCharacterId, slotId, useScroll)
-		end)
-		upgrade.AnchorPoint = Vector2.new(0, 1)
-		upgrade.Position = UDim2.fromScale(0, 1)
-	end
 end
 
 -- Shop page ---------------------------------------------------------------------
@@ -597,11 +316,9 @@ type ShopSection = { root: Frame, offers: { ShopOffer } }
 local shopSections: { ShopSection } = {}
 local SHOP_CATEGORY_LABELS: { [string]: string } = {
 	["Coin Pouches"] = "Coins",
-	Refinement = "Refinement Scrolls",
 }
 local SHOP_ITEM_USES: { [string]: string } = {
 	["Recruitment Edicts"] = "Spend in the Summoning Hall",
-	Refinement = "Halves an upgrade's Coin cost",
 }
 
 for _, category in Economy.CategoryOrder do
@@ -747,60 +464,28 @@ end
 -- Page switching ------------------------------------------------------------------
 
 local function renderActive()
-	if activePage == "Gear" then
-		renderGear()
-	elseif activePage == "Shop" then
+	if activePage == "Shop" then
 		renderShop()
 	end
 end
 
-local function setPage(page: PageName?)
-	local wasOpen = activePage ~= nil
-	local wasGear = activePage == "Gear"
-	local wasShop = activePage == "Shop"
-	activePage = page
-	if wasShop or page == "Shop" then
-		toast.Position = UDim2.new(0.5, 0, 0, layoutToast())
-	end
-
-	if page == nil then
-		if wasGear then
-			tween(panel, { GroupTransparency = 1, Position = PANEL_POSITION + UDim2.fromOffset(0, 12) })
-		end
-		return
-	end
-
+local function setShopOpen(open: boolean)
+	activePage = if open then "Shop" else nil
+	toast.Position = UDim2.new(0.5, 0, 0, layoutToast())
 	renderActive()
-	if page == "Shop" then
-		return
-	end
-
-	if not wasOpen then
-		panel.Position = PANEL_POSITION + UDim2.fromOffset(0, 12)
-		panel.GroupTransparency = 1
-	else
-		panel.GroupTransparency = 0.35
-	end
-	tween(panel, { GroupTransparency = 0, Position = PANEL_POSITION })
 end
 
-for page, tab in tabButtons do
-	local shop = page == "Shop"
-	PanelRouter.register(page, {
-		roots = if shop then { shopBackdrop, shopPanel } else { backdrop, panel },
-		button = tab,
-		close = if shop then { shopClose, shopBackdrop } else { closeButton, backdrop },
-		closeDelay = if shop then nil else 0.3,
-		onOpen = function()
-			setPage(page)
-		end,
-		onClose = function()
-			if activePage == page then
-				setPage(nil)
-			end
-		end,
-	})
-end
+PanelRouter.register("Shop", {
+	roots = { shopBackdrop, shopPanel },
+	button = shopTab,
+	close = { shopClose, shopBackdrop },
+	onOpen = function()
+		setShopOpen(true)
+	end,
+	onClose = function()
+		setShopOpen(false)
+	end,
+})
 
 -- Networking ----------------------------------------------------------------------
 

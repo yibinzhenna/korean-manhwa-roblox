@@ -30,7 +30,6 @@ local SCRIPTS = "src/StarterPlayer/StarterPlayerScripts/"
 local arena = fs.readFile("src/ServerScriptService/AutoBattleService.server.luau")
 local purse = fs.readFile("src/ServerScriptService/StoryEconomyService.server.luau")
 local lineup = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
-local gear = fs.readFile("src/ServerScriptService/Gear/GearService.luau")
 local config = fs.readFile("src/ReplicatedStorage/BattleConfig.luau")
 local remotes = fs.readFile("src/ReplicatedStorage/BattleRemotes.luau")
 local economy = fs.readFile("src/ReplicatedStorage/Shared/Economy.luau")
@@ -91,7 +90,7 @@ has(economy, 'GEMS_ATTRIBUTE = "MurimGems"', "Economy.GEMS_ATTRIBUTE")
 local sync = string.match(purse, "local function sync%(player: Player%).-\nend\n") or ""
 has(sync, "player:SetAttribute(Economy.COINS_ATTRIBUTE, state.coins)", "the purse does not publish Coins")
 has(sync, "player:SetAttribute(Economy.GEMS_ATTRIBUTE, state.gems)", "the purse does not publish Gems")
-has(gear, "player:SetAttribute(EconomyConfig.BALANCE_ATTRIBUTE, armory.spiritIron)", "Spirit Iron is not published")
+lacks(ui, "EconomyConfig.BALANCE_ATTRIBUTE", "the wallet advertises retired Spirit Iron")
 
 -- Every change to the purse is followed by a sync before the function ends.
 for body in string.gmatch(purse, "\nlocal function [%w_]+%(.-\nend\n") do
@@ -108,7 +107,7 @@ end
 
 has(ui, "[Economy.COINS_ATTRIBUTE] = goldValue", "the wallet's coin pill is not the purse's Coins")
 has(ui, "[Economy.GEMS_ATTRIBUTE] = gemValue", "the wallet's jade pill is not the purse's Gems")
-has(ui, "[EconomyConfig.BALANCE_ATTRIBUTE] = ironValue", "the wallet has no Spirit Iron pill")
+lacks(ui, "ironValue", "the wallet shows a retired Spirit Iron pill")
 has(ui, "player:GetAttributeChangedSignal(attribute):Connect(show)", "the wallet does not follow its balances")
 lacks(ui, "scrollValue", "the wallet still shows scrolls nothing can spend")
 

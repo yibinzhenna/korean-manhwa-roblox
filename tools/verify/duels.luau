@@ -486,6 +486,25 @@ do
 	equal(Duel.sanitizeLevel(12.7), 12, "a fractional level")
 
 	equal(Duel.sanitizeDefense(nil), nil, "a missing defense")
+	local legacy = { name = "A", level = 3, lineup = { good } }
+	check(Duel.sanitizeDefense(legacy) ~= nil, "legacy defense data is still parseable")
+	equal(Duel.sanitizePublishedDefense(legacy), nil, "untagged gear-era stats cannot enter the arena")
+	equal(
+		Duel.sanitizePublishedDefense({
+			name = legacy.name,
+			level = legacy.level,
+			lineup = legacy.lineup,
+			statsVersion = Duel.DEFENSE_STATS_VERSION - 1,
+		}),
+		nil,
+		"an older generation cannot enter the arena"
+	)
+	check(Duel.sanitizePublishedDefense({
+		name = legacy.name,
+		level = legacy.level,
+		lineup = legacy.lineup,
+		statsVersion = Duel.DEFENSE_STATS_VERSION,
+	}) ~= nil, "current stats can enter the arena")
 	equal(Duel.sanitizeDefense({ name = "A", level = 3, lineup = {} }), nil, "a defense with no fighters")
 	equal(Duel.sanitizeDefense({ level = 3, lineup = { good } }), nil, "a defense with no name")
 	local defense =
@@ -836,7 +855,7 @@ do
 		local key = tostring(hero.UserId)
 		check(defenseStore[key] ~= nil, "the player's defense was not published")
 		equal(powerStore[key], ownPower(20), "the player's power was not published")
-		local stored = Duel.sanitizeDefense(defenseStore[key])
+		local stored = Duel.sanitizePublishedDefense(defenseStore[key])
 		equal(stored and stored.name, "hero", "published name")
 		equal(stored and stored.level, 20, "published level")
 		equal(stored and #stored.lineup, #Battle.StarterSquad, "published fighters")
@@ -861,7 +880,8 @@ do
 	-- Real rivals: stored teams inside the band are offered, those outside are not.
 	local own = ownPower(20)
 	local function publishRival(userId: number, name: string, level: number, powerOverride: number?): number
-		local defense = { name = name, level = level, lineup = Battle.StarterSquad }
+		local defense =
+			{ name = name, level = level, lineup = Battle.StarterSquad, statsVersion = Duel.DEFENSE_STATS_VERSION }
 		defenseStore[tostring(userId)] = defense
 		powerStore[tostring(userId)] = powerOverride or Duel.power(defense)
 		return Duel.power(defense)
@@ -1091,15 +1111,17 @@ do
 		equal(last(reader).log[1].canAvenge, true, "a missing team was marked avenged")
 	end
 
-	-- A stored team that is junk is skipped, and a shadow takes its place.
+	-- Invalid and older stored teams fall back to shadows without altering the originals.
 	do
 		defenseStore["9001"] = "junk"
 		defenseStore["9002"] = { name = "Even Yan", level = 20, lineup = {} }
-		defenseStore["9003"] = nil
+		local older = { name = "Strong Shu", level = 21, lineup = Battle.StarterSquad }
+		defenseStore["9003"] = older
 		clock += Duel.REROLL_COOLDOWN_SECONDS
 		send(hero, Actions.Reroll)
 		local snapshot = last(hero)
-		equal(#snapshot.rivals, RIVALS, "rivals when the stored teams are junk")
+		equal(#snapshot.rivals, RIVALS, "shadows fill the spots left by stale and invalid records")
+		equal(defenseStore["9003"], older, "refresh did not alter the old defense")
 		for _, rival in snapshot.rivals do
 			check(table.find(Duel.SHADOW_NAMES, rival.name) ~= nil, `junk was offered as rival {rival.name}`)
 		end

@@ -349,7 +349,7 @@ equal(Realm.getFloor(99, 50).floor, FLOORS, "a floor past the last clamps to it"
 equal(Realm.getFloor(0 / 0, 50).floor, 1, "a NaN floor clamps to 1")
 equal(
 	Realm.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-	"600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron",
+	"600 Coins · 15 Gems · 1 Edict",
 	"formatReward"
 )
 
@@ -697,7 +697,7 @@ do
 		equal(state.cleared, floor, `floor {floor}: cleared`)
 		check(notice and notice.ok == true, `floor {floor}: no win notice`)
 		for currency, amount in expected.reward do
-			expectedTotal[currency] += amount
+			expectedTotal[currency] += if currency == "spiritIron" then 0 else amount
 		end
 		for currency, amount in expectedTotal do
 			equal(granted[currency], amount, `after floor {floor}: {currency} granted`)

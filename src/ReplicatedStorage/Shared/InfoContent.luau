@@ -23,7 +23,6 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local Economy = require(script.Parent.Economy)
-local Gear = require(script.Parent.Gear)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local PlaytimeConfig = require(script.Parent.PlaytimeConfig)
@@ -118,24 +117,6 @@ define("ManhwaIndex", function(): Entry
 	}
 end)
 
-define("Gear", function(): Entry
-	local names = {}
-	for _, slotId in Gear.SlotOrder do
-		table.insert(names, Gear.Slots[slotId].name)
-	end
-	return {
-		title = "Gear",
-		what = "The sect armory, where Coins temper your fighters' equipment.",
-		how = {
-			`{num(#Gear.Characters)} fighters each carry {num(#names)} pieces: {listing(names)}.`,
-			`Every upgrade adds Power, and a piece can reach level {num(Gear.MAX_LEVEL)}.`,
-			`Every {num(Gear.MILESTONE_INTERVAL)} levels a piece gives {num(Gear.MILESTONE_POWER)} bonus Power.`,
-			`A Refinement Scroll cuts the Coin price of one upgrade by {percent(1 - Gear.SCROLL_COST_MULTIPLIER)}.`,
-		},
-		tip = "Each level costs more than the last, so spread your Coins across pieces.",
-	}
-end)
-
 define("Shop", function(): Entry
 	local how = {}
 	for _, category in Economy.CategoryOrder do
@@ -148,7 +129,7 @@ define("Shop", function(): Entry
 	end
 	return {
 		title = "Shop",
-		what = "The Pavilion of Treasures, where Gems buy Coins, Recruitment Edicts and Refinement Scrolls.",
+		what = "The Pavilion of Treasures, where Gems buy Coins and Recruitment Edicts.",
 		how = how,
 		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Its card has a gold border.`,
 	}
@@ -179,7 +160,7 @@ define("Bounties", function(): Entry
 	end
 	return {
 		title = "Daily Bounties",
-		what = "A notice board of small daily jobs that pay Coins, Gems and Spirit Iron.",
+		what = "A notice board of small daily jobs that pay Coins and Gems.",
 		how = {
 			`{num(#BountyConfig.Bounties)} bounties are posted each day, such as "{first.title}" for {BountyConfig.formatReward(
 				first.reward
@@ -215,7 +196,7 @@ define("Rebirth", function(): Entry
 			`Unlock Prestige by clearing Arena Stage {num(RebirthConfig.REQUIRED_STAGE)}.`,
 			`Prestige resets stage progress, squad level and XP, uncollected idle spoils, and any Coins above {num(
 				Economy.STARTING_COINS
-			)}. You keep your heroes, gear and Gems.`,
+			)}. You keep your heroes and Gems.`,
 			`Each Prestige Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle spoils, by +{percent(
 				RebirthConfig.BONUS_PER_SEAL
 			)}, for good. Seals stack on each other, so they keep growing.`,
@@ -318,7 +299,6 @@ define("IdleSpoils", function(): Entry
 			`Every {num(StageConfig.CYCLE_SECONDS)} seconds adds Coins and Hero XP. Higher stages pay more: Stage 1 gives {num(
 				StageConfig.coinsPerCycle(1)
 			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
-			`Every {num(StageConfig.IRON_CYCLES_PER_CACHE)}th time also adds a cache of Spirit Iron.`,
 			`The chest stops filling after {hours(StageConfig.IDLE_CAP_SECONDS)}.`,
 			`Prestige Seals make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
 		},

@@ -5,8 +5,7 @@
 -- The client only asks; every claim is re-checked here against server records: the best stage ever cleared
 -- (raised from StageService.onCleared and progress reads, never lowered, so Sect Rebirth keeps it; a past rebirth
 -- proves RebirthConfig.REQUIRED_STAGE) and owned hero levels read from ServerStorage.HeroLineupBridge.GetHeroLevels.
--- Each milestone pays out once: Coins and Jade Gems through ServerStorage.StoryEconomyBridge, Spirit Iron through
--- GearService.grantSpiritIron.
+-- Each milestone pays out Coins and Gems once through StoryEconomyBridge.
 -- Saved as the optional profile key `archive` = { bestStage, claimed }.
 
 local Players = game:GetService("Players")
@@ -17,7 +16,6 @@ local ArchiveConfig = require(ReplicatedStorage.Shared.ArchiveConfig)
 local ArchiveRemotes = require(ReplicatedStorage.Shared.ArchiveRemotes)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 
-local GearService = require(script.Parent.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 local StageService = require(script.Parent.Parent.Stages.StageService)
 
@@ -166,9 +164,6 @@ local function claim(player: Player, save: SaveData, milestoneId: unknown)
 	end
 	if prize.gems > 0 and not invokeGrant(grantGems :: BindableFunction, player, prize.gems) then
 		warn(`[ArchiveService] Gem grant failed for {player.UserId} on '{milestone.id}'`)
-	end
-	if prize.spiritIron > 0 and not GearService.grantSpiritIron(player, prize.spiritIron) then
-		warn(`[ArchiveService] Spirit Iron grant failed for {player.UserId} on '{milestone.id}'`)
 	end
 	busy[player] = nil
 	reply(player, true, `{milestone.title} sealed: {ArchiveConfig.formatReward(prize)}.`)

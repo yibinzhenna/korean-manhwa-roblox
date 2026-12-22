@@ -158,7 +158,12 @@ local function publish(player: Player, state: State, defense: DuelConfig.Defense
 	state.publishedAt = now
 	local key = tostring(player.UserId)
 	local ok, err = pcall(function()
-		DataStoreService:GetDataStore(DEFENSE_STORE):SetAsync(key, defense)
+		DataStoreService:GetDataStore(DEFENSE_STORE):SetAsync(key, {
+			name = defense.name,
+			level = defense.level,
+			lineup = defense.lineup,
+			statsVersion = DuelConfig.DEFENSE_STATS_VERSION,
+		})
 		DataStoreService:GetOrderedDataStore(POWER_STORE):SetAsync(key, power)
 	end)
 	if not ok then
@@ -190,7 +195,7 @@ local function readRivals(
 		end
 		local store = DataStoreService:GetDataStore(DEFENSE_STORE)
 		for _, key in DuelConfig.pickRivals(keys, selfKey, roll // 2, DuelConfig.RIVAL_COUNT) do
-			local defense = DuelConfig.sanitizeDefense((store:GetAsync(key)))
+			local defense = DuelConfig.sanitizePublishedDefense((store:GetAsync(key)))
 			if defense then
 				table.insert(found, defense)
 				keysOf[defense] = key
@@ -456,7 +461,7 @@ local function avenge(player: Player, state: State, line: unknown, at: unknown)
 		return
 	end
 	state.busy = false
-	local defense = if ok then DuelConfig.sanitizeDefense(stored) else nil
+	local defense = if ok then DuelConfig.sanitizePublishedDefense(stored) else nil
 	if not defense then
 		sync(player, { ok = false, message = `{entry.name}'s team could not be found. Try again later.` })
 		return
