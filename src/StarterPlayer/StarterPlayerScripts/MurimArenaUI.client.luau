@@ -552,13 +552,30 @@ local function spawnUnit(snapshot: UnitSnapshot)
 		stroke(aura, HUD.Active, 2, 0.4)
 	end
 
-	local figure = buildFigure(container, {
-		faction = snapshot.faction,
-		weapon = snapshot.weapon,
-		isBoss = snapshot.isBoss,
-		id = snapshot.name:lower(),
-		name = snapshot.name,
-	}, snapshot.side == "enemy")
+	local figure: CanvasGroup
+	if snapshot.backupAlly == true and snapshot.side == "ally" then
+		figure = make("CanvasGroup", {
+			Name = "BackupFigure",
+			Size = UDim2.fromOffset(FIG_W, FIG_H),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+		}, container)
+		local shadow = frame(figure, UDim2.fromOffset(64, 10), UDim2.new(0.5, -32, 1, -12), C.Espresso, 1)
+		shadow.BackgroundTransparency = 0.35
+		round(shadow)
+		round(frame(figure, UDim2.fromOffset(48, 44), UDim2.new(0.5, -24, 1, -60), HUD.Border, 2), 12)
+		round(frame(figure, UDim2.fromOffset(26, 26), UDim2.new(0.5, -13, 1, -92), HUD.Light, 2), 13)
+	else
+		figure = buildFigure(container, {
+			faction = snapshot.faction,
+			weapon = snapshot.weapon,
+			isBoss = snapshot.isBoss,
+			id = snapshot.name:lower(),
+			name = snapshot.name,
+		}, snapshot.side == "enemy")
+	end
 
 	local bar = frame(container, UDim2.fromOffset(66, 8), UDim2.new(0.5, -33, 0, 8), C.BarBack, 2)
 	round(bar, 3)
