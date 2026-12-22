@@ -8,6 +8,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local ROOT = "src/ReplicatedStorage"
 
@@ -225,6 +226,84 @@ check(
 	has(ui, 'styleClaim(claimAllButton, claimAllStroke, if anyReady then "ready" else "waiting", "Claim all")'),
 	"button state"
 )
+
+-- Run the board's row constructors and the real size callback used by the phone sheet.
+do
+	local function section(first: string, last: string): string
+		local start = assert(string.find(ui, first, 1, true))
+		local stop = assert(string.find(ui, last, start, true))
+		return string.sub(ui, start, stop - 1)
+	end
+	local function frame(parent: any, size, position)
+		return { Parent = parent, Size = size, Position = position }
+	end
+	local phone = false
+	local panel = {}
+	local body = {}
+	local fixture = luau.load(
+		assert(string.match(ui, "local SCROLL_SIZE = [^\n]+"))
+			.. "\n"
+			.. section("local function measure(", "local function fitScale")
+			.. section("local ROW_HEIGHT =", "-- Rendering")
+			.. "return { measure = measure, bounties = rowViews, chests = chestViews }",
+		{
+			debugName = "Daily Bounties layout",
+			environment = {
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				Enum = roblox.Enum,
+				BountyConfig = Config,
+				scroll = panel,
+				body = body,
+				frame = frame,
+				label = function(_, _, properties)
+					return properties
+				end,
+				corner = function() end,
+				stroke = function() end,
+				claimButton = function(parent, size, position)
+					local button = frame(parent, size, position)
+					button.Activated = { Connect = function() end }
+					return button, {}
+				end,
+				Colors = {},
+				Faces = {},
+				TextSize = {},
+				Viewport = {
+					TOUCH_MIN = 44,
+					isPhone = function()
+						return phone
+					end,
+				},
+			},
+		}
+	)()
+	for _, viewport in { { width = 768, phone = false }, { width = 820, phone = true }, { width = 304, phone = true } } do
+		phone = viewport.phone
+		local size = fixture.measure(roblox.Vector2.new(viewport.width, 296))
+		equal(size.X, math.min(viewport.width, 480), "board width follows available phone room")
+		equal(panel.Size.X.Offset, size.X, "phone sheet measures the displayed panel")
+		local bottom = 0
+		for _, group in { fixture.bounties, fixture.chests } do
+			for _, entry in group do
+				local button = entry.button
+				local row = button.Parent
+				local rowWidth = row.Size.X.Scale * size.X + row.Size.X.Offset
+				local buttonLeft = button.Position.X.Scale * rowWidth + button.Position.X.Offset
+				local buttonTop = row.Size.Y.Offset * button.Position.Y.Scale + button.Position.Y.Offset
+				check(row.Position.Y.Offset >= bottom, "bounty or chest overlaps the preceding row")
+				bottom = row.Position.Y.Offset + row.Size.Y.Offset
+				check(bottom <= size.Y and row.Position.X.Offset + rowWidth <= size.X, "row fits inside the scroll")
+				check(button.Size.X.Offset >= 44 and button.Size.Y.Offset >= 44, "claim fits the touch target floor")
+				check(buttonLeft >= 0 and buttonLeft + button.Size.X.Offset <= rowWidth, "claim fits the row width")
+				check(
+					buttonTop >= 0 and buttonTop + button.Size.Y.Offset <= row.Size.Y.Offset,
+					"claim fits the row height"
+				)
+			end
+		end
+	end
+end
 
 print(`bounties: {#Bounties} bounties, {#Chests} chests, {boards} boards, {checks} checks`)
 if #failures > 0 then

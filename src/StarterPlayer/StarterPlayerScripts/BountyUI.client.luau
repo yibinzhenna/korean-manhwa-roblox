@@ -1,9 +1,6 @@
 --!strict
 
--- Daily Bounties scroll: a compact crimson-lacquer button beside the bottom-right stack (gold dot when anything is
--- claimable) that opens a parchment scroll with the five daily bounties and the two Daily Completion Chests.
--- Display only: the client sends (action, id) and renders whatever the server syncs back.
--- Opens when LocalPlayer.ActivePanel == "Bounties".
+-- Daily Bounties and completion rewards rendered from the server's snapshot.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +16,7 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = BountyRemotes.Snapshot
 
@@ -28,8 +26,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = BountyRemotes.getRemote(BountyRemotes.ACTION)
 local syncRemote = BountyRemotes.getRemote(BountyRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local TextSize = UITheme.Webtoon.TextSize
 local Actions = BountyRemotes.Actions
 
 local PANEL_NAME = "Bounties"
@@ -37,16 +36,15 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 3
 local RESYNC_SECONDS = 5
 
-local INK = Colors.Lacquer
-local INK_SOFT = Colors.Lacquer:Lerp(Colors.ParchmentDim, 0.4)
-local CRIMSON = Colors.Cinnabar
-local CRIMSON_DEEP = Colors.LacquerLight
-local ROW_COLOR = Colors.Parchment:Lerp(Colors.ParchmentDim, 0.25)
-local TRACK_COLOR = Colors.ParchmentDim:Lerp(Colors.Lacquer, 0.15)
-local OK_COLOR = Colors.JadeDark
-local FAIL_COLOR = Colors.Cinnabar
+local SLATE = Color3.fromRGB(15, 29, 48)
+local TILE = Color3.fromRGB(24, 43, 66)
+local BORDER = Color3.fromRGB(60, 92, 120)
+local ICE = Color3.fromRGB(134, 220, 255)
+local LIGHT = Colors.TextLight
+local DIM = Colors.TextLightMuted
+local TRACK_COLOR = Colors.PanelDark
 
-local SCROLL_SIZE = Vector2.new(480, 560)
+local SCROLL_SIZE = Vector2.new(480, 694)
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -88,9 +86,9 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = INK
-	l.TextSize = UITheme.Sizes.BodyText
+	l.FontFace = Faces.Caption
+	l.TextColor3 = LIGHT
+	l.TextSize = TextSize.Caption
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
 	for key, value in props do
@@ -102,38 +100,40 @@ end
 
 local function claimButton(parent: Instance, size: UDim2, position: UDim2): (TextButton, UIStroke)
 	local b = Instance.new("TextButton")
-	b.AutoButtonColor = false
 	b.Size = size
 	b.Position = position
-	b.BackgroundColor3 = CRIMSON
-	b.FontFace = Faces.Button
-	b.TextSize = 16
-	b.TextColor3 = Colors.Parchment
-	b.Text = "Claim"
 	b.Parent = parent
-	corner(b, 4)
-	local s = stroke(b, Colors.GoldMuted, 0.2)
-	MurimFrame.button(b, { textStroke = true })
+	WebtoonPanel.button(b, { surface = "dark", text = "Claim", minTouch = false, radius = 4 })
+	b.Active = false
+	b.Selectable = false
+	b.AutoButtonColor = false
+	b.BackgroundColor3 = TRACK_COLOR
+	b.TextColor3 = DIM
+	local s = b:FindFirstChildOfClass("UIStroke") :: UIStroke
+	s.Color = BORDER
 	return b, s
 end
 
--- Claim button looks: "ready" crimson lacquer, "waiting" muted parchment, "done" quiet gold text.
 local function styleClaim(b: TextButton, s: UIStroke, state: string, waitingText: string)
+	local ready = state == "ready"
+	b.Active = ready
+	b.Selectable = ready
+	b.AutoButtonColor = ready
 	if state == "ready" then
 		b.BackgroundTransparency = 0
-		b.BackgroundColor3 = CRIMSON
-		b.TextColor3 = Colors.Parchment
+		b.BackgroundColor3 = Colors.SystemCyanDeep
+		b.TextColor3 = LIGHT
 		b.Text = "Claim"
 		s.Transparency = 0.1
 	elseif state == "done" then
 		b.BackgroundTransparency = 1
-		b.TextColor3 = Colors.GoldMuted:Lerp(INK, 0.25)
+		b.TextColor3 = ICE
 		b.Text = "Claimed"
 		s.Transparency = 0.55
 	else
 		b.BackgroundTransparency = 0
 		b.BackgroundColor3 = TRACK_COLOR
-		b.TextColor3 = INK_SOFT
+		b.TextColor3 = DIM
 		b.Text = waitingText
 		s.Transparency = 0.6
 	end
@@ -150,19 +150,19 @@ screenGui.DisplayOrder = 6
 
 -- Button ----------------------------------------------------------------------------------------------
 
-local toggle = MurimFrame.dockButton(screenGui, playerGui, "Bounty", "賞", "Bounty")
+local toggle = MurimFrame.dockButton(screenGui, playerGui, "Bounty", "", "Bounty")
 
-local unreadDot = frame(toggle, UDim2.fromOffset(12, 12), UDim2.new(1, -2, 0, 2), Colors.Gold)
+local unreadDot = frame(toggle, UDim2.fromOffset(12, 12), UDim2.new(1, -2, 0, 2), Colors.SystemCyan)
 unreadDot.AnchorPoint = Vector2.new(0.5, 0.5)
 unreadDot.Visible = false
 corner(unreadDot, 6)
-stroke(unreadDot, CRIMSON_DEEP, 0, 2)
+stroke(unreadDot, SLATE, 0, 2)
 
-local tooltip = frame(toggle, UDim2.fromOffset(116, 22), UDim2.new(0.5, 0, 0, -6), Colors.Parchment)
+local tooltip = frame(toggle, UDim2.fromOffset(116, 24), UDim2.new(0.5, 0, 0, -6), TILE)
 tooltip.AnchorPoint = Vector2.new(0.5, 1)
 tooltip.Visible = false
 corner(tooltip, 4)
-stroke(tooltip, Colors.GoldMuted, 0.3)
+stroke(tooltip, BORDER, 0)
 label(tooltip, "Daily Bounties", {
 	Size = UDim2.fromScale(1, 1),
 	TextXAlignment = Enum.TextXAlignment.Center,
@@ -181,7 +181,7 @@ end)
 local shade = Instance.new("TextButton")
 shade.Name = "BountyShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = SLATE
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
@@ -195,6 +195,13 @@ scroll.Active = true
 local scrollScale = Instance.new("UIScale")
 scrollScale.Parent = scroll
 
+local function measure(room: Vector2): Vector2
+	local width = if Viewport.isPhone() then math.min(room.X, SCROLL_SIZE.X) else SCROLL_SIZE.X
+	local size = Vector2.new(width, SCROLL_SIZE.Y)
+	scroll.Size = UDim2.fromOffset(size.X, size.Y)
+	return size
+end
+
 local function fitScale(): number
 	if Viewport.isPhone() then
 		-- The phone sheet shows the scroll at its design size and scrolls instead of shrinking it.
@@ -205,59 +212,42 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / SCROLL_SIZE.Y, (viewport.X - 32) / SCROLL_SIZE.X)
 end
 
-local body = frame(scroll, UDim2.new(1, -20, 1, -20), UDim2.fromOffset(10, 10), Colors.Parchment)
+local body = frame(scroll, UDim2.fromScale(1, 1), UDim2.new())
 body.Active = true
-stroke(body, Colors.GoldMuted, 0.2, 1.5)
-
-MurimFrame.roller(scroll, UDim2.new(), nil, 3)
-MurimFrame.roller(scroll, UDim2.fromScale(0, 1), Vector2.new(0, 1), 3)
-MurimFrame.dress(body, { rollers = false })
+WebtoonPanel.dress(body, { surface = "dark", borderColor = BORDER, radius = 6 })
+body.BackgroundColor3 = SLATE
 
 label(body, "Daily Bounties", {
-	Position = UDim2.fromOffset(0, 16),
-	Size = UDim2.new(1, 0, 0, 30),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = CRIMSON_DEEP,
-	TextSize = 28,
+	Position = UDim2.fromOffset(16, 12),
+	Size = UDim2.new(1, -128, 0, 32),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.ChapterTitle,
 })
 local subtitle = label(body, "", {
-	Position = UDim2.fromOffset(40, 46),
-	Size = UDim2.new(1, -80, 0, 18),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = INK_SOFT,
-	TextSize = 15,
+	Position = UDim2.fromOffset(16, 49),
+	Size = UDim2.new(1, -144, 0, 44),
+	TextColor3 = DIM,
+	TextWrapped = true,
 })
 
 local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 18)
-closeButton.BackgroundColor3 = CRIMSON
-closeButton.FontFace = Faces.Title
-closeButton.TextSize = 15
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
+closeButton.Name = "Close"
+closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
+closeButton.Position = UDim2.new(1, -60, 0, 8)
 closeButton.Parent = body
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, { surface = "dark", text = UITheme.Glyphs.Close, minTouch = false, radius = 4 })
 InfoTip.attachBeside(closeButton, "Bounties")
 
-local claimAllButton, claimAllStroke = claimButton(body, UDim2.fromOffset(84, 28), UDim2.fromOffset(16, 18))
+local claimAllButton, claimAllStroke =
+	claimButton(body, UDim2.fromOffset(100, Viewport.TOUCH_MIN), UDim2.new(1, -116, 0, 54))
 claimAllButton.Name = "ClaimAll"
-claimAllButton.TextSize = 15
-Viewport.adapt(
-	claimAllButton,
-	{ Size = UDim2.fromOffset(84, 28), Position = UDim2.fromOffset(16, 18) },
-	{ Size = UDim2.fromOffset(84, Viewport.TOUCH_MIN), Position = UDim2.fromOffset(16, 2) }
-)
+claimAllButton.Text = "Claim all"
 claimAllButton.Activated:Connect(function()
 	local s = snapshot
 	if s and BountyConfig.hasClaimable(BountyRemotes.toSaveData(s)) then
 		actionRemote:FireServer(Actions.ClaimAll)
 	end
 end)
-
-local rule = frame(body, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 72), Colors.GoldMuted)
-rule.BackgroundTransparency = 0.3
 
 type RowView = {
 	bounty: BountyConfig.Bounty,
@@ -267,9 +257,9 @@ type RowView = {
 	buttonStroke: UIStroke,
 }
 
-local ROW_HEIGHT = 62
+local ROW_HEIGHT = 72
 local ROW_GAP = 6
-local ROWS_TOP = 82
+local ROWS_TOP = 108
 
 local rowViews: { RowView } = {}
 for index, bounty in BountyConfig.Bounties do
@@ -277,53 +267,38 @@ for index, bounty in BountyConfig.Bounties do
 		body,
 		UDim2.new(1, -32, 0, ROW_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		ROW_COLOR
+		TILE
 	)
 	row.Name = bounty.id
 	corner(row, 6)
-	stroke(row, Colors.GoldMuted, 0.5)
-
-	local seal = frame(row, UDim2.fromOffset(40, 40), UDim2.new(0, 10, 0.5, -20), CRIMSON)
-	corner(seal, 6)
-	stroke(seal, Colors.GoldMuted, 0.2)
-	label(seal, bounty.glyph, {
-		Size = UDim2.fromScale(1, 1),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = UITheme.Colors.HanziCream,
-		TextSize = UITheme.TextSize.HanziMin,
-		FontFace = Faces.Hanzi,
-	})
+	stroke(row, BORDER, 0.15)
 
 	label(row, bounty.title, {
-		Position = UDim2.fromOffset(60, 7),
-		Size = UDim2.new(1, -170, 0, 20),
-		TextSize = 18,
+		Position = UDim2.fromOffset(10, 4),
+		Size = UDim2.new(1, -116, 0, 31),
+		FontFace = Faces.Heading,
+		TextSize = TextSize.Dialogue,
+		TextWrapped = true,
 	})
 	label(row, BountyConfig.formatReward(bounty.reward), {
-		Position = UDim2.fromOffset(60, 27),
-		Size = UDim2.new(1, -210, 0, 14),
-		TextColor3 = CRIMSON,
-		TextSize = 15,
+		Position = UDim2.fromOffset(10, 35),
+		Size = UDim2.new(1, -116, 0, 17),
+		TextColor3 = ICE,
 	})
 	local count = label(row, "", {
-		Position = UDim2.new(1, -150, 0, 27),
+		Position = UDim2.new(1, -154, 0, 51),
 		Size = UDim2.fromOffset(40, 14),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = INK_SOFT,
-		TextSize = 15,
+		TextColor3 = DIM,
 	})
 
-	local track = frame(row, UDim2.new(1, -170, 0, 8), UDim2.fromOffset(60, 45), TRACK_COLOR)
+	local track = frame(row, UDim2.new(1, -172, 0, 8), UDim2.fromOffset(10, 54), TRACK_COLOR)
 	corner(track, 4)
-	local fill = frame(track, UDim2.fromScale(0, 1), UDim2.new(), CRIMSON)
+	local fill = frame(track, UDim2.fromScale(0, 1), UDim2.new(), Colors.SystemCyan)
 	corner(fill, 4)
 
-	local button, buttonStroke = claimButton(row, UDim2.fromOffset(88, 30), UDim2.new(1, -98, 0.5, -15))
-	Viewport.adapt(
-		button,
-		{ Size = UDim2.fromOffset(88, 30), Position = UDim2.new(1, -98, 0.5, -15) },
-		{ Size = UDim2.fromOffset(88, Viewport.TOUCH_MIN), Position = UDim2.new(1, -98, 0.5, -Viewport.TOUCH_MIN / 2) }
-	)
+	local button, buttonStroke =
+		claimButton(row, UDim2.fromOffset(88, Viewport.TOUCH_MIN), UDim2.new(1, -98, 0.5, -Viewport.TOUCH_MIN / 2))
 	button.Activated:Connect(function()
 		local s = snapshot
 		if s and BountyConfig.isBountyClaimable(BountyRemotes.toSaveData(s), bounty) then
@@ -345,23 +320,22 @@ end
 local CHEST_TOP = ROWS_TOP + #BountyConfig.Bounties * (ROW_HEIGHT + ROW_GAP) + 6
 local totalBounties = #BountyConfig.Bounties
 
-label(body, "Daily Completion", {
+label(body, "Completion rewards", {
 	Position = UDim2.fromOffset(16, CHEST_TOP),
 	Size = UDim2.new(0.5, -16, 0, 20),
-	TextColor3 = CRIMSON_DEEP,
-	TextSize = 18,
+	FontFace = Faces.Heading,
+	TextSize = TextSize.Speaker,
 })
 local completionCount = label(body, "", {
 	Position = UDim2.new(0.5, 0, 0, CHEST_TOP),
 	Size = UDim2.new(0.5, -16, 0, 20),
 	TextXAlignment = Enum.TextXAlignment.Right,
-	TextColor3 = INK_SOFT,
-	TextSize = 15,
+	TextColor3 = DIM,
 })
 
 local completionTrack = frame(body, UDim2.new(1, -40, 0, 8), UDim2.fromOffset(20, CHEST_TOP + 26), TRACK_COLOR)
 corner(completionTrack, 4)
-local completionFill = frame(completionTrack, UDim2.fromScale(0, 1), UDim2.new(), Colors.GoldMuted)
+local completionFill = frame(completionTrack, UDim2.fromScale(0, 1), UDim2.new(), ICE)
 corner(completionFill, 4)
 
 type ChestView = {
@@ -378,33 +352,28 @@ for index, chest in BountyConfig.Chests do
 	marker.AnchorPoint = Vector2.new(0.5, 0.5)
 	marker.Rotation = 45
 	marker.BackgroundTransparency = 0
-	marker.BackgroundColor3 = Colors.Parchment
-	stroke(marker, CRIMSON_DEEP, 0, 1.5)
+	marker.BackgroundColor3 = BORDER
+	stroke(marker, SLATE, 0, 1.5)
 
-	local x = if index == 1 then UDim.new(0, 16) else UDim.new(0.5, 6)
-	local card = frame(body, UDim2.new(0.5, -22, 0, 56), UDim2.new(x, UDim.new(0, CHEST_TOP + 44)), ROW_COLOR)
+	local card =
+		frame(body, UDim2.new(1, -32, 0, 56), UDim2.fromOffset(16, CHEST_TOP + 44 + (index - 1) * (56 + ROW_GAP)), TILE)
 	card.Name = chest.id
 	corner(card, 6)
-	stroke(card, CRIMSON, 0.35)
-	local chestTitle = label(card, `匣  {chest.title}`, {
-		Position = UDim2.fromOffset(10, 6),
-		Size = UDim2.new(1, -90, 0, 22),
-		TextColor3 = CRIMSON_DEEP,
-		TextSize = 17,
+	stroke(card, BORDER, 0.15)
+	label(card, `{chest.required} bounties claimed`, {
+		Position = UDim2.fromOffset(10, 4),
+		Size = UDim2.new(1, -116, 0, 21),
+		FontFace = Faces.Heading,
+		TextSize = TextSize.Dialogue,
 	})
-	-- On a phone the half-width card is too narrow for the seal and the name: the name alone, a size down.
-	Viewport.adapt(chestTitle, { Text = `匣  {chest.title}`, TextSize = 17 }, { Text = chest.title, TextSize = 15 })
-	local reward = label(card, BountyConfig.formatReward(chest.reward), {
-		Position = UDim2.fromOffset(10, 32),
-		Size = UDim2.new(1, -20, 0, 16),
-		TextColor3 = CRIMSON,
-		TextSize = 15,
+	label(card, BountyConfig.formatReward(chest.reward), {
+		Position = UDim2.fromOffset(10, 26),
+		Size = UDim2.new(1, -116, 0, 26),
+		TextColor3 = ICE,
+		TextWrapped = true,
 	})
-	local button, buttonStroke = claimButton(card, UDim2.fromOffset(70, 24), UDim2.new(1, -78, 0, 6))
-	-- Phone: the claim seal fills the card's height, so the reward line stops short of it.
-	Viewport.adapt(button, { Size = UDim2.fromOffset(70, 24) }, { Size = UDim2.fromOffset(70, Viewport.TOUCH_MIN) })
-	Viewport.adapt(reward, { Size = UDim2.new(1, -20, 0, 16) }, { Size = UDim2.new(1, -96, 0, 16) })
-	button.TextSize = 15
+	local button, buttonStroke =
+		claimButton(card, UDim2.fromOffset(88, Viewport.TOUCH_MIN), UDim2.new(1, -98, 0.5, -Viewport.TOUCH_MIN / 2))
 	button.Activated:Connect(function()
 		local s = snapshot
 		if s and BountyConfig.isChestClaimable(BountyRemotes.toSaveData(s), chest) then
@@ -427,12 +396,12 @@ local function renderCountdown()
 		return
 	end
 	local s = snapshot
-	subtitle.TextColor3 = INK_SOFT
+	subtitle.TextColor3 = DIM
 	if not s then
-		subtitle.Text = "Unrolling the bounty board…"
+		subtitle.Text = "Loading daily bounties…"
 		return
 	end
-	subtitle.Text = `日課  ·  Renews in {formatCountdown(s.resetsAt - Workspace:GetServerTimeNow())} (UTC)`
+	subtitle.Text = `Resets in {formatCountdown(s.resetsAt - Workspace:GetServerTimeNow())} (UTC)`
 end
 
 local function render()
@@ -455,7 +424,7 @@ local function render()
 		local progress = BountyConfig.getProgress(save, bounty)
 		view.count.Text = `{progress}/{bounty.target}`
 		view.fill.Size = UDim2.fromScale(progress / bounty.target, 1)
-		view.fill.BackgroundColor3 = if progress >= bounty.target then Colors.GoldMuted else CRIMSON
+		view.fill.BackgroundColor3 = if progress >= bounty.target then ICE else Colors.SystemCyanDeep
 		local state = if save.claimed[bounty.id]
 			then "done"
 			elseif BountyConfig.isBountyClaimable(save, bounty) then "ready"
@@ -468,7 +437,7 @@ local function render()
 	completionFill.Size = UDim2.fromScale(claimedCount / totalBounties, 1)
 	for _, view in chestViews do
 		local chest = view.chest
-		view.marker.BackgroundColor3 = if claimedCount >= chest.required then Colors.Gold else Colors.Parchment
+		view.marker.BackgroundColor3 = if claimedCount >= chest.required then ICE else BORDER
 		local state = if save.chests[chest.id]
 			then "done"
 			elseif BountyConfig.isChestClaimable(save, chest) then "ready"
@@ -483,7 +452,7 @@ local function showNotice(notice: BountyRemotes.Notice)
 	local token = noticeToken
 	noticeActive = true
 	subtitle.Text = notice.text
-	subtitle.TextColor3 = if notice.ok then OK_COLOR else FAIL_COLOR
+	subtitle.TextColor3 = if notice.ok then ICE else Colors.ImpactBright
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			noticeActive = false
@@ -499,12 +468,24 @@ local function setOpen(open: boolean)
 	isOpen = open
 	tooltip.Visible = false
 	if open then
-		scrollScale.Scale = fitScale() * 0.96
-		TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
-		TweenService:Create(scrollScale, FADE, { Scale = fitScale() }):Play()
+		local scale = fitScale()
+		if WebtoonPanel.isReducedMotion() then
+			shade.BackgroundTransparency = 0.45
+			scrollScale.Scale = scale
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+			if Viewport.isPhone() then
+				scrollScale.Scale = scale
+			else
+				scrollScale.Scale = scale * 0.96
+				TweenService:Create(scrollScale, FADE, { Scale = scale }):Play()
+			end
+		end
 		lastResync = os.clock()
 		actionRemote:FireServer(Actions.Sync)
 		render()
+	elseif WebtoonPanel.isReducedMotion() then
+		shade.BackgroundTransparency = 1
 	else
 		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
 	end
@@ -553,8 +534,10 @@ screenGui.Parent = playerGui
 PhoneSheet.attach({
 	panel = scroll,
 	designSize = SCROLL_SIZE,
+	measure = measure,
 	scale = scrollScale,
 	title = "Daily Bounties",
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()
