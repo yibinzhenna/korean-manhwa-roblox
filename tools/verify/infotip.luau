@@ -398,6 +398,22 @@ do
 	end
 end
 
+-- The Prestige panel retains its route and currency while the help explains the Arena reset.
+do
+	local prestige = InfoContent.Entries.Rebirth
+	check(prestige ~= nil and prestige.title == "Prestige", "the Rebirth help route must use the Prestige title")
+	if prestige then
+		local body = prestige.what .. " " .. table.concat(prestige.how, " ") .. " " .. prestige.tip
+		check(not UITheme.isHanzi(body), "Prestige help uses English copy")
+		check(string.find(body, "Dao Seals", 1, true) ~= nil, "Prestige help must name the earned currency")
+		check(string.find(body, "squad level and XP", 1, true) ~= nil, "Prestige help must explain reset costs")
+		check(
+			string.find(body, "heroes, gear and Gems", 1, true) ~= nil,
+			"Prestige help must explain retained progress"
+		)
+	end
+end
+
 -- Report ------------------------------------------------------------------------------------------------
 
 if #failures > 0 then

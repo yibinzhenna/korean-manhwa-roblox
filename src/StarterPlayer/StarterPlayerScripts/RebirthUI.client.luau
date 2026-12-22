@@ -495,7 +495,8 @@ local function showNotice(notice: RebirthRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	noticeActive = true
-	subtitle.Text = notice.text:gsub("Rebirth", "Prestige"):gsub("rebirth", "prestige")
+	subtitle.Text =
+		notice.text:gsub("^Reborn%.", "Prestige complete."):gsub("Rebirth", "Prestige"):gsub("rebirth", "prestige")
 	subtitle.TextColor3 = if notice.ok then SUCCESS else WARNING
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then

@@ -394,23 +394,23 @@ end)
 
 define("Rebirth", function(): Entry
 	return {
-		title = "Sect Rebirth",
-		what = "Walk the road again, wiser. You give up this run's progress for Dao Seals that last forever.",
+		title = "Prestige",
+		what = "Reset your Arena run to earn permanent Dao Seals.",
 		how = {
-			`It opens once you clear Stage {num(RebirthConfig.REQUIRED_STAGE)}.`,
-			`You lose stage progress, squad level and XP, uncollected idle spoils, and any Coins above {num(
+			`Unlock Prestige by clearing Arena Stage {num(RebirthConfig.REQUIRED_STAGE)}.`,
+			`Prestige resets stage progress, squad level and XP, uncollected idle spoils, and any Coins above {num(
 				Economy.STARTING_COINS
 			)}. You keep your heroes, gear and Gems.`,
 			`Each Dao Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle spoils, by +{percent(
 				RebirthConfig.BONUS_PER_SEAL
 			)}, for good. Seals stack on each other, so they keep growing.`,
-			`The further you climb, the more seals a rebirth gives: {num(RebirthConfig.stageSeals(30))} at Stage 30, {num(
+			`Clear more stages to earn more Dao Seals: {num(RebirthConfig.stageSeals(30))} at Stage 30, {num(
 				RebirthConfig.stageSeals(60)
 			)} at Stage 60, {num(RebirthConfig.stageSeals(90))} at Stage 90. Record bonus: each stage past your best ever adds {num(
 				RebirthConfig.RECORD_SEALS_PER_STAGE
 			)} more, once.`,
 		},
-		tip = `The scroll says when it is a good time: a rebirth that lifts your bonus x{RebirthPreview.GOOD_BONUS_FACTOR} or more. Collect your idle spoils first.`,
+		tip = `The preview flags a bonus increase of x{RebirthPreview.GOOD_BONUS_FACTOR} or more. Claim your idle spoils before you reset.`,
 	}
 end)
 

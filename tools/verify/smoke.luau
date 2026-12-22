@@ -4076,12 +4076,12 @@ do
 	end
 end
 
--- 4x. 輪迴 rebirth ceremony: plays when a RebirthSync carries a summary, ignores a tap in its first second,
+-- 4x. Prestige ceremony: plays when a RebirthSync carries a summary, ignores a tap in its first second,
 -- skips after it, ends by itself, shows the seal and the final seal count, stays still with ReduceMotion, and
 -- builds nothing new on a replay. Nothing is sent to the server by any of it.
-phase("rebirth ceremony")
+phase("prestige ceremony")
 do
-	local where = "rebirth ceremony"
+	local where = "prestige ceremony"
 	local sync, action = remoteNamed("RebirthSync"), remoteNamed("RebirthAction")
 	if not (sync and action) then
 		fail(where, "the Rebirth remotes are missing")
@@ -4154,40 +4154,57 @@ do
 		rebirth()
 		tap() -- inside the first second: ignored
 		local view = gui()
-		local seal = view and findPath(view, "Content/SealHanzi")
+		local title = view and findPath(view, "Content/PrestigeTitle")
 		local count = view and findPath(view, "Content/SealCount")
-		local wheel = view and findPath(view, "Content/Wheel")
+		local ring = view and findPath(view, "Content/PrestigeRing")
 		local instances = view and #METHODS.GetDescendants(view)
 		if not playing() then
 			fail(where, "no ceremony appeared for a granted rebirth (or a tap in the first second skipped it)")
-		elseif not (seal and count and wheel) then
-			fail(where, "the ceremony has no SealHanzi, SealCount or Wheel")
+		elseif not (title and count and ring) then
+			fail(where, "the ceremony has no PrestigeTitle, SealCount or PrestigeRing")
 		else
-			if seal.Text ~= "輪迴" or seal.TextSize < 26 then
-				fail(where, `seal hanzi wrong: {seal.Text} at {seal.TextSize}px`)
+			if title.Text ~= "PRESTIGE" or title.TextSize < 30 then
+				fail(where, `Prestige title wrong: {title.Text} at {title.TextSize}px`)
 			end
-			measureText(where, "seal hanzi", seal, 26)
+			measureText(where, "Prestige title", title, 30)
 			measureText(where, "seal count", count, 15)
+			local captions = {}
 			for _, line in METHODS.GetChildren(findPath(view, "Content")) do
 				if S[line].name == "Line" and line.Visible then
+					captions[line.Text] = true
 					measureText(where, `line "{line.Text}"`, line, 15)
+				end
+			end
+			for _, expected in { "Prestiges completed: 3", "+35 Dao Seals", "Arena resumes at Stage 7" } do
+				if not captions[expected] then
+					fail(where, `missing Prestige result caption "{expected}"`)
 				end
 			end
 			local hint = findPath(view, "Content/SkipHint")
 			if hint then
 				measureText(where, "skip hint", hint, 15)
+				if LAYOUT then
+					local bounds = layoutOf(hint)
+					if
+						bounds.x < SAFE_SIDE
+						or bounds.x + bounds.w > VIEW_W - SAFE_SIDE
+						or bounds.y + bounds.h > VIEW_H - SAFE_BOTTOM
+					then
+						fail(where, "skip hint extends outside device-safe bounds")
+					end
+				end
 			end
 			if tonumber(count.Text) == nil or tonumber(count.Text) > 80 or tonumber(count.Text) < 45 then
 				fail(where, `the seal count starts at {count.Text}, outside 45..80`)
 			end
-			-- The count rises to the new total and the wheel turns.
+			-- The count rises to the new total and the ring turns.
 			if not waitUntil(4, function()
 				return count.Text == "80"
 			end) then
 				fail(where, `the seal count stopped at {count.Text}, not 80`)
 			end
-			if wheel.Rotation == 0 then
-				fail(where, "the wheel did not turn")
+			if ring.Rotation == 0 then
+				fail(where, "the ring did not turn")
 			end
 			-- After the first second a tap skips.
 			tap()
@@ -4211,7 +4228,7 @@ do
 				return not playing()
 			end)
 
-			-- ReduceMotion: the wheel stays still, nothing flashes, the final count is shown at once.
+			-- ReduceMotion: the ring stays still, nothing flashes, the final count is shown at once.
 			METHODS.SetAttribute(player, "ReduceMotion", true)
 			rebirth()
 			local flash = findPath(view, "Content/Flash")
@@ -4222,7 +4239,7 @@ do
 				if flash and flash.BackgroundTransparency < 1 then
 					flashed = true
 				end
-				if wheel.Rotation ~= 0 then
+				if ring.Rotation ~= 0 then
 					turned = true
 				end
 				if count.TextTransparency < 1 and stillCount == nil then
@@ -4231,7 +4248,7 @@ do
 				ltask.wait(0.005)
 			end
 			if flashed or turned then
-				fail(where, "ReduceMotion still flashes or turns the wheel")
+				fail(where, "ReduceMotion still flashes or turns the ring")
 			end
 			if stillCount ~= "80" then
 				fail(where, `ReduceMotion shows the count as {tostring(stillCount)} first, not the final 80`)
