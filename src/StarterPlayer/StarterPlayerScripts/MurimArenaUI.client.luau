@@ -2053,8 +2053,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 	if action.kind == "charge" then
 		-- A boss gathers force instead of attacking; its second form is announced once, by the server.
 		if action.phase == 2 then
-			local form = CombatFeel.SECOND_FORM
-			CombatFeelFX.skill("boss", form.hanzi, form.text, style.glyph, facing)
+			CombatFeelFX.skill("boss", CombatFeel.SECOND_FORM, facing)
 		end
 		applyMeters()
 		return
@@ -2094,7 +2093,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 			end
 		end
 		if technique then
-			CombatFeelFX.skill(banner, technique.hanzi, technique.english, style.glyph, facing)
+			CombatFeelFX.skill(banner, technique.english, facing)
 			signature = CombatVFX.resolveSignature(
 				if fx then fx.heroId else nil,
 				action.techniqueId,

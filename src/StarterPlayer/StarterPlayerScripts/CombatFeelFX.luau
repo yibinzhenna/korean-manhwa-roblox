@@ -36,15 +36,10 @@ export type Target = {
 
 type NumberSlot = { holder: Frame, scale: UIScale, text: TextLabel, line: UIStroke, key: string? }
 type SparkSlot = { holder: Frame, core: Frame, cuts: { Frame } }
+type Card = { plate: CanvasGroup, scale: UIScale, rail: Frame, trim: UIStroke }
 type Banner = {
-	plate: CanvasGroup,
-	scale: UIScale,
-	fill: UIGradient,
-	trim: UIStroke,
-	inner: UIStroke,
-	sealGlyph: TextLabel,
-	bossSlashes: Frame,
-	hanzi: TextLabel,
+	card: Card,
+	caption: TextLabel,
 	english: TextLabel,
 	streak: Frame,
 	strokes: { { frame: Frame, wipe: UIGradient } },
@@ -52,14 +47,12 @@ type Banner = {
 type Mark = { holder: Frame, scale: UIScale, ring: Frame, line: UIStroke, petals: Frame, glyph: TextLabel }
 type Arc = { frame: Frame, line: UIStroke, wipe: UIGradient }
 type Telegraph = {
-	plate: CanvasGroup,
-	scale: UIScale,
-	hanzi: TextLabel,
+	card: Card,
 	english: TextLabel,
 	vignette: Frame,
 	edges: { Frame },
 }
-type Stamp = { plate: CanvasGroup, scale: UIScale, hanzi: TextLabel, text: TextLabel }
+type Stamp = { card: Card, text: TextLabel }
 
 local Colors = UITheme.Colors
 local W = UITheme.Webtoon
@@ -78,22 +71,12 @@ local FLASH_TINTS: { [string]: Color3 } = {
 	crimson = P.Signal,
 	white = P.Paper,
 }
-local BANNER_STYLES = {
-	hero = {
-		top = W.Colors.PanelDarkElevated,
-		bottom = P.Ink,
-		trim = P.Cyan,
-		ink = P.Ink,
-		english = P.Paper,
-	},
-	boss = {
-		top = rgb(64, 26, 51),
-		bottom = P.Ink,
-		trim = P.Signal,
-		ink = P.Ink,
-		english = P.Paper,
-	},
-}
+local BANNER_ACCENTS = { hero = P.Cyan, boss = P.Signal }
+local STAMP_ACCENTS = { wave = P.Cyan, stage = P.Cyan, broken = P.Signal, resisted = W.Colors.TextLightMuted }
+local CARD_WIDTH = 374
+local CARD_HEIGHT = 64
+local STAMP_WIDTH = 260
+local STAMP_HEIGHT = 54
 -- Per-kind flourish of a signature technique. A strike has none: the banner and the blow carry it.
 local FLOURISH_STYLES: { [string]: { color: Color3, ring: boolean, petals: boolean, glyph: string } } = {
 	heal = { color = rgb(143, 224, 164), ring = false, petals = true, glyph = "" },
@@ -194,18 +177,55 @@ local function round(parent: Instance, radius: UDim?)
 	make("UICorner", { CornerRadius = radius or UDim.new(0.5, 0) }, parent)
 end
 
--- Lacquer fill of a banner. It is its own frame because a UIGradient placed on a CanvasGroup tints
--- everything the group draws, text included.
-local function lacquer(plate: CanvasGroup, z: number): UIGradient
+local function buildCard(plate: CanvasGroup, accent: Color3): Card
+	round(plate, UDim.new(0, W.Sizes.CornerRadius))
+	local trim: UIStroke = make("UIStroke", { Color = accent, Thickness = W.Sizes.Border }, plate)
 	local fill: Frame = make("Frame", {
 		Name = "Fill",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = WHITE,
 		BorderSizePixel = 0,
-		ZIndex = z,
+		ZIndex = plate.ZIndex,
 	}, plate)
-	round(fill, UDim.new(0, 8))
-	return make("UIGradient", { Rotation = 90 }, fill)
+	make("UIGradient", {
+		Rotation = 18,
+		Color = ColorSequence.new(W.Colors.PanelDarkElevated, P.Ink),
+	}, fill)
+	local rail: Frame = make("Frame", {
+		Name = "Accent",
+		Size = UDim2.new(0, 5, 1, 0),
+		BackgroundColor3 = accent,
+		BorderSizePixel = 0,
+		ZIndex = plate.ZIndex + 1,
+	}, plate)
+	return { plate = plate, scale = make("UIScale", {}, plate), rail = rail, trim = trim }
+end
+
+local function cardLabel(plate: CanvasGroup, name: string, top: number, height: number, isHeading: boolean): TextLabel
+	return make("TextLabel", {
+		Name = name,
+		Size = UDim2.new(1, -32, 0, height),
+		Position = UDim2.fromOffset(19, top),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextSize = if isHeading then W.TextSize.Speaker else W.TextSize.Tag,
+		FontFace = if isHeading then W.Faces.Heading else W.Faces.Caption,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = P.Paper,
+		TextWrapped = isHeading,
+		ZIndex = plate.ZIndex + 2,
+	}, plate)
+end
+
+local function cardLayout(card: Card, width: number, height: number): (number, number)
+	local rootScale = if arenaScale then arenaScale.Scale else 1
+	local scale = CombatFeel.textScale(rootScale, false)
+	local insets = Viewport.insets()
+	-- Cards are centered on the full-bleed field. Leave room on both sides even for an asymmetrical notch.
+	local room = math.max(1, Viewport.size().X - 2 * (math.max(insets.left, insets.right) + 12))
+	local fittedWidth = math.min(width, room / (scale * rootScale))
+	card.plate.Size = UDim2.fromOffset(fittedWidth, height)
+	return scale, room / (fittedWidth * rootScale)
 end
 
 -- Builders (run once, in mount) -------------------------------------------------------------------------
@@ -331,7 +351,7 @@ local function buildBanner(parent: Frame): Banner
 
 	local plate: CanvasGroup = make("CanvasGroup", {
 		Name = "SkillBanner",
-		Size = UDim2.fromOffset(470, 96),
+		Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
 		Position = BANNER_REST,
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
@@ -340,92 +360,10 @@ local function buildBanner(parent: Frame): Banner
 		Visible = false,
 		ZIndex = 12,
 	}, parent)
-	local scale: UIScale = make("UIScale", {}, plate)
-	local trim: UIStroke = make("UIStroke", { Color = Colors.Gold, Thickness = 2.5 }, plate)
-	local fill = lacquer(plate, 11)
-	local groove: Frame = make("Frame", {
-		Name = "Groove",
-		Size = UDim2.new(1, -12, 1, -12),
-		Position = UDim2.fromOffset(6, 6),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 12,
-	}, plate)
-	local inner: UIStroke = make("UIStroke", { Color = Colors.Gold, Thickness = 1, Transparency = 0.45 }, groove)
-
-	local bossSlashes: Frame = make("Frame", {
-		Name = "BossSlashes",
-		Size = UDim2.fromOffset(64, 64),
-		Position = UDim2.fromOffset(16, 16),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Visible = false,
-		ZIndex = 12,
-	}, plate)
-	for index = 1, 3 do
-		make("Frame", {
-			Size = UDim2.fromOffset(5, 66),
-			Position = UDim2.new(0.5, (index - 2) * 22, 0.5, 0),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = P.Signal,
-			BackgroundTransparency = 0.35,
-			BorderSizePixel = 0,
-			Rotation = 32,
-			ZIndex = 12,
-		}, bossSlashes)
-	end
-	local seal: Frame = make("Frame", {
-		Name = "Seal",
-		Size = UDim2.fromOffset(56, 56),
-		Position = UDim2.fromOffset(20, 20),
-		BackgroundColor3 = P.Ink,
-		BorderSizePixel = 0,
-		ZIndex = 13,
-	}, plate)
-	local sealGlyph: TextLabel = make("TextLabel", {
-		Name = "Glyph",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = "",
-		ZIndex = 14,
-	}, seal)
-	sealGlyph.TextSize = 20
-	sealGlyph.Font = Enum.Font.GothamBold
-	sealGlyph.TextColor3 = P.Paper
-
-	local hanzi: TextLabel = make("TextLabel", {
-		Name = "Hanzi",
-		Size = UDim2.new(1, -100, 0, 32),
-		Position = UDim2.fromOffset(88, 56),
-		BackgroundTransparency = 1,
-		Text = "",
-		ZIndex = 13,
-	}, plate)
-	UITheme.applyHanzi(hanzi, CombatFeel.BANNER_HANZI_SIZE)
-	local english: TextLabel = make("TextLabel", {
-		Name = "English",
-		Size = UDim2.new(1, -100, 0, 40),
-		Position = UDim2.fromOffset(88, 12),
-		BackgroundTransparency = 1,
-		Text = "",
-		TextSize = W.TextSize.ChapterTitle,
-		TextColor3 = Colors.TextGold,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		FontFace = W.Faces.Heading,
-		ZIndex = 13,
-	}, plate)
-	make("UIStroke", { Color = Colors.InkStroke, Thickness = 1.5 }, english)
-
 	return {
-		plate = plate,
-		scale = scale,
-		fill = fill,
-		trim = trim,
-		inner = inner,
-		sealGlyph = sealGlyph,
-		bossSlashes = bossSlashes,
-		hanzi = hanzi,
-		english = english,
+		card = buildCard(plate, P.Cyan),
+		caption = cardLabel(plate, "Caption", 5, 19, false),
+		english = cardLabel(plate, "English", 23, 38, true),
 		streak = streak,
 		strokes = strokes,
 	}
@@ -512,53 +450,19 @@ end
 local function buildTelegraph(parent: Frame, screen: Instance): Telegraph
 	local plate: CanvasGroup = make("CanvasGroup", {
 		Name = "ChargePlaque",
-		-- Three centred rows, so the longest boss technique name reads in full. Kept to 84px tall: on a
-		-- phone anything taller reaches under the bottom nav (both checked by the smoke).
-		Size = UDim2.fromOffset(440, 84),
-		Position = BANNER_REST + UDim2.fromOffset(0, 104),
+		Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
+		Position = BANNER_REST,
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 12,
 	}, parent)
-	local scale: UIScale = make("UIScale", {}, plate)
-	round(plate, UDim.new(0, 8))
-	make("UIStroke", { Color = Colors.Gold, Thickness = 2.5 }, plate)
-	lacquer(plate, 11).Color = ColorSequence.new(Colors.CinnabarBright, rgb(112, 30, 26))
-	local title: TextLabel = make("TextLabel", {
-		Name = "Title",
-		Size = UDim2.new(1, -24, 0, 28),
-		Position = UDim2.fromOffset(12, 3),
-		BackgroundTransparency = 1,
-		Text = `{CombatFeel.TELEGRAPH.hanzi} · {CombatFeel.TELEGRAPH.text}`,
-		ZIndex = 13,
-	}, plate)
-	UITheme.applyHanzi(title, UITheme.TextSize.HanziMin)
-	make("UIStroke", { Color = Colors.InkStroke, Thickness = 2 }, title)
-	local hanzi: TextLabel = make("TextLabel", {
-		Name = "Hanzi",
-		Size = UDim2.new(1, -24, 0, 30),
-		Position = UDim2.fromOffset(12, 30),
-		BackgroundTransparency = 1,
-		Text = "",
-		ZIndex = 13,
-	}, plate)
-	UITheme.applyHanzi(hanzi, UITheme.TextSize.Hanzi)
-	hanzi.TextColor3 = Colors.TextGold
-	make("UIStroke", { Color = Colors.InkStroke, Thickness = 2 }, hanzi)
-	local english: TextLabel = make("TextLabel", {
-		Name = "English",
-		Size = UDim2.new(1, -24, 0, 20),
-		Position = UDim2.fromOffset(12, 60),
-		BackgroundTransparency = 1,
-		Text = "",
-		TextSize = UITheme.TextSize.Button,
-		TextColor3 = Colors.TextGold,
-		FontFace = UITheme.Faces.Title,
-		ZIndex = 13,
-	}, plate)
-	make("UIStroke", { Color = Colors.InkStroke, Thickness = 1.5 }, english)
+	local card = buildCard(plate, P.Signal)
+	local title = cardLabel(plate, "Title", 5, 19, false)
+	title.Text = CombatFeel.TELEGRAPH
+	title.TextColor3 = P.Signal
+	local english = cardLabel(plate, "English", 23, 38, true)
 
 	local vignette: Frame = make("Frame", {
 		Name = "ChargeVignette",
@@ -588,60 +492,51 @@ local function buildTelegraph(parent: Frame, screen: Instance): Telegraph
 		}, edge)
 		edges[index] = edge
 	end
-	return { plate = plate, scale = scale, hanzi = hanzi, english = english, vignette = vignette, edges = edges }
+	return { card = card, english = english, vignette = vignette, edges = edges }
 end
 
 local function buildStamp(parent: Frame): Stamp
 	local plate: CanvasGroup = make("CanvasGroup", {
 		Name = "ClearStamp",
-		Size = UDim2.fromOffset(330, 76),
+		Size = UDim2.fromOffset(STAMP_WIDTH, STAMP_HEIGHT),
 		Position = STAMP_REST,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		GroupTransparency = 1,
-		Rotation = -3,
 		Visible = false,
 		ZIndex = 14,
 	}, parent)
-	local scale: UIScale = make("UIScale", {}, plate)
-	round(plate, UDim.new(0, 8))
-	make("UIStroke", { Color = Colors.Gold, Thickness = 3 }, plate)
-	lacquer(plate, 13).Color = ColorSequence.new(Colors.LacquerLight, Colors.Lacquer)
-	local groove: Frame = make("Frame", {
-		Size = UDim2.new(1, -12, 1, -12),
-		Position = UDim2.fromOffset(6, 6),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 14,
-	}, plate)
-	round(groove, UDim.new(0, 5))
-	make("UIStroke", { Color = Colors.Gold, Thickness = 1, Transparency = 0.4 }, groove)
-	local hanzi: TextLabel = make("TextLabel", {
-		Name = "Hanzi",
-		Size = UDim2.fromOffset(76, 76),
-		Position = UDim2.fromOffset(10, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		ZIndex = 15,
-	}, plate)
-	UITheme.applyHanzi(hanzi, UITheme.TextSize.HanziSeal)
-	hanzi.TextColor3 = Colors.TextGold
-	local text: TextLabel = make("TextLabel", {
-		Name = "Text",
-		Size = UDim2.new(1, -104, 1, 0),
-		Position = UDim2.fromOffset(88, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		TextSize = UITheme.TextSize.Title,
-		TextColor3 = Colors.TextGold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		FontFace = UITheme.Faces.Numbers,
-		ZIndex = 15,
-	}, plate)
-	make("UIStroke", { Color = Colors.InkStroke, Thickness = 2 }, text)
-	return { plate = plate, scale = scale, hanzi = hanzi, text = text }
+	local card = buildCard(plate, P.Cyan)
+	local text = cardLabel(plate, "Text", 0, STAMP_HEIGHT, true)
+	text.Size = UDim2.new(1, -32, 1, 0)
+	text.TextSize = W.TextSize.Heading
+	text.TextXAlignment = Enum.TextXAlignment.Center
+	return { card = card, text = text }
 end
+
+local function layoutTelegraph(parts: Telegraph)
+	local scale = cardLayout(parts.card, CARD_WIDTH, CARD_HEIGHT)
+	parts.card.scale.Scale = scale
+	-- The positions are in arena units and must allow for the banner's counter-scaled height.
+	parts.card.plate.Position = BANNER_REST + UDim2.fromOffset(0, (CARD_HEIGHT + 8) * scale)
+end
+
+Viewport.onChanged(function()
+	-- The Arena's own viewport listener sets its UIScale in the same publish.
+	task.defer(function()
+		local skill, warning, result = banner, telegraph, stamp
+		if skill and skill.card.plate.Visible then
+			skill.card.scale.Scale = cardLayout(skill.card, CARD_WIDTH, CARD_HEIGHT)
+		end
+		if warning and warning.card.plate.Visible then
+			layoutTelegraph(warning)
+		end
+		if result and result.card.plate.Visible then
+			result.card.scale.Scale = cardLayout(result.card, STAMP_WIDTH, STAMP_HEIGHT)
+		end
+	end)
+end)
 
 -- Public API --------------------------------------------------------------------------------------------
 
@@ -726,7 +621,7 @@ function CombatFeelFX.clear()
 	bannerToken += 1
 	local parts = banner
 	if parts then
-		parts.plate.Visible = false
+		parts.card.plate.Visible = false
 		parts.streak.Visible = false
 	end
 	markPool.reset()
@@ -869,28 +764,24 @@ function CombatFeelFX.impact(target: Target, blow: CombatFeel.Blow, facing: numb
 end
 
 -- A new cast replaces the current skill panel and its speed lines.
-function CombatFeelFX.skill(kind: CombatFeel.BannerKind, hanzi: string, english: string, _glyph: string, facing: number)
+function CombatFeelFX.skill(kind: CombatFeel.BannerKind, english: string, facing: number)
 	local parts = banner
-	if not parts or not parts.plate.Parent or not gateOpen() then
+	if not parts or not parts.card.plate.Parent or not gateOpen() then
 		return
 	end
 	bannerToken += 1
 	local token = bannerToken
 	local still = reducedMotion()
 	local duration = CombatFeel.bannerSeconds(speed)
-	local look = BANNER_STYLES[kind]
-	local plate = parts.plate
-
-	parts.fill.Color = ColorSequence.new(look.top, look.bottom)
-	parts.trim.Color = look.trim
-	parts.inner.Color = look.trim
-	parts.bossSlashes.Visible = kind == "boss"
-	parts.sealGlyph.Text = CombatVFXConfig.SkillCaptions[kind]
-	parts.hanzi.Text = hanzi
+	local card = parts.card
+	local accent = BANNER_ACCENTS[kind]
+	local plate = card.plate
+	card.trim.Color = accent
+	card.rail.BackgroundColor3 = accent
+	parts.caption.Text = CombatVFXConfig.SkillCaptions[kind]
+	parts.caption.TextColor3 = accent
 	parts.english.Text = english
-	parts.english.TextColor3 = look.english
-	local arena = arenaScale
-	parts.scale.Scale = CombatFeel.textScale(if arena then arena.Scale else 1, false)
+	card.scale.Scale = cardLayout(card, CARD_WIDTH, CARD_HEIGHT)
 	plate.GroupTransparency = 1
 	plate.Position = if still then BANNER_REST else BANNER_REST + UDim2.fromOffset(-56 * facing, 0)
 	plate.Visible = true
@@ -900,7 +791,7 @@ function CombatFeelFX.skill(kind: CombatFeel.BannerKind, hanzi: string, english:
 	streak.Rotation = -7 * facing
 	streak.Visible = true
 	for index, entry in parts.strokes do
-		entry.frame.BackgroundColor3 = look.ink
+		entry.frame.BackgroundColor3 = P.Ink
 		entry.frame.BackgroundTransparency = 0
 		entry.wipe.Rotation = if facing > 0 then 0 else 180
 		if still then
@@ -1017,7 +908,7 @@ end
 -- A boss gathers force: the warning plaque names the technique that is coming, the boss's Inner Energy
 -- `meter` turns crimson and the screen edges take a crimson vignette; meter and vignette swell slowly
 -- (still under ReduceMotion). Pass nil when the cast lands, is broken, or the boss falls.
-function CombatFeelFX.telegraph(technique: { hanzi: string, english: string }?, meter: Frame?)
+function CombatFeelFX.telegraph(technique: { english: string }?, meter: Frame?)
 	for _, running in telegraphTweens do
 		running:Cancel()
 	end
@@ -1031,16 +922,14 @@ function CombatFeelFX.telegraph(technique: { hanzi: string, english: string }?, 
 	if not parts then
 		return
 	end
-	local show = technique ~= nil and parts.plate.Parent ~= nil and gateOpen()
-	parts.plate.Visible = show
+	local show = technique ~= nil and parts.card.plate.Parent ~= nil and gateOpen()
+	parts.card.plate.Visible = show
 	parts.vignette.Visible = show
 	if not show or not technique then
 		return
 	end
-	parts.hanzi.Text = technique.hanzi
 	parts.english.Text = technique.english
-	local arena = arenaScale
-	parts.scale.Scale = CombatFeel.textScale(if arena then arena.Scale else 1, false)
+	layoutTelegraph(parts)
 	local pulsing: { Frame } = table.clone(parts.edges)
 	if meter then
 		meter.BackgroundColor3 = TELEGRAPH_CRIMSON
@@ -1099,29 +988,30 @@ end
 -- Stamp for a cleared idle wave, a won stage or a status callout.
 function CombatFeelFX.stamp(kind: "wave" | "stage" | "broken" | "resisted")
 	local parts = stamp
-	if not parts or not parts.plate.Parent or not gateOpen() then
+	if not parts or not parts.card.plate.Parent or not gateOpen() then
 		return
 	end
 	stampToken += 1
 	local token = stampToken
-	local copy = CombatFeel.STAMPS[kind]
 	local duration = seconds(CombatFeel.STAMP_SECONDS)
 	local still = reducedMotion()
-	local arena = arenaScale
-	local rest = CombatFeel.textScale(if arena then arena.Scale else 1, false)
-	local plate = parts.plate
-	parts.hanzi.Text = copy.hanzi
-	parts.text.Text = copy.text
+	local card = parts.card
+	local rest, maxScale = cardLayout(card, STAMP_WIDTH, STAMP_HEIGHT)
+	local plate = card.plate
+	local accent = STAMP_ACCENTS[kind]
+	card.trim.Color = accent
+	card.rail.BackgroundColor3 = accent
+	parts.text.Text = CombatFeel.STAMPS[kind]
 	plate.GroupTransparency = 1
-	parts.scale.Scale = if still then rest else rest * 1.7
+	card.scale.Scale = if still then rest else math.min(rest * 1.7, maxScale)
 	plate.Visible = true
 	if kind == "wave" then
 		AudioConfig.cue("wave_clear")
 	end
 	tween(plate, duration * 0.12, { GroupTransparency = 0 })
 	if not still then
-		-- Pressed down like a seal: large to rest with a small settle.
-		tween(parts.scale, duration * 0.2, { Scale = rest }, Enum.EasingStyle.Back)
+		-- Settle from the impact size to the reading size.
+		tween(card.scale, duration * 0.2, { Scale = rest }, Enum.EasingStyle.Back)
 	end
 	task.delay(duration * 0.72, function()
 		if token == stampToken then

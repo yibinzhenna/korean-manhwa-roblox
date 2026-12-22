@@ -102,7 +102,6 @@ CombatFeel.STACK_SLOTS = 10
 
 CombatFeel.BANNER_SECONDS = 1
 CombatFeel.BANNER_MIN_SECONDS = 0.7
-CombatFeel.BANNER_HANZI_SIZE = 40
 CombatFeel.STAMP_SECONDS = 1.1
 CombatFeel.DISSOLVE_SECONDS = 0.42
 
@@ -116,17 +115,17 @@ CombatFeel.METER_PIXELS = 5
 CombatFeel.METER_MIN_SCREEN_PIXELS = 4
 
 CombatFeel.STAMPS = {
-	wave = { hanzi = "波", text = "Wave Cleared" },
-	stage = { hanzi = "勝", text = "Victory" },
+	wave = "Wave Cleared",
+	stage = "Victory",
 	-- A stun staggered a boss that was gathering force: its technique will land weakened.
-	broken = { hanzi = "破", text = "Staggered!" },
+	broken = "Staggered!",
 	-- A stun met a steadfast unit and did not take.
-	resisted = { hanzi = "抗", text = "Resisted" },
+	resisted = "Resisted",
 }
 
 -- Boss telegraph: the warning plaque while a boss gathers force, and the one-time second-form banner.
-CombatFeel.TELEGRAPH = { hanzi = "蓄勢", text = "Gathering Force" }
-CombatFeel.SECOND_FORM = { hanzi = "二重", text = "Second Form" }
+CombatFeel.TELEGRAPH = "Gathering Force"
+CombatFeel.SECOND_FORM = "Second Form"
 -- One swell of the crimson pulse (meter and vignette); a full cycle is two swells, well under 3 Hz.
 CombatFeel.TELEGRAPH_PULSE_SECONDS = 0.8
 
@@ -275,7 +274,7 @@ function CombatFeel.formatAmount(amount: number): string
 	return (string.gsub(formatted, "^,", ""))
 end
 
--- Boss skills get the darker blood-lotus banner; hero techniques the crimson-lacquer one.
+-- Enemy casts use the warning accent. Hero techniques use the cool skill accent.
 function CombatFeel.bannerKind(side: string, isBoss: boolean): BannerKind
 	if isBoss or side == "enemy" then
 		return "boss"
