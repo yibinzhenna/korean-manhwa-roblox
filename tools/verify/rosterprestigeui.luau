@@ -156,6 +156,8 @@ assert(#actions == 1 and actions[1] == "Rebirth", "one confirmed press sends the
 
 harness.showNotice({ ok = true, text = "Rebirth complete" })
 assert(refs.subtitle.Text == "Prestige complete", "server feedback uses visible Prestige terminology")
+harness.showNotice({ ok = true, text = "Reborn. +35 Dao Seals (20 record bonus)." })
+assert(refs.subtitle.Text == "Prestige complete. +35 Dao Seals (20 record bonus).")
 delays[#delays].callback()
 assert(refs.subtitle.Text == "", "feedback clears after its allotted time")
 

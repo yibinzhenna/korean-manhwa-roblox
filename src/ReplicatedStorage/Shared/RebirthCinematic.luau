@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	Sect Rebirth ceremony (輪迴): the timeline, as data. Pure Luau (no Roblox APIs), so
+	Prestige ceremony timeline and presentation data. Pure Luau (no Roblox APIs), so
 	tools/verify/rebirthcinematic.luau runs it headless; StarterPlayerScripts/RebirthCinematicFX draws what
 	it describes.
 
@@ -12,10 +12,8 @@
 	  countAt(spec, t)        the Dao Seal count on screen at `t` seconds (rises from the old total to the new)
 	  luminanceTimes(spec)    when the screen brightens (flash beats), for the 3 Hz check
 
-	Full motion (about 5.2s): darken -> ink wash -> the wheel turns and slows -> the seal count rises ->
-	(a new record: a flash and the record line) -> a flash and the 輪迴 seal -> plaque -> fade.
-	ReduceMotion (about 3.6s): darken -> seal -> plaque with the final count -> fade. No wheel turn, ink
-	bloom, flash or counting.
+	Full motion (about 5.2s): darken, rift glow, ring rotation, seal count, record and Prestige title, then results and fade.
+	Reduced motion (about 3.6s): darken, Prestige title, static results and fade.
 ]]
 
 local RebirthCinematic = {}
@@ -29,11 +27,11 @@ export type Input = {
 	recordSeals: number,
 	-- Lifetime Dao Seals after this rebirth.
 	daoSeals: number,
-	-- Rebirths completed, this one included.
+	-- Prestiges completed, this one included.
 	count: number,
 	fromStage: number,
 	newRecord: boolean,
-	-- `highestCleared` the new life starts with; the arena opens on the stage after it.
+	-- `highestCleared` the new Arena run starts with; the arena opens on the stage after it.
 	restartStage: number,
 	reduceMotion: boolean,
 	phone: boolean,
@@ -45,15 +43,14 @@ export type Spec = {
 	-- A tap before this many seconds is ignored.
 	skipAfter: number,
 	reduceMotion: boolean,
-	seal: { hanzi: string, english: string, size: number },
+	title: { text: string, size: number },
 	text: { count: number, line: number },
 	seals: { from: number, to: number, gained: number, record: number },
 	newRecord: boolean,
 	lines: { string },
 }
 
-RebirthCinematic.SEAL_HANZI = "輪迴"
-RebirthCinematic.SEAL_ENGLISH = "Rebirth"
+RebirthCinematic.TITLE = "PRESTIGE"
 -- Photosensitivity: the screen never brightens more often than this.
 RebirthCinematic.MAX_FLASH_HZ = 3
 RebirthCinematic.MAX_FLASH_ALPHA = 0.5
@@ -61,18 +58,18 @@ RebirthCinematic.SKIP_AFTER = 1
 RebirthCinematic.MIN_SECONDS = 3
 RebirthCinematic.MAX_SECONDS = 6
 RebirthCinematic.MIN_TEXT_PIXELS = 15
-RebirthCinematic.MIN_HANZI_PIXELS = 26
+RebirthCinematic.MIN_TITLE_PIXELS = 30
 RebirthCinematic.MAX_SEALS = 1e6
 RebirthCinematic.MAX_STAGE = 1e6
 
-RebirthCinematic.SEAL_SIZE = { desktop = 96, phone = 56 }
+RebirthCinematic.TITLE_SIZE = { desktop = 56, phone = 36 }
 RebirthCinematic.COUNT_SIZE = { desktop = 34, phone = 24 }
 RebirthCinematic.LINE_SIZE = { desktop = 20, phone = 16 }
--- Where things sit: the wheel's size and the height (share of the screen) of its centre, the gap between the
+-- Where things sit: the ring's size and the height (share of the screen) of its centre, the gap between the
 -- count and the lines, and the band at the bottom kept for the "Tap to continue" hint.
 RebirthCinematic.LAYOUT = {
-	desktop = { wheel = 280, centerY = 0.38, gap = 14 },
-	phone = { wheel = 150, centerY = 0.3, gap = 6 },
+	desktop = { ring = 280, centerY = 0.38, gap = 14 },
+	phone = { ring = 150, centerY = 0.3, gap = 6 },
 }
 RebirthCinematic.MAX_LINES = 4
 RebirthCinematic.HINT_BAND = 34
@@ -84,6 +81,8 @@ function RebirthCinematic.textLayout(
 	screenHeight: number,
 	lines: number
 ): {
+	ring: number,
+	center: number,
 	caption: number,
 	count: number,
 	lines: number,
@@ -93,10 +92,16 @@ function RebirthCinematic.textLayout(
 	local size = if phone then "phone" else "desktop"
 	local box = RebirthCinematic.LAYOUT[size]
 	local lineHeight = RebirthCinematic.LINE_SIZE[size] + 4
-	local caption = screenHeight * box.centerY + box.wheel / 2 + 6
+	local stackHeight = lineHeight + RebirthCinematic.COUNT_SIZE[size] + 6 + box.gap + lines * lineHeight
+	local lastCaption = screenHeight - RebirthCinematic.HINT_BAND - stackHeight
+	local ring = math.min(box.ring, math.max(44, lastCaption - 12))
+	local center = math.min(screenHeight * box.centerY, lastCaption - ring / 2 - 6)
+	local caption = center + ring / 2 + 6
 	local count = caption + lineHeight
 	local first = count + RebirthCinematic.COUNT_SIZE[size] + 6 + box.gap
 	return {
+		ring = ring,
+		center = center,
 		caption = caption,
 		count = count,
 		lines = first,
@@ -118,18 +123,6 @@ local function whole(value: any, maxValue: number): number
 		return 0
 	end
 	return math.floor(math.clamp(value, 0, maxValue))
-end
-
--- "1st", "2nd", "3rd", "11th", "22nd".
-function RebirthCinematic.ordinal(value: any): string
-	local n = whole(value, 1e9)
-	local tens = n % 100
-	local suffix = "th"
-	if tens < 11 or tens > 13 then
-		local ones = n % 10
-		suffix = if ones == 1 then "st" elseif ones == 2 then "nd" elseif ones == 3 then "rd" else "th"
-	end
-	return `{n}{suffix}`
 end
 
 function RebirthCinematic.build(input: Input): Spec
@@ -178,23 +171,22 @@ function RebirthCinematic.build(input: Input): Spec
 	end)
 
 	local lines = {
-		`The {RebirthCinematic.ordinal(input.count)} life begins`,
+		`Prestiges completed: {whole(input.count, 1e9)}`,
 		`+{gained} Dao Seal{if gained == 1 then "" else "s"}`,
 	}
 	if newRecord then
 		table.insert(lines, `New record: Stage {fromStage} (+{record})`)
 	end
-	table.insert(lines, `You wake at Stage {restart + 1}`)
+	table.insert(lines, `Arena resumes at Stage {restart + 1}`)
 
 	return {
 		beats = beats,
 		duration = duration,
 		skipAfter = RebirthCinematic.SKIP_AFTER,
 		reduceMotion = still,
-		seal = {
-			hanzi = RebirthCinematic.SEAL_HANZI,
-			english = RebirthCinematic.SEAL_ENGLISH,
-			size = RebirthCinematic.SEAL_SIZE[size],
+		title = {
+			text = RebirthCinematic.TITLE,
+			size = RebirthCinematic.TITLE_SIZE[size],
 		},
 		text = { count = RebirthCinematic.COUNT_SIZE[size], line = RebirthCinematic.LINE_SIZE[size] },
 		seals = { from = from, to = to, gained = gained, record = record },

@@ -1,17 +1,12 @@
 --!strict
 
 --[[
-	Sect Rebirth ceremony (輪迴), the drawing half. Shared/RebirthCinematic turns the server's rebirth summary
-	into a timeline of beats; this module plays them on one full-screen ScreenGui: the screen sinks to ink,
-	ink blooms spread, the wheel of reincarnation turns and slows while the Dao Seal count rises, then the 輪迴
-	seal lands over a few plain lines (which life this is, the seals gained, a new record, where you wake).
-	With ReduceMotion it is a calm fade of the still wheel, the seal and the final numbers only.
+	Prestige ceremony. The dark-blue rift ring rotates while the Dao Seal count rises.
+	The title and final results fade in over the ring. Reduced motion uses a still ring
+	and the final numbers.
 
-	Display only: RebirthUI calls `play(summary, restartStage)` when a RebirthSync carries a summary. Nothing
-	is sent to the server, and skipping changes nothing that was granted.
-
-	Every Instance is built once (on the first play) and reused; while idle the ScreenGui is disabled, so it
-	blocks nothing. A tap anywhere after `skipAfter` seconds (1s) ends it, and it always ends by itself.
+	RebirthUI plays the ceremony after the server has already granted the reward.
+	One ScreenGui is reused and disabled while idle. A tap after the skip window closes it.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -32,21 +27,18 @@ RebirthCinematicFX.GUI_NAME = "RebirthCinematic"
 RebirthCinematicFX.DISPLAY_ORDER = 41
 
 local player = Players.LocalPlayer
-local Faces = UITheme.Faces
+local Theme = UITheme.Webtoon
+local Faces = Theme.Faces
+local Colors = Theme.Colors
 local rgb = Color3.fromRGB
 
-local INK_SKY = rgb(16, 14, 16)
-local INK_WASH = rgb(58, 54, 56)
-local PAPER = rgb(246, 231, 200)
-local GOLD = rgb(217, 169, 78)
-local JADE = rgb(150, 206, 172)
-local STROKE = rgb(18, 12, 10)
-
+local SKY = rgb(9, 18, 34)
+local RIFT_GLOW = rgb(24, 59, 95)
+local STROKE = rgb(8, 19, 32)
 local SKY_TRANSPARENCY = 0.08
 local SKIP_FADE_SECONDS = 0.2
 local BLOOMS = 6
-local SPOKES = 6
-local BEADS = 12
+local RING_MARKERS = 4
 local COUNT_STEP_SECONDS = 1 / 30
 
 type Scene = {
@@ -54,11 +46,11 @@ type Scene = {
 	content: CanvasGroup,
 	sky: Frame,
 	blooms: { Frame },
-	wheel: Frame,
+	ring: Frame,
 	count: TextLabel,
 	countCaption: TextLabel,
-	seal: TextLabel,
-	sealScale: UIScale,
+	title: TextLabel,
+	titleScale: UIScale,
 	lines: { TextLabel },
 	hint: TextLabel,
 	flash: Frame,
@@ -81,7 +73,7 @@ end
 local function frame(parent: Instance, name: string, color: Color3?, zIndex: number): Frame
 	return make("Frame", {
 		Name = name,
-		BackgroundColor3 = color or PAPER,
+		BackgroundColor3 = color or Colors.TextLight,
 		BackgroundTransparency = if color then 0 else 1,
 		BorderSizePixel = 0,
 		Active = false,
@@ -93,7 +85,7 @@ local function round(target: Instance)
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, target)
 end
 
--- Light text with a dark outline, so it reads over the ink sky and over the wheel.
+-- Light text with a dark outline stays legible over the rift ring.
 local function text(parent: Instance, name: string, face: Font, color: Color3, zIndex: number): TextLabel
 	local label: TextLabel = make("TextLabel", {
 		Name = name,
@@ -157,7 +149,7 @@ local function build(playerGui: Instance): Scene
 	local gui: ScreenGui = make("ScreenGui", {
 		Name = RebirthCinematicFX.GUI_NAME,
 		ResetOnSpawn = false,
-		-- Full-bleed on purpose: the ink sky must cover the whole screen, notch and top bar included.
+		-- Full-bleed on purpose: the background covers the whole screen, notch and top bar included.
 		IgnoreGuiInset = true,
 		ScreenInsets = Enum.ScreenInsets.None,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -185,78 +177,66 @@ local function build(playerGui: Instance): Scene
 		ZIndex = 2,
 	}, gui)
 
-	local sky = frame(content, "Sky", INK_SKY, 1)
+	local sky = frame(content, "Sky", SKY, 1)
 	sky.Size = UDim2.fromScale(1, 1)
 	sky.BackgroundTransparency = 1
 
 	local blooms: { Frame } = {}
 	for index = 1, BLOOMS do
-		local bloom = frame(content, "InkBloom", INK_WASH, 2)
+		local bloom = frame(content, "RiftGlow", RIFT_GLOW, 2)
 		bloom.AnchorPoint = Vector2.new(0.5, 0.5)
 		bloom.BackgroundTransparency = 1
 		round(bloom)
 		blooms[index] = bloom
 	end
 
-	-- The wheel: a gold rim, six spokes through the hub (twelve arms), beads on the rim, a jade hub.
-	local wheel = frame(content, "Wheel", nil, 3)
-	wheel.AnchorPoint = Vector2.new(0.5, 0.5)
-	wheel.Position = UDim2.fromScale(0.5, 0.42)
-	local rim = frame(wheel, "Rim", nil, 3)
-	rim.Size = UDim2.fromScale(1, 1)
-	round(rim)
-	make("UIStroke", { Name = "RimStroke", Color = GOLD, Thickness = 5, Transparency = 1 }, rim)
-	for index = 1, SPOKES do
-		local spoke = frame(wheel, "Spoke", GOLD, 3)
-		spoke.AnchorPoint = Vector2.new(0.5, 0.5)
-		spoke.Position = UDim2.fromScale(0.5, 0.5)
-		spoke.Size = UDim2.new(1, -10, 0, 3)
-		spoke.Rotation = (index - 1) * (180 / SPOKES)
-		spoke.BackgroundTransparency = 1
+	-- Two outlines sit behind four off-axis markers that rotate with the ring.
+	local ring = frame(content, "PrestigeRing", nil, 3)
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	for _, diameter in { 0.76, 1 } do
+		local outline = frame(ring, "RingOutline", nil, 3)
+		outline.AnchorPoint = Vector2.new(0.5, 0.5)
+		outline.Position = UDim2.fromScale(0.5, 0.5)
+		outline.Size = UDim2.fromScale(diameter, diameter)
+		round(outline)
+		make("UIStroke", {
+			Color = if diameter == 1 then Colors.SystemCyan else Colors.SystemCyanDeep,
+			Thickness = if diameter == 1 then 2 else 1,
+			Transparency = 1,
+		}, outline)
 	end
-	for index = 1, BEADS do
-		local angle = (index - 1) / BEADS * math.pi * 2
-		local bead = frame(wheel, "Bead", PAPER, 4)
-		bead.AnchorPoint = Vector2.new(0.5, 0.5)
-		bead.Position = UDim2.fromScale(0.5 + math.cos(angle) * 0.5, 0.5 + math.sin(angle) * 0.5)
-		bead.Size = UDim2.fromScale(0.06, 0.06)
-		bead.BackgroundTransparency = 1
-		round(bead)
+	for index = 1, RING_MARKERS do
+		local angle = math.rad(25 + (index - 1) * 90)
+		local marker = frame(ring, "RiftMarker", Colors.SystemCyan, 4)
+		marker.AnchorPoint = Vector2.new(0.5, 0.5)
+		marker.Position = UDim2.fromScale(0.5 + math.cos(angle) * 0.5, 0.5 + math.sin(angle) * 0.5)
+		marker.Size = UDim2.fromScale(0.18, 0.026)
+		marker.Rotation = math.deg(angle) + 90
+		marker.BackgroundTransparency = 1
 	end
-	local hub = frame(wheel, "Hub", JADE, 4)
-	hub.AnchorPoint = Vector2.new(0.5, 0.5)
-	hub.Position = UDim2.fromScale(0.5, 0.5)
-	hub.Size = UDim2.fromScale(0.16, 0.16)
-	hub.BackgroundTransparency = 1
-	round(hub)
 
-	local seal = text(content, "SealHanzi", Faces.Hanzi, PAPER, 6)
-	seal.AnchorPoint = Vector2.new(0.5, 0.5)
-	seal.Position = UDim2.fromScale(0.5, 0.42)
-	UITheme.applyHanzi(seal, Cinematic.MIN_HANZI_PIXELS)
-	seal.TextTransparency = 1
-	local sealScale: UIScale = make("UIScale", {}, seal)
+	local title = text(content, "PrestigeTitle", Faces.Heading, Colors.TextLight, 6)
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	local titleScale: UIScale = make("UIScale", {}, title)
 
-	local countCaption = text(content, "CountCaption", Faces.Title, PAPER, 6)
+	local countCaption = text(content, "CountCaption", Faces.Caption, Colors.TextLightMuted, 6)
 	countCaption.AnchorPoint = Vector2.new(0.5, 0)
 	countCaption.Text = "Dao Seals"
-	local count = text(content, "SealCount", Faces.Numbers, GOLD, 6)
+	local count = text(content, "SealCount", Faces.Action, Colors.TextLight, 6)
 	count.AnchorPoint = Vector2.new(0.5, 0)
 
 	local lines: { TextLabel } = {}
 	for index = 1, Cinematic.MAX_LINES do
-		local line = text(content, "Line", if index == 1 then Faces.Title else Faces.Serif, PAPER, 6)
+		local line = text(content, "Line", if index == 1 then Faces.Action else Faces.Dialogue, Colors.TextLight, 6)
 		line.AnchorPoint = Vector2.new(0.5, 0)
 		lines[index] = line
 	end
 
-	local hint = text(content, "SkipHint", Faces.Serif, PAPER, 6)
+	local hint = text(content, "SkipHint", Faces.Caption, Colors.TextLightMuted, 6)
 	hint.AnchorPoint = Vector2.new(0.5, 1)
-	hint.Position = UDim2.new(0.5, 0, 1, -8)
-	hint.Size = UDim2.new(1, 0, 0, Cinematic.HINT_BAND - 12)
 	hint.Text = "Tap to continue"
 
-	local flash = frame(content, "Flash", PAPER, 9)
+	local flash = frame(content, "Flash", Colors.SystemCyan, 9)
 	flash.Size = UDim2.fromScale(1, 1)
 	flash.BackgroundTransparency = 1
 
@@ -265,11 +245,11 @@ local function build(playerGui: Instance): Scene
 		content = content,
 		sky = sky,
 		blooms = blooms,
-		wheel = wheel,
+		ring = ring,
 		count = count,
 		countCaption = countCaption,
-		seal = seal,
-		sealScale = sealScale,
+		title = title,
+		titleScale = titleScale,
 		lines = lines,
 		hint = hint,
 		flash = flash,
@@ -285,67 +265,75 @@ end
 
 -- Per play ---------------------------------------------------------------------------------------------
 
-local function setWheelShown(view: Scene, seconds: number, shown: boolean)
-	local rimStroke = view.wheel:FindFirstChild("RimStroke", true)
-	if rimStroke then
-		tween(rimStroke, seconds, { Transparency = if shown then 0.1 else 1 })
-	end
-	for _, part in view.wheel:GetChildren() do
-		if part:IsA("Frame") and part.Name ~= "Rim" then
-			local target = if not shown then 1 elseif part.Name == "Spoke" then 0.35 else 0.05
-			tween(part, seconds, { BackgroundTransparency = target })
+local function setRingShown(view: Scene, seconds: number, shown: boolean)
+	for _, part in view.ring:GetChildren() do
+		if part:IsA("Frame") then
+			local outline = part:FindFirstChildOfClass("UIStroke")
+			if outline then
+				tween(outline, seconds, { Transparency = if shown then 0.35 else 1 })
+			else
+				tween(part, seconds, { BackgroundTransparency = if shown then 0.05 else 1 })
+			end
 		end
 	end
 end
 
 -- Everything back to its start, sized for this screen.
 local function layout(view: Scene, spec: Cinematic.Spec, phone: boolean)
-	local box = if phone then Cinematic.LAYOUT.phone else Cinematic.LAYOUT.desktop
-	local wheelSize = box.wheel
+	local inset = Viewport.insets()
+	local screen = Viewport.size()
+	local width = screen.X - inset.left - inset.right
+	local height = screen.Y - inset.top - inset.bottom
+	local centerX = inset.left + width / 2
+	local at = Cinematic.textLayout(phone, height, #spec.lines)
+	local centerY = inset.top + at.center
+	local textWidth = width - 24
+
 	view.content.GroupTransparency = 0
 	view.sky.BackgroundTransparency = 1
 	view.flash.BackgroundTransparency = 1
-
-	view.wheel.Size = UDim2.fromOffset(wheelSize, wheelSize)
-	view.wheel.Position = UDim2.fromScale(0.5, box.centerY)
-	view.seal.Position = UDim2.fromScale(0.5, box.centerY)
-	view.wheel.Rotation = 0
-	setWheelShown(view, 0, false)
+	view.ring.Size = UDim2.fromOffset(at.ring, at.ring)
+	view.ring.Position = UDim2.fromOffset(centerX, centerY)
+	view.ring.Rotation = 0
+	setRingShown(view, 0, false)
 
 	for index, bloom in view.blooms do
 		local angle = (index - 1) / BLOOMS * math.pi * 2
-		bloom.Position = UDim2.fromScale(0.5 + math.cos(angle) * 0.3, box.centerY + math.sin(angle) * 0.28)
-		bloom.Size = UDim2.fromOffset(wheelSize * 0.3, wheelSize * 0.3)
+		bloom.Position =
+			UDim2.fromOffset(centerX + math.cos(angle) * width * 0.3, centerY + math.sin(angle) * height * 0.28)
+		bloom.Size = UDim2.fromOffset(at.ring * 0.3, at.ring * 0.3)
 		bloom.BackgroundTransparency = 1
 	end
 
-	view.seal.Text = spec.seal.hanzi
-	view.seal.TextSize = math.max(spec.seal.size, Cinematic.MIN_HANZI_PIXELS)
-	view.seal.Size = UDim2.fromOffset(spec.seal.size * 3, spec.seal.size * 1.4)
-	view.sealScale.Scale = 1
-	hideText(view.seal)
+	view.title.Text = spec.title.text
+	view.title.TextSize = spec.title.size
+	view.title.Position = UDim2.fromOffset(centerX, centerY)
+	view.title.Size = UDim2.fromOffset(textWidth, spec.title.size + 16)
+	view.titleScale.Scale = 1
+	hideText(view.title)
 
-	local screenHeight = view.gui.AbsoluteSize.Y
-	local at = Cinematic.textLayout(phone, screenHeight, #spec.lines)
-	view.countCaption.TextSize = math.max(spec.text.line, Cinematic.MIN_TEXT_PIXELS)
-	view.countCaption.Position = UDim2.new(0.5, 0, 0, at.caption)
-	view.countCaption.Size = UDim2.new(1, 0, 0, at.lineHeight)
+	view.countCaption.TextSize = spec.text.line
+	view.countCaption.Position = UDim2.fromOffset(centerX, inset.top + at.caption)
+	view.countCaption.Size = UDim2.fromOffset(textWidth, at.lineHeight)
 	hideText(view.countCaption)
-	view.count.TextSize = math.max(spec.text.count, Cinematic.MIN_TEXT_PIXELS)
-	view.count.Position = UDim2.new(0.5, 0, 0, at.count)
-	view.count.Size = UDim2.new(1, 0, 0, spec.text.count + 6)
+	view.count.TextSize = spec.text.count
+	view.count.Position = UDim2.fromOffset(centerX, inset.top + at.count)
+	view.count.Size = UDim2.fromOffset(textWidth, spec.text.count + 6)
 	view.count.Text = tostring(Cinematic.countAt(spec, 0))
+	view.count.TextColor3 = Colors.TextLight
 	hideText(view.count)
 
 	for index, line in view.lines do
 		local content = spec.lines[index]
 		line.Visible = content ~= nil
 		line.Text = content or ""
-		line.TextSize = math.max(spec.text.line, Cinematic.MIN_TEXT_PIXELS)
-		line.Position = UDim2.new(0.5, 0, 0, at.lines + (index - 1) * at.lineHeight)
-		line.Size = UDim2.new(1, -24, 0, at.lineHeight)
+		line.TextSize = spec.text.line
+		line.Position = UDim2.fromOffset(centerX, inset.top + at.lines + (index - 1) * at.lineHeight)
+		line.Size = UDim2.fromOffset(textWidth, at.lineHeight)
 		hideText(line)
 	end
+	view.hint.Position = UDim2.fromOffset(centerX, inset.top + height - 8)
+	view.hint.Size = UDim2.fromOffset(textWidth, Cinematic.HINT_BAND - 12)
 	hideText(view.hint)
 end
 
@@ -354,8 +342,8 @@ local BEATS: { [string]: (view: Scene, params: { [string]: any }, spec: Cinemati
 function BEATS.darken(view, params)
 	tween(view.sky, params.seconds, { BackgroundTransparency = SKY_TRANSPARENCY })
 	if params.seconds >= 0.8 then
-		-- ReduceMotion: the wheel is shown still.
-		setWheelShown(view, params.seconds, true)
+		-- ReduceMotion: the rift ring stays still.
+		setRingShown(view, params.seconds, true)
 	end
 end
 
@@ -370,8 +358,8 @@ function BEATS.ink(view, params)
 end
 
 function BEATS.wheel(view, params)
-	setWheelShown(view, 0.4, true)
-	tween(view.wheel, params.seconds, { Rotation = 360 * params.turns }, Enum.EasingStyle.Quart)
+	setRingShown(view, 0.4, true)
+	tween(view.ring, params.seconds, { Rotation = 360 * params.turns }, Enum.EasingStyle.Quart)
 end
 
 function BEATS.count(view, params, spec, id)
@@ -409,16 +397,16 @@ function BEATS.flash(view, params)
 end
 
 function BEATS.record(view, params)
-	view.count.TextColor3 = JADE
-	tween(view.count, params.seconds, { TextColor3 = GOLD })
+	view.count.TextColor3 = Colors.SystemCyan
+	tween(view.count, params.seconds, { TextColor3 = Colors.TextLight })
 end
 
 function BEATS.seal(view, params)
 	if params.slam then
-		view.sealScale.Scale = 1.8
-		tween(view.sealScale, params.seconds, { Scale = 1 }, Enum.EasingStyle.Back)
+		view.titleScale.Scale = 1.5
+		tween(view.titleScale, params.seconds, { Scale = 1 }, Enum.EasingStyle.Back)
 	end
-	showText(view.seal, params.seconds)
+	showText(view.title, params.seconds)
 end
 
 function BEATS.plaque(view, params, spec)

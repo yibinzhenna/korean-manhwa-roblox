@@ -1,5 +1,5 @@
 --[[
-	Headless test of the Sect Rebirth ceremony's timeline and of the Rebirth panel's preview (run with Lune
+	Headless test of the Prestige ceremony timeline and Prestige preview (run with Lune
 	from the repo root):
 
 	  lune run tools/verify/rebirthcinematic.luau
@@ -71,7 +71,7 @@ local KINDS = {
 }
 equal(Cinematic.SKIP_AFTER, 1, "skip window")
 equal(Cinematic.MAX_FLASH_HZ, 3, "flash cap")
-equal(Cinematic.SEAL_HANZI, "輪迴", "seal hanzi")
+equal(Cinematic.TITLE, "PRESTIGE", "ceremony title")
 local specs = 0
 for _, phone in { false, true } do
 	for _, still in { false, true } do
@@ -171,7 +171,8 @@ for _, phone in { false, true } do
 			equal(spec.seals.to, case.total, `{what}: seals.to`)
 			equal(spec.seals.gained, case.gained, `{what}: seals.gained`)
 			-- Text: sizes legible, lines short enough for a phone, the facts on them.
-			check(spec.seal.size >= Cinematic.MIN_HANZI_PIXELS, `{what}: seal size {spec.seal.size}`)
+			equal(spec.title.text, "PRESTIGE", `{what}: title`)
+			check(spec.title.size >= Cinematic.MIN_TITLE_PIXELS, `{what}: title size {spec.title.size}`)
 			check(
 				spec.text.count >= Cinematic.MIN_TEXT_PIXELS and spec.text.line >= Cinematic.MIN_TEXT_PIXELS,
 				`{what}: text sizes`
@@ -180,16 +181,12 @@ for _, phone in { false, true } do
 			for _, line in spec.lines do
 				check(#line >= 6 and #line <= 40, `{what}: line "{line}" does not fit`)
 			end
-			-- The text sits under the wheel and above the "Tap to continue" band, down to a 360px-tall phone.
+			-- The text sits under the ring and above the "Tap to continue" band, down to a 280px safe height.
 			check(#spec.lines <= Cinematic.MAX_LINES, `{what}: more lines than labels`)
-			for _, height in if phone then { 360, 390, 430 } else { 600, 768, 1080 } do
+			for _, height in if phone then { 280, 320, 360, 390, 430 } else { 600, 768, 1080 } do
 				local at = Cinematic.textLayout(phone, height, #spec.lines)
-				local box = Cinematic.LAYOUT[if phone then "phone" else "desktop"]
-				check(height * box.centerY - box.wheel / 2 >= 0, `{what}: the wheel leaves a {height}px screen`)
-				check(
-					at.caption >= height * box.centerY + box.wheel / 2,
-					`{what}: caption over the wheel at {height}px`
-				)
+				check(at.center - at.ring / 2 >= 0, `{what}: the ring leaves a {height}px screen`)
+				check(at.caption >= at.center + at.ring / 2, `{what}: caption overlaps the ring at {height}px`)
 				check(at.count >= at.caption + at.lineHeight, `{what}: count over its caption at {height}px`)
 				check(at.lines >= at.count + spec.text.count, `{what}: lines over the count at {height}px`)
 				check(
@@ -197,30 +194,14 @@ for _, phone in { false, true } do
 					`{what}: text ends at {at.bottom} on a {height}px screen, behind the skip hint`
 				)
 			end
-			equal(spec.lines[1], "The 3rd life begins", `{what}: first line`)
+			equal(spec.lines[1], "Prestiges completed: 3", `{what}: first line`)
 			equal(spec.lines[2], `+{case.gained} Dao Seal{if case.gained == 1 then "" else "s"}`, `{what}: gain line`)
-			equal(spec.lines[#spec.lines], "You wake at Stage 7", `{what}: restart line`)
+			equal(spec.lines[#spec.lines], "Arena resumes at Stage 7", `{what}: restart line`)
 			if case.newRecord then
 				equal(spec.lines[3], `New record: Stage 60 (+{case.record})`, `{what}: record line`)
 			end
 		end
 	end
-end
-for value, expected in
-	{
-		[1] = "1st",
-		[2] = "2nd",
-		[3] = "3rd",
-		[4] = "4th",
-		[11] = "11th",
-		[12] = "12th",
-		[13] = "13th",
-		[21] = "21st",
-		[102] = "102nd",
-		[111] = "111th",
-	}
-do
-	equal(Cinematic.ordinal(value), expected, `ordinal({value})`)
 end
 -- Hostile summaries (the payload crosses a remote): never an error, never a count out of range.
 for _, bad in { 0 / 0, math.huge, -math.huge, -5, "9", {}, false } do
