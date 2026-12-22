@@ -141,7 +141,7 @@ local preview = modules.RebirthPreview.build({
 for _, row in preview.rows do
 	assert(rowValues[row.id].Text == row.value, `{row.id} must use the authoritative preview math`)
 end
-assert(refs.treeButton.Text == "Dao Tree · 2 Insight", "the upgrade route shows available Insight")
+assert(refs.treeButton.Text == "Prestige Tree · 2 Insight", "the upgrade route shows available Insight")
 
 button.Activated.press()
 assert(button.Text == "Confirm Prestige", "the first press prompts for confirmation")

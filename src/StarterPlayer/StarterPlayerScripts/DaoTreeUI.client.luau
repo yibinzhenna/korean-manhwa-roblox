@@ -1,9 +1,6 @@
 --!strict
 
--- 悟道 Dao Tree scroll: the nodes of DaoTreeConfig on parchment, joined by ink brushstrokes. Tap a node to
--- read it, then "Comprehend" to spend Insight on its next rank; "Clear the scroll" refunds every rank once per
--- rebirth. Display only: RebirthService validates every purchase and sends back the ranks it accepted.
--- Opens when LocalPlayer.ActivePanel == "DaoTree" (the Rebirth scroll has the button).
+-- The Prestige Tree presents permanent upgrades. RebirthService validates ranks and refunds.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,11 +9,11 @@ local Workspace = game:GetService("Workspace")
 local DaoTreeConfig = require(ReplicatedStorage:WaitForChild("DaoTreeConfig"))
 local RebirthRemotes = require(ReplicatedStorage.RebirthRemotes)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = RebirthRemotes.Snapshot
 type Node = DaoTreeConfig.Node
@@ -27,26 +24,29 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = RebirthRemotes.getRemote(RebirthRemotes.ACTION)
 local syncRemote = RebirthRemotes.getRemote(RebirthRemotes.SYNC)
 
-local Faces = UITheme.Faces
+local Webtoon = UITheme.Webtoon
+local Faces = Webtoon.Faces
 local Actions = RebirthRemotes.Actions
 local rgb = Color3.fromRGB
 
-local PARCHMENT = rgb(246, 231, 200)
-local LACQUER = rgb(74, 24, 18)
-local GOLD = rgb(217, 169, 78)
-local JADE_WASH = rgb(203, 224, 196)
-local INK = UITheme.Colors.Ink
-local INK_SOFT = UITheme.Colors.InkSoft
-local CINNABAR = UITheme.Colors.Cinnabar
-local JADE = UITheme.Colors.JadeDark
-local SHADE = UITheme.Colors.ParchmentShade
-local ROW_COLOR = PARCHMENT:Lerp(SHADE, 0.35)
+local INK = Webtoon.Colors.TextLight
+local MUTED = rgb(168, 188, 210)
+local BORDER = rgb(77, 124, 157)
+local ACCENT = rgb(73, 198, 242)
+local PRIMARY = rgb(18, 90, 132)
+local OWNED = rgb(19, 78, 105)
+local DANGER = rgb(160, 56, 79)
+local GOOD = rgb(137, 226, 243)
+local ERROR_TEXT = rgb(255, 159, 175)
+local SURFACE = rgb(20, 35, 59)
+local ROW_COLOR = rgb(28, 53, 80)
 
 local PANEL_NAME = "DaoTree"
 local REBIRTH_PANEL = "Rebirth"
 local SCROLL_SIZE = Vector2.new(620, 600)
-local TREE_SIZE = Vector2.new(568, 336)
-local NODE_SIZE = Vector2.new(148, 64)
+local TREE_HEIGHT = 310
+local NODE_HEIGHT = 64
+local NODE_MAX_WIDTH = 164
 local NOTICE_SECONDS = 3
 local CONFIRM_SECONDS = 5
 
@@ -91,7 +91,7 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
+	l.FontFace = Faces.Dialogue
 	l.TextColor3 = INK
 	l.TextSize = UITheme.Sizes.BodyText
 	l.TextTruncate = Enum.TextTruncate.AtEnd
@@ -113,14 +113,8 @@ local function textButton(parent: Instance, name: string, size: Vector2, positio
 		{ Size = UDim2.fromOffset(size.X, math.max(size.Y, Viewport.TOUCH_MIN)) }
 	)
 	button.Position = position
-	button.BackgroundColor3 = LACQUER
-	button.TextColor3 = PARCHMENT
-	button.FontFace = Faces.Button
-	button.TextSize = 17
 	button.Parent = parent
-	corner(button, 4)
-	stroke(button, GOLD, 0.2, 1.5)
-	MurimFrame.button(button, { textStroke = true })
+	WebtoonPanel.button(button, { surface = "system", textSize = 17, radius = 4, borderThickness = 1 })
 	return button
 end
 
@@ -153,35 +147,25 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / SCROLL_SIZE.Y, (viewport.X - 32) / SCROLL_SIZE.X)
 end
 
-local body = frame(scroll, UDim2.new(1, -20, 1, -20), UDim2.fromOffset(10, 10), PARCHMENT)
+local body = frame(scroll, UDim2.new(1, -20, 1, -20), UDim2.fromOffset(10, 10))
 body.Active = true
-stroke(body, GOLD, 0.2, 1.5)
-MurimFrame.roller(scroll, UDim2.new(), nil, 3)
-MurimFrame.roller(scroll, UDim2.fromScale(0, 1), Vector2.new(0, 1), 3)
-MurimFrame.dress(body, { rollers = false })
+WebtoonPanel.dress(body, { surface = "dark", borderColor = BORDER, borderThickness = 2 })
 
-local titleHanzi = label(body, "悟道", {
-	Name = "TitleHanzi",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(0.5, -8, 0, 34),
-	TextXAlignment = Enum.TextXAlignment.Right,
-})
-UITheme.applyHanzi(titleHanzi, 30, true)
-label(body, "Dao Tree", {
-	Position = UDim2.new(0.5, 8, 0, 14),
-	Size = UDim2.new(0.5, -60, 0, 34),
-	TextColor3 = LACQUER,
+local title = label(body, "Prestige Tree", {
+	Position = UDim2.fromOffset(16, 12),
+	Size = UDim2.new(1, -116, 0, 34),
 	TextSize = 28,
-	FontFace = Faces.Display,
+	FontFace = Faces.Heading,
 })
 local insightLabel = label(body, "", {
 	Name = "Insight",
 	Position = UDim2.fromOffset(40, 50),
-	Size = UDim2.new(1, -80, 0, 20),
+	Size = UDim2.new(1, -80, 0, 38),
 	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = INK_SOFT,
+	TextColor3 = MUTED,
 	TextSize = 16,
-	FontFace = Faces.Body,
+	FontFace = Faces.Dialogue,
+	TextWrapped = true,
 })
 
 local closeButton = Instance.new("TextButton")
@@ -189,109 +173,75 @@ closeButton.Name = "Close"
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 18)
-closeButton.BackgroundColor3 = LACQUER
-closeButton.FontFace = Faces.Button
-closeButton.TextSize = 15
-closeButton.TextColor3 = PARCHMENT
 closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = body
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, { surface = "dark", radius = 3 })
 InfoTip.attachBeside(closeButton, "DaoTree")
 
-local rule = frame(body, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 76), GOLD)
+local rule = frame(body, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 94), BORDER)
 rule.BackgroundTransparency = 0.3
 
 -- Tree ------------------------------------------------------------------------------------------------
 
-local tree = frame(body, UDim2.fromOffset(TREE_SIZE.X, TREE_SIZE.Y), UDim2.new(0.5, 0, 0, 86))
+local tree = frame(body, UDim2.new(1, -24, 0, TREE_HEIGHT), UDim2.new(0.5, 0, 0, 104))
 tree.Name = "Tree"
 tree.AnchorPoint = Vector2.new(0.5, 0)
 
-local function centre(node: Node): Vector2
-	local half = NODE_SIZE / 2
-	return Vector2.new(half.X + node.x * (TREE_SIZE.X - NODE_SIZE.X), half.Y + node.y * (TREE_SIZE.Y - NODE_SIZE.Y))
+local function centre(node: Node, treeWidth: number, nodeWidth: number): Vector2
+	return Vector2.new(
+		nodeWidth / 2 + node.x * (treeWidth - nodeWidth),
+		NODE_HEIGHT / 2 + node.y * (TREE_HEIGHT - NODE_HEIGHT)
+	)
 end
 
-type Link = { node: Node, strokes: { Frame } }
+type Link = { node: Node, parent: Node, line: Frame }
 local links: { Link } = {}
-
--- One brushstroke: a heavy pass and a thinner, longer dry pass beside it, so the line reads as ink, not a rule.
-local function brush(from: Vector2, to: Vector2): { Frame }
-	local delta = to - from
-	local length = delta.Magnitude
-	local angle = math.deg(math.atan2(delta.Y, delta.X))
-	local middle = (from + to) / 2
-	local strokes = {}
-	for index, pass in { { 5, 1, 0 }, { 2, 0.86, 4 } } do
-		local line = frame(tree, UDim2.fromOffset(length * pass[2], pass[1]), UDim2.fromOffset(middle.X, middle.Y), INK)
-		line.Name = `Brush{index}`
-		line.AnchorPoint = Vector2.new(0.5, 0.5)
-		line.Rotation = angle
-		line.ZIndex = 1
-		corner(line, 3)
-		-- The dry pass sits a few pixels off the stroke, across its direction.
-		if pass[3] ~= 0 and length > 0 then
-			local normal = Vector2.new(-delta.Y, delta.X) / length * pass[3]
-			line.Position = UDim2.fromOffset(middle.X + normal.X, middle.Y + normal.Y)
-		end
-		table.insert(strokes, line)
-	end
-	return strokes
-end
 
 for _, node in DaoTreeConfig.NODES do
 	local parent = if node.requires then DaoTreeConfig.get(node.requires) else nil
 	if parent then
-		table.insert(links, { node = node, strokes = brush(centre(parent), centre(node)) })
+		local line = frame(tree, UDim2.new(), UDim2.new(), BORDER)
+		line.Name = `Link_{node.id}`
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		table.insert(links, { node = node, parent = parent, line = line })
 	end
 end
 
-type NodeView = { node: Node, button: TextButton, border: UIStroke, rank: TextLabel, hanzi: TextLabel, name: TextLabel }
+type NodeView = { node: Node, button: TextButton, border: UIStroke, rank: TextLabel, name: TextLabel }
 local views: { [string]: NodeView } = {}
 
 local detailTitle: TextLabel
 local render: () -> ()
 
 for _, node in DaoTreeConfig.NODES do
-	local at = centre(node)
 	local button = Instance.new("TextButton")
 	button.Name = `Node_{node.id}`
 	button.AutoButtonColor = false
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
-	button.Size = UDim2.fromOffset(NODE_SIZE.X, NODE_SIZE.Y)
-	button.Position = UDim2.fromOffset(at.X, at.Y)
 	button.BackgroundColor3 = ROW_COLOR
 	button.Text = ""
 	button.ZIndex = 2
 	button.Parent = tree
 	corner(button, 6)
-	local border = stroke(button, GOLD, 0.3, 1.5)
-	local hanzi = label(button, node.hanzi, {
-		Name = "Hanzi",
-		Position = UDim2.fromOffset(6, 4),
-		Size = UDim2.new(0, 62, 0, 32),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 3,
-	})
-	UITheme.applyHanzi(hanzi, 26, true)
+	local border = stroke(button, BORDER, 0.3, 1.5)
 	local rank = label(button, "", {
 		Name = "Rank",
-		Position = UDim2.fromOffset(70, 8),
-		Size = UDim2.new(1, -78, 0, 24),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextSize = 18,
-		FontFace = Faces.Title,
-		ZIndex = 3,
-	})
-	local name = label(button, node.name, {
-		Name = "NodeName",
-		Position = UDim2.fromOffset(6, 38),
-		Size = UDim2.new(1, -12, 0, 20),
+		Position = UDim2.fromOffset(6, 42),
+		Size = UDim2.new(1, -12, 0, 18),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextSize = 15,
 		ZIndex = 3,
 	})
-	views[node.id] = { node = node, button = button, border = border, rank = rank, hanzi = hanzi, name = name }
+	local name = label(button, node.name, {
+		Name = "NodeName",
+		Position = UDim2.fromOffset(6, 4),
+		Size = UDim2.new(1, -12, 0, 36),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		TextSize = 15,
+		ZIndex = 3,
+	})
+	views[node.id] = { node = node, button = button, border = border, rank = rank, name = name }
 	button.Activated:Connect(function()
 		selected = node.id
 		render()
@@ -303,34 +253,96 @@ end
 local detail = frame(body, UDim2.new(1, -32, 0, 84), UDim2.fromOffset(16, 430), ROW_COLOR)
 detail.Name = "Detail"
 corner(detail, 6)
-stroke(detail, GOLD, 0.45)
+stroke(detail, BORDER, 0.45)
 detailTitle = label(detail, "", {
 	Name = "DetailTitle",
 	Position = UDim2.fromOffset(12, 8),
 	Size = UDim2.new(1, -24, 0, 22),
-	TextColor3 = LACQUER,
 	TextSize = 18,
-	FontFace = Faces.Title,
+	FontFace = Faces.Heading,
 })
 local detailNow = label(detail, "", {
 	Name = "DetailNow",
 	Position = UDim2.fromOffset(12, 32),
 	Size = UDim2.new(1, -24, 0, 20),
 	TextSize = 16,
-	FontFace = Faces.Body,
+	FontFace = Faces.Dialogue,
+	TextWrapped = true,
 })
 local detailNext = label(detail, "", {
 	Name = "DetailNext",
 	Position = UDim2.fromOffset(12, 56),
 	Size = UDim2.new(1, -24, 0, 20),
-	TextColor3 = INK_SOFT,
+	TextColor3 = MUTED,
 	TextSize = 15,
+	TextWrapped = true,
 })
 
 local buyButton = textButton(body, "Comprehend", Vector2.new(224, 40), UDim2.fromOffset(16, 524))
 local respecButton = textButton(body, "Respec", Vector2.new(180, 40), UDim2.new(1, -196, 0, 524))
 local backButton = textButton(body, "BackToRebirth", Vector2.new(140, 40), UDim2.fromOffset(248, 524))
-backButton.Text = "Rebirth"
+backButton.Text = "Prestige"
+
+local function measure(room: Vector2): Vector2
+	local width = math.min(SCROLL_SIZE.X, math.floor(room.X))
+	local treeWidth = width - 44
+	local nodeWidth = math.min(NODE_MAX_WIDTH, 2 * math.floor((treeWidth - 16) / 6))
+	local phone = Viewport.isPhone()
+	local treeY = if phone then 62 else 104
+	title.Visible = not phone
+	insightLabel.Position = UDim2.fromOffset(40, if phone then 8 else 50)
+	rule.Position = UDim2.fromOffset(16, treeY - 10)
+	tree.Position = UDim2.new(0.5, 0, 0, treeY)
+	for _, view in views do
+		local point = centre(view.node, treeWidth, nodeWidth)
+		view.button.Position = UDim2.fromOffset(point.X, point.Y)
+		view.button.Size = UDim2.fromOffset(nodeWidth, NODE_HEIGHT)
+	end
+	for _, link in links do
+		local from = centre(link.parent, treeWidth, nodeWidth)
+		local to = centre(link.node, treeWidth, nodeWidth)
+		local delta = to - from
+		local middle = (from + to) / 2
+		link.line.Position = UDim2.fromOffset(middle.X, middle.Y)
+		link.line.Size = UDim2.fromOffset(delta.Magnitude, 2)
+		link.line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+	end
+	local narrow = width < 500
+	local detailY = treeY + TREE_HEIGHT + 12
+	local detailHeight = if narrow then 120 else 84
+	detail.Position = UDim2.fromOffset(16, detailY)
+	detail.Size = UDim2.new(1, -32, 0, detailHeight)
+	detailNow.Size = UDim2.new(1, -24, 0, if narrow then 38 else 20)
+	detailNext.Position = UDim2.fromOffset(12, if narrow then 72 else 56)
+	detailNext.Size = UDim2.new(1, -24, 0, if narrow then 38 else 20)
+	local actionY = detailY + detailHeight + 12
+	local actionHeight = if phone then Viewport.TOUCH_MIN else 40
+	local available = width - 52
+	local sideWidth = math.floor((available - 8) / 2)
+	if narrow then
+		buyButton.Position = UDim2.fromOffset(16, actionY)
+		buyButton.Size = UDim2.fromOffset(available, actionHeight)
+		respecButton.Position = UDim2.fromOffset(16, actionY + actionHeight + 8)
+		respecButton.Size = UDim2.fromOffset(sideWidth, actionHeight)
+		backButton.Position = UDim2.fromOffset(24 + sideWidth, actionY + actionHeight + 8)
+		backButton.Size = UDim2.fromOffset(sideWidth, actionHeight)
+	else
+		local buyWidth = math.floor((available - 16) * 0.4)
+		local otherWidth = math.floor((available - 16 - buyWidth) / 2)
+		buyButton.Position = UDim2.fromOffset(16, actionY)
+		buyButton.Size = UDim2.fromOffset(buyWidth, actionHeight)
+		respecButton.Position = UDim2.fromOffset(24 + buyWidth, actionY)
+		respecButton.Size = UDim2.fromOffset(otherWidth, actionHeight)
+		backButton.Position = UDim2.fromOffset(32 + buyWidth + otherWidth, actionY)
+		backButton.Size = UDim2.fromOffset(otherWidth, actionHeight)
+	end
+	local size = Vector2.new(
+		width,
+		math.max(SCROLL_SIZE.Y, actionY + actionHeight + (if narrow then actionHeight + 8 else 0) + 28)
+	)
+	scroll.Size = UDim2.fromOffset(size.X, size.Y)
+	return size
+end
 
 -- Rendering -------------------------------------------------------------------------------------------
 
@@ -344,7 +356,7 @@ local function showNotice(notice: RebirthRemotes.Notice)
 	local token = noticeToken
 	noticeActive = true
 	insightLabel.Text = notice.text
-	insightLabel.TextColor3 = if notice.ok then JADE else CINNABAR
+	insightLabel.TextColor3 = if notice.ok then GOOD else ERROR_TEXT
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			noticeActive = false
@@ -360,10 +372,10 @@ render = function()
 	local insight = if s then s.insight else 0
 
 	if not noticeActive then
-		insightLabel.TextColor3 = INK_SOFT
+		insightLabel.TextColor3 = MUTED
 		insightLabel.Text = if s
-			then `Insight {insight}  ·  {seals} Dao Seal{if seals == 1 then "" else "s"} earned`
-			else "Unrolling the sect records…"
+			then `Insight {insight}  ·  {seals} Prestige Seal{if seals == 1 then "" else "s"} earned`
+			else "Loading upgrades…"
 	end
 
 	for id, view in views do
@@ -372,41 +384,37 @@ render = function()
 		local top = DaoTreeConfig.maxRank(node)
 		local parentOwned = not node.requires or DaoTreeConfig.rank(ranks, node.requires) >= 1
 		view.rank.Text = `{rank}/{top}`
-		view.button.BackgroundColor3 = if rank > 0 then JADE_WASH elseif parentOwned then ROW_COLOR else SHADE
-		view.rank.TextColor3 = if rank >= top then JADE elseif parentOwned then INK else INK_SOFT
-		view.name.TextColor3 = if parentOwned then INK else INK_SOFT
-		view.border.Color = if id == selected then CINNABAR else GOLD
+		view.button.BackgroundColor3 = if rank > 0 then OWNED elseif parentOwned then ROW_COLOR else SURFACE
+		view.rank.TextColor3 = if rank >= top then GOOD elseif parentOwned then INK else MUTED
+		view.name.TextColor3 = if parentOwned then INK else MUTED
+		view.border.Color = if id == selected then ACCENT else BORDER
 		view.border.Thickness = if id == selected then 2.5 else 1.5
 		view.border.Transparency = if id == selected then 0 else 0.3
 	end
 	for _, link in links do
 		local owned = DaoTreeConfig.rank(ranks, link.node.id) >= 1
-		for index, line in link.strokes do
-			line.BackgroundTransparency = if owned
-				then (if index == 1 then 0.1 else 0.45)
-				else (if index == 1 then 0.6 else 0.8)
-		end
+		link.line.BackgroundColor3 = if owned then ACCENT else BORDER
 	end
 
 	local node = DaoTreeConfig.get(selected) or DaoTreeConfig.NODES[1]
 	local rank = DaoTreeConfig.rank(ranks, node.id)
 	local top = DaoTreeConfig.maxRank(node)
 	detailTitle.Text = `{node.name}  ·  rank {rank} of {top}`
-	detailNow.Text = if rank > 0 then `Now: {DaoTreeConfig.describe(node, rank)}` else "Not yet comprehended."
+	detailNow.Text = if rank > 0 then `Now: {DaoTreeConfig.describe(node, rank)}` else "No ranks unlocked."
 	detailNext.Text = if rank < top
 		then `Next: {DaoTreeConfig.describe(node, rank + 1)}  ·  costs {node.costs[rank + 1]} Insight`
-		else "Fully comprehended."
+		else "Maximum rank reached."
 
 	local cost, reason = DaoTreeConfig.canBuy(ranks, seals, node.id)
 	if s and cost then
-		buyButton.BackgroundColor3 = LACQUER
-		buyButton.TextColor3 = PARCHMENT
-		buyButton.Text = `Comprehend  ({cost} Insight)`
+		buyButton.BackgroundColor3 = PRIMARY
+		buyButton.TextColor3 = INK
+		buyButton.Text = `Upgrade ({cost} Insight)`
 	else
-		buyButton.BackgroundColor3 = SHADE
-		buyButton.TextColor3 = INK_SOFT
+		buyButton.BackgroundColor3 = SURFACE
+		buyButton.TextColor3 = MUTED
 		buyButton.Text = if rank >= top
-			then "Fully comprehended"
+			then "Maximum rank"
 			elseif reason and string.find(reason, "first", 1, true) then "Path not open"
 			else "Not enough Insight"
 	end
@@ -414,17 +422,17 @@ render = function()
 	local canRespec = s ~= nil and s.canRespec
 	if not canRespec then
 		confirmingRespec = false
-		respecButton.BackgroundColor3 = SHADE
-		respecButton.TextColor3 = INK_SOFT
-		respecButton.Text = if next(ranks) == nil then "Clear the scroll" else "Cleared this life"
+		respecButton.BackgroundColor3 = SURFACE
+		respecButton.TextColor3 = MUTED
+		respecButton.Text = if next(ranks) == nil then "Refund ranks" else "Refund used"
 	elseif confirmingRespec then
-		respecButton.BackgroundColor3 = CINNABAR
-		respecButton.TextColor3 = PARCHMENT
+		respecButton.BackgroundColor3 = DANGER
+		respecButton.TextColor3 = INK
 		respecButton.Text = "Confirm: refund all"
 	else
-		respecButton.BackgroundColor3 = LACQUER
-		respecButton.TextColor3 = PARCHMENT
-		respecButton.Text = "Clear the scroll"
+		respecButton.BackgroundColor3 = PRIMARY
+		respecButton.TextColor3 = INK
+		respecButton.Text = "Refund ranks"
 	end
 end
 
@@ -474,22 +482,17 @@ end)
 local function onViewportChanged()
 	scrollScale.Scale = fitScale()
 end
-local function watchViewport()
-	onViewportChanged()
-	local camera = Workspace.CurrentCamera
-	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(onViewportChanged)
-	end
-end
-watchViewport()
-Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
+Viewport.onChanged(onViewportChanged)
+onViewportChanged()
 
 screenGui.Parent = playerGui
 PhoneSheet.attach({
 	panel = scroll,
 	designSize = SCROLL_SIZE,
 	scale = scrollScale,
-	title = "Dao Tree",
+	title = "Prestige Tree",
+	style = "webtoon",
+	measure = measure,
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()
