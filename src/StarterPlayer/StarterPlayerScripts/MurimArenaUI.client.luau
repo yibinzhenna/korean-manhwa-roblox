@@ -53,7 +53,6 @@ local function hex(value: string): Color3
 end
 
 local C = {
-	Step = hex("#A48B66"),
 	Parchment = UITheme.Colors.Parchment,
 	Espresso = UITheme.Colors.Lacquer,
 	Trim = UITheme.Colors.GoldMuted,
@@ -1603,96 +1602,88 @@ root.ChildAdded:Connect(function(child: Instance)
 	end
 end)
 
--- Story stage selector ------------------------------------------------------------------------------
+-- Farm Stages --------------------------------------------------------------------------------------
 
-local modalShade = frame(root, UDim2.fromScale(1, 1), UDim2.new(), C.Ink, 60)
-modalShade.BackgroundTransparency = 0.45
+local farmSize = Vector2.new(632, 472)
+local modalShade = frame(gui, UDim2.fromScale(1, 1), UDim2.new(), HUD.Ink, 60)
+modalShade.Name = "FarmStagesShade"
+modalShade.BackgroundTransparency = 0.35
 modalShade.Active = true
-local modalBackdrop: TextButton = make("TextButton", {
-	Name = "Backdrop",
-	Size = UDim2.fromScale(1, 1),
-	BackgroundTransparency = 1,
-	Text = "",
-	AutoButtonColor = false,
-	ZIndex = 60,
-}, modalShade)
+local modalBackdrop = PanelRouter.backdrop(modalShade, 1)
 
-local modal = frame(modalShade, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -240), C.Espresso, 61)
-round(modal, 6)
+local modal = frame(modalShade, UDim2.fromOffset(farmSize.X, farmSize.Y), UDim2.fromScale(0.5, 0.5), HUD.Panel, 61)
+modal.Name = "FarmStages"
+modal.AnchorPoint = Vector2.new(0.5, 0.5)
 modal.Active = true
-local modalInner = frame(modal, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), C.Parchment, 62)
-round(modalInner, 6)
-stroke(modalInner, C.Trim, 2)
+WebtoonPanel.dress(modal, { surface = "dark", borderColor = HUD.Border, radius = 8 })
+modal.BackgroundColor3 = HUD.Panel
 
-local modalTitle = frame(modal, UDim2.fromOffset(280, 46), UDim2.new(0.5, -140, 0, -20), C.Crimson, 66)
-round(modalTitle)
-stroke(modalTitle, C.Trim, 2)
-local modalTitleText =
-	label(modalTitle, "Farm Stages", UDim2.fromScale(1, 1), UDim2.new(), TextSize.ModalTitle, C.Cream, TITLE_FONT, 67)
-outline(modalTitleText, C.CrimsonDeep)
+local farmTitle = label(
+	modal,
+	"Farm Stages",
+	UDim2.new(1, -84, 0, Viewport.TOUCH_MIN),
+	UDim2.fromOffset(16, 8),
+	UITheme.Webtoon.TextSize.Heading,
+	HUD.Paper,
+	UITheme.Webtoon.Faces.Heading,
+	62
+)
+farmTitle.TextXAlignment = Enum.TextXAlignment.Left
 
 local closeModal: TextButton = make("TextButton", {
 	Name = "Close",
 	Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
-	Position = UDim2.new(1, -30, 0, -14),
-	BackgroundColor3 = C.Espresso,
-	Text = UITheme.Glyphs.Close,
-	TextColor3 = C.Cream,
-	TextSize = TextSize.Heading,
-	FontFace = BOLD_FONT,
-	ZIndex = 67,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -8, 0, 8),
+	Selectable = true,
+	ZIndex = 63,
 }, modal)
-round(closeModal)
-stroke(closeModal, C.Trim, 1.5)
+WebtoonPanel.button(closeModal, { surface = "system", text = UITheme.Glyphs.Close, minTouch = false })
 
 local stageList: ScrollingFrame = make("ScrollingFrame", {
-	Size = UDim2.new(1, -36, 1, -50),
-	Position = UDim2.fromOffset(18, 36),
+	Name = "StageList",
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
-	ScrollBarThickness = 5,
-	ScrollBarImageColor3 = C.Espresso,
+	ScrollBarThickness = 4,
+	ScrollBarImageColor3 = HUD.Active,
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ZIndex = 63,
-}, modalInner)
-make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, stageList)
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	Selectable = false,
+	ZIndex = 62,
+}, modal)
+local stageHeight = 112
+local stageGap = Viewport.GAP_MIN
+make("UIListLayout", { Padding = UDim.new(0, stageGap), SortOrder = Enum.SortOrder.LayoutOrder }, stageList)
+local stagesLoading = label(
+	modal,
+	"Loading stage progress…",
+	UDim2.new(1, -24, 0, 32),
+	UDim2.fromOffset(12, 60),
+	UITheme.Webtoon.TextSize.Caption,
+	HUD.Light,
+	UITheme.Webtoon.Faces.Caption,
+	63
+)
+
+local function measureFarmStages(room: Vector2): Vector2
+	local phone = Viewport.isPhone()
+	local size = Vector2.new(math.min(room.X, farmSize.X), math.min(room.Y, farmSize.Y))
+	local listTop = if phone then 8 else 60
+	modal.Size = UDim2.fromOffset(size.X, size.Y)
+	farmTitle.Visible = not phone
+	stageList.Size = UDim2.new(1, -16, 1, -(listTop + 8))
+	stageList.Position = UDim2.fromOffset(8, listTop)
+	stagesLoading.Position = UDim2.fromOffset(12, listTop)
+	return size
+end
 
 type StageRow = {
 	button: TextButton,
-	status: TextLabel,
-	row: Frame,
-	gold: TextLabel,
-	jade: TextLabel,
-	jadeChip: Frame,
-	chips: Frame,
+	border: UIStroke,
+	number: TextLabel,
+	reward: TextLabel,
 }
-
--- Lacquer reward chip: icon on the left, amount on the right.
-local function rewardChip(
-	parent: Instance,
-	x: number,
-	width: number,
-	icon: (Instance, number) -> ()
-): (Frame, TextLabel)
-	local chip = frame(parent, UDim2.fromOffset(width, 26), UDim2.fromOffset(x, 0), C.Espresso, 65)
-	round(chip, 6)
-	stroke(chip, C.Trim, 1)
-	local holder = frame(chip, UDim2.fromOffset(26, 26), UDim2.fromOffset(12, 0), nil, 66)
-	make("UIScale", { Scale = 0.7 }, holder)
-	icon(holder, 66)
-	local amount = label(
-		chip,
-		"",
-		UDim2.new(1, -34, 1, 0),
-		UDim2.fromOffset(28, 0),
-		TextSize.StoryReward,
-		C.Cream,
-		NUMBER_FONT,
-		66
-	)
-	return chip, amount
-end
 local stageRows: { [number]: StageRow } = {}
 
 local function ensureStageRow(index: number): StageRow
@@ -1701,133 +1692,99 @@ local function ensureStageRow(index: number): StageRow
 		return existing
 	end
 	local story = BattleConfig.getStoryStage(index)
-	-- A wooden plaque on the scroll map: pale elm with a dark edge and a carved inner line.
-	local row = frame(stageList, UDim2.new(1, -8, 0, 98), UDim2.new(), Color3.new(1, 1, 1), 64)
+	local caption = UITheme.Webtoon.Faces.Caption
+	local row = frame(stageList, UDim2.new(1, -8, 0, stageHeight), UDim2.new(), HUD.PanelActive, 63)
+	row.Name = `Stage{index}`
 	row.LayoutOrder = index
-	round(row, 6)
-	stroke(row, C.Espresso, 2)
-	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(hex("#E3C898"), hex("#C29A66")) }, row)
-	local carved = frame(row, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4), nil, 64)
-	round(carved, 4)
-	stroke(carved, C.Wood, 1, 0.35)
-	-- Stage number pressed into a cinnabar wax seal.
-	local seal = frame(row, UDim2.fromOffset(52, 52), UDim2.fromOffset(12, 23), C.Crimson, 65)
-	seal.Rotation = -4
-	round(seal)
-	stroke(seal, C.CrimsonDeep, 2)
-	local sealRim = frame(seal, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), nil, 65)
-	round(sealRim)
-	stroke(sealRim, C.Trim, 1, 0.3)
-	local number =
-		label(seal, tostring(index), UDim2.fromScale(1, 1), UDim2.new(), TextSize.Heading, C.Cream, NUMBER_FONT, 66)
-	number.Rotation = 4
-	local title = label(
-		row,
-		story.name,
-		UDim2.new(1, -210, 0, 28),
-		UDim2.fromOffset(78, 6),
-		TextSize.StoryTitle,
-		C.Ink,
-		TITLE_FONT,
-		65
-	)
+	local border = WebtoonPanel.dress(row, { surface = "dark", borderColor = HUD.Border, radius = 6 })
+	row.BackgroundColor3 = HUD.PanelActive
+
+	local badge = frame(row, UDim2.fromOffset(44, 42), UDim2.fromOffset(12, 10), HUD.Ink, 64)
+	round(badge, 4)
+	local number = label(badge, tostring(index), UDim2.fromScale(1, 1), UDim2.new(), 22, HUD.Light, caption, 65)
+	local title = label(row, story.name, UDim2.new(1, -78, 0, 24), UDim2.fromOffset(66, 8), 19, HUD.Paper, caption, 64)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextTruncate = Enum.TextTruncate.AtEnd
-	local bossLine = label(
+	local boss =
+		label(row, story.boss.name, UDim2.new(1, -78, 0, 22), UDim2.fromOffset(66, 32), 16, HUD.Light, caption, 64)
+	boss.TextXAlignment = Enum.TextXAlignment.Left
+	boss.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local reward = label(
 		row,
-		story.boss.name,
-		UDim2.new(1, -210, 0, 22),
-		UDim2.fromOffset(78, 35),
-		TextSize.StoryBoss,
-		UITheme.Colors.Cinnabar,
-		BOLD_FONT,
-		65
-	)
-	bossLine.TextXAlignment = Enum.TextXAlignment.Left
-	bossLine.TextTruncate = Enum.TextTruncate.AtEnd
-	local chips = frame(row, UDim2.new(1, -210, 0, 26), UDim2.fromOffset(78, 63), nil, 65)
-	local _, gold = rewardChip(chips, 0, 104, coinIcon)
-	local jadeChip, jade = rewardChip(chips, 114, 76, jadeIcon)
-	local status = label(
-		chips,
 		"",
-		UDim2.fromOffset(90, 26),
-		UDim2.fromOffset(200, 0),
-		TextSize.StoryReward,
-		C.Espresso,
-		BOLD_FONT,
-		65
+		UDim2.new(1, -142, 0, Viewport.TOUCH_MIN),
+		UDim2.fromOffset(12, 58),
+		UITheme.Webtoon.TextSize.Caption,
+		HUD.Light,
+		caption,
+		64
 	)
-	status.TextXAlignment = Enum.TextXAlignment.Left
+	reward.TextXAlignment = Enum.TextXAlignment.Left
+	reward.TextTruncate = Enum.TextTruncate.AtEnd
+
 	local button: TextButton = make("TextButton", {
-		Size = UDim2.fromOffset(112, if Viewport.isPhone() then Viewport.TOUCH_MIN else 38),
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(1, -122, 0.5, 0),
-		BackgroundColor3 = C.Crimson,
-		Text = "Challenge",
-		TextColor3 = C.Cream,
-		TextSize = TextSize.Button,
-		FontFace = BOLD_FONT,
-		ZIndex = 66,
+		Name = "Action",
+		Size = UDim2.fromOffset(112, Viewport.TOUCH_MIN),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 58),
+		ZIndex = 64,
 	}, row)
-	round(button)
-	stroke(button, C.Trim, 1.5)
+	WebtoonPanel.button(button, { surface = "system", minTouch = false, radius = 4 })
 	button.Activated:Connect(function()
 		local s = syncState
-		if s and index <= s.currentStage then
+		if s and index <= s.currentStage and PanelRouter.isOpen("Story") then
 			BattleRemotes.get(BattleRemotes.ChallengeStage):FireServer(index)
-			PanelRouter.close()
+			PanelRouter.close("Story")
 		end
 	end)
-	local entry =
-		{ button = button, status = status, row = row, gold = gold, jade = jade, jadeChip = jadeChip, chips = chips }
+
+	local entry = { button = button, border = border, number = number, reward = reward }
 	stageRows[index] = entry
 	return entry
 end
+
+local shouldRevealStage = false
 
 local function refreshStageList()
 	local s = syncState
 	if not s then
 		return
 	end
+	stagesLoading.Visible = false
 	local shown = math.max(BattleConfig.STORY_STAGE_COUNT, s.currentStage)
 	for index = 1, shown do
 		local entry = ensureStageRow(index)
 		local story = BattleConfig.getStoryStage(index)
-		if index <= s.highestCleared then
-			entry.button.Text = "Replay"
-			entry.button.BackgroundColor3 = C.Espresso
-			entry.button.Active = true
-			entry.chips.Visible = true
-			entry.gold.Text = `+{formatNumber(story.repeatGold)}`
-			entry.jadeChip.Visible = false
-			entry.status.Position = UDim2.fromOffset(114, 0)
-			entry.status.Text = "Cleared"
-		elseif index == s.currentStage then
-			entry.button.Text = "Challenge"
-			entry.button.BackgroundColor3 = C.Crimson
-			entry.button.Active = true
-			entry.chips.Visible = true
-			entry.gold.Text = `+{formatNumber(story.firstClearGold)}`
-			entry.jadeChip.Visible = false
-			entry.status.Text = ""
-		else
-			entry.button.Text = "Locked"
-			entry.button.BackgroundColor3 = C.Step
-			entry.button.Active = false
-			entry.chips.Visible = false
-		end
+		local cleared = index <= s.highestCleared
+		local isCurrentStage = index == s.currentStage
+		local enabled = index <= s.currentStage
+		local reward = if cleared then story.repeatGold else story.firstClearGold
+		entry.button.Text = if cleared then "Replay" elseif isCurrentStage then "Challenge" else "Locked"
+		entry.button.BackgroundColor3 = if isCurrentStage then HUD.Action elseif enabled then HUD.Ink else HUD.Panel
+		entry.button.Active = enabled
+		entry.button.Selectable = enabled
+		entry.button.AutoButtonColor = enabled
+		entry.button.TextColor3 = if enabled then HUD.Paper else HUD.Light
+		entry.border.Color = if isCurrentStage then HUD.Active else HUD.Border
+		entry.number.TextColor3 = if isCurrentStage then HUD.Active else HUD.Light
+		entry.reward.Text = if enabled then `+{formatNumber(reward)} Coins` else ""
 	end
-end
 
-local function openStages()
-	refreshStageList()
-	local s = syncState
-	local target = if s then stageRows[s.currentStage] else nil
-	if target then
+	if shouldRevealStage then
+		shouldRevealStage = false
 		task.defer(function()
-			stageList.CanvasPosition =
-				Vector2.new(0, math.max(0, target.row.AbsolutePosition.Y - stageList.AbsolutePosition.Y - 80))
+			if not PanelRouter.isOpen("Story") then
+				return
+			end
+			local contentHeight = shown * (stageHeight + stageGap) - stageGap
+			local maxScroll = math.max(0, contentHeight - stageList.AbsoluteSize.Y)
+			local currentRowOffset = (s.currentStage - 1) * (stageHeight + stageGap)
+			stageList.CanvasPosition = Vector2.new(0, math.clamp(currentRowOffset, 0, maxScroll))
+			local target = stageRows[s.currentStage]
+			if target and UserInputService.GamepadEnabled then
+				GuiService.SelectedObject = target.button
+			end
 		end)
 	end
 end
@@ -1836,7 +1793,17 @@ PanelRouter.register("Story", {
 	roots = { modalShade },
 	button = storyNav,
 	close = { closeModal, modalBackdrop },
-	onOpen = openStages,
+	onOpen = function()
+		shouldRevealStage = true
+		refreshStageList()
+	end,
+	onClose = function()
+		shouldRevealStage = false
+		local selected = GuiService.SelectedObject
+		if selected and selected:IsDescendantOf(modal) then
+			GuiService.SelectedObject = nil
+		end
+	end,
 })
 
 -- Sync rendering ------------------------------------------------------------------------------------
@@ -2264,9 +2231,13 @@ gui.Parent = playerGui
 tryOpenInitialTower()
 
 -- On a phone the farm stages open in a near-fullscreen sheet under the unscaled ScreenGui.
+measureFarmStages(Viewport.size())
 PhoneSheet.attach({
 	panel = modal,
-	designSize = Vector2.new(700, 540),
+	designSize = farmSize,
+	measure = measureFarmStages,
+	style = "webtoon",
+	hide = closeModal,
 	title = "Farm Stages",
 	visibleFrom = modalShade,
 	host = gui,
