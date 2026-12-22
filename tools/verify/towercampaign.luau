@@ -1553,6 +1553,12 @@ do
 		equal(fights[#fights].ruleId, "solo_shadow_wave", `{difficulty} retains Shadow Wave`)
 		equal(resultRemote._sent[#resultRemote._sent].payload.towerDifficulty, difficulty, `{difficulty} Echo`)
 	end
+	for act = 1, 4 do
+		local previousCount = #fights
+		send(soloPlayer, Actions.ChallengeTower, "world_sololeveling", `world_sololeveling_{act}`)
+		equal(#fights, previousCount + 1, `Solo Leveling Act {act} reaches the arena`)
+		equal(fights[#fights].ruleId, nil, `Solo Leveling Act {act} has no Shadow Wave`)
+	end
 end
 
 for _, stage in TowerCampaign.Stages do
@@ -1595,6 +1601,73 @@ do
 		string.find(uiSrc, "TowerCampaignScenes.getVictory", 1, true) ~= nil,
 		"StorylineUI plays Tower victory panels"
 	)
+
+	local rulesStart = assert(string.find(uiSrc, "local TOWER_RULE_HEIGHT", 1, true))
+	local rulesEnd = assert(string.find(uiSrc, "local worldBar", rulesStart, true))
+	local objective = assert(string.find(uiSrc, "towerStarObjectives = text", rulesEnd, true))
+	local cardsStart = assert(string.find(uiSrc, "for _, world in TowerCampaignConfig.Worlds do", objective, true))
+	local cardsEnd = assert(string.find(uiSrc, "-- Rendering", cardsStart, true))
+	local buildCards = string.sub(uiSrc, rulesStart, rulesEnd - 1)
+		.. "do\n"
+		.. string.sub(uiSrc, cardsStart, cardsEnd - 1)
+		.. "\nreturn towerRows"
+	local cards = luau.load(buildCards, {
+		debugName = "Tower act rule previews",
+		environment = makeBaseEnv({
+			TowerCampaignConfig = TowerCampaign,
+			WT = { Colors = {}, Sizes = {}, Faces = {}, TextSize = { Caption = 15 } },
+			towerList = {},
+			towerRows = {},
+			corner = function() end,
+			stroke = function() end,
+			new = function(_, props)
+				props.Activated = { Connect = function() end }
+				return props
+			end,
+			text = function(parent, props)
+				if props.Name then
+					parent[props.Name] = props
+				end
+				return props
+			end,
+			WebtoonPanel = {
+				frame = function(_, opts)
+					return { Size = opts.size }
+				end,
+			},
+			UITheme = {
+				webtoonTextOn = function()
+					return roblox.Color3.new(1, 1, 1)
+				end,
+			},
+			Viewport = {
+				TOUCH_MIN = 44,
+				isPhone = function()
+					return true
+				end,
+			},
+			formatNumber = tostring,
+		}),
+	})()
+	local worldRules =
+		{ "Ring Tempo", "Crew Tag-In", "Ability Surge", "Lightning Step", "Aether Lattice", "Scenario Directive" }
+	for _, stage in TowerCampaign.Stages do
+		local card = cards[stage.id].frame
+		local ruleName = worldRules[stage.worldOrder] or (if stage.isWorldBoss then "Shadow Wave" else nil)
+		local preview = card.WorldRule
+		equal(preview ~= nil, ruleName ~= nil, `{stage.id} shows only applicable combat rules`)
+		if preview and ruleName then
+			check(string.find(preview.Text, ruleName, 1, true) == 1, `{stage.id} explains {ruleName}`)
+			check(
+				preview.TextWrapped
+					and preview.TextSize >= 15
+					and preview.Position.Y.Offset >= 78
+					and preview.Position.Y.Offset + preview.Size.Y.Offset < card.Size.Y.Offset,
+				`{stage.id} rule copy fits under the existing card controls`
+			)
+			equal(cards[stage.id].button.Size.Y.Offset, 44, `{stage.id} keeps its phone challenge touch target`)
+		end
+	end
 
 	local start = assert(string.find(uiSrc, "local function renderTower", 1, true))
 	local finish = assert(string.find(uiSrc, "render = function()", start, true))
