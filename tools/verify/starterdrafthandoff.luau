@@ -261,6 +261,7 @@ for _, screen in
 		{ class = "phone", width = 390, height = 720, inset = 0, stripLeft = 100, stripRight = 390 },
 		{ class = "phone", width = 320, height = 568, inset = 16, stripLeft = 146, stripRight = 270 },
 		{ class = "phone", width = 736, height = 390, inset = 52, stripLeft = 146, stripRight = 270 },
+		{ class = "phone", width = 600, height = 375, inset = 22, stripLeft = 146, stripRight = 270, compact = true },
 	}
 do
 	layout.resize(screen)
@@ -269,6 +270,7 @@ do
 	local left = right - size.X.Offset
 	local top = position.Y.Scale * screen.height + position.Y.Offset
 	assert(size.Y.Offset >= 44 and size.X.Offset >= 44, "shortcut meets rendered touch minimum")
+	assert(layout.button.Text == (if screen.compact then "Draft" else "Starter Draft"), "the label fits its layout")
 	assert(right <= screen.width - 8 and left >= 8, "shortcut stays inside the horizontal safe area")
 	assert(top >= 0 and top + size.Y.Offset <= screen.height, "shortcut stays inside the vertical safe area")
 	if screen.class == "phone" then

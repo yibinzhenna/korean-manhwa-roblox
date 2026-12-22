@@ -772,12 +772,13 @@ local function canOpenDraft(): boolean
 		and PanelRouter.current() == PanelRouter.NONE
 end
 
-local resumeButton = makeButton(screenGui, "Starter Draft", "system", function()
+local RESUME_LABEL = "Starter Draft"
+local RESUME_WIDTH = 128
+local resumeButton = makeButton(screenGui, RESUME_LABEL, "system", function()
 	if canOpenDraft() then
 		PanelRouter.open(PANEL_NAME)
 	end
 end)
-local RESUME_WIDTH = 128
 resumeButton.Name = "ResumeStarterDraft"
 resumeButton.AnchorPoint = Vector2.new(1, 0)
 resumeButton.Visible = false
@@ -810,6 +811,7 @@ local function positionResumeButton()
 		end
 	end
 	resumeButton.Size = UDim2.fromOffset(width, Viewport.TOUCH_MIN)
+	resumeButton.Text = if width < 110 then "Draft" else RESUME_LABEL
 end
 Viewport.onChanged(positionResumeButton)
 positionResumeButton()
