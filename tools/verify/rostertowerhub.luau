@@ -25,6 +25,7 @@ local playerGui = {
 		return attributes[name]
 	end,
 }
+local firstFightIntent = "boxer_first_fight"
 local openStoryline
 local colors = { muted = "muted" }
 luau.load(string.sub(source, start, finish - 1), {
@@ -137,6 +138,7 @@ local function storylineFixture()
 	end
 	local sync
 	local dispatches = 0
+	local actList = { CanvasPosition = roblox.Vector2.new(0, 450) }
 	local stages = {}
 	for act = 1, 42 do
 		stages[act] = { worldOrder = math.ceil(act / 6) }
@@ -171,6 +173,7 @@ local function storylineFixture()
 		environment = {
 			playerGui = playerGui,
 			STORYLINE_CAMPAIGN_INTENT = campaignIntent,
+			StorylineRemotes = { BOXER_FIRST_FIGHT_INTENT = firstFightIntent },
 			TowerCampaignConfig = {
 				Stages = stages,
 				TOTAL_ACTS = 42,
@@ -186,6 +189,8 @@ local function storylineFixture()
 			},
 			render = function() end,
 			rescale = function() end,
+			towerList = actList,
+			Vector2 = roblox.Vector2,
 			Actions = { Sync = "Sync" },
 			send = function(action)
 				assert(action == "Sync")
@@ -211,6 +216,9 @@ local function storylineFixture()
 			towerCampaign = { fixtureCleared = cleared or 0 },
 			towerCampaignDifficultyStars = { hard = {}, nightmare = {} },
 		})
+	end
+	fixture.scroll = function()
+		return actList.CanvasPosition
 	end
 	fixture.dispatches = function()
 		return dispatches
@@ -261,4 +269,18 @@ assert(
 	"completed progress opens the last Normal world"
 )
 
-print("rostertowerhub: all 13 routes, touch layout, and Normal progress or remembered replay selection OK")
+local recruit = storylineFixture()
+recruit.pickReplay("nightmare", 7)
+attributes[campaignIntent] = firstFightIntent
+recruit.open(true)
+assert(recruit.mode() == "tower" and recruit.world() == 1 and recruit.difficulty() == "normal")
+assert(recruit.scroll() == roblox.Vector2.zero, "the recruit entry scrolls to Act 1")
+assert(attributes[campaignIntent] == nil and recruit.dispatches() == 1, "recruit entry syncs without starting a fight")
+recruit.sync(12)
+assert(recruit.world() == 1, "a late progress snapshot never redirects the recruit away from the Boxer")
+recruit.open(false)
+openStoryline = recruit.open
+story.activate()
+assert(recruit.world() == 3, "regular Tower entry still follows saved progress")
+
+print("rostertowerhub: all 13 routes, touch layout, normal progress, replay selection and Boxer recruit entry OK")

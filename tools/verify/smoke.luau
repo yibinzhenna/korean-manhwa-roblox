@@ -1608,18 +1608,6 @@ local function checkSkipPlaque(where: string, guiName: string): any
 		fail(where, "Skip plaque has no hold ring")
 	elseif gui.IgnoreGuiInset or gui.ScreenInsets == roblox.Enum.ScreenInsets.None then
 		fail(where, "Skip plaque ScreenGui ignores the safe-area insets")
-	elseif guiName == "PrologueSkip" then
-		if
-			hanzi
-			or not caption
-			or caption.Text ~= "Hold to Skip"
-			or caption.TextSize < 18
-			or caption.FontFace.Weight ~= roblox.Enum.FontWeight.Bold
-			or S[button].attrs.WebtoonPanel ~= true
-			or not METHODS.FindFirstChildOfClass(button, "UIStroke")
-		then
-			fail(where, "prologue Skip needs a bordered webtoon panel and a bold English label")
-		end
 	elseif not hanzi or hanzi.Text ~= "跳過" or hanzi.TextSize < 26 then
 		fail(where, `Skip plaque hanzi wrong: {hanzi and hanzi.Text} at {hanzi and hanzi.TextSize}px`)
 	elseif not caption or caption.TextSize < 15 or caption.FontFace.Weight ~= roblox.Enum.FontWeight.Bold then
@@ -1636,47 +1624,6 @@ end
 local function describeBox(box: Box): string
 	return `{math.floor(box.w)}x{math.floor(box.h)} at ({math.floor(box.x)},{math.floor(box.y)})`
 end
-local function checkTitle(where: string, film: any)
-	local impact = childPath(film, "Overlay/ImpactCard")
-	local series = impact and METHODS.FindFirstChild(impact, "Manhwa")
-	local main = impact and METHODS.FindFirstChild(impact, "RiftTower")
-	if not (impact and series and main) then
-		fail(where, "the Manhwa Rift Tower title card is missing")
-		return
-	end
-	if series.Text ~= "MANHWA" or main.Text ~= "RIFT TOWER" then
-		fail(where, `title rows wrong: {series.Text} / {main.Text}`)
-	elseif S[impact].attrs.WebtoonPanel ~= true or not METHODS.FindFirstChildOfClass(impact, "UIStroke") then
-		fail(where, "the title needs a bordered webtoon panel")
-	end
-	if LAYOUT then
-		measureText(where, "title series", series, 19)
-		measureText(where, "title main", main, 30)
-		local box = layoutOf(impact)
-		if
-			box.x < SAFE_SIDE - 0.5
-			or box.y < -0.5
-			or box.x + box.w > VIEW_W - SAFE_SIDE + 0.5
-			or box.y + box.h > VIEW_H - SAFE_BOTTOM + 0.5
-		then
-			fail(where, `title card is {describeBox(box)}, outside the device-safe canvas`)
-		end
-		if overlaps(layoutOf(series), layoutOf(main)) then
-			fail(where, "the two title lines overlap")
-		end
-	end
-	if not waitUntil(3, function()
-		return S[film].attrs.TitleShown == true
-	end) then
-		fail(where, "the title never appeared")
-	end
-	if not waitUntil(3, function()
-		return S[film].attrs.TitleCleared == true
-	end) then
-		fail(where, "the title did not clear before handoff")
-	end
-end
-
 -- The arena fights from the moment the player joins, so AudioManager must keep it silent until
 -- Shared/IntroGate opens: the gate attribute is unset and the Arena SoundGroup sits at volume 0.
 local INTRO_FINISHED = "MurimIntroFinished"
@@ -1696,48 +1643,16 @@ local function checkArenaSilent(where: string)
 end
 
 do
-	local where = "prologue cinematic"
-	local film = waitUntil(3, function()
-		return METHODS.FindFirstChild(playerGui, "PrologueCinematic")
+	local where = "direct arena entry"
+	local arena = waitUntil(3, function()
+		return METHODS.FindFirstChild(playerGui, "MurimArena")
 	end)
-	if not film then
-		fail(where, "a new player never got the PrologueCinematic ScreenGui")
-	else
-		checkArenaSilent(where)
-		local button = checkSkipPlaque(where, "PrologueSkip")
-		if button then
-			-- A tap (press and release at once) must not skip.
-			holdInput(button, "InputBegan")
-			holdInput(button, "InputEnded")
-			ltask.wait(0.05)
-			if not METHODS.FindFirstChild(playerGui, "PrologueCinematic") then
-				fail(where, "a single tap on the Skip plaque skipped the cinematic")
-			end
-		end
-		local line = childPath(film, "Overlay/Subtitle/Line")
-		if not line then
-			fail(where, "the subtitle label is missing")
-		else
-			local subtitle = S[line].parent
-			if S[subtitle].attrs.WebtoonPanel ~= true then
-				fail(where, "the subtitle needs a bordered webtoon panel")
-			end
-			measureText(where, "subtitle", line, 18)
-		end
-		checkTitle(where, film)
-		local gone = waitUntil(3, function()
-			return METHODS.FindFirstChild(playerGui, "PrologueCinematic") == nil
-		end)
-		local dialogue = METHODS.FindFirstChild(playerGui, "DialogueUI")
-		if not gone then
-			fail(where, "the cinematic is still on screen long after its runtime")
-		elseif METHODS.FindFirstChild(playerGui, "PrologueSkip") then
-			fail(where, "the cinematic left its Skip plaque behind")
-		elseif not dialogue or dialogue.Enabled ~= true then
-			fail(where, "the cinematic did not hand over to the opening DialogueUI")
-		else
-			checkSkipPlaque("prologue dialogue", "DialogueSkip")
-			checkArenaSilent("prologue dialogue")
+	if not arena or not arena.Enabled then
+		fail(where, "the arena HUD did not open on join")
+	end
+	for _, name in { "PrologueCinematic", "PrologueSkip", "DialogueUI", "DialogueSkip", "SummonReveal" } do
+		if METHODS.FindFirstChild(playerGui, name) then
+			fail(where, name .. " must not open on join")
 		end
 	end
 end
@@ -2166,16 +2081,35 @@ do
 			METHODS.SetAttribute(player, "StarterDraftStatus", "skipped")
 		end)
 		ltask.wait(SETTLE)
-		checkPanels("tower waits for prologue", nil)
+		checkPanels("Tower stays closed on arena entry", nil)
 		asClient(function()
 			METHODS.SetAttribute(player, "MurimStoryIntroDone", true)
 		end)
 		ltask.wait(SETTLE)
-		checkPanels("tower waits for welcome", nil)
+		checkPanels("Tower stays closed during the guide", nil)
 		asClient(function()
 			METHODS.SetAttribute(player, "StarterDraftStatus", "pending")
 			METHODS.SetAttribute(player, "OnboardingStep", 1)
 		end)
+		ltask.wait(SETTLE)
+		-- Exercise the optional shortcut with a pending draft snapshot, not just its mirrored attribute.
+		local storage = METHODS.GetService(game, "ReplicatedStorage")
+		local draftSync = childPath(storage, "StarterDraftRemotes/StarterDraftSync")
+		local draftAction = childPath(storage, "StarterDraftRemotes/StarterDraftAction")
+		if draftSync then
+			mutedRemotes[draftSync] = true
+			asClient(function()
+				signalOf(draftSync, "OnClientEvent"):fire({
+					status = "pending",
+					current = "char_0001",
+					banked = "",
+					rerollsUsed = 0,
+					rerollsLeft = 5,
+					maxRerolls = 5,
+					claimedHeroId = "",
+				})
+			end)
+		end
 		ltask.wait(SETTLE)
 		local resumeDraft = childPath(playerGui, "StarterDraftUI/ResumeStarterDraft")
 		local draftBackdrop = childPath(playerGui, "StarterDraftUI/Backdrop")
@@ -2184,7 +2118,7 @@ do
 			checkPanels("a previous draft dismissal stays dismissed", nil)
 			press(resumeDraft)
 		end
-		checkPanels("tower waits for pending draft", "StarterDraft")
+		checkPanels("the draft opens only on request", "StarterDraft")
 		if draftBackdrop and resumeDraft then
 			press(draftBackdrop)
 			checkPanels("dismissed draft returns to Arena", nil)
@@ -2212,9 +2146,15 @@ do
 			METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		end)
 		ltask.wait(SETTLE)
-		checkPanels("tower opens after the draft closes", "TowerHub")
-		press(hubBack)
-		checkPanels("tower dismisses to Battle without reopening", nil)
+		checkPanels("closing the optional draft stays in the arena", nil)
+		if draftSync then
+			mutedRemotes[draftSync] = nil
+		end
+		if draftAction then
+			asClient(function()
+				draftAction:FireServer("Sync")
+			end)
+		end
 
 		for name, destination in expect.hubButtonOpens do
 			press(more)
@@ -2547,6 +2487,9 @@ for _ = 1, 3 do
 		if
 			not S[inst].destroyed
 			and classIsA(S[inst].class, "GuiButton")
+			-- Stateful guide dismissal and the optional starter pack have dedicated checks.
+			and S[inst].name ~= "SkipGuide"
+			and not (S[inst].name == "SingleSummon" and childPath(inst, "Heading") and childPath(inst, "Heading").Text == "Starter Pack")
 			and METHODS.IsDescendantOf(inst, playerGui)
 		then
 			pressed += 1
@@ -2842,7 +2785,7 @@ do
 			if not string.find(timerLabel.Text, "Next free Edict", 1, true) then
 				fail(where, `NextEdictTimer did not surface countdown ({timerLabel.Text})`)
 			end
-			if not gBody or not string.find(gBody.Text, "First Standard 10", 1, true) then
+			if not gBody or not string.find(gBody.Text, "Start Standard with a 10×", 1, true) then
 				fail(
 					where,
 					`GuaranteeBox did not surface first standard 10-pull guarantee ({if gBody then gBody.Text else "nil"})`
@@ -2867,7 +2810,7 @@ do
 			expiredSnap.limited = table.clone(activeSnap.limited)
 			expiredSnap.limited.endsAt = now - 60
 			toClient(hallSync, expiredSnap)
-			if not string.find(rotationStatus.Text, "ROTATION ENDED", 1, true) then
+			if not string.find(rotationStatus.Text, "Rotation ended", 1, true) then
 				fail(where, `Expired limited rotation not labelled ({rotationStatus.Text})`)
 			end
 			if singleBtn.Active or multiBtn.Active then
@@ -2882,11 +2825,12 @@ do
 			toClient(hallResult, {
 				count = 1,
 				pulls = { { heroId = "lin_mei", rarity = "Rare", isNew = true, shardsGained = 0, fromPity = false } },
+				receipt = { edictsSpent = 1, edictsRemaining = 11, pity = 5, pityThreshold = 50 },
 			})
 			ltask.wait(SETTLE)
 			if
 				not string.find(receipt.Text, "Standard Banner", 1, true)
-				or not string.find(receipt.Text, "Pity", 1, true)
+				or not string.find(receipt.Text, "1 Edict spent · 11 left · Standard Pity 5/50", 1, true)
 			then
 				fail(where, `Post-pull receipt missing expected summary ({receipt.Text})`)
 			end
@@ -3115,7 +3059,12 @@ else
 			problem = `boss warning wrong: {plaqueTitle and plaqueTitle.Text} / {incoming and incoming.Text}`
 			continue
 		end
-		if not (english and caption) or english.Text ~= "Second Form" or caption.Text ~= "BOSS" or findPath(plate, "Hanzi") then
+		if
+			not (english and caption)
+			or english.Text ~= "Second Form"
+			or caption.Text ~= "BOSS"
+			or findPath(plate, "Hanzi")
+		then
 			problem = `second-form banner wrong: {english and english.Text} / {caption and caption.Text}`
 			continue
 		end
@@ -3207,8 +3156,7 @@ else
 		if
 			not settled(function()
 				return english.Text == "Twenty-Four Plum Blossoms" and caption.Text == "SKILL"
-			end)
-			or (LAYOUT and renderedText(english) < 17)
+			end) or (LAYOUT and renderedText(english) < 17)
 		then
 			problem = `technique banner wrong: {english.Text} at {english.TextSize}px`
 			continue
@@ -3342,8 +3290,16 @@ else
 			elseif LAYOUT then
 				local box = layoutOf(plaque)
 				if renderedText(english) < 16.95 or renderedText(title) < 14.95 then
-					fail("combat fx", `charge plaque for {id} renders at {renderedText(english)}px / {renderedText(title)}px`)
-				elseif box.x < SAFE_SIDE or box.y < 0 or box.x + box.w > VIEW_W - SAFE_SIDE or box.y + box.h > VIEW_H then
+					fail(
+						"combat fx",
+						`charge plaque for {id} renders at {renderedText(english)}px / {renderedText(title)}px`
+					)
+				elseif
+					box.x < SAFE_SIDE
+					or box.y < 0
+					or box.x + box.w > VIEW_W - SAFE_SIDE
+					or box.y + box.h > VIEW_H
+				then
 					fail("combat fx", `charge plaque is outside the safe area: {box.w}x{box.h} at ({box.x},{box.y})`)
 				elseif bottomNav and box.y + box.h > layoutOf(bottomNav).y then
 					fail(
@@ -4454,9 +4410,7 @@ do
 					and S[portrait].attrs.HeroId == key
 					and artwork ~= nil
 					and S[artwork].class == "ImageLabel"
-					and placeholder ~= nil
-					and S[placeholder].class == "TextLabel"
-					and (artwork.Image ~= "" or (placeholder.Text ~= "" and isShown(placeholder)))
+					and placeholder == nil
 					and name ~= nil
 					and name.Text == arcNames[key]
 					and status ~= nil
@@ -4934,223 +4888,128 @@ do
 	end
 end
 
--- 5b. The onboarding panel and its focus glow, at the first step.
+-- The coachmark points at the live controls without opening or covering a panel.
 phase("onboarding")
 do
-	local where = "onboarding"
-	local sync = remoteNamed("StateSync")
+	local where = "onboarding arrows"
 	local gui = METHODS.FindFirstChild(playerGui, "Onboarding")
-	local cached: any = nil
-	if sync then
-		asClient(function()
-			signalOf(sync, "OnClientEvent"):Connect(function(payload)
-				cached = cached or payload
-			end)
-		end)
-	end
-	local base = waitUntil(6, function()
-		return cached
-	end)
-	if not (sync and gui and base) then
-		fail(where, "no Onboarding ScreenGui or StateSync to drive it")
-	else
-		mutedRemotes[sync] = true
-		local ready = copyAcrossBoundary(base)
-		ready.prologueCompleted, ready.tutorialSummonClaimed = true, true
+	local bubble = gui and childPath(gui, "GuideBubble")
+	local arrow = gui and childPath(gui, "BubbleArrow")
+	local summon = childPath(playerGui, "MurimArena/Root/Summon")
+	local oldStep = player:GetAttribute("OnboardingStep")
+	asClient(function()
+		METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		METHODS.SetAttribute(player, "OnboardingStep", 0)
-		toClient(sync, ready)
-		local primary = waitUntil(2, function()
-			local button = findPath(gui, "GuidePanel/Content/Primary")
-			return if gui.Enabled and button and button.Visible then button else nil
-		end)
-		local guide = findPath(gui, "GuidePanel")
-		local content = findPath(gui, "GuidePanel/Content")
-		local ring = findPath(gui, "FocusHighlight/Ring")
-		local halo = findPath(gui, "FocusHighlight/Halo")
-		if not primary then
-			fail(where, "the guide never showed its 'I'm Ready' button for a player at step 0")
-		elseif primary.Text ~= "I'm Ready" then
-			fail(where, `first step button reads "{primary.Text}"`)
-		elseif not guide or S[guide].attrs.WebtoonPanel ~= true then
-			fail(where, "the guide has no WebtoonPanel frame")
-		elseif not METHODS.FindFirstChildOfClass(content, "UIPadding") then
-			fail(where, "the guide content has no UIPadding")
-		elseif METHODS.FindFirstChild(gui, "Ring") or METHODS.FindFirstChild(gui, "BrushArrow") then
-			fail(where, "the old cinnabar ring / arrow highlight is still built")
-		elseif not (ring and halo and ring.Visible and halo.Visible) then
-			fail(where, "no focus glow is shown around the 'I'm Ready' button")
-		elseif LAYOUT then
-			local guideBox = layoutOf(guide)
-			table.insert(measurements, string.format("%-34s %s", `{where}: panel`, describeBox(guideBox)))
-			if
-				guideBox.x < SAFE_SIDE - 0.5
-				or guideBox.x + guideBox.w > VIEW_W - SAFE_SIDE + 0.5
-				or guideBox.y + guideBox.h > VIEW_H - SAFE_BOTTOM + 0.5
-			then
-				fail(where, `the guide is {describeBox(guideBox)}, outside the safe area`)
-			end
-			-- Keep copy and actions clear of the panel border and each other.
-			local minimums = { Speaker = 15, Counter = 15, Title = 15, Body = 17, Primary = 15, SkipTutorial = 15 }
-			local rows: { { name: string, box: Box } } = {}
-			for _, name in { "Speaker", "Counter", "Title", "Body", "SkipTutorial", "Primary" } do
-				local row = METHODS.FindFirstChild(content, name)
-				if not row or row.Visible == false then
-					fail(where, `guide row {name} is missing or hidden on the first step`)
-					continue
-				end
-				local box = layoutOf(row)
-				table.insert(rows, { name = name, box = box })
-				measureText(where, name, row, minimums[name])
-				table.insert(measurements, string.format("%-34s %s", `{where}: {name} box`, describeBox(box)))
-				if
-					box.y < guideBox.y + 3.5
-					or box.y + box.h > guideBox.y + guideBox.h - 3.5
-					or box.x < guideBox.x + 3.5
-					or box.x + box.w > guideBox.x + guideBox.w - 3.5
-				then
-					fail(where, `{name} ({describeBox(box)}) touches the guide border ({describeBox(guideBox)})`)
-				end
-			end
-			for i = 1, #rows do
-				for j = i + 1, #rows do
-					if overlaps(rows[i].box, rows[j].box) then
-						fail(
-							where,
-							`{rows[i].name} ({describeBox(rows[i].box)}) overlaps {rows[j].name} ({describeBox(
-								rows[j].box
-							)})`
-						)
-					end
-				end
-			end
-			-- The glow is anchored to the button itself: same box, grown by a few pixels on every side, and
-			-- even at the top of its pulse it stays off the text rows.
-			local target, glow, outer = layoutOf(primary), layoutOf(ring), layoutOf(halo)
-			local grow = glow.x and (target.x - glow.x) or 0
-			table.insert(
-				measurements,
-				string.format("%-34s %s around %s", `{where}: focus ring`, describeBox(glow), describeBox(target))
-			)
-			if
-				grow < 1
-				or grow > 8
-				or math.abs((glow.y - target.y) + grow) > 0.5
-				or math.abs(glow.w - target.w - grow * 2) > 0.5
-				or math.abs(glow.h - target.h - grow * 2) > 0.5
-			then
-				fail(where, `the focus ring ({describeBox(glow)}) does not hug its target ({describeBox(target)})`)
-			end
-			local reach = 9
-			local spread: Box = {
-				x = outer.x - reach,
-				y = outer.y - reach,
-				w = outer.w + reach * 2,
-				h = outer.h + reach * 2,
-				scale = 1,
-			}
-			for _, row in rows do
-				if row.name ~= "Primary" and overlaps(spread, row.box) then
-					fail(where, `the focus glow ({describeBox(spread)}) covers {row.name} ({describeBox(row.box)})`)
-				end
-			end
-			local pointer = findPath(gui, "FocusHighlight/Pointer")
-			if pointer and pointer.Visible then
-				fail(where, "the brush pointer is shown for a button inside the guide, where it would cover text")
-			end
+	end)
+	local visible = waitUntil(2, function()
+		return gui and bubble and arrow and gui.Enabled and arrow.Visible
+	end)
+	if not visible or not summon then
+		fail(where, "the first arrow did not point at Summon")
+	elseif LAYOUT then
+		local bubbleBox, targetBox, arrowBox = layoutOf(bubble), layoutOf(summon), layoutOf(arrow)
+		if overlaps(bubbleBox, targetBox) or overlaps(arrowBox, targetBox) then
+			fail(where, "the coachmark overlaps the button it points at")
 		end
-		local more = childPath(playerGui, "MurimArena/Root/More")
-		local dock = findGui("MurimDock")
-		local board = dock and childPath(dock, "Board")
-		local dockClose = board and childPath(board, "Close")
-		local stages = board and childPath(board, "StagesButton")
-		if more and dockClose and stages then
-			press(more)
-			if not isShown(guide) or not isShown(stages) or dock.DisplayOrder <= gui.DisplayOrder then
-				fail(where, "More must draw above the expanded tutorial so its first row remains accessible")
-			end
-			press(dockClose)
-			if not isShown(guide) or isShown(stages) then
-				fail(where, "closing More did not return to the expanded tutorial")
-			end
-		else
-			fail(where, "More and its close and Stages buttons are missing")
+		if bubbleBox.x < 0 or bubbleBox.y < 0 or bubbleBox.x + bubbleBox.w > VIEW_W then
+			fail(where, "the coachmark leaves the safe viewport")
 		end
-		-- Skipping the tutorial takes the glow away with the guide.
-		METHODS.SetAttribute(player, "OnboardingStep", 999)
-		ltask.wait(0.05)
-		if gui.Enabled or (ring and ring.Visible) then
-			fail(where, "the guide or its focus glow stayed on screen after onboarding finished")
-		end
-		mutedRemotes[sync] = nil
 	end
+	asClient(function()
+		METHODS.SetAttribute(player, "OnboardingStep", 999)
+	end)
+	ltask.wait(0.05)
+	if gui and gui.Enabled then
+		fail(where, "the coachmark remained after completing the guide")
+	end
+	asClient(function()
+		METHODS.SetAttribute(player, "OnboardingStep", oldStep)
+	end)
 end
 
--- 6. Prologue replays driven straight through the module: a held Skip plaque ends it early, and under the
--- ReduceMotion attribute it still plays through without shaking the stage or tearing the painting.
-phase("prologue skip / reduced motion")
-do
-	local module = METHODS.FindFirstChild(playerScripts, "PrologueCinematic")
-	local function replay(): { done: boolean, skipped: any }
-		local result = { done = false, skipped = nil :: any }
-		spawnIn(prologueCtx, function()
-			result.skipped = requireModule(module).play()
-			result.done = true
-		end)
-		return result
-	end
-	if not module then
-		fail("prologue skip", "PlayerScripts.PrologueCinematic module is missing")
+-- The recruit shortcut waits for deployment and only opens the Boxer challenge card.
+if not SKIP_SERVER.HeroLineupService then
+	local where = "first recruit to Boxer"
+	local storyAction = remoteNamed("StorylineAction")
+	local guide = childPath(playerGui, "Onboarding/GuideBubble/RecruitFirstFight")
+	local heroes = METHODS.FindFirstChild(playerGui, "HeroesLineupUI")
+	local story = METHODS.FindFirstChild(playerGui, "StorylineScroll")
+	local grant = findPath(game, "ServerStorage/HeroLineupBridge/GrantSummons")
+	local oldStep = player:GetAttribute("OnboardingStep")
+	local oldClear = player:GetAttribute("ManhwaClearedThrough")
+	local oldLineup = player:GetAttribute("MurimLineupJSON")
+	if not (storyAction and guide and heroes and story and grant) then
+		fail(where, "the guide, roster grant, or destination panels did not boot")
 	else
-		local where = "prologue skip"
-		local run = replay()
-		local button = waitUntil(1, function()
-			local gui = METHODS.FindFirstChild(playerGui, "PrologueSkip")
-			return gui and METHODS.FindFirstChild(gui, "SkipPlaque")
+		local heroId = "char_0100"
+		local awarded
+		spawnIn(fallbackCtx, function()
+			awarded = METHODS.Invoke(grant, player, { { heroId = heroId, shards = 0 } })
 		end)
-		if not button then
-			fail(where, "replay showed no Skip plaque")
+		if not waitUntil(2, function()
+			return type(awarded) == "table" and #awarded == 1
+		end) then
+			fail(where, "the server did not award the fixture recruit")
+		end
+		local challenges = 0
+		signalOf(storyAction, "OnServerEvent"):Connect(function(_, action)
+			if action == "ChallengeTower" then
+				challenges += 1
+			end
+		end)
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			METHODS.SetAttribute(player, "OnboardingStep", 999)
+			METHODS.SetAttribute(player, "ManhwaClearedThrough", 0)
+			METHODS.SetAttribute(player, "MurimLineupJSON", "[]")
+			METHODS.SetAttribute(playerGui, "FirstRecruitFightHero", heroId)
+		end)
+		local detail = METHODS.FindFirstChild(heroes, "Detail", true)
+		local focused = waitUntil(2, function()
+			return player:GetAttribute("ActivePanel") == "Heroes"
+				and detail
+				and detail.Visible
+				and detail:GetAttribute("HeroId") == heroId
+		end)
+		if not focused or (guide.Visible and guide.Text == "Open Back-Alley Gym") then
+			fail(
+				where,
+				`recruit focus before deployment: panel={player:GetAttribute("ActivePanel")}, detail={if detail
+					then tostring(detail.Visible) .. "/" .. tostring(detail:GetAttribute("HeroId"))
+					else "missing"}`
+			)
+		end
+		asClient(function()
+			METHODS.SetAttribute(player, "MurimLineupJSON", serde.encode("json", { { heroId = heroId } }))
+		end)
+		if not waitUntil(2, function()
+			return guide.Visible and guide.Text == "Open Back-Alley Gym"
+		end) then
+			fail(where, "the Boxer route did not unlock after deployment")
 		else
-			holdInput(button, "InputBegan")
-			waitUntil(2, function()
-				return run.done
+			asClient(function()
+				press(guide)
 			end)
-			if not run.done or run.skipped ~= true then
-				fail(
-					where,
-					`holding the Skip plaque did not end the cinematic (done={run.done}, skipped={run.skipped})`
-				)
+			local act = METHODS.FindFirstChild(story, "world_boxer_1", true)
+			if
+				not waitUntil(2, function()
+					return player:GetAttribute("ActivePanel") == "Storyline" and act and act.Visible
+				end)
+				or challenges ~= 0
+			then
+				fail(where, "the route did not open Boxer Act 1 without auto-starting combat")
 			end
 		end
-		waitUntil(1, function()
-			return METHODS.FindFirstChild(playerGui, "PrologueCinematic") == nil
+		asClient(function()
+			METHODS.SetAttribute(player, "ManhwaClearedThrough", 1)
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		end)
-
-		where = "prologue reduced motion"
-		METHODS.SetAttribute(player, "ReduceMotion", true)
-		run = replay()
-		local moved = false
-		local started = os.clock()
-		while not run.done and os.clock() - started < 4 do
-			local film = METHODS.FindFirstChild(playerGui, "PrologueCinematic")
-			local stage = film and METHODS.FindFirstChild(film, "Stage")
-			if stage then
-				local scale = METHODS.FindFirstChildOfClass(stage, "UIScale")
-				local size = film.AbsoluteSize
-				if scale and size.X > 0 and size.Y > 0 then
-					local fit = math.min(size.X / 960, size.Y / 540)
-					moved = moved or math.abs(scale.Scale - fit) > 0.002
-				end
-				local position = stage.Position
-				moved = moved or position.X.Offset ~= 0 or position.Y.Offset ~= 0
-			end
-			ltask.wait(0.005)
-		end
-		METHODS.SetAttribute(player, "ReduceMotion", nil)
-		if not run.done or run.skipped ~= false then
-			fail(where, `cinematic did not play through (done={run.done}, skipped={run.skipped})`)
-		elseif moved then
-			fail(where, "the stage moved although ReduceMotion is set")
-		end
+		ltask.wait(SETTLE)
+		asClient(function()
+			METHODS.SetAttribute(player, "OnboardingStep", oldStep)
+			METHODS.SetAttribute(player, "ManhwaClearedThrough", oldClear)
+			METHODS.SetAttribute(player, "MurimLineupJSON", oldLineup)
+		end)
 	end
 end
 
@@ -9693,8 +9552,8 @@ do
 			)
 		elseif speaker.Text ~= "Zhao Kun" then
 			fail(where, `nameplate shows "{speaker.Text}", expected "Zhao Kun"`)
-		elseif not METHODS.FindFirstChild(scroll, "MurimChrome") then
-			fail(where, "the dialogue box is not dressed as a MurimFrame scroll")
+		elseif not METHODS.FindFirstChildOfClass(scroll, "UICorner") then
+			fail(where, "the dialogue must use the rounded character card")
 		else
 			local slot = findPath(playerGui, "StorylineDialogue/Stage/PortraitSlot/Portrait")
 			if S[slot].attrs.Portrait ~= "zhao_kun" then
@@ -10335,197 +10194,19 @@ end
 phase("audio gate")
 do
 	local where = "audio gate"
-	checkArenaSilent(where)
 	asClient(function()
 		METHODS.SetAttribute(player, "MurimStoryIntroDone", true)
-		METHODS.SetAttribute(player, "OnboardingStep", 0)
+		METHODS.SetAttribute(player, "OnboardingStep", nil)
 	end)
 	ltask.wait(0.05)
-	checkArenaSilent(where .. " (welcome scroll still open)")
+	checkArenaSilent(where .. " (profile data unavailable)")
 	asClient(function()
-		METHODS.SetAttribute(player, "OnboardingStep", 1)
+		METHODS.SetAttribute(player, "OnboardingStep", 0)
 	end)
 	ltask.wait(0.05)
 	local group = arenaGroup()
 	if S[player].attrs[INTRO_FINISHED] ~= true or not group or group.Volume ~= 1 then
-		fail(where, "arena audio stayed gated after the opening scene and the welcome scroll were finished")
-	end
-end
-
--- Intro robustness: whatever happens to the film or the opening scene, the screen is given
--- back (nothing of the intro left in PlayerGui, the arena HUD enabled) and the audio gate opens. Each case
--- boots a fresh copy of DialogueUI, as a new join would.
-phase("intro faults / returning player")
-do
-	local sync = remoteNamed("StateSync")
-	local dialogueScript = starterScripts and METHODS.FindFirstChild(starterScripts, "DialogueUI")
-	local cinematicModule = METHODS.FindFirstChild(playerScripts, "PrologueCinematic")
-	local storyModule = findPath(game, "ReplicatedStorage/Shared/StoryPrologue")
-	local shared = METHODS.FindFirstChild(METHODS.GetService(game, "ReplicatedStorage"), "Shared")
-	local artModule = shared and METHODS.FindFirstChild(shared, "PrologueArt")
-	local base: any = nil
-	local latest: any = nil
-	if sync then
-		asClient(function()
-			signalOf(sync, "OnClientEvent"):Connect(function(payload)
-				base = base or payload
-				latest = payload
-			end)
-		end)
-		waitUntil(6, function()
-			return base
-		end)
-	end
-	if not (sync and dialogueScript and cinematicModule and artModule and storyModule and base) then
-		fail("intro faults", "no StateSync, DialogueUI, PrologueCinematic or PrologueArt to drive")
-	else
-		local function known(): { [any]: boolean }
-			local set = {}
-			for _, child in S[playerGui].children do
-				set[child] = true
-			end
-			return set
-		end
-		-- Intro screens that were not there `before`: the film, its Skip plaque, a new DialogueUI.
-		local function introScreens(before: { [any]: boolean }): { any }
-			local found = {}
-			for _, child in S[playerGui].children do
-				local name = S[child].name
-				local intro = name == "PrologueCinematic"
-					or name == "PrologueSkip"
-					or name == "DialogueSkip"
-					or name == "DialogueUI"
-				if intro and not before[child] and not S[child].destroyed then
-					table.insert(found, child)
-				end
-			end
-			return found
-		end
-		local function names(list: { any }): string
-			local out = {}
-			for _, inst in list do
-				table.insert(out, S[inst].name)
-			end
-			return table.concat(out, ", ")
-		end
-		local function join(prologueCompleted: boolean, tutorialSummonClaimed: boolean, onboardingStep: number)
-			asClient(function()
-				METHODS.SetAttribute(player, "MurimStoryIntroDone", nil)
-				METHODS.SetAttribute(player, "MurimIntroAborted", nil)
-				METHODS.SetAttribute(player, "OnboardingStep", onboardingStep)
-			end)
-			ltask.wait(0.05)
-			local before = known()
-			local copy = METHODS.Clone(dialogueScript)
-			setParent(copy, playerScripts)
-			runScript(copy, "client")
-			ltask.wait(0.05)
-			local payload = copyAcrossBoundary(base)
-			payload.prologueCompleted, payload.tutorialSummonClaimed = prologueCompleted, tutorialSummonClaimed
-			toClient(sync, payload)
-			return before
-		end
-		local function checkPlayable(where: string)
-			local arena = METHODS.FindFirstChild(playerGui, "MurimArena")
-			local group = arenaGroup()
-			if not arena or arena.Enabled == false then
-				fail(where, "the arena HUD (PlayerGui.MurimArena) is not enabled")
-			elseif S[player].attrs[INTRO_FINISHED] ~= true or not group or group.Volume ~= 1 then
-				fail(
-					where,
-					`the audio gate stayed shut (intro finished = {S[player].attrs[INTRO_FINISHED]}, arena volume {group and group.Volume})`
-				)
-			end
-		end
-		-- Replaces one function of a client module with one that throws, as a stale or broken dependency would.
-		local function breakMember(module: any, member: string, message: string): () -> ()
-			local original: any = nil
-			asClient(function()
-				local exports = requireModule(module)
-				original = exports[member]
-				exports[member] = function()
-					error(message)
-				end
-			end)
-			return function()
-				asClient(function()
-					requireModule(module)[member] = original
-				end)
-			end
-		end
-
-		-- 1. The first illustration throws after the film and Skip plaque are mounted.
-		-- It must clear both and still hand the screen to the opening dialogue.
-		local where = "intro fault: film"
-		local restore = breakMember(artModule, "draw", "injected illustration fault")
-		local before = join(false, false, 0)
-		local handed = waitUntil(3, function()
-			local screens = introScreens(before)
-			local dialogue: any = nil
-			for _, screen in screens do
-				local name = S[screen].name
-				if name == "PrologueCinematic" or name == "PrologueSkip" then
-					return nil
-				elseif name == "DialogueUI" and screen.Enabled == true then
-					dialogue = screen
-				end
-			end
-			return dialogue
-		end)
-		restore()
-		if not handed then
-			fail(
-				where,
-				`a film that throws must clear itself and hand over to the opening dialogue; left on screen: {names(
-					introScreens(before)
-				)}`
-			)
-		end
-		for _, screen in introScreens(before) do
-			METHODS.Destroy(screen)
-		end
-
-		-- 2. The opening conversation fails after mounting: close the overlays and let the player proceed.
-		where = "intro fault: opening scene"
-		restore = breakMember(storyModule, "getSpeaker", "injected dialogue fault")
-		before = join(true, false, 0)
-		local cleared = waitUntil(3, function()
-			return #introScreens(before) == 0 and S[player].attrs[INTRO_FINISHED] == true
-		end)
-		restore()
-		if not cleared then
-			fail(
-				where,
-				`a broken opening scene must be closed and open the gate; left on screen: {names(introScreens(before))}`
-			)
-		end
-		checkPlayable(where)
-
-		-- 3. A returning player (prologue and tutorial summon done, past the welcome scroll) gets no intro.
-		-- The server is told first, so its own StateSync agrees with the profile being joined.
-		where = "returning player"
-		local complete, summon = remoteNamed("CompletePrologue"), remoteNamed("RequestTutorialSummon")
-		if complete and summon then
-			asClient(function()
-				complete:FireServer()
-				summon:FireServer()
-			end)
-		end
-		local returning = waitUntil(6, function()
-			return latest and latest.prologueCompleted == true and latest.tutorialSummonClaimed == true
-		end)
-		if not returning then
-			fail(where, "the server never reported the prologue and tutorial summon as done")
-		end
-		before = join(true, true, 1)
-		ltask.wait(0.3)
-		local shown = introScreens(before)
-		if #shown > 0 then
-			fail(where, `a returning player was shown the intro again: {names(shown)}`)
-		elseif S[player].attrs.MurimIntroAborted == true then
-			fail(where, "the intro reported a fault for a returning player")
-		end
-		checkPlayable(where)
+		fail(where, "arena audio stayed muted on the first coachmark")
 	end
 end
 

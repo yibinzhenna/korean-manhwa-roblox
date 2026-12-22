@@ -219,7 +219,7 @@ closeButton.BackgroundColor3 = SURFACE
 InfoTip.attachBeside(closeButton, "Rebirth")
 
 local spotlight = card(UDim2.new(1, -32, 0, 94), UDim2.fromOffset(16, 56), CARD, "PrestigeSpotlight")
-local portrait = RosterPortraits.create(PRESTIGE_HERO_ID, SURFACE, ICE, 2)
+local portrait = RosterPortraits.create(PRESTIGE_HERO_ID, SURFACE, 2)
 portrait.Size = UDim2.fromOffset(72, 70)
 portrait.Position = UDim2.fromOffset(12, 12)
 corner(portrait, 4)

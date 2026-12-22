@@ -87,7 +87,17 @@ local services: { [string]: any } = {
 	GuiService = {},
 	UserInputService = { InputBegan = input, GamepadEnabled = true },
 	ReplicatedStorage = {
+		HeroSpriteAssets = {
+			GetExactSprite = function(speaker)
+				return if speaker == "Yu" then "rbxassetid://1" else nil
+			end,
+		},
 		Shared = {
+			CharacterDialogue = {
+				style = function(card)
+					card.isCharacterCard = true
+				end,
+			},
 			StorylineRemotes = {},
 			TowerCampaignConfig = campaign,
 			UITheme = {
@@ -169,10 +179,37 @@ local seenMotifs: { [string]: boolean } = {}
 local seenSplashLines: { [string]: boolean } = {}
 for _, stage in campaign.Stages do
 	local opening = scenes.getOpening(stage)
-	check(#opening == (if stage.isWorldBoss then 4 else 1), `{stage.id} opening panel count`)
+	local isFirstBoxerAct = stage.id == "world_boxer_1"
+	local isFirstLookismAct = stage.id == "world_lookism_1"
+	local expectedOpeningPanels = if stage.isWorldBoss then 4 elseif isFirstBoxerAct or isFirstLookismAct then 2 else 1
+	check(#opening == expectedOpeningPanels, `{stage.id} opening panel count`)
 	check(opening[1].kind == "caption" and opening[1].title == stage.name, `{stage.id} opening caption title`)
 	check(#opening[1].text > 12 and not seenOpenings[opening[1].text], `{stage.id} unique opening caption`)
 	seenOpenings[opening[1].text] = true
+	if isFirstBoxerAct then
+		local cue = opening[2]
+		check(cue.kind == "dialogue" and cue.speaker == "Ringside Coach", "Boxer Act 1 adds a ringside cue")
+		for _, phrase in { "Body Hook", "stun during the windup", "weakens the punch", "Heart Strike" } do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Boxer cue explains " .. phrase)
+		end
+	elseif isFirstLookismAct then
+		local cue = opening[2]
+		check(cue.kind == "caption" and cue.title == "Crew Tag-In", "Lookism Act 1 has a rule briefing")
+		for _, phrase in
+			{
+				"When the boss falls",
+				"surviving escorts deal 15% more damage in the next round",
+				"Clear escorts first or shield your squad for that round",
+			}
+		do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Lookism briefing explains " .. phrase)
+		end
+	elseif stage.id == "world_lookism_6" then
+		check(
+			string.find(opening[1].text, "Crew Tag-In: Clear Gun's escorts before he falls.", 1, true) ~= nil,
+			"Lookism Act 6 reminds players without adding an entrance step"
+		)
+	end
 	local result = resultFor(stage)
 	local victory = scenes.getVictory(stage, result)
 	check(#victory == (if stage.isWorldBoss then 1 else 0), `{stage.id} victory panel count`)
@@ -241,13 +278,24 @@ local function playAndCheck(panels: any, step: () -> (), context: string, accent
 end
 
 local function findInstance(name: string): any
-	for _, instance in instances do
+	for index = #instances, 1, -1 do
+		local instance = instances[index]
 		if instance.Name == name then
 			return instance
 		end
 	end
 	return nil
 end
+
+local lookism = campaign.Worlds[2]
+local lookismOpening = scenes.getOpening(lookism.stages[1])
+playAndCheck(lookismOpening, function()
+	local panel = lookismOpening[elapsed]
+	check(visiblePanels.OpeningCaption == panel.text, "Lookism story and briefing appear in order")
+	check(buttons.Advance.Text == (if elapsed == 1 then "Next panel" else "Finish"), "Lookism briefing is actionable")
+	buttons.Advance.Activated.fire()
+end, "Lookism Act 1 briefing", lookism.accent)
+check(elapsed == 2, "Lookism briefing adds one tap")
 
 for _, campaignWorld in campaign.Worlds do
 	local stage = campaignWorld.stages[6]
@@ -259,8 +307,15 @@ for _, campaignWorld in campaign.Worlds do
 			check(visiblePanels.OpeningCaption ~= nil and buttons.Advance.Text == "Next panel", "opening is first")
 			check(findInstance("BossEntrance") == nil, "the splash is built only when shown")
 		elseif elapsed <= 3 then
-			check(visiblePanels.StoryDialogue == panels[elapsed].text, "the dialogue body is shown in order")
-			check(report.speaker == panels[elapsed].speaker, "the speaker label matches the dialogue")
+			check(findInstance("Body").Text == panels[elapsed].text, "the dialogue body is shown in order")
+			check(findInstance("Speaker").Text == panels[elapsed].speaker, "the speaker label matches the dialogue")
+			check(findInstance("Panel").isCharacterCard, "the approved character card is used")
+			if panels[elapsed].speaker == "Yu" then
+				check(
+					findInstance("SpeakerPortrait").Image == "rbxassetid://1",
+					"the matching uploaded portrait is used"
+				)
+			end
 			check(buttons.Advance.Text == "Next panel", "dialogue advances without starting the fight")
 		else
 			local entrance = findInstance("BossEntrance")
@@ -291,7 +346,10 @@ end, "dismiss from splash")
 check(elapsed == 4, "escape dismisses the splash without waiting")
 
 playAndCheck(scenes.getVictory(finale, resultFor(finale)), function()
-	check(visiblePanels.StoryDialogue ~= nil, "post-boss scene renders with WebtoonPanel.dialogue")
+	check(
+		findInstance("StoryDialogue") ~= nil and findInstance("Panel").isCharacterCard,
+		"post-boss scene uses the layered dialogue card"
+	)
 	input.fire({ KeyCode = roblox.Enum.KeyCode.ButtonB }, false)
 end, "gamepad dismiss")
 check(elapsed == 1, "dismiss does not wait for timeout")

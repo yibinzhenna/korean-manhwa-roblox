@@ -10,7 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
+local CharacterDialogue = require(ReplicatedStorage.Shared.CharacterDialogue)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
@@ -50,7 +50,6 @@ local BOX_SIZE = Vector2.new(800, if Viewport.isPhone() then 220 else 176)
 local BOX_BOTTOM = 24
 local PORTRAIT = 164
 local PORTRAIT_WIDTH = 150
-local NAMEPLATE = Vector2.new(260, 38)
 local SILHOUETTE_INK = Color3.fromRGB(16, 12, 14)
 local TYPE_SPEED = 38 -- graphemes per second
 local VS_HOLD = 2.4
@@ -134,7 +133,7 @@ local function rescale(ui: Refs)
 	local viewport = Viewport.safeSize()
 	local scale = math.clamp(math.min(viewport.X / STAGE_SIZE.X, viewport.Y / STAGE_SIZE.Y), 0.5, 1.25)
 	ui.scale.Scale = scale
-	ui.body.TextSize = math.max(TextSize.Heading, math.ceil(BODY_MIN_RENDERED / scale))
+	ui.body.TextSize = math.max(TextSize.Heading - 2, math.ceil(BODY_MIN_RENDERED / scale))
 	ui.nameLabel.TextSize = math.max(TextSize.Button, math.ceil(SPEAKER_MIN_RENDERED / scale))
 end
 
@@ -370,23 +369,15 @@ local function build(): Refs
 		TextColor3 = C.GoldPale,
 	})
 
-	-- Dialogue box: a hanging parchment scroll. The portrait slot stands behind its top roller and the
-	-- speaker's crimson nameplate is pinned to the top edge beside it.
+	-- The speaker artwork sits behind the upper-left of the dialogue card.
 	local boxTop = STAGE_SIZE.Y - BOX_BOTTOM - BOX_SIZE.Y
 	local boxLeft = (STAGE_SIZE.X - BOX_SIZE.X) / 2
 	local slot = new("Frame", {
 		Name = "PortraitSlot",
 		Size = UDim2.fromOffset(PORTRAIT_WIDTH, PORTRAIT),
-		BackgroundColor3 = C.Lacquer,
-		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
 		Visible = false,
 	}, stage)
-	corner(slot, 6)
-	stroke(slot, C.Gold, 2)
-	new("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150)),
-	}, slot)
 	local portrait = new("Frame", {
 		Name = "Portrait",
 		Size = UDim2.new(1, -12, 1, -12),
@@ -398,17 +389,17 @@ local function build(): Refs
 		Name = "Scroll",
 		Size = UDim2.fromOffset(BOX_SIZE.X, BOX_SIZE.Y),
 		Position = UDim2.fromOffset(boxLeft, boxTop),
-		BackgroundColor3 = C.Parchment,
-		BorderSizePixel = 0,
+		ZIndex = 2,
 		Visible = false,
 	}, stage)
-	MurimFrame.dress(box, { zIndex = 0 })
+	CharacterDialogue.style(box)
 	local body = text(box, {
 		Name = "Body",
 		Size = UDim2.new(1, -64, 1, -70),
 		Position = UDim2.fromOffset(32, 40),
 		FontFace = SERIF,
-		TextSize = TextSize.Heading,
+		TextSize = TextSize.Heading - 2,
+		TextColor3 = UITheme.Webtoon.Colors.TextLight,
 		LineHeight = 1.1,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -420,26 +411,27 @@ local function build(): Refs
 		Position = UDim2.new(1, -44, 1, -46),
 		Text = "▼",
 		TextSize = TextSize.Button,
-		TextColor3 = UITheme.textOn("parchment", "soft"),
+		TextColor3 = UITheme.Webtoon.Colors.SystemCyan,
 		Visible = false,
 		ZIndex = 2,
 	})
 	local namePlate = new("Frame", {
 		Name = "NamePlate",
-		Size = UDim2.fromOffset(NAMEPLATE.X, NAMEPLATE.Y),
+		Size = UDim2.new(1, -64, 0, 32),
+		Position = UDim2.fromOffset(32, 6),
+		BackgroundTransparency = 1,
 		ZIndex = 3,
 	}, box)
-	MurimFrame.plaque(namePlate)
 	local nameLabel = text(namePlate, {
 		Name = "Speaker",
-		Size = UDim2.new(1, -20, 1, 0),
-		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.fromScale(1, 1),
 		FontFace = SERIF_BOLD,
 		TextSize = TextSize.Button,
+		TextColor3 = UITheme.Webtoon.Colors.TextLight,
 		TextWrapped = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 3,
 	})
-	MurimFrame.textOn(nameLabel, "dark")
 
 	local banner = text(stage, {
 		Name = "Banner",
@@ -511,18 +503,12 @@ local function showLine(ui: Refs, line: Line)
 	ui.slot.Visible = not narrator
 	ui.namePlate.Visible = not narrator
 	ui.body.TextXAlignment = if narrator then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
-	ui.body.TextColor3 = UITheme.textOn("parchment", if narrator then "soft" else "base")
+	ui.body.TextColor3 = if narrator then UITheme.Webtoon.Colors.TextLightMuted else UITheme.Webtoon.Colors.TextLight
 	ui.box:SetAttribute("Side", line.side)
 	if not narrator then
 		fillPortrait(ui.portrait, line, not onLeft)
-		ui.slot.Position = if onLeft
-			then UDim2.fromOffset(boxLeft + 20, boxTop - PORTRAIT + 10)
-			else UDim2.fromOffset(boxLeft + BOX_SIZE.X - PORTRAIT_WIDTH - 20, boxTop - PORTRAIT + 10)
-		ui.namePlate.Position = if onLeft
-			then UDim2.fromOffset(PORTRAIT_WIDTH + 32, -NAMEPLATE.Y / 2)
-			else UDim2.new(1, -PORTRAIT_WIDTH - 32 - NAMEPLATE.X, 0, -NAMEPLATE.Y / 2)
+		ui.slot.Position = UDim2.fromOffset(boxLeft + 8, boxTop - PORTRAIT + 30)
 		ui.nameLabel.Text = line.speaker
-		ui.nameLabel.TextXAlignment = if onLeft then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
 	end
 	task.spawn(typeText, ui, line.text)
 end

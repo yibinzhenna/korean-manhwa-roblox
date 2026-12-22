@@ -23,6 +23,47 @@ local LIGHTNING_STEP_SPEED = 20
 local AETHER_LATTICE_DAMAGE_MULTIPLIER = 0.85
 local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
+type CrewTagInPhase = "pending" | "active"
+
+local function isLivingCrewEscort(unit: BattleConfig.Unit): boolean
+	return unit.side == "enemy" and unit.slot > 1 and not unit.isBoss and unit.hp > 0
+end
+
+local function attachCrewTagIn(battle: BattleConfig.Battle, boss: BattleConfig.Unit): () -> CrewTagInPhase?
+	local hooks: BattleConfig.CombatHooks = battle.hooks or {}
+	local tagInRound: number? = nil
+	local onWound = hooks.onWound
+	hooks.onWound = function(target, lost)
+		if onWound then
+			onWound(target, lost)
+		end
+		if target == boss and lost > 0 and boss.hp <= 0 and battle.round > 0 and not tagInRound then
+			-- Wait until the next round so every surviving crew member gets the same window.
+			tagInRound = battle.round + 1
+		end
+	end
+	local modifyDamage = hooks.modifyDamage
+	hooks.modifyDamage = function(actor, target, amount, isSkill)
+		if battle.round == tagInRound and isLivingCrewEscort(actor) and target.side == "ally" then
+			amount *= CREW_TAG_IN_DAMAGE_MULTIPLIER
+		end
+		return if modifyDamage then modifyDamage(actor, target, amount, isSkill) else amount
+	end
+	battle.hooks = hooks
+
+	return function()
+		if not tagInRound or battle.round > tagInRound or BattleConfig.outcome(battle) then
+			return nil
+		end
+		for _, unit in battle.units do
+			if isLivingCrewEscort(unit) then
+				return if battle.round == tagInRound then "active" else "pending"
+			end
+		end
+		return nil
+	end
+end
+
 function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
 	if
 		ruleId ~= "boxer_ring_tempo"
@@ -119,8 +160,8 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 		battle.hooks = hooks
 		return
 	end
-	if ruleId == "lookism_crew_tag_in" and string.sub(boss.id, 1, 8) ~= "lookism_" then
-		return
+	if ruleId == "lookism_crew_tag_in" then
+		return if string.sub(boss.id, 1, 8) == "lookism_" then attachCrewTagIn(battle, boss) else nil
 	end
 	local shadowEscorts: { [BattleConfig.Unit]: boolean } = {}
 	if ruleId == "solo_shadow_wave" then
@@ -135,19 +176,6 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 	end
 
 	local hooks: BattleConfig.CombatHooks = battle.hooks or {}
-	local tagInRound: number? = nil
-	if ruleId == "lookism_crew_tag_in" then
-		local onWound = hooks.onWound
-		hooks.onWound = function(target, lost)
-			if onWound then
-				onWound(target, lost)
-			end
-			if target == boss and lost > 0 and boss.hp <= 0 and battle.round > 0 and not tagInRound then
-				-- Wait until the next round so every surviving crew member gets the same window.
-				tagInRound = battle.round + 1
-			end
-		end
-	end
 	local modifyDamage = hooks.modifyDamage
 	hooks.modifyDamage = function(actor, target, amount, isSkill)
 		if ruleId == "boxer_ring_tempo" and battle.round > 0 then
@@ -155,17 +183,6 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 				amount *= BOXER_PRESSURE_DAMAGE_MULTIPLIER
 			elseif battle.round % 2 == 0 and target == boss and actor.side == "ally" then
 				amount *= BOXER_RECOVERY_DAMAGE_MULTIPLIER
-			end
-		elseif ruleId == "lookism_crew_tag_in" then
-			if
-				battle.round == tagInRound
-				and actor.side == "enemy"
-				and actor.slot > 1
-				and not actor.isBoss
-				and actor.hp > 0
-				and target.side == "ally"
-			then
-				amount *= CREW_TAG_IN_DAMAGE_MULTIPLIER
 			end
 		elseif
 			ruleId == "solo_shadow_wave"

@@ -57,10 +57,10 @@ equal(#Funnel.Story, #Funnel.STAGE_MILESTONES, "story funnel length")
 equal(Funnel.Onboarding[1].name, "Joined", "first step")
 
 -- The guide sends a new player to the Summoning Hall, by the panel name and the button the game really has,
--- and only as the step before the last so earlier steps keep their saved index and funnel number.
+-- as the first step of the in-arena guide.
 do
-	local summon = OnboardingConfig.Steps[guideCount - 1]
-	equal(summon.id, "first_summon", "the summon step is the one before the last")
+	local summon = OnboardingConfig.Steps[1]
+	equal(summon.id, "first_summon", "summoning is the first guide step")
 	equal(summon.kind, "panelOpened", "the summon step kind")
 	local remotes = fs.readFile(SHARED .. "SummoningRemotes.luau")
 	local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")
@@ -71,10 +71,10 @@ do
 			`the Summon button does not open {panel}`
 		)
 	end
-	equal(summon.targets[1], "path:MurimArena/Root/Summon", "the summon step target")
 	check(
 		string.find(arena, 'Name = "Summon",', 1, true) ~= nil
-			or string.find(arena, 'navButton(root, "Summon",', 1, true) ~= nil,
+			or string.find(arena, 'navButton(root, "Summon",', 1, true) ~= nil
+			or string.find(arena, 'primaryButton(root, "Summon",', 1, true) ~= nil,
 		"the arena has no Summon button"
 	)
 	local ids = {}
@@ -83,7 +83,7 @@ do
 	end
 	equal(
 		table.concat(ids, " "),
-		"welcome watch_battle collect_gold upgrade_hero clear_stage_1 open_story first_breakthrough first_summon path_is_yours",
+		"first_summon make_recruit open_heroines upgrade_hero clear_stage_1 open_story",
 		"guide step order"
 	)
 end

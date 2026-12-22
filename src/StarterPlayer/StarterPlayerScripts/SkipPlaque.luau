@@ -1,7 +1,7 @@
 --!strict
 
 -- The house Skip control shows a ring that fills while the button is held. It fires only after a full
--- PrologueTimeline.HOLD_SECONDS hold, so a stray tap never skips a scene. Each plaque lives in its own
+-- HoldToConfirm.HOLD_SECONDS hold, so a stray tap never skips a scene. Each plaque lives in its own
 -- ScreenGui that keeps Roblox's safe-area insets, so it stays clear of the top bar and device cutouts.
 
 local Players = game:GetService("Players")
@@ -10,7 +10,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
-local PrologueTimeline = require(ReplicatedStorage.Shared.PrologueTimeline)
+local HoldToConfirm = require(ReplicatedStorage.Shared.HoldToConfirm)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
@@ -117,7 +117,7 @@ local function ringHalf(parent: Instance, left: boolean, color: Color3): UIGradi
 end
 
 function SkipPlaque.create(options: Options): Plaque
-	local hold = PrologueTimeline.newHold(options.holdSeconds)
+	local hold = HoldToConfirm.newHold(options.holdSeconds)
 	local webtoon = options.style == "webtoon"
 	local idleRimColor = if webtoon then Webtoon.Colors.BorderLight else MurimFrame.BRASS_DARK
 	local activeRimColor = if webtoon then Webtoon.Colors.SystemCyan else MurimFrame.BRASS
@@ -278,12 +278,12 @@ function SkipPlaque.create(options: Options): Plaque
 		if destroyed or not gui.Enabled then
 			return
 		end
-		PrologueTimeline.press(hold)
+		HoldToConfirm.press(hold)
 		drawGlow()
 	end
 
 	local function release()
-		PrologueTimeline.release(hold)
+		HoldToConfirm.release(hold)
 		drawRing()
 		drawGlow()
 	end
@@ -318,7 +318,7 @@ function SkipPlaque.create(options: Options): Plaque
 		if not hold.held then
 			return
 		end
-		local fired = PrologueTimeline.stepHold(hold, dt)
+		local fired = HoldToConfirm.stepHold(hold, dt)
 		drawRing()
 		if fired then
 			drawGlow()
@@ -339,7 +339,7 @@ function SkipPlaque.create(options: Options): Plaque
 			return
 		end
 		if visible and not gui.Enabled then
-			PrologueTimeline.resetHold(hold)
+			HoldToConfirm.resetHold(hold)
 			hovered = false
 			drawRing()
 			glow.BackgroundTransparency = 1

@@ -76,9 +76,13 @@ export type StartPayload = {
 	storyline: boolean?,
 }
 
+-- The Lookism escort damage bonus starts next round (pending) or is taking effect now (active).
+export type CrewTagInPhase = "pending" | "active"
+
 export type RoundPayload = {
 	id: number,
 	round: number,
+	crewTagIn: CrewTagInPhase?,
 }
 
 -- Presentation hints for CombatVFX; the authoritative numbers stay in `action`.
@@ -99,6 +103,8 @@ export type ActionPayload = {
 	energy: { [string]: number }?,
 	-- Bosses gathering force after this action (uid -> turns left); a boss not listed is not charging.
 	charging: { [string]: number }?,
+	-- Current Lookism Crew Tag-In phase after this action. Absence clears its presentation.
+	crewTagIn: CrewTagInPhase?,
 }
 
 export type EndPayload = {

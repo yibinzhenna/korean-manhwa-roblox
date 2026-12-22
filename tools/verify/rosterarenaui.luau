@@ -73,34 +73,15 @@ for key, image in ids do
 end
 local gun = assert(portraits.resolve("char_0001"))
 local jinwoo = assert(portraits.resolve("char_0100"))
-assert(
-	gun.name == "Gun Park"
-		and gun.series == "Lookism"
-		and gun.initials == "GP"
-		and gun.image == "rbxassetid://107658834231435"
-)
-assert(
-	jinwoo.name == "Sung Jinwoo"
-		and jinwoo.series == "Solo Leveling"
-		and jinwoo.initials == "SJ"
-		and jinwoo.image == ids.char_0100
-)
+assert(gun.name == "Gun Park" and gun.series == "Lookism" and gun.image == "rbxassetid://107658834231435")
+assert(jinwoo.name == "Sung Jinwoo" and jinwoo.series == "Solo Leveling" and jinwoo.image == ids.char_0100)
 assert(portraits.resolve("fake_hero") == nil, "unknown hero resolved")
 
 local color = roblox.Color3.new(1, 1, 1)
-local holder = portraits.create("char_0001", color, color, 10)
-local artwork, placeholder = instances[2], instances[3]
-assert(holder.HeroId == "char_0001" and artwork.Parent == holder and placeholder.Parent == holder)
-assert(artwork.Image == gun.image and placeholder.Text == "GP" and placeholder.Visible)
-artwork.Image = jinwoo.image
-artwork.callbacks.Image()
-assert(placeholder.Visible, "placeholder disappeared before artwork loaded")
-artwork.IsLoaded = true
-artwork.callbacks.IsLoaded()
-assert(not placeholder.Visible, "placeholder still showing over loaded artwork")
-artwork.Image = ""
-artwork.callbacks.Image()
-assert(placeholder.Visible, "empty artwork did not restore the placeholder")
+local holder = portraits.create("char_0001", color, 10)
+local artwork = instances[2]
+assert(holder.HeroId == "char_0001" and artwork.Parent == holder)
+assert(artwork.Image == gun.image and #instances == 2, "portrait must show only the uploaded artwork")
 
 assert(
 	portraits.resolve("char_0600_awakened").image == ids.char_0600,
@@ -115,9 +96,10 @@ local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.c
 luau.load(arena, { debugName = "MurimArenaUI.client" })
 for _, contract in
 	{
-		'spotlight("char_0001",',
-		'spotlight("char_0100",',
-		"spotlightUI.setVisible(not showVs)",
+		'icon.Name = "NavIcon"',
+		'caption.Name = "NavLabel"',
+		'stageCard.Name = "StageCard"',
+		"Enum.Font.GothamBold",
 		"PanelRouter.opener(towerButton, TOWER_HUB_PANEL)",
 		'PanelRouter.opener(heroinesNav.button, "Heroes")',
 		'PanelRouter.opener(prestigeNav.button, "Rebirth")',
@@ -176,7 +158,6 @@ local function fill(ratio: number)
 	return { Size = roblox.UDim2.fromScale(ratio, 1) }
 end
 local reducedMotion = false
-local spotlight = true
 local idleHeader = { Visible = true, GroupTransparency = 0 }
 local vsHeader = { Visible = false, GroupTransparency = 1 }
 local challengeButton = { Visible = true }
@@ -185,10 +166,14 @@ local squadFill, bossFill = fill(1), fill(1)
 local current = { mode = "idle", bossUid = "e1" }
 local boss = { hp = 90, snapshot = { maxHp = 100 } }
 local enemyHp = 100
+local waveText: { Text: string? } = {}
+local waveHp: { Text: string? } = {}
+local roundText: { Text: string? } = {}
+local roundPill: { Size: UDim2? } = {}
 local hud = luau.load(
 	section("local arenaHud =", "local function lunge")
 		.. section("local function onSync", "-- Gold gain floats")
-		.. "return { header = arenaHud.setHeader, sync = onSync }",
+		.. "return { header = arenaHud.setHeader, round = arenaHud.setRound, sync = onSync }",
 	{
 		debugName = "Arena HUD animation targets",
 		environment = {
@@ -207,10 +192,11 @@ local hud = luau.load(
 			cpValue = {},
 			ribbonText = {},
 			stageTitle = {},
-			stageFrom = {},
-			stageTo = {},
+			roundText = roundText,
+			roundPill = roundPill,
 			challengeStroke = {},
-			waveText = {},
+			waveText = waveText,
+			waveHp = waveHp,
 			squadHp = {},
 			bossHp = {},
 			current = current,
@@ -233,14 +219,27 @@ local hud = luau.load(
 					return reducedMotion
 				end,
 			},
-			spotlightUI = {
-				setVisible = function(visible: boolean)
-					spotlight = visible
-				end,
-			},
 		},
 	}
 )()
+
+local taggedBattle = { round = 2, roundCap = 15, ended = false }
+hud.round(taggedBattle, 3, "pending", true)
+assert(roundText.Text == "Round 3 · Crew Tag-In next" and roundPill.Size == roblox.UDim2.fromOffset(248, 26))
+hud.round(taggedBattle, 3, nil)
+assert(roundText.Text == "Round 3 · Crew Tag-In next", "a delayed round cannot erase the knockout warning")
+hud.round(taggedBattle, 4, "active")
+assert(roundText.Text == "Round 4 · Crew +15% damage")
+hud.round(taggedBattle, 3, nil)
+assert(roundText.Text == "Round 4 · Crew +15% damage", "an older round must not clear the active tell")
+hud.round(taggedBattle, 4, nil, true)
+hud.round(taggedBattle, 4, "active")
+assert(roundText.Text == "Round 4/15", "a delayed round cannot restore an expired warning")
+hud.round(taggedBattle, 5, nil)
+assert(roundText.Text == "Round 5/15" and roundPill.Size == roblox.UDim2.fromOffset(136, 26))
+taggedBattle.ended = true
+hud.round(taggedBattle, 6, "active")
+assert(roundText.Text == "Round 6/15", "an ended fight cannot reactivate Tag-In")
 
 local sync = {
 	speed = 1,
@@ -264,6 +263,10 @@ for _ = 1, 100 do
 	hud.sync(sync)
 end
 assert(#animations == 3 and cancels == 0, "three distinct HUD ratios tween once, even while they are in flight")
+assert(
+	waveText.Text == "Wave 3/5" and waveHp.Text == "40 HP",
+	"wave progress and current enemy health render separately"
+)
 sync.xp, enemyHp = 60, 35
 hud.sync(sync)
 assert(#animations == 5 and cancels == 2, "only the XP and HP animations are replaced")
@@ -277,7 +280,7 @@ hud.header("story")
 for _ = 1, 100 do
 	hud.header("story")
 end
-assert(#animations == 7 and cancels == 2 and not spotlight and not challengeButton.Visible)
+assert(#animations == 7 and cancels == 2 and not challengeButton.Visible)
 local obsoleteFade = animations[7].callback
 idleHeader.GroupTransparency, vsHeader.GroupTransparency = 0.4, 0.6
 hud.header("idle")
@@ -289,7 +292,6 @@ assert(
 	idleHeader.Visible
 		and idleHeader.GroupTransparency == 0
 		and not vsHeader.Visible
-		and spotlight
 		and challengeButton.Visible
 )
 
@@ -312,11 +314,26 @@ for _ = 1, 100 do
 end
 assert(#animations == 14 and cancels == 7, "the VS header animates each changed ratio once")
 boss.hp = 70
-hud.sync(sync)
+hud.sync(table.clone(sync))
 assert(#animations == 15 and cancels == 8, "a boss HP change replaces only the boss fill")
 animations[13]:finish()
 animations[15]:finish()
 assert(squadFill.Size == fill(0.75).Size and bossFill.Size == fill(0.7).Size)
+
+sync.wavesCleared = sync.wavesPerStage
+local countBeforeReady = #animations
+hud.sync(table.clone(sync))
+local countAfterReady = #animations
+assert(
+	challengeButton.Text == "Challenge Boss!" and countAfterReady == countBeforeReady + 2,
+	"readiness gets text and one pulse"
+)
+hud.sync(table.clone(sync))
+assert(#animations == countAfterReady, "repeated ready packets do not replay the pulse")
+reducedMotion = true
+sync.currentStage += 1
+hud.sync(table.clone(sync))
+assert(#animations == countAfterReady, "reduced motion keeps the ready text without a pulse")
 
 do
 	-- Exercise the actual battle-start handoff with mock instances that destroy their descendants.
@@ -404,7 +421,7 @@ do
 				roundText = {},
 				rewardText = {},
 				vsStageText = {},
-				arenaHud = { setHeader = noop },
+				arenaHud = { setHeader = noop, setRound = noop },
 				CombatVFX = { clear = noop },
 				CombatFeelFX = {
 					clear = noop,
@@ -420,11 +437,15 @@ do
 					GetArtKey = function(name)
 						return artKeys[name:lower()]
 					end,
-					CreateHeroFigure = function(name)
+					CreateSpriteLabel = function(name, _, options)
+						assert(options.exact and artKeys[name], "ally must use its exact uploaded sprite")
 						created[name] = (created[name] or 0) + 1
-						if artKeys[name] then
-							idleArtCount += 1
-						end
+						idleArtCount += 1
+						return instance("ImageLabel", { Name = "HeroSprite" })
+					end,
+					CreateHeroFigure = function(name)
+						assert(not artKeys[name], "ally fell back to a procedural figure")
+						created[name] = (created[name] or 0) + 1
 						return instance("ImageLabel", { Name = "HeroSprite" })
 					end,
 				},

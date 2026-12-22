@@ -11,13 +11,15 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
-local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
+local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
+local RemotesModule = require(ReplicatedStorage.Shared.Remotes)
 local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
@@ -30,6 +32,13 @@ type Snapshot = SummoningRemotes.Snapshot
 type Banner = SummoningRemotes.Banner
 type Result = SummoningRemotes.Result
 type Notice = SummoningRemotes.Notice
+type PendingSummon = {
+	count: number,
+	bannerId: string?,
+	requestId: number,
+	revision: number,
+	showReceipt: boolean,
+}
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -46,7 +55,6 @@ local WSizes = UITheme.Webtoon.Sizes
 local WText = UITheme.Webtoon.TextSize
 local SUMMON_TITLE = "Recruitment Hall"
 local SHELL_BLUE = Color3.fromRGB(13, 27, 48)
-local GUIDE_HERO_ID = "char_0001"
 
 local PANEL_SIZE = Vector2.new(920, 600)
 local HEADER_HEIGHT = 54
@@ -63,14 +71,17 @@ local FADE = TweenInfo.new(UITheme.Webtoon.Motion.FadeDuration, Enum.EasingStyle
 
 local snapshot: Snapshot? = nil
 local isOpen = false
-local pending = false
+local pending: PendingSummon? = nil
+local starterAvailable = false
+local starterPending = false
 local requestToken = 0
 local revealing = false
 local skipAnimation = false
 local noticeToken = 0
 local nextEdictAt: number? = nil
-local lastResultCount = SummoningConfig.SINGLE_COUNT
-local lastResultBannerId: string? = nil
+local lastResult: Result? = nil
+local tryHeroId: string? = nil
+local confirmedRevision = 0
 local showLimited = false
 
 -- Helpers ----------------------------------------------------------------------------------------
@@ -238,7 +249,7 @@ local body = frame(panel, {
 	BackgroundTransparency = 1,
 })
 
--- Featured roster and the guide ------------------------------------------------------------------
+-- Featured roster ------------------------------------------------------------------
 
 local featuredPanel = WebtoonPanel.frame(body, {
 	name = "FeaturedRoster",
@@ -272,70 +283,46 @@ local featureName = label(featuredPanel, "Loading banner…", {
 })
 local featureDetail = label(featuredPanel, "", {
 	Name = "FeaturedHeroDetail",
-	Position = UDim2.fromOffset(14, 86),
-	Size = UDim2.new(0.56, -16, 0, 46),
+	Position = UDim2.fromOffset(14, 85),
+	Size = UDim2.new(0.56, -16, 0, 28),
 	FontFace = WFaces.Caption,
 	TextColor3 = WColors.TextLightMuted,
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
-local featureSeries = label(featuredPanel, "", {
-	Name = "FeaturedHeroSeries",
-	Position = UDim2.fromOffset(14, 132),
-	Size = UDim2.new(0.56, -16, 0, 30),
+local featureAvailability = label(featuredPanel, "", {
+	Name = "FeaturedAvailability",
+	Position = UDim2.fromOffset(14, 114),
+	Size = UDim2.new(0.56, -16, 0, 18),
 	FontFace = WFaces.Caption,
-	TextColor3 = WColors.TextLightMuted,
+	TextColor3 = WColors.TextLight,
 })
 
 local portraitSlot = frame(featuredPanel, {
-	Name = "GuidePortraitSlot",
+	Name = "FeaturedPortraitSlot",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -12, 0, 10),
 	Size = UDim2.new(0.44, -12, 1, -20),
-	BackgroundColor3 = WColors.SystemCyan,
-	BackgroundTransparency = 0.86,
+	BackgroundColor3 = WColors.PanelDark,
+	BackgroundTransparency = 0.25,
 	ClipsDescendants = true,
 })
-local portraitArea = frame(portraitSlot, {
-	Size = UDim2.new(1, 0, 1, -24),
+new("UICorner", { CornerRadius = UDim.new(0, 13) }, portraitSlot)
+new("UIStroke", {
+	Color = WColors.SystemCyan,
+	Transparency = 0.45,
+	Thickness = 1.5,
+}, portraitSlot)
+local featuredArt: ImageLabel = new("ImageLabel", {
+	Name = "FeaturedArtwork",
 	BackgroundTransparency = 1,
-})
-local guide = assert(RosterPortraits.resolve(GUIDE_HERO_ID), "Recruitment Hall guide must be in the roster")
-local guideFigure = HeroSpriteAssets.CreateHeroFigure(GUIDE_HERO_ID, nil, {
-	name = "GuideFigure",
-	exact = true,
-	size = UDim2.fromScale(0.94, 0.94),
-	position = UDim2.fromScale(0.5, 1),
-})
-if guideFigure then
-	guideFigure.Parent = portraitArea
-end
-if guide.image then
-	local portrait: ImageLabel = new("ImageLabel", {
-		Name = "GuidePortrait",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Image = guide.image,
-		ScaleType = Enum.ScaleType.Crop,
-		ZIndex = 2,
-	}, portraitArea)
-	if guideFigure then
-		local function refreshPortrait()
-			guideFigure.Visible = not portrait.IsLoaded
-		end
-		portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)
-		refreshPortrait()
-	end
-end
-label(portraitSlot, guide.name, {
-	Name = "GuideName",
-	Position = UDim2.new(0, 0, 1, -24),
-	Size = UDim2.new(1, 0, 0, 24),
-	BackgroundColor3 = WColors.CaptionBg,
-	BackgroundTransparency = 0,
-	FontFace = WFaces.Caption,
-	TextColor3 = WColors.TextLight,
-	TextXAlignment = Enum.TextXAlignment.Center,
-})
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.new(1, -6, 1, -6),
+	Image = "",
+	ScaleType = Enum.ScaleType.Fit,
+	ResampleMode = Enum.ResamplerMode.Pixelated,
+	ZIndex = 2,
+}, portraitSlot)
 
 -- Banner terms, rates and guarantees ---------------------------------------------------------------
 
@@ -398,15 +385,15 @@ for index = #HeroRoster.RarityOrder, 1, -1 do
 	}, pip)
 	label(bannerPanel, rarity.label, {
 		Position = UDim2.fromOffset(36, y),
-		Size = UDim2.fromOffset(120, 26),
+		Size = UDim2.fromOffset(74, 26),
 		FontFace = WFaces.Heading,
 		TextSize = 16,
 		TextColor3 = WColors.Ink,
 	})
 	rateLabels[rarityId] = label(bannerPanel, "—", {
 		Name = `Rate_{rarityId}`,
-		Position = UDim2.fromOffset(144, y),
-		Size = UDim2.new(1, -156, 0, 26),
+		Position = UDim2.fromOffset(112, y),
+		Size = UDim2.new(1, -124, 0, 26),
 		FontFace = WFaces.Action,
 		TextSize = WText.Caption,
 		TextColor3 = WColors.Ink,
@@ -443,6 +430,7 @@ local column = frame(body, {
 })
 
 local requestSummon: (number, string?) -> ()
+local requestStarter: () -> ()
 local render: () -> ()
 
 local switcher = frame(column, {
@@ -632,7 +620,9 @@ local function summonButton(
 	b.Activated:Connect(function()
 		local state = snapshot
 		local banner = if state then currentBanner(state) else nil
-		if available(banner) then
+		if count == SummoningConfig.SINGLE_COUNT and starterAvailable and not showLimited then
+			requestStarter()
+		elseif available(banner) then
 			requestSummon(count, if banner then banner.id else nil)
 		end
 	end)
@@ -760,30 +750,42 @@ local reveal = SummonReveal.mount(body, function(playing)
 	revealing = playing
 	render()
 end, function()
-	requestSummon(lastResultCount, lastResultBannerId)
-end)
-
-local function updateReceipt()
-	local state = snapshot
-	if not state then
+	local result = lastResult
+	if result then
+		requestSummon(result.count, result.bannerId)
+	end
+end, function(heroId)
+	if not isOpen or pending or revealing or heroId ~= tryHeroId then
 		return
 	end
-	local isLimitedResult = lastResultBannerId ~= nil
-	local resultBanner = if isLimitedResult then state.limited else state.standard
-	local bannerName = if isLimitedResult then "Limited Rotation" else "Standard Banner"
-	local pityScope = if isLimitedResult then "Limited" else "Standard"
-	local cost = if resultBanner
-		then resultBanner.costPerPull * lastResultCount
-		else SummoningConfig.getCost(lastResultCount)
-	local pity = if resultBanner then resultBanner.pity else state.pity
-	local threshold = if resultBanner then resultBanner.pityThreshold else state.pityThreshold
-	reveal.setReceipt(SummonRevealTimeline.receipt(bannerName, cost, state.edicts, pity, threshold, pityScope))
-end
+	tryHeroId = nil
+	PanelRouter.close(PANEL_NAME)
+	playerGui:SetAttribute(OnboardingConfig.FIRST_RECRUIT_HERO_INTENT, heroId)
+end)
 
-local function showResult(result: Result)
-	lastResultCount = result.count
-	updateReceipt()
-	reveal.present(result, skipAnimation)
+local function showResult(result: Result, correlated: boolean)
+	lastResult = if correlated then result else nil
+	tryHeroId = if correlated
+		then OnboardingConfig.getFirstFightRecruit(
+			result.pulls,
+			player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+		)
+		else nil
+	local bannerName = if result.bannerId then "Limited Rotation" else "Standard Banner"
+	local receipt = result.receipt
+	reveal.setReceipt(
+		if receipt
+			then SummonRevealTimeline.receipt(
+				bannerName,
+				receipt.edictsSpent,
+				receipt.edictsRemaining,
+				receipt.pity,
+				receipt.pityThreshold,
+				if result.bannerId then "Limited" else "Standard"
+			)
+			else `{bannerName} · {result.count} confirmed {if result.count == 1 then "pull" else "pulls"}`
+	)
+	reveal.present(result, skipAnimation, tryHeroId)
 	if refreshResults then
 		refreshResults()
 	end
@@ -812,7 +814,8 @@ local function updateRotationText()
 	if not state or not banner then
 		rotationBox.BackgroundColor3 = WColors.CaptionBg
 		rotationStatus.TextColor3 = WColors.TextLightMuted
-		rotationStatus.Text = if state then "No limited rotation is active." else "Loading banner…"
+		rotationStatus.Text = if state then "No Limited rotation is active." else "Loading banner…"
+		featureAvailability.Text = if state then "Pulls unavailable" else ""
 		return
 	end
 	local startsAt = banner.startsAt
@@ -823,16 +826,19 @@ local function updateRotationText()
 		if remaining > 0 then
 			rotationBox.BackgroundColor3 = WColors.SystemCyanDeep
 			rotationStatus.TextColor3 = WColors.TextLight
-			rotationStatus.Text = `{windowText} · Ends in {formatExpiry(remaining)}`
+			featureAvailability.Text = `Ends in {formatExpiry(remaining)}`
+			rotationStatus.Text = `{windowText} · {featureAvailability.Text}`
 		else
 			rotationBox.BackgroundColor3 = WColors.Impact
 			rotationStatus.TextColor3 = WColors.Border
-			rotationStatus.Text = `ROTATION ENDED ({windowText}) · Pulls locked`
+			featureAvailability.Text = "Rotation ended"
+			rotationStatus.Text = `Rotation ended · {windowText}`
 		end
 	else
 		rotationBox.BackgroundColor3 = WColors.CaptionBg
 		rotationStatus.TextColor3 = WColors.TextLight
-		rotationStatus.Text = "Always open · No paid currency required"
+		featureAvailability.Text = "Always open"
+		rotationStatus.Text = "Standard is always open. Featured fighters rotate weekly."
 	end
 end
 
@@ -841,25 +847,43 @@ render = function()
 	local edicts = if state then state.edicts else 0
 	edictCount.Text = if state then tostring(edicts) else "—"
 	local banner = if state then currentBanner(state) else nil
-	local idle = state ~= nil and not pending and not revealing
+	local idle = state ~= nil
+		and state.revision >= confirmedRevision
+		and not pending
+		and not starterPending
+		and not revealing
 	local bannerOpen = available(banner)
+	local featureId = if banner
+		then banner.featuredHeroId or (if not showLimited and state then state.featuredHeroId else nil)
+		else nil
+	local portrait = if featureId then RosterPortraits.resolve(featureId) else nil
+	local image = if portrait then portrait.image or "" else ""
+	if featuredArt.Image ~= image then
+		featuredArt.Image = image
+	end
+	portraitSlot.Visible = image ~= ""
 	local canSummon = idle and bannerOpen
 	local cost = if banner then banner.costPerPull else math.huge
 
+	local standardState = if state then state.standard else nil
+	standardTab.Text = if standardState
+		then `Standard\nPity {standardState.pity}/{standardState.pityThreshold}`
+		else "Standard"
 	local limitedState = if state then state.limited else nil
-	if not limitedState then
+	if not state then
+		limitedTab.Text = "Limited"
+	elseif not limitedState then
 		limitedTab.Text = "Limited · Unavailable"
 	elseif not available(limitedState) then
 		limitedTab.Text = "Limited · Ended"
 	else
-		limitedTab.Text = "Limited"
+		limitedTab.Text = `Limited\nPity {limitedState.pity}/{limitedState.pityThreshold}`
 	end
 	styleTab(standardTab, not showLimited, idle)
 	styleTab(limitedTab, showLimited, idle)
 
 	if state and banner then
-		local featuredId = banner.featuredHeroId or (if not showLimited then state.featuredHeroId else nil)
-		local featured = if featuredId then HeroRoster.getHero(featuredId) else nil
+		local featured = if featureId then HeroRoster.getHero(featureId) else nil
 		local share = math.floor(banner.odds.featuredShare * 100 + 0.5)
 		featureTag.Text = if not showLimited
 			then "STANDARD FEATURE"
@@ -868,11 +892,10 @@ render = function()
 		featureTag.TextColor3 = if bannerOpen then WColors.SystemCyan else WColors.ImpactBright
 		featureName.Text = if featured then featured.name elseif showLimited then "Limited roster" else "Standard roster"
 		featureDetail.Text = if featured then `{share}% of {featured.rarity} rolls*` else "Recruit with earned Edicts."
-		featureSeries.Text = if featured then featured.series or "" else ""
 
 		for rarityId, rateLabel in rateLabels do
 			rateLabel.Text = string.format(
-				"%.3g / %.3g / %.3g%%",
+				"%.3g%% / %.3g%% / %.3g%%",
 				banner.odds.base[rarityId],
 				banner.odds.multiFloor[rarityId],
 				banner.odds.pity[rarityId]
@@ -889,29 +912,25 @@ render = function()
 			end
 		end
 		guaranteeBox.text.Text = if banner.firstMultiSpread
-			then `First Standard 10×: 10 distinct heroes + at least 1 {banner.pityRarity}+. *Featured share and Wish do not apply to this first 10×.`
+			then `Start Standard with a 10× to get 10 different fighters and at least one {banner.pityRarity}+. *That batch skips featured weighting and Wish.`
 			elseif
 				showLimited
-			then `10× guarantees {banner.multiFloorRarity}+. Separate Limited pity carries to the next rotation. *Other heroes in a tier share evenly.`
-			else `10× guarantees {banner.multiFloorRarity}+. Pity at {banner.pityThreshold} honours your Wish hero. *Other heroes in a tier share evenly.`
+			then `10× guarantees {banner.multiFloorRarity}+. Limited pity carries over between Limited rotations.`
+			else `10× guarantees {banner.multiFloorRarity}+. A pity-forced {banner.pityRarity} roll uses your Wish when set.`
 
 		local threshold = banner.pityThreshold
 		local remaining = math.max(1, threshold - banner.pity)
 		pityStripLabel.Text = if showLimited then "LIMITED PITY · SEPARATE COUNTER" else "STANDARD PITY"
-		pityHeadline.Text = if remaining == 1
-			then `Next pull: {banner.pityRarity}+ guaranteed!`
-			else `{banner.pityRarity}+ guaranteed within {remaining} pulls`
+		pityHeadline.Text = if not bannerOpen
+			then "Progress saved for next rotation"
+			elseif remaining == 1 then `Next pull: {banner.pityRarity}+ guaranteed`
+			else `{banner.pityRarity}+ within {remaining} pulls`
 		pityCount.Text = `Pity {banner.pity} / {threshold}`
 		totalLabel.Text = if showLimited
 			then "Carries to next Limited rotation"
 			else `Standard pulls: {state.totalPulls}`
 
-		local fillSize = UDim2.fromScale(math.clamp(banner.pity / threshold, 0, 1), 1)
-		if WebtoonPanel.isReducedMotion() then
-			pityFill.Size = fillSize
-		else
-			TweenService:Create(pityFill, FADE, { Size = fillSize }):Play()
-		end
+		pityFill.Size = UDim2.fromScale(math.clamp(banner.pity / threshold, 0, 1), 1)
 
 		local destined = if type(state.wishHeroId) == "string" then HeroRoster.getHero(state.wishHeroId) else nil
 		wishButton.Text = if showLimited
@@ -923,18 +942,19 @@ render = function()
 			singleCaption.Text = "Rotation ended"
 			multiCaption.Text = "Rotation ended"
 		else
-			singleCaption.Text = if cost == 1 then "1 Edict" else `{cost} Edicts`
+			local singleCost = if cost == 1 then "1 Edict" else `{cost} Edicts`
+			singleCaption.Text = if edicts < cost then `{singleCost}\nNeed {cost - edicts} more` else singleCost
 			local multiCost = cost * SummoningConfig.MULTI_COUNT
-			multiCaption.Text = if banner.firstMultiSpread
-				then `{multiCost} Edicts · 1st 10× {banner.pityRarity}+`
-				else `{multiCost} Edicts · {banner.multiFloorRarity}+ assured`
+			multiCaption.Text = if edicts < multiCost
+				then `{multiCost} Edicts\nNeed {multiCost - edicts} more`
+				elseif banner.firstMultiSpread then `{multiCost} Edicts\n1st batch: {banner.pityRarity}+`
+				else `{multiCost} Edicts\n{banner.multiFloorRarity}+ assured`
 		end
 	elseif state then
 		featureTag.Text = "LIMITED BANNER"
 		featureTag.TextColor3 = WColors.ImpactBright
 		featureName.Text = "Rotation unavailable"
 		featureDetail.Text = "Switch to Standard to recruit."
-		featureSeries.Text = ""
 		if guaranteeBox.tag then
 			guaranteeBox.tag.Text = "LIMITED PITY"
 		end
@@ -954,21 +974,28 @@ render = function()
 
 	updateRotationText()
 	setButtonEnabled(wishButton, idle and not showLimited)
-	setButtonEnabled(singleButton, canSummon and edicts >= cost)
+	local showStarter = starterAvailable and not showLimited
+	local heading = singleButton:FindFirstChild("Heading")
+	if heading and heading:IsA("TextLabel") then
+		heading.Text = if showStarter then "Starter Pack" else "Summon ×1"
+	end
+	if showStarter then
+		singleCaption.Text = if starterPending then "Claiming…" else "Free · One time"
+	end
+	setButtonEnabled(singleButton, idle and (showStarter or (bannerOpen and edicts >= cost)))
 	setButtonEnabled(multiButton, canSummon and edicts >= cost * SummoningConfig.MULTI_COUNT)
 
-	local repeatBanner = if not state then nil elseif lastResultBannerId then state.limited else state.standard
-	local resultCost = if repeatBanner
-		then repeatBanner.costPerPull * lastResultCount
-		else SummoningConfig.getCost(lastResultCount)
-	local canRepeat = repeatBanner ~= nil
-		and repeatBanner.id == lastResultBannerId
+	local result = lastResult
+	local repeatBanner = if not state or not result
+		then nil
+		elseif result.bannerId then state.limited
+		else state.standard
+	local canQuote = result ~= nil
+		and repeatBanner ~= nil
+		and repeatBanner.id == result.bannerId
 		and available(repeatBanner)
-		and edicts >= resultCost
-	reveal.setActions(not pending, idle and canRepeat, resultCost)
-	if reveal.view.Visible then
-		updateReceipt()
-	end
+	local resultCost = if canQuote and repeatBanner and result then repeatBanner.costPerPull * result.count else 0
+	reveal.setActions(not pending, idle and canQuote and edicts >= resultCost, resultCost)
 	skipCheck.Visible = skipAnimation
 end
 
@@ -998,9 +1025,12 @@ requestSummon = function(count: number, bannerId: string?)
 	local state = snapshot
 	local banner = if not state then nil elseif bannerId then state.limited else state.standard
 	if
-		pending
+		not isOpen
+		or pending
+		or starterPending
 		or revealing
 		or not state
+		or state.revision < confirmedRevision
 		or not banner
 		or banner.id ~= bannerId
 		or not available(banner)
@@ -1008,19 +1038,53 @@ requestSummon = function(count: number, bannerId: string?)
 	then
 		return
 	end
-	pending = true
-	requestToken += 1
-	local token = requestToken
+	requestToken = requestToken % SummoningRemotes.MAX_REQUEST_ID + 1
+	local request: PendingSummon = {
+		count = count,
+		bannerId = bannerId,
+		requestId = requestToken,
+		revision = state.revision,
+		showReceipt = true,
+	}
+	pending = request
 	render()
-	send(Actions.Summon, count, bannerId, state.revision)
-	-- Safety net: re-enable if the server never answers (e.g. rate-limited request).
+	send(Actions.Summon, count, bannerId, request.revision, request.requestId)
+	-- Recover if the server did not answer, for example when the request was rate-limited.
 	task.delay(4, function()
-		if pending and requestToken == token then
-			pending = false
+		if pending == request then
+			pending = nil
+			send(Actions.Sync)
 			render()
 		end
 	end)
 end
+
+requestStarter = function()
+	if pending or starterPending or revealing or not starterAvailable then
+		return
+	end
+	starterPending = true
+	render()
+	RemotesModule.GetRemote(RemotesModule.RequestTutorialSummon):FireServer()
+	task.delay(4, function()
+		if starterPending then
+			starterPending = false
+			render()
+		end
+	end)
+end
+
+RemotesModule.GetRemote(RemotesModule.StateSync).OnClientEvent
+	:Connect(function(state: { tutorialSummonClaimed: boolean })
+		local availableStarter = state.tutorialSummonClaimed == false
+		if not availableStarter then
+			starterPending = false
+		end
+		if starterAvailable ~= availableStarter then
+			starterAvailable = availableStarter
+			render()
+		end
+	end)
 
 local function setOpen(open: boolean)
 	if open == isOpen then
@@ -1039,7 +1103,12 @@ local function setOpen(open: boolean)
 		end
 		send(Actions.Sync)
 	else
-		reveal.finish()
+		if pending then
+			pending.showReceipt = false
+		end
+		lastResult = nil
+		tryHeroId = nil
+		reveal.dismiss()
 		if WebtoonPanel.isReducedMotion() then
 			panel.GroupTransparency = 1
 		else
@@ -1065,8 +1134,18 @@ syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot, notice: Notice
 	snapshot = nextSnapshot
 	nextEdictAt = if nextSnapshot.nextEdictIn then os.clock() + nextSnapshot.nextEdictIn else nil
 	if notice then
-		pending = false
-		if isOpen and (not notice.ok or not reveal.view.Visible) then
+		local belongsToRequest = pending ~= nil and notice.requestId == pending.requestId
+		if not notice.ok and belongsToRequest then
+			pending = nil
+		end
+		if
+			isOpen
+			and (
+				if notice.requestId
+					then belongsToRequest and not notice.ok
+					else not notice.ok or not reveal.view.Visible
+			)
+		then
 			showNotice(notice)
 		end
 	end
@@ -1075,11 +1154,25 @@ syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot, notice: Notice
 end)
 
 resultRemote.OnClientEvent:Connect(function(result: Result)
-	pending = false
-	if isOpen then
-		lastResultBannerId = result.bannerId
-		showResult(result)
+	if result.revision then
+		confirmedRevision = math.max(confirmedRevision, result.revision)
 	end
+	local request = pending
+	local matches = request ~= nil
+		and request.count == result.count
+		and request.bannerId == result.bannerId
+		and (result.requestId == nil or result.requestId == request.requestId)
+		and (result.revision == nil or result.revision == request.revision + 1)
+	if request and matches then
+		pending = nil
+		if isOpen and request.showReceipt then
+			showResult(result, result.requestId ~= nil)
+		end
+	elseif isOpen and not request and result.requestId == nil and result.revision == nil then
+		-- An older result can be read, with no repeat action or first-recruit handoff.
+		showResult(result, false)
+	end
+	render()
 end)
 
 task.spawn(function()
@@ -1122,7 +1215,6 @@ local function layoutPanel(room: Vector2): Vector2
 		then UDim2.new(1, -pad * 2, 0, PHONE_FEATURE_HEIGHT)
 		else UDim2.fromOffset(LEFT_WIDTH, FEATURE_HEIGHT)
 	featureName.TextSize = if phone then 22 else 24
-	featureSeries.Visible = not phone
 	column.Position = UDim2.fromOffset(if phone then pad else RIGHT_X, controlsY)
 	column.Size = if phone then UDim2.new(1, -pad * 2, 0, controlsHeight) else UDim2.new(1, -RIGHT_X - 18, 1, -28)
 	singleButton.Position = UDim2.fromOffset(0, if phone then 56 else 306)

@@ -49,7 +49,7 @@ local syncRemote = StorylineRemotes.getRemote(StorylineRemotes.SYNC)
 local resultRemote = StorylineRemotes.getRemote(StorylineRemotes.RESULT)
 local Actions = StorylineRemotes.Actions
 local PANEL_NAME = StorylineRemotes.PANEL_NAME
-local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
+local STORYLINE_CAMPAIGN_INTENT = StorylineRemotes.CAMPAIGN_INTENT_ATTRIBUTE
 
 local C = {
 	Parchment = UITheme.Colors.Parchment,
@@ -1150,13 +1150,19 @@ local function setOpen(open: boolean)
 	end
 	isOpen = open
 	if open then
-		-- The Tower and Today entries lead to Normal campaign progress. Generic opens keep the player's selection.
-		if playerGui:GetAttribute(STORYLINE_CAMPAIGN_INTENT) == "tower" then
+		local intent = playerGui:GetAttribute(STORYLINE_CAMPAIGN_INTENT)
+		local firstFight = intent == StorylineRemotes.BOXER_FIRST_FIGHT_INTENT
+		-- The Tower and Today entries follow progress. The first-fight guide points to Act 1.
+		if intent == "tower" or firstFight then
 			playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, nil)
 			selectedCampaign = "tower"
 			selectedDifficulty = nil
-			needsTowerProgressFocus = true
+			needsTowerProgressFocus = not firstFight
 			userPickedCampaign = true
+			if firstFight then
+				selectedWorld = TowerCampaignConfig.Stages[1].worldOrder
+				towerList.CanvasPosition = Vector2.zero
+			end
 		end
 		local s = snapshot
 		if s then

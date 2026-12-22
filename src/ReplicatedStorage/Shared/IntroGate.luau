@@ -20,8 +20,8 @@ local IntroGate = {}
 IntroGate.ATTRIBUTE = "MurimIntroFinished"
 IntroGate.STORY_DONE_ATTRIBUTE = "MurimStoryIntroDone"
 IntroGate.ABORTED_ATTRIBUTE = "MurimIntroAborted"
--- First onboarding step that is play rather than Elder Shen's welcome scroll.
-IntroGate.FIRST_PLAY_STEP = 1
+-- The arena is playable as soon as the guide step is known.
+IntroGate.FIRST_PLAY_STEP = 0
 
 function IntroGate.isFinished(storyDone: unknown, onboardingStep: unknown): boolean
 	return storyDone == true and type(onboardingStep) == "number" and onboardingStep >= IntroGate.FIRST_PLAY_STEP

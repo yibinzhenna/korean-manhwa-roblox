@@ -9,7 +9,7 @@
 	                  to a ModuleScript; no require cycles; client scripts must WaitForChild a sibling module
 	                  before requiring it (PlayerScripts children are not guaranteed to exist yet).
 	3. Toolchain      rojo build, stylua --check, selene, luau-lsp analyze: zero errors.
-	4. Prologue       tools/verify/prologue.luau: the cinematic's state machine, headless.
+	4. Arena entry    tools/verify/prologue.luau: direct arena entry and the campaign hold control.
 	   Audio          tools/verify/audio.luau: intro gate, arena cues, hit variants, asset library.
 	   Info tips      tools/verify/infotip.luau: InfoContent entries, seal placements, text and tap sizes.
 	   Combat feel    tools/verify/combatfeel.luau: damage tiers, hit-stop window, ReduceMotion, pool caps.
@@ -372,7 +372,6 @@ local INK_TEXT_FILES: { [string]: boolean } = {
 	["src/StarterPlayer/StarterPlayerScripts/BreakthroughCinematicFX.luau"] = true,
 	["src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau"] = true,
 	["src/StarterPlayer/StarterPlayerScripts/OnboardingUI.client.luau"] = true,
-	["src/StarterPlayer/StarterPlayerScripts/PrologueCinematic.luau"] = true,
 	["src/StarterPlayer/StarterPlayerScripts/SkipPlaque.luau"] = true,
 	["src/StarterPlayer/StarterPlayerScripts/StorylineDialogue.luau"] = true,
 }
@@ -553,8 +552,8 @@ local function lastLines(count: number): (string) -> string
 	end
 end
 
--- Pure-Luau state machine of the prologue cinematic (beats, cues, hold-to-skip, new-players-only rule).
-tool("prologue timeline", "lune", { "run", "tools/verify/prologue.luau" }, lastLines(2))
+-- Play begins in the arena. The campaign skip hold still works independently.
+tool("direct arena entry", "lune", { "run", "tools/verify/prologue.luau" }, lastLines(1))
 
 -- Heavenly Tribulation Ladder rules (rung states, Qi/sec, ETA text) against Shared/Realms, headless.
 tool("realm ladder", "lune", { "run", "tools/verify/ladder.luau" }, lastLines(2))

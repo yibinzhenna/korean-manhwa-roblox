@@ -104,6 +104,7 @@ export type Profile = {
 	duels: DuelConfig.SaveData,
 	feats: FeatConfig.SaveData,
 	onboardingStep: number,
+	onboardingGuideVersion: number,
 	starterDraft: StarterDraftConfig.SaveData,
 }
 
@@ -180,6 +181,7 @@ function ProfileSchema.createDefault(): Profile
 		duels = DuelConfig.defaultSave(),
 		feats = FeatConfig.defaultSave(),
 		onboardingStep = 0,
+		onboardingGuideVersion = OnboardingConfig.VERSION,
 		starterDraft = StarterDraftConfig.createDefault(),
 	}
 end
@@ -379,6 +381,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		duels = DuelConfig.sanitize(data.duels, os.time()),
 		feats = FeatConfig.sanitize(data.feats),
 		onboardingStep = 0,
+		onboardingGuideVersion = OnboardingConfig.VERSION,
 		starterDraft = StarterDraftConfig.createDefault(),
 	}
 	-- Optional key added without a version bump; missing or invalid data falls back to an empty sect.
@@ -387,7 +390,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	profile.heroes = LineupSaveData.sanitize(data.heroes)
 	-- Optional onboarding key added without a version bump; missing data starts the guide unless the player
 	-- already cleared Stage 1, who skips it.
-	profile.onboardingStep = OnboardingConfig.sanitize(data.onboardingStep, profile.stages.highestCleared)
+	profile.onboardingStep =
+		OnboardingConfig.migrate(data.onboardingStep, profile.stages.highestCleared, data.onboardingGuideVersion)
 	-- Optional one-time starter recruit draft key; existing saves without it are marked skipped.
 	local isExistingPlayer = next(data) ~= nil
 		and (

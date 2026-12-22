@@ -46,7 +46,6 @@ local MARGIN = 18
 local actionRemote: RemoteEvent? = nil
 local snapshot: Snapshot? = nil
 local pending = false
-local offered = false
 local noticeText = ""
 local noticeOk = true
 
@@ -762,7 +761,7 @@ Viewport.onChanged(function()
 	end
 end)
 
--- Panel registration & auto-open handoff ----------------------------------------------------------
+-- Panel registration & optional starter draft ----------------------------------------------------------
 
 local function canOpenDraft(): boolean
 	local state = snapshot
@@ -817,19 +816,13 @@ Viewport.onChanged(positionResumeButton)
 positionResumeButton()
 
 local function refreshHandoff()
-	local canOpen = canOpenDraft()
-	resumeButton.Visible = canOpen and offered
-	if canOpen and not offered then
-		offered = true
-		PanelRouter.open(PANEL_NAME)
-	end
+	resumeButton.Visible = canOpenDraft()
 end
 
 PanelRouter.register(PANEL_NAME, {
 	roots = { panel, backdrop },
 	close = { closeButton, backdrop },
 	onOpen = function()
-		offered = true
 		resumeButton.Visible = false
 		updateScale()
 		render()

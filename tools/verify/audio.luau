@@ -41,7 +41,7 @@ local IntroGate = loadModule("src/ReplicatedStorage/Shared/IntroGate.luau", {
 check(not IntroGate.isFinished(nil, nil), "nothing known yet must be gated")
 check(not IntroGate.isFinished(nil, ONBOARDING.DONE), "opening scene still running must be gated")
 check(not IntroGate.isFinished(true, nil), "onboarding step not replicated yet must be gated")
-check(not IntroGate.isFinished(true, 0), "Elder Shen's welcome scroll must be gated")
+check(IntroGate.isFinished(true, 0), "the first arrow must leave the arena open")
 check(IntroGate.isFinished(true, 1), "welcome answered must open the gate")
 check(IntroGate.isFinished(true, ONBOARDING.DONE), "finished or skipped onboarding must open the gate")
 
@@ -79,7 +79,7 @@ do
 	player:SetAttribute(ONBOARDING.ATTRIBUTE, 0)
 	check(not IntroGate.isOpen(player), "new player: shut during the prologue and opening scene")
 	player:SetAttribute(IntroGate.STORY_DONE_ATTRIBUTE, true)
-	check(not IntroGate.isOpen(player), "new player: shut while the welcome scroll is up")
+	check(IntroGate.isOpen(player), "new player: audio opens on the first guide step")
 	player:SetAttribute(ONBOARDING.ATTRIBUTE, 1)
 	check(IntroGate.isOpen(player), "new player: open once the welcome scroll is answered")
 
@@ -115,7 +115,15 @@ local AudioConfig = loadModule("src/ReplicatedStorage/AudioConfig.luau", {
 })
 
 local ARENA = {
-	"sword_hit", "crit_hit", "crit_impact", "boss_clear", "wave_clear", "gong", "thunder", "breakthrough", "webtoon_panel_open",
+	"sword_hit",
+	"crit_hit",
+	"crit_impact",
+	"boss_clear",
+	"wave_clear",
+	"gong",
+	"thunder",
+	"breakthrough",
+	"webtoon_panel_open",
 }
 for _, name in ARENA do
 	local cue = AudioConfig.Cues[name]
@@ -153,9 +161,6 @@ local FOLEY = {
 	"prologue_ink_drop",
 	"prologue_cup_shatter",
 	"prologue_blade",
-	"prologue_paper_tear",
-	"prologue_heartbeat",
-	"prologue_title_slam",
 	"thunder",
 }
 local foleyIds: { [string]: boolean } = {}

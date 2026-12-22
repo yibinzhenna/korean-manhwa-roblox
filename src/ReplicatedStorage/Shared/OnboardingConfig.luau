@@ -9,43 +9,31 @@
 
 local OnboardingConfig = {}
 
--- How a step is completed.
---   ack            the player presses the guide's button (client report, never rewarded)
---   battleVictory  an arena battle ends in victory (client report)
---   goldGained     the arena purse rises above what it held when the step began (client report)
---   panelOpened    one of `panels` opens through PanelRouter (client report)
---   realm          the cultivation realm reaches `realm` (client report)
---   heroLevel      any hero reaches Lv `level` (server-checked through HeroLineupBridge.GetHeroLevels)
---   stageCleared   BattleHighestStage reaches `stage` (server-checked)
-export type Kind = "ack" | "battleVictory" | "goldGained" | "panelOpened" | "realm" | "heroLevel" | "stageCleared"
+export type Kind = "panelOpened" | "recruit" | "heroLevel" | "stageCleared"
 
 export type Step = {
 	id: string,
 	kind: Kind,
 	title: string,
-	body: string,
-	-- Short line shown while a panel is open and the guide is folded.
 	hint: string,
-	-- Ordered highlight targets; the first one on screen gets the focus ring. Keys are resolved by
-	-- OnboardingUI: "nav:<medallion>", "button:<text prefix>", "wallet:gold", "path:<Gui/Child/...>",
-	-- "self:primary" (the guide's own button).
-	targets: { string },
-	button: string?,
 	panels: { string }?,
-	realm: number?,
 	level: number?,
 	stage: number?,
-	-- Coins granted by the server when it completes the step; only allowed on server-checked kinds.
 	rewardCoins: number?,
 }
 
 export type Facts = {
 	highestStage: number,
 	maxHeroLevel: number,
+	recruited: boolean?,
 }
 
 OnboardingConfig.ATTRIBUTE = "OnboardingStep"
 OnboardingConfig.PROFILE_KEY = "onboardingStep"
+OnboardingConfig.VERSION = 2
+OnboardingConfig.RECRUITED_ATTRIBUTE = "HasRecruitedFighter"
+OnboardingConfig.FIRST_RECRUIT_HERO_INTENT = "FirstRecruitFightHero"
+OnboardingConfig.RECRUIT_FOCUS_ATTRIBUTE = "OnboardingRecruitFocus"
 OnboardingConfig.DONE = 999
 OnboardingConfig.FOLDER_NAME = "OnboardingRemotes"
 OnboardingConfig.ACTION = "OnboardingAction"
@@ -61,98 +49,79 @@ OnboardingConfig.GUIDE = {
 }
 
 OnboardingConfig.SERVER_KINDS = {
+	recruit = true,
 	heroLevel = true,
 	stageCleared = true,
 } :: { [string]: boolean }
 
 OnboardingConfig.Steps = {
 	{
-		id = "welcome",
-		kind = "ack",
-		title = "Your First Fight",
-		body = "You're here to fight. Start by watching your lineup.",
-		hint = "Meet your arena guide.",
-		targets = { "self:primary" },
-		button = "I'm Ready",
+		id = "first_summon",
+		kind = "panelOpened",
+		panels = { "SummoningHall" },
+		title = "Open Summon",
+		hint = "Find Summon at the bottom of the arena.",
 	},
 	{
-		id = "watch_battle",
-		kind = "battleVictory",
-		title = "Watch Your Heroes Fight",
-		body = "Your heroes fight automatically. Watch the next wave. Pay attention to who goes down first.",
-		hint = "Wait for a wave clear.",
-		targets = { "path:MurimArena/Root/StagePanel" },
+		id = "make_recruit",
+		kind = "recruit",
+		title = "Get your first recruit",
+		hint = "Claim the free Starter Pack or summon one fighter.",
 	},
 	{
-		id = "collect_gold",
-		kind = "goldGained",
-		title = "Earn Coins",
-		body = "Clearing waves earns Coins for hero levels and upgrades. Your idle chest earns Coins while you're away.",
-		hint = "Clear a wave to earn Coins.",
-		targets = { "wallet:gold" },
+		id = "open_heroines",
+		kind = "panelOpened",
+		panels = { "Heroes" },
+		title = "Open Heroines",
+		hint = "See your fighters and lineup here.",
 	},
 	{
 		id = "upgrade_hero",
 		kind = "heroLevel",
 		level = 2,
-		title = "Train a Hero",
-		body = "Open Heroines, select a hero you own, then press Level +1.",
-		hint = "Select an owned hero → Level +1.",
-		targets = { "button:Level +1", "nav:Heroines" },
+		title = "Train a fighter",
+		hint = "Pick a fighter you own, then tap Level +1.",
 	},
 	{
 		id = "clear_stage_1",
 		kind = "stageCleared",
 		stage = 1,
 		rewardCoins = 100,
-		title = "Face the Stage Boss",
-		body = "Press Challenge Boss and win to unlock the next stage and earn 100 bonus Coins.",
-		hint = "Challenge the Stage 1 boss.",
-		targets = { "button:Challenge Boss" },
+		title = "Challenge the boss",
+		hint = "Win to unlock Stage 2 and earn 100 bonus Won.",
 	},
 	{
 		id = "open_story",
 		kind = "panelOpened",
 		panels = { "Story", "Storyline" },
-		title = "Explore the Stages",
-		body = "Open Stages to see which bosses you've beaten and what comes next.",
-		hint = "Open Stages.",
-		targets = { "path:MurimArena/Root/StagePanel/TutorialStages" },
-	},
-	{
-		id = "first_breakthrough",
-		kind = "realm",
-		realm = 2,
-		title = "First Breakthrough",
-		body = "Your breakthrough meter fills over time. When it's full, press Break Through to boost your gains.",
-		hint = "Meter full? Break Through.",
-		targets = { "self:primary" },
-		button = "Break Through",
-	},
-	-- New profiles start with SummoningConfig.STARTER_EDICTS, enough for ten summons. Added before the
-	-- last step so the earlier steps keep their index (saved progress and the analytics funnel).
-	{
-		id = "first_summon",
-		kind = "panelOpened",
-		panels = { "SummoningHall" },
-		title = "Recruit More Heroes",
-		body = "Open Summon to recruit with Recruitment Edicts. Then add your recruits to your lineup in Heroines.",
-		hint = "Open Summon.",
-		targets = { "path:MurimArena/Root/Summon" },
-	},
-	{
-		id = "path_is_yours",
-		kind = "ack",
-		title = "The Next Chapter",
-		body = "Your lineup is ready. Open More, choose Tower, then select Manhwa Worlds.",
-		hint = "Your next chapter is waiting.",
-		targets = { "path:MurimDock/Board", "self:primary" },
-		button = "Finish Tutorial",
+		title = "Explore the stages",
+		hint = "Open Stages to see the next boss and your progress.",
 	},
 } :: { Step }
 
 function OnboardingConfig.getStep(index: number): Step?
 	return OnboardingConfig.Steps[index + 1]
+end
+
+function OnboardingConfig.canOfferFirstFight(clearedThrough: unknown): boolean
+	return clearedThrough == 0
+end
+
+-- Only regular fighter receipts include new lineup heroes. The free Starter Pack uses a separate result.
+function OnboardingConfig.getFirstFightRecruit(pulls: unknown, clearedThrough: unknown): string?
+	if not OnboardingConfig.canOfferFirstFight(clearedThrough) or type(pulls) ~= "table" then
+		return nil
+	end
+	for _, pull in ipairs(pulls :: { unknown }) do
+		if type(pull) == "table" then
+			local receipt = pull :: { isNew: unknown, heroId: unknown }
+			local heroId = receipt.heroId
+			if receipt.isNew == true and type(heroId) == "string" and heroId ~= "" then
+				return heroId
+			end
+		end
+	end
+	return nil
 end
 
 function OnboardingConfig.isDone(index: number): boolean
@@ -171,9 +140,26 @@ function OnboardingConfig.sanitize(raw: unknown, highestStage: number): number
 	return index
 end
 
+-- Earlier versions used nine numeric steps. Keep completed/skipped players completed and preserve
+-- eligibility for the Stage 1 reward without asking returning players to repeat completed training.
+function OnboardingConfig.migrate(raw: unknown, highestStage: number, version: unknown): number
+	if version == OnboardingConfig.VERSION or type(raw) ~= "number" or raw ~= raw then
+		return OnboardingConfig.sanitize(raw, highestStage)
+	end
+	local legacy = math.floor(raw)
+	if legacy < 0 or legacy >= 6 then
+		return OnboardingConfig.DONE
+	elseif legacy >= 3 then
+		return legacy
+	end
+	return 0
+end
+
 -- Server-checked steps: true when the facts already satisfy the step.
 function OnboardingConfig.isSatisfied(step: Step, facts: Facts): boolean
-	if step.kind == "stageCleared" then
+	if step.kind == "recruit" then
+		return facts.recruited == true
+	elseif step.kind == "stageCleared" then
 		return facts.highestStage >= (step.stage or 1)
 	elseif step.kind == "heroLevel" then
 		return facts.maxHeroLevel >= (step.level or 2)

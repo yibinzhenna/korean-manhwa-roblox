@@ -248,9 +248,6 @@ AudioConfig.Cues = {
 	prologue_ink_drop = cue(asset("WaterDrop"), 0.32, 0.2, 1, { jitter = false }),
 	prologue_cup_shatter = cue(asset("GlassShard"), 0.24, 0.5, 1, { jitter = false }),
 	prologue_blade = cue(asset("SaberClashA"), 0.3, 0.5, 1, { fallback = "summon_reveal", jitter = false }),
-	prologue_paper_tear = cue(asset("PaperRip"), 0.24, 0.5, 1, { fallback = "scroll_open", jitter = false }),
-	prologue_heartbeat = cue(asset("LowThump"), 0.26, 0.3, 1, { jitter = false, pitch = 0.85 }),
-	prologue_title_slam = cue(asset("Gong"), 0.32, 1, 1, { fallback = "seal_stamp", jitter = false }),
 } :: { [string]: Cue }
 
 function AudioConfig.normalizeId(value: unknown): string?

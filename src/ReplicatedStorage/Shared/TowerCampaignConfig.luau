@@ -877,6 +877,7 @@ function TowerCampaignConfig.buildEnemyTemplates(
 		return {}
 	end
 	local boss = stage.boss
+	local isFirstBoxerFight = stage.id == "world_boxer_1"
 	local templates: { BattleConfig.UnitTemplate } = {
 		{
 			id = boss.id,
@@ -884,10 +885,12 @@ function TowerCampaignConfig.buildEnemyTemplates(
 			faction = boss.faction,
 			weapon = boss.weapon,
 			role = "boss",
-			hp = boss.hp,
-			atk = boss.atk,
+			-- The opening Body Hook has time to land after a stagger with the starter lineup.
+			hp = if isFirstBoxerFight then boss.hp + 300 else boss.hp,
+			atk = if isFirstBoxerFight then boss.atk - 4 else boss.atk,
 			def = boss.def,
 			spd = boss.spd,
+			startingEnergy = if isFirstBoxerFight then 100 else nil,
 		},
 	}
 	local escortWeapons: { BattleConfig.Weapon } = { "fists", "sword", "spear", "bow" }

@@ -10,6 +10,7 @@ luau.load(source, { debugName = "HeroesLineupUI.client" })
 
 -- Run the actual card builder with a lightweight hierarchy and stubbed remote dispatch.
 local cardSource = assert(source:match("(local function buildHeroCard%b().-)local function sortedHeroes"))
+local trainSource = assert(source:match("(local function canTrain%b().-)local function starRow"))
 local function node(parent: any?, props: { [string]: any }): any
 	local instance: any = table.clone(props)
 	instance.children = {}
@@ -67,8 +68,9 @@ assert(source:find('"FrontLane" else "BackLane"', 1, true))
 assert(not source:find('"Lantern"', 1, true) and not source:find('"Eave"', 1, true))
 local owned, equipped = false, false
 local sent, selected, portraitId
+local level, won = 2, 19
 local hero = { id = "char_0001", name = "Gun Park", series = "Lookism", rarity = "Mythic", faction = "Wudang" }
-local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
+local build = luau.load(trainSource .. cardSource .. "\nreturn buildHeroCard", {
 	debugName = "Heroines roster card",
 	environment = {
 		UDim = roblox.UDim,
@@ -102,16 +104,27 @@ local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
 					else hero
 			end,
 		},
-		HeroRoster = { Rarities = { Mythic = { label = "Mythic", color = light, unlockShards = 50 } } },
+		HeroRoster = {
+			Rarities = { Mythic = { label = "Mythic", color = light, unlockShards = 50 } },
+			getLevelCap = function()
+				return 3
+			end,
+			getLevelCost = function(currentLevel)
+				return currentLevel * 10
+			end,
+		},
+		totalGold = function()
+			return won
+		end,
 		SeriesUI = seriesUI,
 		RosterPortraits = {
 			create = function(id, surface, ink)
 				portraitId = id
-				return node(nil, { BackgroundColor3 = surface, TextColor3 = ink })
+				return node(nil, { BackgroundColor3 = surface, ZIndex = ink })
 			end,
 		},
 		getHeroState = function()
-			return if owned then { stars = 2 } else nil
+			return if owned then { stars = 2, level = level, ascension = 0 } else nil
 		end,
 		isInTeam = function()
 			return equipped
@@ -163,7 +176,7 @@ local root = node(nil, {})
 build(root, hero, 1)
 local card = root.children[1]
 local portrait = find(card, "Portrait")
-assert(portraitId == hero.id and portrait.BackgroundColor3 == lockedSurface and portrait.TextColor3 == dark)
+assert(portraitId == hero.id and portrait.BackgroundColor3 == lockedSurface and portrait.ZIndex == 2)
 assert(find(portrait, "Locked").Text == "Locked · 17/50 shards")
 assert(find(find(card, "NamePlate"), "HeroName").Text == "Gun Park")
 assert(find(find(card, "NamePlate"), "Series").Text == "Lookism")
@@ -175,13 +188,19 @@ owned = true
 build(root, hero, 2)
 local ownedCard = root.children[2]
 assert(find(find(ownedCard, "Portrait"), "Owned").Text == "Owned")
-find(ownedCard, "TeamAction").click()
+assert(not find(find(ownedCard, "Portrait"), "TrainReady").Visible, "one Won short")
+find(ownedCard, "DeployToTeam").click()
 assert(sent[1] == "Deploy" and sent[2] == hero.id)
 equipped = true
+won = 20
 build(root, hero, 3)
 local activeCard = root.children[3]
 assert(portraitId == "char_0001_awakened" and find(find(activeCard, "Portrait"), "InTeam").Text == "In team")
-find(activeCard, "TeamAction").click()
+assert(find(find(activeCard, "Portrait"), "TrainReady").Visible, "exact cost at the real level")
+find(activeCard, "RemoveFromTeam").click()
+level, won = 3, 1000
+build(root, hero, 4)
+assert(not find(find(root.children[4], "Portrait"), "TrainReady").Visible, "at the cap")
 assert(sent[1] == "RemoveSlot" and sent[2] == 2)
 assert(source:match("render = function%b()%s+if not isOpen then%s+return"), "closed roster still rebuilds")
 
@@ -250,7 +269,7 @@ assert(
 )
 assert(archiveNodes.archiveGrid.ScrollingEnabled and archiveNodes.archiveGrid.ScrollBarThickness == 6)
 
-local viewRender = assert(source:match("(local renderedView = view.-)\nsetOpen = function"))
+local viewRender = assert(source:match("(local renderedView = view.-)\nfunction RecruitFocus.apply"))
 local viewEnv: any = guiNodes({ "titleLabel", "backButton", "lineupView", "detailView", "archiveView", "walletLabel" })
 local phoneCanvas = { CanvasPosition = roblox.Vector2.new(0, 620) }
 local desktopCanvas = { CanvasPosition = roblox.Vector2.new(0, 90) }
@@ -308,6 +327,45 @@ assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "returning to the line
 hosted = false
 renderView("archive", true)
 assert(desktopCanvas.CanvasPosition.Y == 90, "desktop view changes leave scroll unchanged")
+
+do
+	local first = assert(string.find(source, "function RecruitFocus.apply()", 1, true))
+	local last = assert(string.find(source, "setOpen = function", first, true))
+	local focus = { attribute = "OnboardingRecruitFocus", pending = nil }
+	local attributes = { OnboardingRecruitFocus = "char_0010" }
+	local owned, detailId = false, nil
+	local env = {
+		RecruitFocus = focus,
+		isOpen = true,
+		playerGui = {
+			GetAttribute = function(_, name)
+				return attributes[name]
+			end,
+			SetAttribute = function(_, name, value)
+				attributes[name] = value
+			end,
+		},
+		getHeroState = function()
+			return owned
+		end,
+		HeroRoster = {
+			getHero = function(heroId)
+				return heroId == "char_0010"
+			end,
+		},
+		openDetail = function(heroId)
+			focus.pending = nil
+			detailId = heroId
+		end,
+	}
+	luau.load(string.sub(source, first, last - 1), { environment = env })()
+	assert(not focus.read() and detailId == nil, "result does not outrun the server-owned roster")
+	assert(attributes.OnboardingRecruitFocus == nil and focus.pending == "char_0010")
+	owned = true
+	assert(focus.apply() and detailId == "char_0010" and focus.pending == nil)
+	attributes.OnboardingRecruitFocus = "unknown"
+	assert(not focus.read() and focus.pending == nil, "unknown hero focus is ignored")
+end
 
 local campaign = luau.load(fs.readFile("src/ReplicatedStorage/Shared/TowerCampaignConfig.luau"), {
 	debugName = "Manhwa Worlds materials",
@@ -486,6 +544,9 @@ for name, value in archiveNodes do
 end
 local detail = node(nil, {})
 detail.FindFirstChild = find
+detail.SetAttribute = function(self, name, value)
+	self[name] = value
+end
 controls.detailView = detail
 controls.bondsList = node(nil, {})
 controls.bondPills = node(nil, {})
@@ -727,6 +788,7 @@ for _, fixture in { { 320, 0 }, { 390, 30 }, { 366, 18 } } do
 	end
 
 	size = measureNarrow("detail", 0)
+	assert(detail.HeroId == hero.id, "the guide can identify the selected recruit")
 	local info = find(detail, "Info")
 	local infoWidth = insideX(info, size.X)
 	local deploy = find(info, "Deploy")

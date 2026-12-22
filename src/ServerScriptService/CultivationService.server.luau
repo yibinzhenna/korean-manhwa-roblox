@@ -6,6 +6,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local Realms = require(ReplicatedStorage.Shared.Realms)
+local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local RemotesModule = require(ReplicatedStorage.Shared.Remotes)
 local Summons = require(ReplicatedStorage.Shared.Summons)
 
@@ -128,7 +129,8 @@ local function applyProfile(state: PlayerState, profile: PlayerData.Profile)
 	state.stonesCredited = credited
 	state.ownedSummons = table.clone(profile.manuals)
 	state.ownedCharacters = table.clone(profile.characters)
-	state.prologueCompleted = profile.story.prologueDone
+	-- Older saves can predate removal of the opening sequence.
+	state.prologueCompleted = true
 	state.tutorialSummonClaimed = profile.tutorialDone
 	state.qiMultiplier = calculateQiMultiplier(state)
 end
@@ -356,7 +358,7 @@ end
 
 local function onRequestTutorialSummon(player: Player)
 	local state = playerStates[player]
-	if not state or not state.prologueCompleted or state.tutorialSummonClaimed then
+	if not state or state.tutorialSummonClaimed then
 		return
 	end
 
@@ -367,6 +369,7 @@ local function onRequestTutorialSummon(player: Player)
 
 	state.lastTutorialSummonTime = now
 	state.tutorialSummonClaimed = true
+	player:SetAttribute(OnboardingConfig.RECRUITED_ATTRIBUTE, true)
 
 	-- Hero Edicts are granted by SummoningService, which ignores the call unless this profile has never
 	-- summoned and still holds at most the starter stack. The client does not choose the amount.

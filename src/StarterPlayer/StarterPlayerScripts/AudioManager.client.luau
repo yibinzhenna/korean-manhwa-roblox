@@ -693,6 +693,8 @@ for name in AudioConfig.Cues do
 		preload(id)
 	end
 end
+-- The arena guide is the only remaining gate before open play.
+player:SetAttribute(IntroGate.STORY_DONE_ATTRIBUTE, true)
 IntroGate.watch(player)
 applyIntroGate()
 buildTowerToggle()

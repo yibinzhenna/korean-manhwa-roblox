@@ -81,9 +81,29 @@ end
 
 -- Roster ------------------------------------------------------------------------------------------
 local LEGACY_IDS = {
-	"lin_mei", "elder_yun", "bai_song", "hua_xian", "elder_shen", "zhang_qing", "song_yuan", "feng_yu", "he_lan",
-	"tang_lian", "tang_gang", "tang_yao", "tang_patriarch", "tang_xiu", "general_wei", "xue_ying", "mo_gu", "xue_mo",
-	"mei_lan", "ah_yu", "wuchen", "luo_jing", "qiao_ren",
+	"lin_mei",
+	"elder_yun",
+	"bai_song",
+	"hua_xian",
+	"elder_shen",
+	"zhang_qing",
+	"song_yuan",
+	"feng_yu",
+	"he_lan",
+	"tang_lian",
+	"tang_gang",
+	"tang_yao",
+	"tang_patriarch",
+	"tang_xiu",
+	"general_wei",
+	"xue_ying",
+	"mo_gu",
+	"xue_mo",
+	"mei_lan",
+	"ah_yu",
+	"wuchen",
+	"luo_jing",
+	"qiao_ren",
 }
 local LAUNCH_SIZE = 56
 local AWAKENING_COUNT = 14
@@ -92,31 +112,102 @@ local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber 
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
 
 local SERIES = {
-	{ "Lookism", 1, 99, {
-		{ "Gun Park", 5 }, { "Daniel Park (Big)", 5 }, { "Goo Kim", 5 }, { "Daniel Park (Little)", 3 },
-		{ "Johan Seong", 3 }, { "Vasco", 3 }, { "Zack Lee", 3 }, { "Eli Jang", 3 }, { "Jay Hong", 2 },
-		{ "Warren Chae", 2 }, { "Doo Lee", 1 }, { "Logan Lee", 1 }, { "Samuel Seo", 4 },
-	} },
-	{ "Solo Leveling", 100, 199, {
-		{ "Sung Jinwoo", 5 }, { "Beru", 4 }, { "Igris", 4 }, { "Cha Hae-In", 4 }, { "Choi Jong-In", 3 },
-		{ "Woo Jinchul", 3 }, { "Yoo Jinho", 2 }, { "Iron", 2 }, { "E-Rank Hunter", 1 }, { "Guild Porter", 1 },
-	} },
-	{ "unOrdinary", 200, 299, {
-		{ "Seraphina", 5 }, { "John Doe", 5 }, { "Arlo", 4 }, { "Remi", 3 }, { "Blyke", 3 }, { "Isen", 3 },
-		{ "Cecile", 2 }, { "Zeke", 2 }, { "Turf Guard", 1 },
-	} },
-	{ "Omniscient Reader's Viewpoint", 300, 399, {
-		{ "Kim Dokja", 4 }, { "Yoo Joonghyuk", 4 }, { "Han Sooyoung", 3 }, { "Jung Heewon", 3 },
-		{ "Lee Hyunsung", 3 }, { "Lee Gilyoung", 2 }, { "Shin Yoosung", 2 }, { "Subway Survivor", 1 },
-	} },
-	{ "Eleceed", 400, 499, {
-		{ "Kayden Break", 5 }, { "Kartein", 3 }, { "Jiwoo Seo", 4 }, { "Jisuk Yoo", 3 }, { "Subin Lee", 3 },
-		{ "Wooin", 3 }, { "Sucheon Kang", 2 }, { "Academy Rookie", 1 },
-	} },
-	{ "The Beginning After the End", 500, 599, {
-		{ "Arthur Leywin", 4 }, { "Tessia Eralith", 3 }, { "Sylvie", 3 }, { "Jasmine Flamesworth", 3 },
-		{ "Elijah Knight", 2 }, { "Xyrus Apprentice", 1 },
-	} },
+	{
+		"Lookism",
+		1,
+		99,
+		{
+			{ "Gun Park", 5 },
+			{ "Daniel Park (Big)", 5 },
+			{ "Goo Kim", 5 },
+			{ "Daniel Park (Little)", 3 },
+			{ "Johan Seong", 3 },
+			{ "Vasco", 3 },
+			{ "Zack Lee", 3 },
+			{ "Eli Jang", 3 },
+			{ "Jay Hong", 2 },
+			{ "Warren Chae", 2 },
+			{ "Doo Lee", 1 },
+			{ "Logan Lee", 1 },
+			{ "Samuel Seo", 4 },
+		},
+	},
+	{
+		"Solo Leveling",
+		100,
+		199,
+		{
+			{ "Sung Jinwoo", 5 },
+			{ "Beru", 4 },
+			{ "Igris", 4 },
+			{ "Cha Hae-In", 4 },
+			{ "Choi Jong-In", 3 },
+			{ "Woo Jinchul", 3 },
+			{ "Yoo Jinho", 2 },
+			{ "Iron", 2 },
+			{ "E-Rank Hunter", 1 },
+			{ "Guild Porter", 1 },
+		},
+	},
+	{
+		"unOrdinary",
+		200,
+		299,
+		{
+			{ "Seraphina", 5 },
+			{ "John Doe", 5 },
+			{ "Arlo", 4 },
+			{ "Remi", 3 },
+			{ "Blyke", 3 },
+			{ "Isen", 3 },
+			{ "Cecile", 2 },
+			{ "Zeke", 2 },
+			{ "Turf Guard", 1 },
+		},
+	},
+	{
+		"Omniscient Reader's Viewpoint",
+		300,
+		399,
+		{
+			{ "Kim Dokja", 4 },
+			{ "Yoo Joonghyuk", 4 },
+			{ "Han Sooyoung", 3 },
+			{ "Jung Heewon", 3 },
+			{ "Lee Hyunsung", 3 },
+			{ "Lee Gilyoung", 2 },
+			{ "Shin Yoosung", 2 },
+			{ "Subway Survivor", 1 },
+		},
+	},
+	{
+		"Eleceed",
+		400,
+		499,
+		{
+			{ "Kayden Break", 5 },
+			{ "Kartein", 3 },
+			{ "Jiwoo Seo", 4 },
+			{ "Jisuk Yoo", 3 },
+			{ "Subin Lee", 3 },
+			{ "Wooin", 3 },
+			{ "Sucheon Kang", 2 },
+			{ "Academy Rookie", 1 },
+		},
+	},
+	{
+		"The Beginning After the End",
+		500,
+		599,
+		{
+			{ "Arthur Leywin", 4 },
+			{ "Tessia Eralith", 3 },
+			{ "Sylvie", 3 },
+			{ "Jasmine Flamesworth", 3 },
+			{ "Elijah Knight", 2 },
+			{ "Xyrus Apprentice", 1 },
+		},
+	},
 	{ "The Boxer", 600, 601, { { "Yu", 3 }, { "J", 4 } } },
 }
 
@@ -222,15 +313,24 @@ local seen: { [string]: boolean } = {}
 local pools: { [string]: { string } } = {}
 for _, hero in allHeroes do
 	local id = hero.id
-	local pattern = if not hero.series then "^[%l_]+$" elseif hero.awakensFrom then "^char_%d%d%d%d_awakened$" else "^char_%d%d%d%d$"
-	check(type(id) == "string" and string.match(id, pattern) ~= nil, `hero id "{tostring(id)}" is not stable snake_case`)
+	local pattern = if not hero.series
+		then "^[%l_]+$"
+		elseif hero.awakensFrom then "^char_%d%d%d%d_awakened$"
+		else "^char_%d%d%d%d$"
+	check(
+		type(id) == "string" and string.match(id, pattern) ~= nil,
+		`hero id "{tostring(id)}" is not stable snake_case`
+	)
 	check(not seen[id], `hero id {id} appears twice`)
 	seen[id] = true
 	check(HeroRoster.getHero(id) == hero and HeroRoster.isHero(id), `{id}: getHero / isHero`)
 	if hero.series then
 		check(#hero.name >= 1 and #hero.title >= 3 and hero.chineseName == "", `{id}: crossover display fields`)
 	else
-		check(#hero.name >= 3 and #hero.chineseName >= 6 and #hero.title >= 3, `{id}: name, hanzi name or title missing`)
+		check(
+			#hero.name >= 3 and #hero.chineseName >= 6 and #hero.title >= 3,
+			`{id}: name, hanzi name or title missing`
+		)
 	end
 	check(HeroRoster.Factions[hero.faction] ~= nil, `{id}: unknown faction {hero.faction}`)
 	check(HeroRoster.Rarities[hero.rarity] ~= nil, `{id}: unknown rarity {hero.rarity}`)
@@ -1562,7 +1662,7 @@ do
 	end
 	equal(waveWins, seeds * BattleConfig.WAVES_PER_STAGE, "level-one starters can clear every Stage 1 idle wave")
 	equal(bossWins, seeds, "level-one starters can defeat the Stage 1 boss")
-	check(OnboardingConfig.acceptsReport(1, "watch_battle"), "the guide accepts the idle-wave victory step")
+	check(not OnboardingConfig.acceptsReport(1, "make_recruit"), "the guide requires a server-confirmed recruit")
 	check(
 		OnboardingConfig.isSatisfied(OnboardingConfig.getStep(4), { highestStage = 1, maxHeroLevel = 2 }),
 		"a Stage 1 victory completes the guide's boss step"

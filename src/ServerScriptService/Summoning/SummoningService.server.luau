@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
+local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
@@ -130,29 +131,53 @@ local function sync(player: Player, notice: SummoningRemotes.Notice?)
 	syncRemote:FireClient(player, buildSnapshot(state, limitedStates[player], session.revision), notice)
 end
 
-local function reply(player: Player, ok: boolean, text: string)
-	sync(player, { ok = ok, text = text })
+local function reply(player: Player, ok: boolean, text: string, requestId: number?)
+	sync(player, { ok = ok, text = text, requestId = requestId })
 end
 
-local function summon(player: Player, state: Summoning, count: unknown, bannerId: unknown, revision: unknown)
+local function summon(
+	player: Player,
+	state: Summoning,
+	count: unknown,
+	bannerId: unknown,
+	revision: unknown,
+	rawRequestId: unknown
+)
+	local requestId: number? = nil
+	if rawRequestId ~= nil then
+		if
+			type(rawRequestId) ~= "number"
+			or rawRequestId ~= math.floor(rawRequestId)
+			or rawRequestId < 1
+			or rawRequestId > SummoningRemotes.MAX_REQUEST_ID
+		then
+			return
+		end
+		requestId = rawRequestId
+	end
 	local session = sessions[player]
 	if not SummoningConfig.isValidCount(count) or not session or session.busy or session.closed then
 		return
 	end
 	local accepted, banner = SummoningConfig.resolveBanner(bannerId, os.time())
 	if not accepted then
-		reply(player, false, "This limited banner is no longer available. No Edicts were spent.")
+		reply(player, false, "This limited banner is no longer available. No Edicts were spent.", requestId)
 		return
 	end
 	if (banner or revision ~= nil) and revision ~= session.revision then
-		reply(player, false, "The Hall has refreshed. Review the banner before summoning.")
+		reply(player, false, "The Hall has refreshed. Review the banner before summoning.", requestId)
 		return
 	end
 	local pullCount = count :: number
 	SummoningConfig.accrue(state, os.time())
 	local cost = SummoningConfig.getCost(pullCount)
 	if state.edicts < cost then
-		reply(player, false, `Summoning {pullCount}x needs {cost} Recruitment Edicts (you have {state.edicts}).`)
+		reply(
+			player,
+			false,
+			`Summoning {pullCount}x needs {cost} Recruitment Edicts (you have {state.edicts}).`,
+			requestId
+		)
 		return
 	end
 	local function random(): number
@@ -190,7 +215,7 @@ local function summon(player: Player, state: Summoning, count: unknown, bannerId
 		return true
 	end)
 	if not grants then
-		reply(player, false, "The Edict went unanswered. No Edicts were spent.")
+		reply(player, false, "The Edict went unanswered. No Edicts were spent.", requestId)
 		return
 	end
 
@@ -211,9 +236,27 @@ local function summon(player: Player, state: Summoning, count: unknown, bannerId
 			best = roll
 		end
 	end
-	resultRemote:FireClient(player, { count = pullCount, pulls = pulls, bannerId = if banner then banner.id else nil })
+	player:SetAttribute(OnboardingConfig.RECRUITED_ATTRIBUTE, true)
+	resultRemote:FireClient(player, {
+		count = pullCount,
+		pulls = pulls,
+		bannerId = if banner then banner.id else nil,
+		revision = session.revision,
+		requestId = requestId,
+		receipt = {
+			edictsSpent = cost,
+			edictsRemaining = state.edicts,
+			pity = nextPity,
+			pityThreshold = SummoningConfig.PITY_THRESHOLD,
+		},
+	})
 	local bestHero = HeroRoster.getHero(best.heroId)
-	reply(player, true, `{pullCount}x summon complete. Finest: {if bestHero then bestHero.name else best.heroId}.`)
+	reply(
+		player,
+		true,
+		`{pullCount}x summon complete. Finest: {if bestHero then bestHero.name else best.heroId}.`,
+		requestId
+	)
 	BountyProgress.record(player, "summon", pullCount)
 	FeatProgress.add(player, "summon", pullCount)
 	AnalyticsHook.record(player, "Summon", pullCount)
