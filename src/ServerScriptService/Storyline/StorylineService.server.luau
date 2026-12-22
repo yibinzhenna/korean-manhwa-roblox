@@ -446,6 +446,7 @@ local function runTowerChallenge(
 		elseif stage.worldId == "world_unordinary" then "unordinary_ability_surge"
 		elseif stage.worldId == "world_eleceed" then "eleceed_lightning_step"
 		elseif stage.worldId == "world_tbate" then "tbate_aether_lattice"
+		elseif stage.worldId == "world_orv" then "orv_scenario_directive"
 		elseif stage.id == "world_sololeveling_6" then "solo_shadow_wave"
 		else nil
 	local outcome, rounds, allAlliesAlive = fightSquad(

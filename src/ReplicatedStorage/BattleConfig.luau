@@ -100,6 +100,7 @@ export type Action = {
 
 export type CombatHooks = {
 	canTarget: ((target: Unit) -> boolean)?,
+	preferWeakestBasicTarget: ((actor: Unit) -> boolean)?,
 	shouldDodge: ((actor: Unit, target: Unit, random: () -> number) -> boolean)?,
 	modifyTurnSpeed: ((unit: Unit, speed: number) -> number)?,
 	modifyDef: ((actor: Unit, target: Unit, def: number) -> number)?,
@@ -754,7 +755,8 @@ end
 
 local function pickTarget(battle: Battle, actor: Unit, foes: { Unit }): Unit
 	local pool = filterTargetable(battle, foes)
-	if actor.role == "ranged" then
+	local preferWeakest = if battle.hooks then battle.hooks.preferWeakestBasicTarget else nil
+	if actor.role == "ranged" or (preferWeakest and preferWeakest(actor)) then
 		local weakest = pool[1]
 		for _, foe in pool do
 			if foe.hp < weakest.hp then
