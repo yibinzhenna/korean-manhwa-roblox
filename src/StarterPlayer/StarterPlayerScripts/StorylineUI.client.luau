@@ -388,7 +388,13 @@ for _, act in StorylineConfig.Acts do
 end
 -- Tabs are widened so a whole number of them fills the row: no tab is cut in half at the Mode button.
 local TAB_GAP = 8
+local WORLD_TAB_WIDTH = 84
 local tabPitch = 84 + TAB_GAP
+local tabLead = 2
+local function revealSelectedAct()
+	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - tabLead) * tabPitch, 0)
+end
+
 local function fitTabs()
 	-- AbsoluteSize is in screen pixels; tab sizes are in the panel's own, scaled, pixels.
 	local width = math.floor(tabBar.AbsoluteSize.X / math.max(panelScale.Scale, 0.01))
@@ -398,10 +404,12 @@ local function fitTabs()
 	local shown = math.max(1, (width + TAB_GAP) // (84 + TAB_GAP))
 	local tabWidth = (width - (shown - 1) * TAB_GAP) // shown
 	tabPitch = tabWidth + TAB_GAP
+	-- Keep the prior act in view only when the strip can also show the current one.
+	tabLead = if shown == 1 then 1 else 2
 	for _, tab in tabs do
 		tab.Size = UDim2.new(0, tabWidth, 1, 0)
 	end
-	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * tabPitch, 0)
+	revealSelectedAct()
 end
 tabBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTabs)
 fitTabs()
@@ -583,9 +591,36 @@ local worldBar = new("ScrollingFrame", {
 }, body)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 8),
+	Padding = UDim.new(0, TAB_GAP),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, worldBar)
+
+local lastWorldInView, lastWorldStripWidth = 0, 0
+local function revealSelectedWorld()
+	if not narrowStoryline then
+		lastWorldStripWidth = 0
+		return
+	end
+	if not worldBar.Visible then
+		return
+	end
+	local width = worldBar.AbsoluteSize.X
+	if width <= 0 or (lastWorldInView == selectedWorld and lastWorldStripWidth == width) then
+		return
+	end
+	lastWorldInView, lastWorldStripWidth = selectedWorld, width
+	local pitch = WORLD_TAB_WIDTH + TAB_GAP
+	local first = (selectedWorld - 1) * pitch
+	local current = worldBar.CanvasPosition.X
+	local target = math.clamp(current, math.min(first, first + WORLD_TAB_WIDTH - width), first)
+	local maxScroll = math.max(0, #TowerCampaignConfig.Worlds * pitch - TAB_GAP - width)
+	worldBar.CanvasPosition = Vector2.new(math.clamp(target, 0, maxScroll), 0)
+end
+worldBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(revealSelectedWorld)
+worldBar:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function()
+	lastWorldStripWidth = 0
+	revealSelectedWorld()
+end)
 
 local worldHeader: WebtoonPanel.CaptionBox
 local towerStarObjectives: TextLabel
@@ -596,7 +631,7 @@ do
 	for _, world in TowerCampaignConfig.Worlds do
 		local tab: TextButton = new("TextButton", {
 			Name = world.id,
-			Size = UDim2.new(0, 84, 1, 0),
+			Size = UDim2.new(0, WORLD_TAB_WIDTH, 1, 0),
 			LayoutOrder = world.order,
 			BackgroundColor3 = WT.Colors.PanelDarkElevated,
 			FontFace = WT.Faces.Action,
@@ -1004,6 +1039,7 @@ render = function()
 				else WT.Colors.PanelDarkElevated
 		end
 		renderTower(s)
+		revealSelectedWorld()
 		return
 	end
 	local highest = if s then s.highestStage else 0
@@ -1036,8 +1072,7 @@ render = function()
 		tab.BackgroundColor3 = if selected then C.Lacquer else C.ParchmentDeep
 		tab.TextColor3 = if selected then C.GoldPale elseif open then C.Ink else C.InkSoft
 	end
-	-- Keep the selected tab in view, with the one before it showing.
-	tabBar.CanvasPosition = Vector2.new(math.max(0, selectedAct - 2) * tabPitch, 0)
+	revealSelectedAct()
 	for header, actNumber in episodeHeaders do
 		header.Visible = actNumber == selectedAct
 	end
