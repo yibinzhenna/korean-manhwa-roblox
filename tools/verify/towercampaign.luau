@@ -289,6 +289,48 @@ do
 end
 
 do
+	local function damage(round: number, actorUid: string, withRule: boolean, bossAlive: boolean?): number
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
+		local enemies = buildCampaignEnemies("world_sololeveling_6")
+		local battle = BattleConfig.newBattle(allies, enemies)
+		local raw: number? = nil
+		battle.hooks = {
+			modifyDamage = function(_actor: any, _target: any, amount: number)
+				equal(raw, nil, "Shadow Wave calls the prior damage hook once")
+				raw = amount
+				return amount
+			end,
+		}
+		CampaignBattleRules.attach(battle, if withRule then "solo_shadow_wave" else nil)
+		battle.round = round
+		enemies[1].hp = if bossAlive == false then 0 else enemies[1].hp
+		local actor = battle.byUid[actorUid]
+		local action = BattleConfig.act(battle, actor, function()
+			return 0.5
+		end)
+		equal(#battle.units, 6, "Shadow Wave adds no combatants")
+		equal(action.kind, "hit", "Shadow Wave uses the normal attack event")
+		equal(action.hits[1].hp, battle.byUid[action.hits[1].target].hp, "Shadow Wave streams actual target HP")
+		return assert(raw)
+	end
+
+	for _, uid in { "e2", "e5" } do
+		local baseline = damage(3, uid, false)
+		for _, round in { 0, 1, 2, 3, 4, 5, 6, 7, 8, 15 } do
+			local multiplier = if round == 3 or round == 6 then 1.10 else 1
+			equal(damage(round, uid, true), baseline * multiplier, `Shadow Wave round {round} damage for {uid}`)
+		end
+		equal(damage(3, uid, true, false), baseline, `Shadow Wave ends when Jinwoo falls before {uid} acts`)
+	end
+	for _, uid in { "a1", "e1" } do
+		equal(damage(3, uid, true), damage(3, uid, false), `Shadow Wave excludes {uid}`)
+	end
+	local incorrectBossBattle = BattleConfig.newBattle({}, buildCampaignEnemies("world_sololeveling_5"))
+	CampaignBattleRules.attach(incorrectBossBattle, "solo_shadow_wave")
+	equal(incorrectBossBattle.hooks, nil, "Shadow Wave requires the Act 6 lead boss")
+end
+
+do
 	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
 	rootFake.HeroRoster = loadModule(
 		"src/ReplicatedStorage/HeroRoster.luau",
@@ -300,9 +342,16 @@ do
 		})
 	)
 	local HeroPassives = loadModule(`{SHARED}/HeroPassives.luau`, sharedEnv)
-	local seeds = 24
-	local function simulate(stageId: string, level: number, ruleId: string?)
+	local function simulate(
+		stageId: string,
+		level: number,
+		ruleId: string?,
+		seeds: number,
+		lineup: { any }?,
+		heroLevels: { [string]: number }?
+	)
 		local wins, quickWins, intactWins, winningRounds, timeouts = 0, 0, 0, 0, 0
+		local waveWins = 0
 		for seed = 1, seeds do
 			local state = seed * 7919
 			local function random(): number
@@ -310,12 +359,13 @@ do
 				return state / 2147483647
 			end
 
-			local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, level)
+			local allies = BattleConfig.buildSquad(lineup or BattleConfig.StarterSquad, level)
 			local battle = BattleConfig.newBattle(allies, buildCampaignEnemies(stageId))
-			local passives = HeroPassives.applyToSquad(allies, {}, level)
+			local passives = HeroPassives.applyToSquad(allies, heroLevels or {}, level)
 			HeroPassives.attach(battle, passives)
 			CampaignBattleRules.attach(battle, ruleId)
 			local outcome: string? = nil
+			local waveHit = false
 			for round = 1, BattleConfig.STORY_ROUND_CAP do
 				battle.round = round
 				HeroPassives.onRoundStart(battle, passives)
@@ -324,6 +374,17 @@ do
 					if not skip then
 						local action = BattleConfig.act(battle, actor, random)
 						if action then
+							if
+								ruleId == "solo_shadow_wave"
+								and (round == 3 or round == 6)
+								and battle.byUid.e1.hp > 0
+								and actor.side == "enemy"
+								and not actor.isBoss
+								and action.kind == "hit"
+								and action.hits[1].amount > 0
+							then
+								waveHit = true
+							end
 							local extraTurn = HeroPassives.afterAct(battle, passives, actor, action, preHp)
 							for _ = 1, HeroPassives.MAX_EXTRA_ACTIONS_PER_TURN do
 								if not extraTurn or BattleConfig.outcome(battle) or actor.hp <= 0 then
@@ -352,6 +413,7 @@ do
 			end
 			if outcome == "victory" then
 				wins += 1
+				waveWins += if waveHit then 1 else 0
 				winningRounds += battle.round
 				quickWins += if battle.round <= 8 then 1 else 0
 				local survivors = 0
@@ -367,14 +429,61 @@ do
 		print(
 			`{stageId} level {level} ({ruleId or "baseline"}): {wins}/{seeds} wins, mean {mean} rounds, {quickWins} quick, {intactWins} intact, {timeouts} timeouts`
 		)
-		return wins
+		if ruleId == "solo_shadow_wave" then
+			print(`Shadow Wave hits landed in {waveWins}/{wins} victories`)
+		end
+		return wins, quickWins, intactWins, timeouts, waveWins
 	end
 
 	for _, fixture in { { act = 1, level = 1 }, { act = 6, level = 3 }, { act = 6, level = 4 }, { act = 6, level = 7 } } do
 		local stageId = `world_boxer_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil)
-		local withRule = simulate(stageId, fixture.level, "boxer_ring_tempo")
+		local baseline = simulate(stageId, fixture.level, nil, 24)
+		local withRule = simulate(stageId, fixture.level, "boxer_ring_tempo", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	local lineupEnv = makeBaseEnv({
+		script = { Parent = rootFake },
+		game = sharedEnv.game,
+		require = sharedEnv.require,
+	})
+	local BondConfig = loadModule("src/ReplicatedStorage/BondConfig.luau", lineupEnv)
+	local LineupBattleSquad = loadModule("src/ServerScriptService/Lineup/LineupBattleSquad.luau", lineupEnv)
+	for _, fixture in
+		{
+			{ roster = rootFake.HeroRoster.STARTERS, levels = { 61, 63, 65 } },
+			{ roster = { "char_0100", "char_0101", "char_0600", "char_0201", "elder_shen" }, levels = { 57, 58, 60 } },
+		}
+	do
+		local roster = fixture.roster
+		local entries, heroLevels = {}, {}
+		for _, id in roster do
+			table.insert(entries, { heroId = id, level = 100, stars = 5, gear = rootFake.HeroRoster.createGear() })
+			heroLevels[id] = 100
+		end
+		local lineup = LineupBattleSquad.build(roster, BondConfig.computeTeam(entries).heroStats)
+		equal(#lineup, 5, "late campaign fixture has five deployed roster heroes")
+		for index, level in fixture.levels do
+			print(`Shadow Wave roster: {table.concat(roster, ", ")}`)
+			local baselineWins, baselineQuick, baselineIntact, baselineTimeouts =
+				simulate("world_sololeveling_6", level, nil, 64, lineup, heroLevels)
+			local wins, quickWins, intactWins, timeouts, waveWins =
+				simulate("world_sololeveling_6", level, "solo_shadow_wave", 64, lineup, heroLevels)
+			check(wins >= baselineWins - 3, "Shadow Wave preserves late-campaign clear rates")
+			if baselineWins >= 61 then
+				check(timeouts <= baselineTimeouts, "Shadow Wave adds no timeout to a reliable lineup")
+			end
+			if index == 2 then
+				check(
+					quickWins >= baselineQuick - 6 and intactWins >= baselineIntact - 6,
+					"Shadow Wave preserves star bonus rates near the round threshold"
+				)
+				check(
+					wins > 0 and waveWins >= wins / 2,
+					"Shadow Wave lands in at least half the wins near the round threshold"
+				)
+			end
+		end
 	end
 end
 
@@ -804,6 +913,42 @@ do
 		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_boxer_1,
 		3,
 		"reconnect restores the saved best"
+	)
+
+	local soloPlayer = makePlayer(84)
+	local soloProgress = TowerCampaign.createDefault()
+	for _, stage in TowerCampaign.Stages do
+		if stage.id == "world_sololeveling_5" then
+			break
+		end
+		soloProgress.clearedStages[stage.id] = true
+	end
+	profiles[soloPlayer] = { storyline = StorylineConfig.createDefault(), towerCampaign = soloProgress }
+	table.insert(activePlayers, soloPlayer)
+	playerAdded:fire(soloPlayer)
+	local beforeSolo = #fights
+	send(soloPlayer, Actions.ChallengeTower, "world_sololeveling", "world_sololeveling_6")
+	equal(#fights, beforeSolo, "locked Solo Leveling Act 6 never reaches the bridge")
+	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
+	send(soloPlayer, Actions.ChallengeTower, "world_sololeveling", "world_sololeveling_5")
+	equal(fights[#fights].ruleId, nil, "Solo Leveling Act 5 has no Shadow Wave")
+	send(soloPlayer, Actions.ChallengeTower, "world_sololeveling", "world_sololeveling_6")
+	equal(fights[#fights].ruleId, "solo_shadow_wave", "Solo Leveling Act 6 selects Shadow Wave")
+	local firstSolo = resultRemote._sent[#resultRemote._sent].payload
+	equal(firstSolo.towerAttemptStars, 3, "Shadow Wave clear preserves the arena survival return")
+	equal(firstSolo.towerRewards.awakeningMaterialAmount, 3, "Shadow Wave preserves the first-clear material grant")
+	local soloGems = granted.gems
+	nextRounds, nextAlliesAlive = 9, false
+	send(soloPlayer, Actions.ChallengeTower, "world_sololeveling", "world_sololeveling_6")
+	equal(fights[#fights].ruleId, "solo_shadow_wave", "Solo Leveling Act 6 replay selects Shadow Wave")
+	local replaySolo = resultRemote._sent[#resultRemote._sent].payload
+	equal(replaySolo.towerAttemptStars, 1, "Shadow Wave replay tracks the actual terminal result")
+	equal(replaySolo.towerRewards.awakeningMaterialAmount, 1, "Shadow Wave preserves the replay material grant")
+	equal(granted.gems, soloGems, "Shadow Wave replay grants no Gems")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_sololeveling_6,
+		3,
+		"weaker Shadow Wave replay preserves the best score"
 	)
 end
 

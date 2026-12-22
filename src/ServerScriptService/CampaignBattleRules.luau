@@ -3,14 +3,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 
-export type RuleId = "boxer_ring_tempo"
+export type RuleId = "boxer_ring_tempo" | "solo_shadow_wave"
 
 local CampaignBattleRules = {}
 local BOXER_PRESSURE_DAMAGE_MULTIPLIER = 1.15
 local BOXER_RECOVERY_DAMAGE_MULTIPLIER = 1.15
+local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
-	if ruleId ~= "boxer_ring_tempo" then
+	if ruleId ~= "boxer_ring_tempo" and ruleId ~= "solo_shadow_wave" then
 		return
 	end
 
@@ -19,16 +20,36 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 	if not boss or boss.side ~= "enemy" or not boss.isBoss then
 		return
 	end
+	local shadowEscorts: { [BattleConfig.Unit]: boolean } = {}
+	if ruleId == "solo_shadow_wave" then
+		if boss.id ~= "sl_jinwoo" then
+			return
+		end
+		for _, unit in battle.units do
+			if unit.side == "enemy" and unit.slot >= 2 and unit.slot <= 5 and not unit.isBoss then
+				shadowEscorts[unit] = true
+			end
+		end
+	end
 
 	local hooks: BattleConfig.CombatHooks = battle.hooks or {}
 	local modifyDamage = hooks.modifyDamage
 	hooks.modifyDamage = function(actor, target, amount, isSkill)
-		if battle.round > 0 then
+		if ruleId == "boxer_ring_tempo" and battle.round > 0 then
 			if battle.round % 2 == 1 and actor == boss and target.side == "ally" then
 				amount *= BOXER_PRESSURE_DAMAGE_MULTIPLIER
 			elseif battle.round % 2 == 0 and target == boss and actor.side == "ally" then
 				amount *= BOXER_RECOVERY_DAMAGE_MULTIPLIER
 			end
+		elseif
+			ruleId == "solo_shadow_wave"
+			and (battle.round == 3 or battle.round == 6)
+			and boss.hp > 0
+			and shadowEscorts[actor]
+			and actor.hp > 0
+			and target.side == "ally"
+		then
+			amount *= SHADOW_WAVE_DAMAGE_MULTIPLIER
 		end
 		-- Scale before the passive hook, which can split damage with a backline guard.
 		return if modifyDamage then modifyDamage(actor, target, amount, isSkill) else amount
