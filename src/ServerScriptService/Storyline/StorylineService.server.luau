@@ -443,6 +443,7 @@ local function runTowerChallenge(
 	local ruleId: CampaignBattleRules.RuleId? = if stage.worldId == "world_boxer"
 		then "boxer_ring_tempo"
 		elseif stage.worldId == "world_lookism" then "lookism_crew_tag_in"
+		elseif stage.worldId == "world_unordinary" then "unordinary_ability_surge"
 		elseif stage.id == "world_sololeveling_6" then "solo_shadow_wave"
 		else nil
 	local outcome, rounds, allAlliesAlive = fightSquad(
