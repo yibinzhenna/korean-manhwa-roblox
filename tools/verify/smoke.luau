@@ -3100,26 +3100,33 @@ else
 		})
 		local plaque = findPath(field, "CombatFeel/ChargePlaque")
 		local vignette = findPath(playerGui, "MurimArena/Root/ChargeVignette")
-		local plaqueHanzi = plaque and findPath(plaque, "Hanzi")
 		local plaqueTitle = plaque and findPath(plaque, "Title")
-		local formHanzi = findPath(plate, "Hanzi")
+		local incoming = plaque and findPath(plaque, "English")
+		local english = findPath(plate, "English")
+		local caption = findPath(plate, "Caption")
 		if
-			not plaque
-			or not vignette
+			not (plaque and vignette and plaqueTitle and incoming)
 			or not settled(function()
-				return plaque.Visible and vignette.Visible and plaqueHanzi.Text == "狼牙突"
+				return plaque.Visible and vignette.Visible and incoming.Text == "Fang Rush"
 			end)
-			or plaqueHanzi.TextSize < 26
-			or plaqueTitle.TextSize < 26
-			or not string.find(plaqueTitle.Text, "蓄勢 · Gathering Force", 1, true)
-			or findPath(plaque, "English").TextSize < 15
+			or plaqueTitle.Text ~= "Gathering Force"
+			or findPath(plaque, "Hanzi")
 		then
-			problem =
-				`boss telegraph wrong: plaque {plaque and plaque.Visible}, hanzi {plaqueHanzi and plaqueHanzi.Text}`
+			problem = `boss warning wrong: {plaqueTitle and plaqueTitle.Text} / {incoming and incoming.Text}`
 			continue
 		end
-		if not formHanzi or formHanzi.Text ~= "二重" or findPath(plate, "English").Text ~= "Second Form" then
-			problem = `second-form banner wrong: {formHanzi and formHanzi.Text}`
+		if not (english and caption) or english.Text ~= "Second Form" or caption.Text ~= "BOSS" or findPath(plate, "Hanzi") then
+			problem = `second-form banner wrong: {english and english.Text} / {caption and caption.Text}`
+			continue
+		end
+		local warning = findPath(plaque, "Accent")
+		local bossAccent = findPath(plate, "Accent")
+		if not warning or not bossAccent or warning.BackgroundColor3.R <= warning.BackgroundColor3.B then
+			problem = "incoming cast lost its warm warning accent"
+			continue
+		end
+		if LAYOUT and layoutOf(plaque).y < layoutOf(plate).y + layoutOf(plate).h then
+			problem = "second form banner overlaps the incoming cast"
 			continue
 		end
 		-- A hero's stun staggers the boss: the plaque and vignette go, the "Staggered!" stamp lands.
@@ -3139,21 +3146,20 @@ else
 			charging = {},
 		})
 		local brokenText = findPath(field, "CombatFeel/ClearStamp/Text")
-		local brokenHanzi = findPath(field, "CombatFeel/ClearStamp/Hanzi")
 		if
 			not brokenText
 			or not settled(function()
 				return not plaque.Visible and not vignette.Visible and brokenText.Text == "Staggered!"
 			end)
-			or brokenHanzi.Text ~= "破"
-			or brokenHanzi.TextSize < 26
-			or formHanzi.Text ~= "北斗陣"
+			or findPath(field, "CombatFeel/ClearStamp/Hanzi")
+			or english.Text ~= "Big Dipper Array"
+			or bossAccent.BackgroundColor3.B <= bossAccent.BackgroundColor3.R
 		then
 			problem =
-				`interrupt wrong: plaque {plaque.Visible}, stamp {brokenText and brokenText.Text}, banner {formHanzi.Text}`
+				`interrupt wrong: plaque {plaque.Visible}, stamp {brokenText and brokenText.Text}, banner {english.Text}`
 			continue
 		end
-		-- A stun on a steadfast unit is resisted: the 抗 stamp, cream on its plate, hanzi at 26px or more.
+		-- A stun on a steadfast unit is resisted. The readable result identifies the outcome.
 		toClient(battleAction, {
 			id = id,
 			round = 2,
@@ -3171,17 +3177,15 @@ else
 		})
 		if
 			not settled(function()
-				return brokenText.Text == "Resisted" and brokenHanzi.Text == "抗"
+				return brokenText.Text == "Resisted"
 			end)
-			or brokenHanzi.TextSize < 26
-			or renderedText(brokenText) < 15
-			or not childOfClass(brokenText, "UIStroke")
-			or brokenText.TextColor3.R < 0.6
+			or (LAYOUT and renderedText(brokenText) < 15)
+			or brokenText.TextColor3.R < 0.85
 		then
-			problem = `resist cue wrong: stamp {brokenHanzi.Text} "{brokenText.Text}" at {brokenHanzi.TextSize}px`
+			problem = `resist cue wrong: "{brokenText.Text}" at {brokenText.TextSize}px`
 			continue
 		end
-		-- Hero signature technique that fells the boss (banner with its hanzi + killing blow). The
+		-- Hero signature technique that fells the boss (named banner and killing blow). The
 		-- results carry junk on purpose: the client must clamp and drop it, not crash.
 		toClient(battleAction, {
 			id = id,
@@ -3200,17 +3204,13 @@ else
 			fx = { faction = "MountHua", heroId = "lin_mei", weapon = "sword", crit = true, ultimate = true },
 			energy = { a1 = 0 },
 		})
-		local hanzi = findPath(plate, "Hanzi")
-		local english = findPath(plate, "English")
 		if
-			not hanzi
-			or not english
-			or not settled(function()
-				return hanzi.Text == "二十四梅花" and english.Text == "Twenty-Four Plum Blossoms"
+			not settled(function()
+				return english.Text == "Twenty-Four Plum Blossoms" and caption.Text == "SKILL"
 			end)
-			or hanzi.TextSize < 26
+			or (LAYOUT and renderedText(english) < 17)
 		then
-			problem = `technique banner wrong: {hanzi and hanzi.Text} at {hanzi and hanzi.TextSize}px`
+			problem = `technique banner wrong: {english.Text} at {english.TextSize}px`
 			continue
 		end
 		if not settled(function()
@@ -3234,7 +3234,7 @@ else
 			problem = `damage numbers are not pooled: {numberCount} labels became {pooled("DamageNumber")}`
 			continue
 		end
-		-- Idle victory: the gold wave-clear stamp.
+		-- Idle victory: the wave-clear callout.
 		toClient(remoteNamed("BattleEnd"), {
 			id = id,
 			mode = "idle",
@@ -3243,16 +3243,14 @@ else
 			firstClear = false,
 		})
 		local stampText = findPath(feelLayer, "ClearStamp/Text")
-		local stampHanzi = findPath(feelLayer, "ClearStamp/Hanzi")
 		if
 			not stampText
-			or not stampHanzi
 			or not settled(function()
-				return stampText.Text == "Wave Cleared" and stampHanzi.Text == "波"
+				return stampText.Text == "Wave Cleared"
 			end)
-			or stampHanzi.TextSize < 26
+			or (LAYOUT and renderedText(stampText) < 18)
 		then
-			problem = `wave-clear stamp wrong: {stampHanzi and stampHanzi.Text} {stampText and stampText.Text}`
+			problem = `wave-clear callout wrong: {stampText and stampText.Text}`
 			continue
 		end
 		local arenaRoot = METHODS.FindFirstAncestor(field, "Root")
@@ -3268,14 +3266,14 @@ else
 		break
 	end
 	-- Charge plaque: every story boss's technique reads in full. Each boss spawns already gathering force;
-	-- its plaque must show both names untruncated, at readable sizes, on a plate that stays on screen.
+	-- its plaque must show the attack and warning untruncated, at readable sizes and above navigation.
 	if not problem then
 		local source = fs.readFile("src/ReplicatedStorage/Shared/Techniques.luau")
 		local byBoss = luau.load(source, { debugName = "Techniques" })().ByBoss
 		local field = findPath(playerGui, "MurimArena/Root/Field")
 		local plaque = field and findPath(field, "CombatFeel/ChargePlaque")
 		local english = plaque and findPath(plaque, "English")
-		local hanzi = plaque and findPath(plaque, "Hanzi")
+		local title = plaque and findPath(plaque, "Title")
 		local bottomNav = findPath(playerGui, "MurimArena/Root/BottomNav")
 		if LAYOUT and not bottomNav then
 			fail("combat fx", "BottomNav not found for the charge plaque check")
@@ -3285,14 +3283,29 @@ else
 			table.insert(ids, id)
 		end
 		table.sort(ids)
-		-- Widths in the plaque's own pixels. Merriweather ExtraBold averages under 0.7 em a letter and a
-		-- hanzi is one em, so these estimates err on the wide side.
-		local function room(label: any): number
-			return plaque.Size.X.Offset * label.Size.X.Scale + label.Size.X.Offset
+		local function fits(label: any): boolean
+			local width = plaque.Size.X.Offset * label.Size.X.Scale + label.Size.X.Offset
+			-- Upper-bound the width of this condensed English font and count wrapped rows.
+			local line, lines = 0, 1
+			for word in string.gmatch(label.Text, "%S+") do
+				local wordWidth = #word * label.TextSize * 0.7
+				if wordWidth > width then
+					return false
+				end
+				if line > 0 then
+					line += label.TextSize * 0.35
+				end
+				if line + wordWidth > width then
+					lines += 1
+					line = 0
+				end
+				line += wordWidth
+			end
+			return (lines == 1 or label.TextWrapped) and label.Size.Y.Offset >= lines * label.TextSize
 		end
 		local shown = 0
 		for index, id in ids do
-			if not (plaque and english and hanzi) then
+			if not (plaque and english and title) then
 				break
 			end
 			local technique = byBoss[id]
@@ -3313,44 +3326,33 @@ else
 			})
 			if
 				not settled(function()
-					return plaque.Visible and english.Text == technique.english and hanzi.Text == technique.hanzi
+					return plaque.Visible and english.Text == technique.english and title.Text == "Gathering Force"
 				end)
 			then
-				fail("combat fx", `charge plaque for {id} shows "{english.Text}" / {hanzi.Text}`)
+				fail("combat fx", `charge plaque for {id} shows "{english.Text}" / {title.Text}`)
 				continue
 			end
 			shown += 1
-			local englishWidth = #technique.english * english.TextSize * 0.7
-			local hanziWidth = (utf8.len(technique.hanzi) or 99) * hanzi.TextSize
 			local truncate = english.TextTruncate
 			local cut = truncate ~= nil and not string.find(tostring(truncate), "None", 1, true)
-			if cut or english.TextWrapped or english.TextScaled then
-				fail("combat fx", `charge plaque English for {id} may truncate, wrap or shrink`)
-			elseif englishWidth > room(english) or english.TextSize > english.Size.Y.Offset then
-				fail("combat fx", `"{technique.english}" needs {englishWidth}px of {room(english)}px on the plaque`)
-			elseif hanziWidth > room(hanzi) or hanzi.TextSize > hanzi.Size.Y.Offset then
-				fail("combat fx", `{technique.hanzi} needs {hanziWidth}px of {room(hanzi)}px on the plaque`)
+			if cut or english.TextScaled or not fits(english) or not fits(title) then
+				fail("combat fx", `charge plaque copy may be clipped for {id}: "{english.Text}"`)
 			elseif english.Position.Y.Offset + english.Size.Y.Offset > plaque.Size.Y.Offset then
-				fail("combat fx", "charge plaque English row hangs below the plate")
-			elseif hanzi.TextSize < 26 or english.TextSize < 15 then
-				fail("combat fx", `charge plaque text for {id} is {hanzi.TextSize}px / {english.TextSize}px`)
+				fail("combat fx", "charge plaque name hangs below the plate")
 			elseif LAYOUT then
 				local box = layoutOf(plaque)
-				if renderedText(english) < 14.95 or renderedText(hanzi) < 25.95 then
-					fail(
-						"combat fx",
-						`charge plaque for {id} renders at {renderedText(hanzi)}px / {renderedText(english)}px`
-					)
-				elseif box.x < 0 or box.y < 0 or box.x + box.w > VIEW_W or box.y + box.h > VIEW_H then
-					fail("combat fx", `charge plaque is off screen: {box.w}x{box.h} at ({box.x},{box.y})`)
+				if renderedText(english) < 16.95 or renderedText(title) < 14.95 then
+					fail("combat fx", `charge plaque for {id} renders at {renderedText(english)}px / {renderedText(title)}px`)
+				elseif box.x < SAFE_SIDE or box.y < 0 or box.x + box.w > VIEW_W - SAFE_SIDE or box.y + box.h > VIEW_H then
+					fail("combat fx", `charge plaque is outside the safe area: {box.w}x{box.h} at ({box.x},{box.y})`)
 				elseif bottomNav and box.y + box.h > layoutOf(bottomNav).y then
 					fail(
 						"combat fx",
 						`charge plaque ends at y={box.y + box.h}, under the bottom nav at y={layoutOf(bottomNav).y}`
 					)
 				elseif index == 1 then
-					measureText("charge plaque", "technique hanzi", hanzi, 26)
-					measureText("charge plaque", "technique English", english, 15)
+					measureText("charge plaque", "warning", title, 15)
+					measureText("charge plaque", "technique", english, 17)
 					table.insert(
 						measurements,
 						string.format(
@@ -3380,6 +3382,43 @@ else
 		end) then
 			fail("combat fx", "the charge plaque outlasted the battle")
 		end
+
+		local motionBefore = S[player].attrs.ReduceMotion
+		METHODS.SetAttribute(player, "ReduceMotion", true)
+		local stageId = 920000
+		toClient(battleStart, {
+			id = stageId,
+			mode = "story",
+			stage = 1,
+			stageName = "Smoke",
+			wave = 1,
+			wavesPerStage = 3,
+			roundCap = 15,
+			allies = { unit("a1", "ally", 1, 500, false) },
+			enemies = { unit("e1", "enemy", 1, 900, true) },
+			reward = { gold = 1, xp = 1 },
+		})
+		toClient(remoteNamed("BattleEnd"), {
+			id = stageId,
+			mode = "story",
+			result = "victory",
+			rewards = { gold = 1, gems = 0, scrolls = 0, xp = 1 },
+			firstClear = false,
+		})
+		local result = field and findPath(field, "CombatFeel/ClearStamp")
+		local text = result and findPath(result, "Text")
+		if not text or not settled(function()
+			return result.Visible and text.Text == "Victory"
+		end) then
+			fail("combat fx", "stage victory did not use the English result callout")
+		elseif LAYOUT then
+			local scale = layoutOf(field).scale
+			local readingWidth = result.Size.X.Offset * math.max(1, scale)
+			if math.abs(layoutOf(result).w - readingWidth) > 1 or renderedText(text) < 18 then
+				fail("combat fx", "reduced motion result is not at its reading size")
+			end
+		end
+		METHODS.SetAttribute(player, "ReduceMotion", motionBefore)
 	end
 	METHODS.SetAttribute(player, INTRO_FINISHED, gateBefore)
 	for remote in mutedRemotes do
@@ -10198,7 +10237,7 @@ do
 			if
 				not plaque
 				or not waitUntil(2, function()
-					return plaque.Visible and findPath(plaque, "Hanzi").Text == technique.hanzi
+					return plaque.Visible and findPath(plaque, "Title").Text == "Gathering Force"
 				end)
 			then
 				fail(where, `the charge plaque did not show {bossId}'s technique in the Storyline fight`)

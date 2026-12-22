@@ -7,7 +7,7 @@
 	damage tiers, what a blow does to the screen (hit-stop window, knockback, shake, flash), that
 	ReduceMotion and a closed intro gate switch the right things off, the damage-number styles and their
 	on-screen size, burst stacking, banner variants and the caps of the effect pools.
-	Drawing (the banner's hanzi, the pooled labels on the field, the stamp) is covered by smoke.luau.
+	Drawing (the English callouts, the pooled labels on the field, the stamp) is covered by smoke.luau.
 ]]
 
 local fs = require("@lune/fs")
@@ -296,14 +296,13 @@ end
 
 -- Banners.
 equal(Feel.bannerKind("ally", false), "hero", "hero skill banner")
-equal(Feel.bannerKind("enemy", true), "boss", "boss skill banner is blood lotus")
-equal(Feel.bannerKind("enemy", false), "boss", "enemy skill banner is blood lotus")
+equal(Feel.bannerKind("enemy", true), "boss", "boss skill uses the warning banner")
+equal(Feel.bannerKind("enemy", false), "boss", "enemy skill uses the warning banner")
 equal(Feel.bannerSeconds(1), 1, "the banner lasts a second at 1x")
 for _, speed in { 1, 2, 3, 0 / 0, 100 } do
 	local shown = Feel.bannerSeconds(speed)
 	check(shown >= 0.7 and shown <= 1.1, `banner lasts {shown}s at speed {speed}`)
 end
-check(Feel.BANNER_HANZI_SIZE >= 26, "banner hanzi is at least 26px")
 
 -- Technique flourishes: at most three a second, from a small pool. The meter stays visible on a phone.
 check(1 / Feel.FLOURISH_MIN_GAP <= 3, "flourishes can start more than three times a second")
@@ -319,15 +318,13 @@ end
 equal(Feel.meterHeight(1), Feel.METER_PIXELS, "desktop meter is thin")
 -- Boss telegraph: a full crimson pulse (two swells) stays under 3 Hz; the copy is what the plaque shows.
 check(1 / (Feel.TELEGRAPH_PULSE_SECONDS * 2) <= 3, "the telegraph pulses faster than 3 Hz")
-equal(Feel.TELEGRAPH.hanzi, "蓄勢", "telegraph hanzi")
-equal(Feel.SECOND_FORM.hanzi, "二重", "second form hanzi")
-equal(Feel.STAMPS.broken.hanzi, "破", "interrupt stamp hanzi")
-equal(Feel.STAMPS.broken.text, "Staggered!", "stagger stamp text")
-equal(Feel.STAMPS.resisted.hanzi, "抗", "resisted stamp hanzi")
-equal(Feel.STAMPS.resisted.text, "Resisted", "resisted stamp text")
+equal(Feel.TELEGRAPH, "Gathering Force", "incoming cast")
+equal(Feel.SECOND_FORM, "Second Form", "boss phase")
+equal(Feel.STAMPS.broken, "Staggered!", "stagger callout")
+equal(Feel.STAMPS.resisted, "Resisted", "resist callout")
 check(Feel.meterHeight(0 / 0) == Feel.METER_PIXELS and Feel.meterHeight(0) == Feel.METER_PIXELS, "meter guards")
-equal(Feel.STAMPS.wave.hanzi, "波", "wave stamp hanzi")
-equal(Feel.STAMPS.wave.text, "Wave Cleared", "wave stamp text")
+equal(Feel.STAMPS.wave, "Wave Cleared", "wave result")
+equal(Feel.STAMPS.stage, "Victory", "stage result")
 
 -- Pool caps: sized for ten units trading blows, and never past capacity.
 check(Feel.MAX_NUMBERS >= 10 and Feel.MAX_NUMBERS <= 32, "number pool covers ten units and stays small")
