@@ -338,17 +338,11 @@ do
 	local emitted, refreshes = {}, 0
 	local scroll = { CanvasPosition = roblox.Vector2.new(0, 260) }
 	local colors = {
-		Ink = true,
-		InkSoft = true,
-		White = true,
-		GoldPale = true,
-		Tan = true,
-		TanDeep = true,
-		Lacquer = true,
-		LacquerSoft = true,
-		JadeButton = true,
-		JadeDeep = true,
-		Crimson = true,
+		Text = roblox.Color3.fromRGB(248, 250, 255),
+		Muted = roblox.Color3.fromRGB(186, 194, 212),
+		Border = roblox.Color3.fromRGB(77, 124, 157),
+		Equipped = roblox.Color3.fromRGB(24, 52, 80),
+		Item = roblox.Color3.fromRGB(18, 43, 67),
 	}
 	local viewport = { safeWidth = 320, phone = true }
 	armory.FindFirstAncestorWhichIsA = function()
@@ -388,8 +382,17 @@ do
 		Vector2 = roblox.Vector2,
 		Enum = roblox.Enum,
 		C = colors,
-		MurimFrame = { carve = function() end, button = function() end },
-		decorate = function() end,
+		Faces = { Dialogue = "dialogue", Action = "action" },
+		WebtoonPanel = {
+			dress = function(target, options)
+				target.surface = options.surface
+				target.borderColor = options.borderColor
+			end,
+			button = function(target, options)
+				target.surface = options.surface
+				target.TextSize = options.textSize
+			end,
+		},
 		slotName = function()
 			return "Weapon"
 		end,
@@ -409,7 +412,7 @@ do
 				return if id == heroId then { name = "Gun Park" } else nil
 			end,
 		},
-		EconomyConfig = { CURRENCY_HANZI = "", CURRENCY_NAME = "Spirit Iron" },
+		EconomyConfig = { CURRENCY_HANZI = "靈鐵", CURRENCY_NAME = "Spirit Iron" },
 		GearConfig = GearConfig,
 		Actions = {
 			Upgrade = "Upgrade",
@@ -426,7 +429,9 @@ do
 	env.getSlotState = function(id, slot)
 		return env.snapshot.heroes[id][slot] or { item = "", refine = 0 }
 	end
-	local builders = assert(panel:match("(local function label%b().-)local function formatStats"))
+	check(string.find(panel, "WebtoonPanel.dress(panel", 1, true) ~= nil, "Armory shell should use Webtoon chrome")
+	check(string.find(panel, 'style = "webtoon"', 1, true) ~= nil, "Armory phone sheet should use Webtoon chrome")
+	local builders = assert(panel:match("(local function dressTile%b().-)local function formatStats"))
 	local layout = assert(panel:match("(local function render%b().-)local function updateScale"))
 	local open, redraw = luau.load(builders .. layout .. "\nreturn GearPanel.open, render", {
 		debugName = "Armory panel layout",
@@ -470,6 +475,16 @@ do
 			"Armory fits safe width"
 		)
 		readBounds(armory, size.X.Offset, size.Y.Offset, viewport.phone)
+		check(wallet.Text == "2000 Spirit Iron", "Armory balance should use English currency text")
+		check(
+			body.children[1].surface == "dark" and body.children[1].BackgroundColor3 == colors.Equipped,
+			"equipped card theme"
+		)
+		check(
+			body.children[2].surface == "dark" and body.children[2].BackgroundColor3 == colors.Item,
+			"inventory row theme"
+		)
+		check(buttons.Unequip.surface == "impact" and buttons.Equip.surface == "system", "Armory action styling")
 		if viewport.phone then
 			check(scroll.CanvasPosition == roblox.Vector2.zero, "opening another gear slot resets scroll")
 			scroll.CanvasPosition = roblox.Vector2.new(0, 200)

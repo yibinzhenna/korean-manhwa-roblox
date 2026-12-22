@@ -7,11 +7,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local GearConfig = require(ReplicatedStorage.GearConfig)
 local GearRemotes = require(ReplicatedStorage.GearRemotes)
@@ -25,24 +25,19 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote: RemoteEvent? = nil
 local Actions = GearRemotes.Actions
 
+local Theme = UITheme.Webtoon
 local C = {
-	Parchment = UITheme.Colors.Parchment,
-	Tan = UITheme.Colors.ParchmentDeep,
-	TanDeep = UITheme.Colors.ParchmentShade,
-	Lacquer = UITheme.Colors.Lacquer,
-	LacquerSoft = UITheme.Colors.LacquerLight,
-	Gold = UITheme.Colors.Gold,
-	GoldPale = UITheme.Colors.GoldPale,
-	Ink = UITheme.Colors.Ink,
-	InkSoft = UITheme.Colors.InkSoft,
-	Crimson = UITheme.Colors.CinnabarBright,
-	JadeButton = UITheme.Colors.Jade,
-	JadeDeep = UITheme.Colors.JadeDark,
-	White = UITheme.Colors.Text,
+	Backdrop = Theme.Colors.Page,
+	Shell = Color3.fromRGB(13, 30, 51),
+	Header = Color3.fromRGB(22, 51, 77),
+	Equipped = Color3.fromRGB(24, 52, 80),
+	Item = Color3.fromRGB(18, 43, 67),
+	Border = Color3.fromRGB(77, 124, 157),
+	Accent = Theme.Colors.SystemCyan,
+	Text = Theme.Colors.TextLight,
+	Muted = Theme.Colors.TextLightMuted,
 }
-local SERIF_BOLD = UITheme.Faces.Title
-local SANS = UITheme.Faces.Body
-local SANS_BOLD = UITheme.Faces.Button
+local Faces = Theme.Faces
 local PANEL_SIZE = Vector2.new(500, 422)
 local ROW_HEIGHT = 56
 
@@ -63,22 +58,18 @@ local function new(className: string, props: { [string]: any }, parent: Instance
 	return instance
 end
 
-local function decorate(target: GuiObject, radius: number, strokeColor: Color3, thickness: number)
-	new("UICorner", { CornerRadius = UDim.new(0, radius) }, target)
-	new("UIStroke", {
-		Color = strokeColor,
-		Thickness = thickness,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	}, target)
+local function dressTile(target: GuiObject, color: Color3)
+	WebtoonPanel.dress(target, { surface = "dark", borderColor = C.Border, radius = 4 })
+	target.BackgroundColor3 = color
 end
 
 local function label(parent: Instance, text: string, props: { [string]: any }): TextLabel
 	local l = new("TextLabel", {
 		BackgroundTransparency = 1,
 		Text = text,
-		FontFace = SANS,
+		FontFace = Faces.Dialogue,
 		TextSize = 15,
-		TextColor3 = C.Ink,
+		TextColor3 = C.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = true,
 	}, nil)
@@ -89,19 +80,26 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	return l
 end
 
-local function button(parent: Instance, text: string, color: Color3, size: UDim2, position: UDim2, onClick: () -> ())
+local function button(
+	parent: Instance,
+	text: string,
+	surface: WebtoonPanel.Surface,
+	size: UDim2,
+	position: UDim2,
+	onClick: () -> ()
+)
 	local b = new("TextButton", {
 		Text = text,
-		FontFace = SANS_BOLD,
-		TextSize = 15,
-		TextColor3 = C.White,
-		BackgroundColor3 = color,
-		AutoButtonColor = true,
-		BorderSizePixel = 0,
 		Size = size,
 		Position = position,
 	}, parent)
-	MurimFrame.button(b, { textStroke = true })
+	WebtoonPanel.button(b, {
+		surface = surface,
+		minTouch = false,
+		textSize = 15,
+		radius = 4,
+		borderThickness = 1,
+	})
 	b.Activated:Connect(onClick)
 end
 
@@ -184,7 +182,7 @@ local screenGui = new("ScreenGui", {
 local shade = new("TextButton", {
 	Text = "",
 	AutoButtonColor = false,
-	BackgroundColor3 = C.Lacquer,
+	BackgroundColor3 = C.Backdrop,
 	BackgroundTransparency = 0.55,
 	BorderSizePixel = 0,
 	Size = UDim2.fromScale(1, 1),
@@ -194,38 +192,37 @@ local panel = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y),
-	BackgroundColor3 = C.Parchment,
 	BorderSizePixel = 0,
 }, screenGui)
-decorate(panel, 4, C.Lacquer, 2.5)
-MurimFrame.dress(panel, { rollers = false })
+WebtoonPanel.dress(panel, { surface = "dark", borderColor = C.Border, borderThickness = 2, radius = 6 })
+panel.BackgroundColor3 = C.Shell
 local panelScale = new("UIScale", {}, panel)
 
 local header = new("Frame", {
 	Size = UDim2.new(1, 0, 0, 44),
-	BackgroundColor3 = C.Lacquer,
+	BackgroundColor3 = C.Header,
 	BorderSizePixel = 0,
 }, panel)
-MurimFrame.plaque(header)
 new("Frame", {
 	Position = UDim2.new(0, 0, 1, -2),
 	Size = UDim2.new(1, 0, 0, 2),
-	BackgroundColor3 = C.Gold,
+	BackgroundColor3 = C.Accent,
 	BorderSizePixel = 0,
 }, header)
 local titleLabel = label(header, "", {
 	Position = UDim2.fromOffset(16, 0),
 	Size = UDim2.fromOffset(270, 44),
 	TextTruncate = Enum.TextTruncate.AtEnd,
-	FontFace = SERIF_BOLD,
+	FontFace = Faces.Heading,
 	TextSize = 20,
-	TextColor3 = C.GoldPale,
+	TextColor3 = C.Text,
 })
 local walletLabel = label(header, "", {
 	Position = UDim2.fromOffset(0, 0),
 	Size = UDim2.new(1, -56, 1, 0),
+	Name = "CurrencyBalance",
 	TextXAlignment = Enum.TextXAlignment.Right,
-	TextColor3 = C.GoldPale,
+	TextColor3 = C.Muted,
 })
 
 local body = new("Frame", {
@@ -241,16 +238,12 @@ function GearPanel.close()
 end
 
 local closeButton = new("TextButton", {
-	Text = "X",
-	FontFace = SANS_BOLD,
-	TextSize = 15,
-	TextColor3 = C.White,
-	BackgroundColor3 = C.Crimson,
-	BorderSizePixel = 0,
+	Name = "Close",
+	Text = UITheme.Glyphs.Close,
 	Size = UDim2.fromOffset(30, 30),
 	Position = UDim2.new(1, -38, 0, 7),
 }, header)
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, { surface = "dark", radius = 4, minTouch = false })
 closeButton.Activated:Connect(GearPanel.close)
 shade.Activated:Connect(GearPanel.close)
 
@@ -267,7 +260,7 @@ local function render()
 	end
 	local balance = if snapshot then snapshot.spiritIron else 0
 	titleLabel.Text = `{hero.name} · {slotName(slotId)}`
-	walletLabel.Text = `{EconomyConfig.CURRENCY_HANZI} {balance} {EconomyConfig.CURRENCY_NAME}`
+	walletLabel.Text = `{balance} {EconomyConfig.CURRENCY_NAME}`
 
 	local phone = Viewport.isPhone()
 	local width = if phone then math.min(PANEL_SIZE.X, math.floor(PhoneSheet.room().X)) else PANEL_SIZE.X
@@ -301,29 +294,26 @@ local function render()
 	local card = new("Frame", {
 		Position = UDim2.fromOffset(12, 10),
 		Size = UDim2.new(1, -24, 0, cardHeight),
-		BackgroundColor3 = C.LacquerSoft,
-		BorderSizePixel = 0,
 	}, body)
-	decorate(card, 4, C.Lacquer, 1.5)
-	MurimFrame.carve(card)
+	dressTile(card, C.Equipped)
 	label(card, `Equipped: {if equipped then `{equipped.name} +{slot.refine}` else "none"}`, {
 		Position = UDim2.fromOffset(12, 6),
 		Size = if compact then UDim2.new(1, -24, 0, 34) else UDim2.fromOffset(250, 24),
-		FontFace = SANS_BOLD,
+		FontFace = Faces.Action,
 		TextSize = 15,
-		TextColor3 = C.GoldPale,
+		TextColor3 = C.Text,
 	})
 	label(card, GearPanel.describeSlot(heroId, slotId), {
 		Position = UDim2.fromOffset(12, if compact then 40 else 30),
 		Size = if compact then UDim2.new(1, -24, 0, 36) else UDim2.fromOffset(250, 26),
 		TextSize = 15,
-		TextColor3 = C.Tan,
+		TextColor3 = C.Muted,
 	})
 	label(card, GearPanel.describeSet(heroId), {
 		Position = UDim2.fromOffset(12, if compact then 76 else 56),
 		Size = UDim2.new(1, -24, 0, if compact then 38 else 22),
 		TextSize = 15,
-		TextColor3 = C.GoldPale,
+		TextColor3 = C.Text,
 		TextWrapped = compact,
 		TextTruncate = if compact then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd,
 	})
@@ -333,14 +323,14 @@ local function render()
 		button(
 			card,
 			if cost then `Refine {cost}` else "Max Refine",
-			if cost then C.JadeButton else C.TanDeep,
+			if cost then "system" else "dark",
 			actionSize,
 			UDim2.new(firstActionX, y),
 			function()
 				send(Actions.Upgrade, heroId, slotId)
 			end
 		)
-		button(card, "Unequip", C.Crimson, actionSize, UDim2.new(secondActionX, y), function()
+		button(card, "Unequip", "impact", actionSize, UDim2.new(secondActionX, y), function()
 			send(Actions.Unequip, heroId, slotId)
 		end)
 	end
@@ -352,11 +342,8 @@ local function render()
 		local row = new("Frame", {
 			Position = UDim2.fromOffset(12, y),
 			Size = UDim2.new(1, -24, 0, rowHeight - 6),
-			BackgroundColor3 = C.Tan,
-			BorderSizePixel = 0,
 		}, body)
-		decorate(row, 4, C.Lacquer, 1.5)
-		MurimFrame.carve(row)
+		dressTile(row, C.Item)
 		new("Frame", {
 			Position = UDim2.fromOffset(8, 8),
 			Size = UDim2.fromOffset(6, rowHeight - 22),
@@ -366,20 +353,20 @@ local function render()
 		label(row, `{item.name}  ·  {GearConfig.TIER_NAMES[item.tier]}`, {
 			Position = UDim2.fromOffset(22, 4),
 			Size = if compact then UDim2.new(1, -34, 0, 36) else UDim2.fromOffset(240, 22),
-			FontFace = SANS_BOLD,
+			FontFace = Faces.Action,
 		})
 		label(row, `{formatStats(GearConfig.getItemStats(item.id, 0))}   ·   Owned {owned}`, {
 			Position = UDim2.fromOffset(22, if compact then 40 else 24),
 			Size = if compact then UDim2.new(1, -34, 0, 30) else UDim2.fromOffset(240, 20),
 			TextSize = 15,
-			TextColor3 = C.InkSoft,
+			TextColor3 = C.Muted,
 		})
 		local actionY = UDim.new(0, if compact then 74 elseif phone then 3 else 8)
-		button(row, `Forge {item.forgeCost}`, C.LacquerSoft, actionSize, UDim2.new(firstActionX, actionY), function()
+		button(row, `Forge {item.forgeCost}`, "dark", actionSize, UDim2.new(firstActionX, actionY), function()
 			send(Actions.Forge, item.id)
 		end)
 		if owned > 0 and slot.item ~= item.id then
-			button(row, "Equip", C.JadeDeep, actionSize, UDim2.new(secondActionX, actionY), function()
+			button(row, "Equip", "system", actionSize, UDim2.new(secondActionX, actionY), function()
 				send(Actions.Equip, heroId, item.id)
 			end)
 		end
@@ -391,7 +378,7 @@ local function render()
 		button(
 			body,
 			"Refine all",
-			if affordable then C.JadeButton else C.TanDeep,
+			if affordable then "system" else "dark",
 			if compact then UDim2.new(1, -24, 0, actionHeight) else UDim2.fromOffset(96, actionHeight),
 			if compact then UDim2.fromOffset(12, footerTop) else UDim2.new(1, -108, 1, -actionHeight - 6),
 			function()
@@ -406,7 +393,7 @@ local function render()
 			else UDim2.new(0, 14, 1, -34),
 		Size = if compact then UDim2.new(1, -28, 0, 40) else UDim2.new(1, if refineAll then -132 else -28, 0, 28),
 		TextSize = 15,
-		TextColor3 = C.InkSoft,
+		TextColor3 = C.Muted,
 	})
 	sheet.refresh()
 end
@@ -443,6 +430,7 @@ sheet = PhoneSheet.attach({
 	end,
 	scale = panelScale,
 	title = "Armory",
+	style = "webtoon",
 	hide = closeButton,
 	onClose = GearPanel.close,
 })
