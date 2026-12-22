@@ -777,23 +777,39 @@ local resumeButton = makeButton(screenGui, "Starter Draft", "system", function()
 		PanelRouter.open(PANEL_NAME)
 	end
 end)
+local RESUME_WIDTH = 128
 resumeButton.Name = "ResumeStarterDraft"
-resumeButton.Size = UDim2.fromOffset(128, Viewport.TOUCH_MIN)
 resumeButton.AnchorPoint = Vector2.new(1, 0)
 resumeButton.Visible = false
 
 local function positionResumeButton()
+	local width = RESUME_WIDTH
 	if Viewport.class() == "desktop" then
 		-- Beside the idle chest, below the wallet.
 		resumeButton.Position = UDim2.new(1, -114, 0, 64)
 	else
-		-- Use the space beside Roblox's menu, above the compact wallet row.
+		local gap = Viewport.GAP_MIN
 		local inset = Viewport.insets()
+		local safe = Viewport.safeSize()
 		local topbar = Viewport.topbar()
-		local safeRight = Viewport.safeSize().X - Viewport.GAP_MIN
-		local right = topbar.Max.X - inset.left - Viewport.GAP_MIN
-		resumeButton.Position = UDim2.fromOffset(if right > 128 then math.min(right, safeRight) else safeRight, 4)
+		local left = math.max(topbar.Min.X - inset.left, 0) + gap
+		local right = math.min(topbar.Max.X - inset.left, safe.X) - gap
+		if right - left >= RESUME_WIDTH then
+			resumeButton.Position = UDim2.fromOffset(right, 4)
+		elseif safe.X >= 600 and safe.X > safe.Y then
+			-- The middle of the compact HUD row is between the name plaque and wallet.
+			local nameRight = 188
+			local walletLeft = safe.X - 342
+			local rowRight = walletLeft - gap
+			width = math.min(RESUME_WIDTH, rowRight - nameRight - gap)
+			resumeButton.Position = UDim2.fromOffset(rowRight, math.max(Viewport.SHEET_HEADER, topbar.Height) + gap)
+		else
+			-- Portrait layouts have room above the stacked bottom controls.
+			local aboveControls = Viewport.PHONE_BAR + 2 * Viewport.TOUCH_MIN + gap
+			resumeButton.Position = UDim2.new(1, -gap, 1, -aboveControls)
+		end
 	end
+	resumeButton.Size = UDim2.fromOffset(width, Viewport.TOUCH_MIN)
 end
 Viewport.onChanged(positionResumeButton)
 positionResumeButton()

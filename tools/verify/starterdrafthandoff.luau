@@ -74,7 +74,8 @@ local function fixture()
 	local keyEscape = {}
 	local screenGui, closeButton, backdrop = {}, {}, {}
 	local button
-	local viewportClass, safeWidth, safeLeft, topbarEdge = "desktop", 1280, 0, 1280
+	local viewportClass, safeWidth, safeHeight, safeLeft = "desktop", 1280, 720, 0
+	local topbarLeft, topbarRight = 100, 1280
 	local requests = {}
 	local remotes = {
 		Action = {
@@ -130,17 +131,19 @@ local function fixture()
 	draftEnv.Viewport = {
 		TOUCH_MIN = 44,
 		GAP_MIN = 8,
+		SHEET_HEADER = 48,
+		PHONE_BAR = 64,
 		class = function()
 			return viewportClass
 		end,
 		safeSize = function()
-			return roblox.Vector2.new(safeWidth, 390)
+			return roblox.Vector2.new(safeWidth, safeHeight)
 		end,
 		insets = function()
 			return { left = safeLeft }
 		end,
 		topbar = function()
-			return { Max = { X = topbarEdge } }
+			return { Min = { X = topbarLeft }, Max = { X = topbarRight }, Height = 36 }
 		end,
 		onChanged = function(callback)
 			listen("resize", callback)
@@ -198,8 +201,9 @@ end
 				router.close("StarterDraft")
 			end
 		end,
-		resize = function(class, width, left, edge)
-			viewportClass, safeWidth, safeLeft, topbarEdge = class, width, left, edge
+		resize = function(screen)
+			viewportClass, safeWidth, safeHeight, safeLeft = screen.class, screen.width, screen.height, screen.inset
+			topbarLeft, topbarRight = screen.stripLeft, screen.stripRight
 			emit("resize")
 		end,
 	}
@@ -251,20 +255,33 @@ assert(rejoin.active() == "StarterDraft", "a pending draft is offered when its s
 local layout = fixture()
 for _, screen in
 	{
-		{ "desktop", 1280, 0, 1280 },
-		{ "phone", 844, 0, 844 },
-		{ "phone", 736, 52, 780 },
-		{ "phone", 390, 0, 390 },
+		{ class = "desktop", width = 1280, height = 720, inset = 0, stripLeft = 100, stripRight = 1280 },
+		{ class = "phone", width = 844, height = 390, inset = 0, stripLeft = 100, stripRight = 844 },
+		{ class = "phone", width = 736, height = 390, inset = 52, stripLeft = 146, stripRight = 780 },
+		{ class = "phone", width = 390, height = 720, inset = 0, stripLeft = 100, stripRight = 390 },
+		{ class = "phone", width = 320, height = 568, inset = 16, stripLeft = 146, stripRight = 270 },
+		{ class = "phone", width = 736, height = 390, inset = 52, stripLeft = 146, stripRight = 270 },
 	}
 do
-	local class, width, left, edge = screen[1], screen[2], screen[3], screen[4]
-	layout.resize(class, width, left, edge)
+	layout.resize(screen)
 	local size, position = layout.button.Size, layout.button.Position
-	local right = position.X.Scale * width + position.X.Offset
+	local right = position.X.Scale * screen.width + position.X.Offset
+	local left = right - size.X.Offset
+	local top = position.Y.Scale * screen.height + position.Y.Offset
 	assert(size.Y.Offset >= 44 and size.X.Offset >= 44, "shortcut meets rendered touch minimum")
-	assert(right <= width - 8 and right - size.X.Offset >= 8, "shortcut stays inside the safe area")
-	if class == "phone" then
-		assert(position.Y.Offset + size.Y.Offset <= 56, "phone shortcut stays above the compact wallet")
+	assert(right <= screen.width - 8 and left >= 8, "shortcut stays inside the horizontal safe area")
+	assert(top >= 0 and top + size.Y.Offset <= screen.height, "shortcut stays inside the vertical safe area")
+	if screen.class == "phone" then
+		if screen.stripRight - screen.stripLeft >= 144 then
+			assert(left + screen.inset >= screen.stripLeft + 8, "shortcut stays clear of Roblox's left controls")
+			assert(right + screen.inset <= screen.stripRight - 8, "shortcut stays clear of Roblox's right controls")
+			assert(top + size.Y.Offset <= 56, "shortcut stays above the compact wallet")
+		elseif screen.width > screen.height then
+			assert(top >= 56 and top + size.Y.Offset <= 110, "landscape fallback stays between topbar and guide")
+			assert(left >= 196 and right <= screen.width - 350, "fallback fits between the name plaque and wallet")
+		else
+			assert(top >= 348 and top + size.Y.Offset <= screen.height - 116, "portrait fallback clears guide and dock")
+		end
 	end
 end
 
