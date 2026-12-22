@@ -13,6 +13,13 @@ local cardSource = assert(source:match("(local function buildHeroCard%b().-)loca
 local function node(parent: any?, props: { [string]: any }): any
 	local instance: any = table.clone(props)
 	instance.children = {}
+	instance.Visible = props.Visible ~= false
+	instance.GetChildren = function()
+		return instance.children
+	end
+	instance.IsA = function(_, className)
+		return instance.ClassName == className or className == "GuiObject"
+	end
 	instance.Activated = {
 		Connect = function(_, listener)
 			instance.click = listener
@@ -70,6 +77,7 @@ local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
 		Vector2 = roblox.Vector2,
 		Enum = roblox.Enum,
 		CARD_SIZE = roblox.Vector2.new(148, 214),
+		Narrow = { width = 0 },
 		PORTRAIT_HEIGHT = 104,
 		C = {
 			RosterDark = dark,
@@ -187,7 +195,7 @@ local archiveSearch =
 assert(archiveSearch:match("renderArchive%b()%s+if Viewport.isPhone%b() then%s+resizePanel%b()"))
 
 local archiveConstants = assert(source:match("(local ARCHIVE_COLUMNS =.-)local archiveFrame"))
-local archiveHeight = assert(source:match("(local function archiveGridHeight%b().-)local function layoutPanel"))
+local archiveHeight = assert(source:match("(local function archiveGridHeight%b().-)-- Keep the wide layout"))
 local archiveLayout = assert(source:match("(%-%- Archive: on a phone.-)\n\tif stacked then\n\t\tlocal height"))
 local function guiNodes(names: { string }): { [string]: any }
 	local result = {}
@@ -207,6 +215,7 @@ local archiveNodes = guiNodes({
 })
 local archiveEnv = table.clone(archiveNodes)
 archiveEnv.PHONE_WIDTH = 648
+archiveEnv.Narrow = { width = 0 }
 archiveEnv.UDim2 = roblox.UDim2
 archiveEnv.Vector2 = roblox.Vector2
 archiveEnv.Viewport = { TOUCH_MIN = 44 }
@@ -248,6 +257,12 @@ local phoneCanvas = { CanvasPosition = roblox.Vector2.new(0, 620) }
 local desktopCanvas = { CanvasPosition = roblox.Vector2.new(0, 90) }
 local hosted = true
 viewEnv.Vector2 = roblox.Vector2
+viewEnv.Narrow = {
+	width = 0,
+	room = function()
+		return nil
+	end,
+}
 viewEnv.TITLES = { lineup = "Heroines", archive = "Archive", detail = "Hero Detail" }
 viewEnv.walletText = function()
 	return ""
@@ -349,10 +364,19 @@ local renderStarTab = luau.load(starSource .. "\nreturn renderStarTab", {
 		frame = node,
 		label = function(parent, text, properties)
 			properties.Text = text
+			properties.ClassName = "TextLabel"
 			return node(parent, properties)
 		end,
 		button = function(parent, text, color, size, position, click)
-			return node(parent, { Name = text, Color = color, Size = size, Position = position, click = click })
+			return node(parent, {
+				Name = text,
+				Text = text,
+				ClassName = "TextButton",
+				Color = color,
+				Size = size,
+				Position = position,
+				click = click,
+			})
 		end,
 		C = { JadeDeep = dark, Crimson = light, LacquerSoft = lockedSurface },
 		TS = { Caption = 15 },
@@ -418,4 +442,262 @@ local awakenedContent = node(nil, {})
 renderStarTab(awakenedContent, hero, { stars = 5 })
 assert(not pcall(find, awakenedContent, "AwakeningMaterialSource"), "completed Awakenings do not need a source label")
 
-print("rosterheroinesui: series filters, portraits, team actions, Archive sizing, view scroll and Awakening sources OK")
+-- Exercise the production Detail builder and panel measurement together at the
+-- widths that previously exposed 0, 30, and 18 pixels of its Deploy button.
+local narrowSource = assert(source:match("(local PHONE_WIDTH =.-)local FADE"))
+local narrowLayout = assert(source:match("(function Narrow.layout%b().-)local function layoutPanel"))
+local compactDetailSource = assert(source:match("(function Narrow.stackDetail%b().-)-- View 3: Archive"))
+local controls = guiNodes({
+	"panel",
+	"walletLabel",
+	"backButton",
+	"titleLabel",
+	"toast",
+	"leftPanel",
+	"teamTabs",
+	"map",
+	"cpRow",
+	"cpBox",
+	"bondsBox",
+	"bondPills",
+	"rightPanel",
+	"searchStrip",
+	"ownedPill",
+	"archiveButton",
+	"recruitButton",
+	"seriesGrid",
+	"seriesFilters",
+	"rosterFlow",
+	"archiveCounter",
+	"archiveSearchBox",
+	"beastLabel",
+	"beastSwapButton",
+	"beastFeedButton",
+	"meridianLabel",
+	"meridianButton",
+	"bondsModal",
+	"bondsClose",
+})
+for name, value in archiveNodes do
+	controls[name] = value
+end
+local detail = node(nil, {})
+detail.FindFirstChild = find
+controls.detailView = detail
+controls.bondsList = node(nil, {})
+local setup = table.clone(controls) :: any
+setup.UDim2, setup.Vector2, setup.Enum = roblox.UDim2, roblox.Vector2, roblox.Enum
+setup.Viewport = {
+	TOUCH_MIN = 44,
+	isPhone = function()
+		return true
+	end,
+}
+setup.PhoneSheet = {
+	room = function()
+		return roblox.Vector2.new(setup.safeWidth - 16, 500)
+	end,
+}
+setup.SECTION_GAP, setup.PHONE_TAB_LIFT, setup.HEADER_HEIGHT = 12, 10, 52
+setup.MAP_SIZE, setup.CARD_SIZE, setup.CARD_GAP =
+	roblox.Vector2.new(476, 290), roblox.Vector2.new(148, 214), roblox.Vector2.new(6, 8)
+setup.BondConfig = { SeriesBonds = table.create(7, true) }
+setup.slotHolders = table.create(0)
+for i = 1, 5 do
+	setup.slotHolders[i] = { Size = roblox.UDim2.fromOffset(112, 124) }
+end
+setup.C = { Lacquer = dark, LacquerSoft = dark, JadeButton = dark, Crimson = dark, Tan = light, TanDeep = dark }
+setup.TS = { Body = 16 }
+setup.clear = function(parent)
+	table.clear(parent.children)
+end
+setup.frame = node
+setup.label = function(parent, caption, props)
+	props.Text, props.ClassName = caption, "TextLabel"
+	return node(parent, props)
+end
+setup.button = function(parent, caption, _, size, position, click)
+	return node(parent, {
+		Name = caption,
+		Text = caption,
+		ClassName = "TextButton",
+		TextSize = 16,
+		Size = size,
+		Position = position,
+		click = click,
+	})
+end
+setup.pill = function(parent)
+	return node(parent, {})
+end
+setup.plaqueTab = function(parent, name, _, size, click)
+	return setup.button(parent, name, dark, size, nil, click)
+end
+setup.corner, setup.stroke = function() end, function() end
+setup.render = function() end
+setup.touch = function()
+	return 44
+end
+setup.HeroRoster = {
+	Rarities = { Mythic = { label = "Mythic", color = light } },
+	Styles = { Boxer = { name = "Boxer" } },
+	STAT_ORDER = { "ATK", "DEF", "HP", "SPD" },
+	getHero = function()
+		return hero
+	end,
+	getLevelCap = function()
+		return 100
+	end,
+	computeStats = function()
+		return { ATK = 10, DEF = 10, HP = 10, SPD = 10 }
+	end,
+	computeCP = function()
+		return 90
+	end,
+}
+setup.AwakenUI = {
+	displayHero = function()
+		return {
+			id = hero.id,
+			series = "Lookism",
+			name = "Gun Park (Awakened)",
+			rarity = "Mythic",
+			roles = "Fighter / Bruiser",
+			style = "Boxer",
+		}
+	end,
+	isAwakened = function()
+		return false
+	end,
+}
+setup.getHeroState = function()
+	return { stars = 5 }
+end
+setup.isInTeam = function()
+	return false
+end
+setup.getActiveTeam = function()
+	return {}
+end
+setup.fightLevel = function()
+	return 50
+end
+setup.formatNumber = tostring
+setup.Actions = { Deploy = "Deploy" }
+setup.send = function(action, value)
+	sent = { action, value }
+end
+setup.selectedHeroId = hero.id
+setup.detailTab = "Star Up"
+setup.DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend", "Arts" }
+setup.renderStarTab = renderStarTab
+setup.buildStage = function(parent, _, _, _, width)
+	node(parent, { Name = "Stage", Size = roblox.UDim2.fromOffset(width or 330, 396) })
+end
+setup.statBox = function() end
+setup.skillMedallions = function()
+	return 676
+end
+setup.renderAscendPanel = function() end
+setup.rosterFlowHeight = function()
+	return 214
+end
+local measureNarrow =
+	luau.load(narrowSource .. archiveConstants .. archiveHeight .. narrowLayout .. compactDetailSource .. [[
+	for _, name in { "bondTitle", "bondRule", "bondGrid", "rosterGrid", "archiveTitle", "bondsHeading" } do
+		Narrow[name] = {}
+	end
+	for i = 1, 3 do
+		Narrow.controls[i] = {}
+	end
+	return function(nextView, results)
+		view = nextView
+		Narrow.width = Narrow.room() or 0
+		if Narrow.width == 0 then
+			Narrow.restore()
+			return nil
+		end
+		Narrow.bonds = view == "bonds"
+		archiveResultCount = results
+		if view == "detail" then
+			renderDetail()
+		end
+		return Narrow.layout(Narrow.width), Narrow
+	end
+]], { debugName = "Heroines narrow layout", environment = setup })()
+
+local function insideX(item: any, width: number, touch: boolean?): number
+	local x = item.Position.X.Scale * width + item.Position.X.Offset
+	local w = item.Size.X.Scale * width + item.Size.X.Offset
+	assert(x >= 0 and x + w <= width + 0.01, `item exceeds row width {width}: {x}..{x + w}`)
+	if touch then
+		assert(w >= 44 and item.Size.Y.Offset >= 44, "control is below the touch minimum")
+	end
+	return w
+end
+
+isAwakened = false
+for _, fixture in { { 320, 0 }, { 390, 30 }, { 366, 18 } } do
+	local safeWidth, oldExposed = fixture[1], fixture[2]
+	local oldLeft = (safeWidth - 648) / 2 + (648 - 630) / 2 + 480
+	assert(math.clamp(safeWidth - oldLeft, 0, 150) == oldExposed)
+	setup.safeWidth = safeWidth
+	local size, narrow = measureNarrow("lineup", 0)
+	assert(size.X == safeWidth - 16)
+	local formationWidth = insideX(controls.leftPanel, size.X)
+	local rosterWidth = insideX(controls.rightPanel, size.X)
+	assert(narrow.rosterGrid.CellSize.X.Offset * 2 + setup.CARD_GAP.X <= rosterWidth - 16)
+	for _, item in narrow.controls do
+		insideX(item, formationWidth, true)
+	end
+	for _, name in { "searchStrip", "ownedPill", "archiveButton", "recruitButton" } do
+		insideX(controls[name], rosterWidth, true)
+	end
+
+	size = measureNarrow("detail", 0)
+	local info = find(detail, "Info")
+	local infoWidth = insideX(info, size.X)
+	local deploy = find(info, "Deploy")
+	assert(insideX(deploy, infoWidth, true) == infoWidth)
+	deploy.click()
+	assert(sent[1] == "Deploy" and sent[2] == hero.id)
+	local starContent
+	for _, child in info.children do
+		if pcall(find, child, "AWAKEN") then
+			starContent = child
+			break
+		end
+	end
+	assert(starContent)
+	local awaken = find(starContent, "AWAKEN")
+	insideX(awaken, insideX(starContent, infoWidth), true)
+	awaken.click()
+	assert(awakeningAction[1] == "Awaken" and awakeningAction[2] == hero.id)
+	local origin = find(starContent, "AwakeningMaterialSource")
+	insideX(origin, starContent.Size.X.Offset)
+	assert(origin.Position.Y.Offset > awaken.Position.Y.Offset + awaken.Size.Y.Offset)
+	assert(info.Position.Y.Offset + info.Size.Y.Offset < size.Y - setup.HEADER_HEIGHT)
+
+	size = measureNarrow("archive", 6)
+	local archiveWidth = insideX(controls.archiveFrame, size.X) - 16
+	local gridWidth = insideX(controls.archiveGrid, archiveWidth)
+	local expectedCols = math.floor((gridWidth + 7) / 115)
+	assert(controls.archiveGrid.Size.Y.Offset == math.ceil(6 / expectedCols) * 194 - 10)
+	assert(not controls.archiveGrid.Active and not controls.archiveGrid.ScrollingEnabled)
+	insideX(controls.archiveSearchBox, archiveWidth, true)
+	insideX(controls.chestButton, archiveWidth, true)
+	local beastWidth = insideX(controls.beastRow, archiveWidth)
+	insideX(controls.beastSwapButton, beastWidth, true)
+	insideX(controls.beastFeedButton, beastWidth, true)
+	insideX(controls.meridianButton, insideX(controls.meridianRow, archiveWidth), true)
+
+	size = measureNarrow("bonds", 0)
+	insideX(controls.bondsClose, insideX(controls.bondsModal, size.X), true)
+	assert(not controls.bondsList.ScrollingEnabled)
+end
+setup.safeWidth = 750
+assert(measureNarrow("lineup", 0) == nil, "844-wide landscape keeps the original 648px panel")
+
+print(
+	"rosterheroinesui: series filters, portraits, team actions, narrow panel bounds, Archive sizing, view scroll and Awakening OK"
+)
