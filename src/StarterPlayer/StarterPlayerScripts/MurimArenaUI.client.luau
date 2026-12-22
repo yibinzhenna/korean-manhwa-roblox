@@ -75,13 +75,15 @@ local C = {
 }
 
 local HUD = {
-	Paper = hex("#ECF7FF"),
-	Light = hex("#D5EAF9"),
-	Track = hex("#A9CCE8"),
-	Border = hex("#5689B5"),
-	Ink = hex("#152F4C"),
-	Action = hex("#185984"),
-	Active = hex("#67D7FF"),
+	Paper = hex("#F2FBFF"),
+	Light = hex("#D9F1FD"),
+	Track = hex("#AED8EE"),
+	Border = hex("#5D93B3"),
+	Ink = hex("#10263C"),
+	Action = hex("#155578"),
+	Active = hex("#79E8FF"),
+	Panel = hex("#122A43"),
+	PanelActive = hex("#155573"),
 }
 
 local FACTIONS: { [string]: { robe: Color3, trim: Color3 } } = {
@@ -667,6 +669,7 @@ local nameLabel = label(
 	31
 )
 nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
 local cpBar = frame(playerBadge, UDim2.fromOffset(190, 30), UDim2.fromOffset(74, 28), HUD.Action, 31)
 round(cpBar)
@@ -753,6 +756,13 @@ stagePanel.AnchorPoint = Vector2.new(0.5, 0)
 stagePanel.Name = "StagePanel"
 stagePanel.ZIndex = 30
 
+do
+	local board = frame(stagePanel, UDim2.fromScale(1, 1), UDim2.new(), HUD.Panel, 30)
+	board.Name = "StageBoard"
+	stroke(board, HUD.Border, 1.5)
+	frame(board, UDim2.new(1, 0, 0, 3), UDim2.new(), HUD.Active, 31)
+end
+
 local idleHeader: CanvasGroup = make("CanvasGroup", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
@@ -766,32 +776,36 @@ local vsHeader: CanvasGroup = make("CanvasGroup", {
 	ZIndex = 31,
 }, stagePanel)
 
-local stageCard = frame(idleHeader, UDim2.fromOffset(240, 40), UDim2.new(0.5, -120, 0, 2), HUD.Paper, 2)
+local stageCard = frame(idleHeader, UDim2.new(1, -24, 0, 40), UDim2.fromOffset(12, 11), HUD.Light, 2)
 stageCard.Name = "StageCard"
-WebtoonPanel.dress(stageCard, { surface = "paper", borderColor = HUD.Border })
-stageCard.BackgroundColor3 = HUD.Paper
+do
+	local heading =
+		label(stageCard, "ARENA", UDim2.fromOffset(56, 40), UDim2.fromOffset(12, 0), 13, HUD.Action, BOLD_FONT, 3)
+	heading.TextXAlignment = Enum.TextXAlignment.Left
+end
 local stageTitle = label(
 	stageCard,
 	"Stage 1",
-	UDim2.fromScale(1, 1),
-	UDim2.new(),
+	UDim2.new(1, -82, 1, 0),
+	UDim2.fromOffset(70, 0),
 	TextSize.StageTitle,
 	HUD.Ink,
 	UITheme.Webtoon.Faces.Heading,
 	3
 )
+stageTitle.TextXAlignment = Enum.TextXAlignment.Right
 
 -- Pieces of the idle header a phone drops to keep the banner short.
 local stageExtras: { GuiObject } = {}
 local function stageNode(x: number): TextLabel
-	local node = frame(idleHeader, UDim2.fromOffset(30, 30), UDim2.new(0.5, x - 15, 0, 46), HUD.Light, 3)
+	local node = frame(idleHeader, UDim2.fromOffset(26, 26), UDim2.new(0.5, x - 13, 0, 55), HUD.Light, 3)
 	table.insert(stageExtras, node)
 	round(node)
 	stroke(node, HUD.Border, 1.5)
 	return label(node, "1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, NUMBER_FONT, 4)
 end
 
-local progressTrack = frame(idleHeader, UDim2.fromOffset(250, 10), UDim2.new(0.5, -125, 0, 56), HUD.Ink, 2)
+local progressTrack = frame(idleHeader, UDim2.fromOffset(250, 8), UDim2.new(0.5, -125, 0, 64), HUD.Action, 2)
 table.insert(stageExtras, progressTrack)
 round(progressTrack)
 stroke(progressTrack, HUD.Border, 1)
@@ -819,11 +833,10 @@ local rewardCaption = label(
 	UDim2.fromOffset(120, 18),
 	UDim2.new(0.5, 72, 0, 113),
 	TextSize.Caption,
-	C.Cream,
+	HUD.Light,
 	BOLD_FONT,
 	3
 )
-outline(rewardCaption)
 table.insert(stageExtras, rewardCaption)
 
 -- VS header
@@ -831,6 +844,7 @@ local function vsBar(x: number, color: Color3, align: Enum.TextXAlignment): (Fra
 	local nameText =
 		label(vsHeader, "", UDim2.fromOffset(160, 20), UDim2.new(0.5, x, 0, 2), TextSize.Bar, C.Cream, BOLD_FONT, 3)
 	nameText.TextXAlignment = align
+	nameText.TextTruncate = Enum.TextTruncate.AtEnd
 	outline(nameText)
 	local track = frame(vsHeader, UDim2.fromOffset(160, 24), UDim2.new(0.5, x, 0, 26), C.BarBack, 2)
 	round(track, 4)
@@ -855,8 +869,9 @@ stroke(roundPill, HUD.Border, 1.5)
 local roundText =
 	label(roundPill, "Round 1/15", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, BOLD_FONT, 3)
 local vsStageText =
-	label(vsHeader, "", UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 90), TextSize.Body, C.Cream, TITLE_FONT, 3)
+	label(vsHeader, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 90), TextSize.Body, C.Cream, TITLE_FONT, 3)
 outline(vsStageText)
+vsStageText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local challengeButton: TextButton = make("TextButton", {
 	Name = "ChallengeBoss",
@@ -873,6 +888,63 @@ local challengeButton: TextButton = make("TextButton", {
 local challengeStroke = WebtoonPanel.dress(challengeButton, { surface = "system", borderColor = HUD.Border })
 challengeButton.BackgroundColor3 = HUD.Action
 WebtoonPanel.bindPress(challengeButton, HUD.Active)
+
+local spotlightUI = (function()
+	local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
+	local rail = frame(root, UDim2.fromScale(1, 1), UDim2.new(), nil, 30)
+	rail.Name = "RosterSpotlights"
+	local function spotlight(heroId: string, surface: Color3, accent: Color3)
+		local hero = assert(RosterPortraits.resolve(heroId))
+		local card = frame(rail, UDim2.new(), UDim2.new(), HUD.Panel, 30)
+		card.Name = heroId
+		card.AnchorPoint = Vector2.new(0.5, 0)
+		chrome(card)
+		stroke(card, HUD.Border, 1)
+		local art = RosterPortraits.create(heroId, surface, accent, 31)
+		art.Position = UDim2.fromOffset(4, 4)
+		art.Parent = card
+		local name = label(card, hero.name, UDim2.new(), UDim2.new(), 18, HUD.Paper, BOLD_FONT, 31)
+		name.Name = "HeroName"
+		name.TextWrapped = true
+		local series = label(card, hero.series or "", UDim2.new(), UDim2.new(), 13, HUD.Light, BOLD_FONT, 31)
+		series.Name = "HeroSeries"
+		series.TextTruncate = Enum.TextTruncate.AtEnd
+		return { card = card, art = art, heroName = name, series = series }
+	end
+	local spotlights = {
+		spotlight("char_0001", hex("#234A66"), hex("#ACF5FF")),
+		spotlight("char_0100", hex("#2C406B"), hex("#BCD3FF")),
+	}
+	return {
+		setVisible = function(visible: boolean)
+			rail.Visible = visible
+		end,
+		layout = function(
+			compact: boolean,
+			k: number,
+			stageCenter: number,
+			stageTop: number,
+			separation: number,
+			width: number
+		)
+			local artHeight = if compact then 50 else 86
+			local cardHeight = if compact then 82 else 145
+			for index, entry in spotlights do
+				local direction = if index == 1 then -1 else 1
+				entry.card.Size = UDim2.fromOffset(width, cardHeight)
+				entry.card.Position =
+					UDim2.new(0.5, stageCenter + direction * separation, 0, stageTop + (if compact then 15 else 30) * k)
+				entry.art.Size = UDim2.new(1, -8, 0, artHeight)
+				entry.heroName.Size = UDim2.new(1, -8, 0, if compact then 23 else 30)
+				entry.heroName.Position = UDim2.fromOffset(4, artHeight + 5)
+				entry.heroName.TextSize = if compact then 13 else 21
+				entry.series.Visible = not compact
+				entry.series.Position = UDim2.fromOffset(6, artHeight + 36)
+				entry.series.Size = UDim2.new(1, -12, 0, 17)
+			end
+		end,
+	}
+end)()
 
 -- Overlays: toasts, damage numbers --------------------------------------------------------------------
 
@@ -967,6 +1039,7 @@ end
 
 local function setHeader(mode: BattleRemotes.Mode)
 	local showVs = mode == "story"
+	spotlightUI.setVisible(not showVs)
 	local fadeIn = if showVs then vsHeader else idleHeader
 	local fadeOut = if showVs then idleHeader else vsHeader
 	fadeIn.Visible = true
@@ -1244,9 +1317,8 @@ end)
 
 -- Bottom navigation ---------------------------------------------------------------------------------
 
-local NAV_BUTTON_HEIGHT = 52
+local NAV_BUTTON_HEIGHT = 56
 local TOWER_HUB_PANEL = "TowerHub"
-local navColors = UITheme.Webtoon.Colors
 
 local nav = frame(root, UDim2.new(), UDim2.new())
 chrome(nav)
@@ -1277,9 +1349,10 @@ chrome(summonButton)
 local prestigeNav = navButton(nav, "Prestige", "Prestige", "dark")
 local heroinesNav = navButton(nav, "Heroines", "Heroines", "dark")
 local order = { summonNav, prestigeNav, heroinesNav }
-for index, accent in { Color3.fromRGB(94, 220, 210), navColors.SystemCyan, Color3.fromRGB(179, 165, 255) } do
+for index, accent in { Color3.fromRGB(94, 220, 210), UITheme.Webtoon.Colors.SystemCyan, Color3.fromRGB(179, 165, 255) } do
 	local button = order[index].button
-	local bar = frame(button, UDim2.fromOffset(24, 3), UDim2.new(0.5, -12, 1, -7), accent, 47)
+	button.TextColor3 = HUD.Paper
+	local bar = frame(button, UDim2.new(1, -18, 0, 3), UDim2.new(0, 9, 1, -7), accent, 47)
 	bar.Name = "NavAccent"
 	WebtoonPanel.bindPress(button, accent)
 end
@@ -1310,13 +1383,11 @@ local function refreshNav()
 	local activePanel = PanelRouter.current()
 	local dockOpen = MurimFrame.isDockOpen()
 	for _, entry in primaryNav do
-		entry.button.BackgroundColor3 = if activePanel == entry.panel
-			then navColors.SystemCyanDeep
-			else navColors.PanelDark
+		entry.button.BackgroundColor3 = if activePanel == entry.panel then HUD.PanelActive else HUD.Panel
 	end
 	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
 	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
-	moreNav.button.BackgroundColor3 = if dockOpen then navColors.SystemCyanDeep else navColors.PanelDark
+	moreNav.button.BackgroundColor3 = if dockOpen then HUD.PanelActive else HUD.Panel
 	local step = onboardingStep()
 	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story" and activePanel == PanelRouter.NONE
 end
@@ -1340,25 +1411,33 @@ local function layoutChrome()
 		chromeScale.Scale = k
 	end
 	local gap = Viewport.GAP_MIN
-	-- Narrow screens leave extra room between the second row and the boss challenge.
-	local narrow = Viewport.size().X < 800
-	local pillWidth = if not phone then 100 elseif narrow then 80 else 88
+	local usableWidth = (root.Size.X.Offset - left - right) * scale
+	local badgeWidth = math.clamp(math.floor(usableWidth * 0.30), 96, 172)
+	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 4 * gap) / 3), 40, 106)
 
 	-- Name board
 	avatarRing.Visible = not compact
 	ribbon.Visible = not phone
 	if compact then
-		playerBadge.Size = if phone then UDim2.fromOffset(184, 58) else UDim2.fromOffset(280, 96)
-		nameLabel.Position = UDim2.fromOffset(6, 0)
-		nameLabel.Size = UDim2.fromOffset(172, 24)
-		cpBar.Position = UDim2.fromOffset(14, 28)
-		cpBar.Size = UDim2.fromOffset(164, 30)
+		playerBadge.Size = UDim2.fromOffset(badgeWidth, if phone then 46 else 62)
+		nameLabel.Position = UDim2.fromOffset(6, -2)
+		nameLabel.Size = UDim2.fromOffset(badgeWidth - 12, 24)
+		cpBar.Position = UDim2.fromOffset(12, 24)
+		cpBar.Size = UDim2.fromOffset(badgeWidth - 17, 22)
+		cpSeal.Size = UDim2.fromOffset(26, 26)
+		cpSeal.Position = UDim2.new(0, -4, 0.5, -13)
+		ribbon.Size = UDim2.fromOffset(badgeWidth - 8, 15)
+		ribbon.Position = UDim2.fromOffset(4, 48)
 	else
 		playerBadge.Size = UDim2.fromOffset(280, 92)
 		nameLabel.Position = UDim2.fromOffset(74, 0)
 		nameLabel.Size = UDim2.fromOffset(220, 24)
 		cpBar.Position = UDim2.fromOffset(74, 28)
 		cpBar.Size = UDim2.fromOffset(190, 30)
+		cpSeal.Size = UDim2.fromOffset(36, 36)
+		cpSeal.Position = UDim2.new(0, -6, 0.5, -18)
+		ribbon.Size = UDim2.fromOffset(264, 26)
+		ribbon.Position = UDim2.fromOffset(4, 70)
 	end
 	-- On compact screens: under Roblox's top bar, name board left and wallet right.
 	local rowTwo = insets.top + math.max(Viewport.SHEET_HEADER, topbar.Height) + gap
@@ -1368,16 +1447,19 @@ local function layoutChrome()
 		-- Keep the badge right of Roblox's top-left menu buttons (TopbarInset is in screen pixels).
 		playerBadge.Position = UDim2.fromOffset(math.max(BADGE_MIN_X + left, topbar.Min.X * unit + 12), 12 + top)
 	end
-	moreNav.button.Size = UDim2.fromOffset(72, if compact then Viewport.TOUCH_MIN else 34)
-	moreNav.button.Position = playerBadge.Position + UDim2.fromOffset(0, (playerBadge.Size.Y.Offset + 22) * k)
+	moreNav.button.Size = UDim2.fromOffset(72, Viewport.TOUCH_MIN)
+	moreNav.button.AnchorPoint = if compact then Vector2.new(0, 1) else Vector2.zero
+	if not compact then
+		moreNav.button.Position = playerBadge.Position + UDim2.fromOffset(0, playerBadge.Size.Y.Offset + 14)
+	end
 
 	-- Wallet: three icon + number plaques
 	for _, pill in walletPills do
 		pill.Size = UDim2.fromOffset(if compact then pillWidth else 132, 36)
 	end
-	walletList.Padding = UDim.new(0, if compact then 10 else 14)
+	walletList.Padding = UDim.new(0, if compact then gap else 14)
 	if compact then
-		wallet.Size = UDim2.fromOffset(pillWidth * 3 + 20, 40)
+		wallet.Size = UDim2.fromOffset(pillWidth * 3 + gap * 2, 40)
 		wallet.Position = UDim2.new(1, -(right + gap * unit), 0, rowTwo * unit)
 	else
 		wallet.Size = UDim2.fromOffset(440, 40)
@@ -1388,21 +1470,46 @@ local function layoutChrome()
 	for _, extra in stageExtras do
 		extra.Visible = not compact
 	end
-	stagePanel.Position = UDim2.new(0.5, 0, 0, top + (if compact then 4 * unit else 8))
+	local portraitWidth = if compact then math.clamp(math.floor((usableWidth - 220 - gap * 4) / 2), 56, 116) else 160
+	local stageWidth = if compact then math.clamp(usableWidth - 2 * portraitWidth - 4 * gap, 144, 338) else 400
+	local stageTop = if compact then (rowTwo + (if phone then 54 else 67)) * unit else top + 8
+	local stageCenter = (left - right) / 2
+	stagePanel.Position = UDim2.new(0.5, stageCenter, 0, stageTop)
 	if compact then
-		stagePanel.Size = UDim2.fromOffset(400, 128)
-		waveBar.Position = UDim2.new(0.5, -119, 0, 48)
-		local challengeWidth = if narrow then 130 else 160
+		stagePanel.Size = UDim2.fromOffset(stageWidth, 136)
+		local waveWidth = math.min(stageWidth - 24, 228)
+		waveBar.Size = UDim2.fromOffset(waveWidth, 24)
+		waveBar.Position = UDim2.new(0.5, -waveWidth / 2, 0, 56)
+		local challengeWidth = math.min(stageWidth - 24, 174)
 		challengeButton.Size = UDim2.fromOffset(challengeWidth, Viewport.TOUCH_MIN)
-		challengeButton.Position = UDim2.new(0.5, -challengeWidth / 2, 0, 82)
+		challengeButton.Position = UDim2.new(0.5, -challengeWidth / 2, 0, 86)
 	else
 		stagePanel.Size = UDim2.fromOffset(400, 176)
+		waveBar.Size = UDim2.fromOffset(238, 26)
 		waveBar.Position = UDim2.new(0.5, -170, 0, 84)
-		challengeButton.Size = UDim2.fromOffset(190, 34)
-		challengeButton.Position = UDim2.new(0.5, -95, 0, 138)
+		challengeButton.Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN)
+		challengeButton.Position = UDim2.new(0.5, -95, 0, 124)
 	end
 
-	tutorialStagesNav.button.Position = UDim2.new(1, -84, 0, if compact then 82 else 131)
+	local versusWidth = math.floor((stageWidth - 68) / 2)
+	for index, side in
+		{
+			{ name = squadName, health = squadFill.Parent :: Frame },
+			{ name = bossName, health = bossFill.Parent :: Frame },
+		}
+	do
+		local x = if index == 1 then 8 else stageWidth - versusWidth - 8
+		side.name.Size = UDim2.fromOffset(versusWidth, 20)
+		side.name.Position = UDim2.fromOffset(x, 5)
+		side.health.Size = UDim2.fromOffset(versusWidth, 24)
+		side.health.Position = UDim2.fromOffset(x, 26)
+	end
+	tutorialStagesNav.button.Position = if compact
+		then UDim2.new(1, math.min(gap, portraitWidth - 76), 0, 86)
+		else UDim2.new(1, -84, 0, 124)
+
+	local separation = (stageWidth / 2 + portraitWidth / 2 + gap) * k
+	spotlightUI.layout(compact, k, stageCenter, stageTop, separation, portraitWidth)
 
 	-- Center the primary row in the safe space between the arena controls and audio toggles.
 	local audioNode = root:FindFirstChild("AudioToggle")
@@ -1430,14 +1537,20 @@ local function layoutChrome()
 	local split = sideWidth + minNavWidth > available
 	local navFrom = if split then from else from + controlsWidth + gapWidth
 	local navTo = if split then to else to - audioWidth - (if audio then gapWidth else 0)
-	local width =
-		math.clamp(math.floor(((navTo - navFrom) / k - (navCount - 1) * gap) / navCount), Viewport.TOUCH_MIN, 100)
+	local width = math.clamp(
+		math.floor(((navTo - navFrom) / k - (navCount - 1) * gap) / navCount),
+		Viewport.TOUCH_MIN,
+		if compact then 122 else 168
+	)
 	local navWidth = width * navCount + gap * (navCount - 1)
 	local navCenter = (navFrom + navTo) / 2
 	local barBottom = bottom + 6 * unit
 	local controlBottom = barBottom + (if split then (NAV_BUTTON_HEIGHT + gap) * k else 4 * unit)
 	controls.Size = UDim2.fromOffset(controlWidth * 2 + gap, controlHeight)
 	controls.Position = UDim2.new(0, from, 1, -controlBottom)
+	if compact then
+		moreNav.button.Position = UDim2.new(0, from, 1, -controlBottom - (controlHeight + gap) * k)
+	end
 	if audio then
 		audio.AnchorPoint = Vector2.new(1, 1)
 		audio.Size = UDim2.fromOffset(48 * 2 + gap, if phone then Viewport.TOUCH_MIN else 30)
