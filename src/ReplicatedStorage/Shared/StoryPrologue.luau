@@ -33,7 +33,7 @@ local speakers: { [string]: Speaker } = {
 StoryPrologue.Prologue = {
 	{
 		speakerId = "gun",
-		text = "You made it out of the subway. Stay close and watch that first gate.",
+		text = "Eyes up. The Tower is turning on. Let's see how many gates this thing has.",
 	},
 	{
 		speakerId = "terminal",
@@ -41,7 +41,7 @@ StoryPrologue.Prologue = {
 	},
 	{
 		speakerId = "gun",
-		text = "The bell's already ringing. Get a squad together before you cross.",
+		text = "The bell's already ringing. Pick fighters who won't fold when it gets loud.",
 	},
 } :: { Beat }
 
@@ -57,7 +57,7 @@ StoryPrologue.PostSummon = {
 	},
 	{
 		speakerId = "gun",
-		text = "Pick a starter. When you're ready, open More, then Tower and Storyline.",
+		text = "Not bad. I see potential. Let's see if your lineup can back it up.",
 	},
 } :: { Beat }
 
