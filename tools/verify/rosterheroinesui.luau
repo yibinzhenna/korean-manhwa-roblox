@@ -178,4 +178,68 @@ find(activeCard, "TeamAction").click()
 assert(sent[1] == "RemoveSlot" and sent[2] == 2)
 assert(source:match("render = function%b()%s+if not isOpen then%s+return"), "closed roster still rebuilds")
 
-print("rosterheroinesui: series and Legacy filters, formation lanes, portraits and team actions OK")
+local archiveRender =
+	assert(source:match("(local function renderArchive%b().-)archiveSearchBox:GetPropertyChangedSignal"))
+assert(archiveRender:match("archiveResultCount = 0"), "Archive rebuild must reset the visible card count")
+assert(archiveRender:match("if visible then%s+archiveResultCount %+= 1"), "only rendered cards occupy Archive rows")
+local archiveSearch =
+	assert(source:match('(archiveSearchBox:GetPropertyChangedSignal%("Text"%).-)-- Rendering and open/close'))
+assert(archiveSearch:match("renderArchive%b()%s+if Viewport.isPhone%b() then%s+resizePanel%b()"))
+
+local archiveConstants = assert(source:match("(local ARCHIVE_COLUMNS =.-)local archiveFrame"))
+local archiveHeight = assert(source:match("(local function archiveGridHeight%b().-)local function layoutPanel"))
+local archiveLayout = assert(source:match("(%-%- Archive: on a phone.-)\n\tif stacked then\n\t\tlocal height"))
+local function guiNodes(names: { string }): { [string]: any }
+	local result = {}
+	for _, name in names do
+		result[name] = {}
+	end
+	return result
+end
+local archiveNodes = guiNodes({
+	"archiveFrame",
+	"archiveGrid",
+	"archiveTrack",
+	"chestButton",
+	"meridianRow",
+	"beastRow",
+	"archiveFooter",
+})
+local archiveEnv = table.clone(archiveNodes)
+archiveEnv.PHONE_WIDTH = 648
+archiveEnv.UDim2 = roblox.UDim2
+archiveEnv.Vector2 = roblox.Vector2
+archiveEnv.Viewport = { TOUCH_MIN = 44 }
+local measureArchive = luau.load(archiveConstants .. archiveHeight .. [[
+	return function(resultCount, stacked)
+		archiveResultCount = resultCount
+]] .. archiveLayout .. "\nend", {
+	debugName = "Heroines Archive layout",
+	environment = archiveEnv,
+})()
+
+for _, fixture in { { count = 0, height = 0 }, { count = 1, height = 184 }, { count = 6, height = 378 } } do
+	measureArchive(fixture.count, true)
+	local frameHeight = archiveNodes.archiveFrame.Size.Y.Offset
+	local previousBottom = archiveNodes.archiveGrid.Position.Y.Offset + archiveNodes.archiveGrid.Size.Y.Offset
+	assert(archiveNodes.archiveGrid.Size.Y.Offset == fixture.height, "phone Archive height must follow visible results")
+	for _, name in { "beastRow", "meridianRow", "archiveFooter" } do
+		local item = archiveNodes[name]
+		local top = item.Position.Y.Scale * frameHeight + item.Position.Y.Offset
+		assert(
+			top >= previousBottom and top + item.Size.Y.Offset <= frameHeight,
+			name .. " overlaps the phone Archive layout"
+		)
+		previousBottom = top + item.Size.Y.Offset
+	end
+end
+measureArchive(0, false)
+local desktopHeight = archiveNodes.archiveGrid.Size.Y.Offset
+measureArchive(6, false)
+assert(
+	desktopHeight == 268 and archiveNodes.archiveGrid.Size.Y.Offset == desktopHeight,
+	"desktop Archive height is fixed"
+)
+assert(archiveNodes.archiveGrid.ScrollingEnabled and archiveNodes.archiveGrid.ScrollBarThickness == 6)
+
+print("rosterheroinesui: series and Legacy filters, portraits, team actions and Archive sizing OK")

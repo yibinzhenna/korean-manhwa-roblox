@@ -2621,6 +2621,7 @@ end
 local ARCHIVE_COLUMNS = 5
 local ARCHIVE_CELL = Vector2.new(108, 184)
 local ARCHIVE_GAP = Vector2.new(7, 10)
+local archiveResultCount = 0
 
 local archiveFrame = frame(archiveView, {
 	Position = UDim2.fromOffset(14, 12),
@@ -2865,6 +2866,7 @@ end
 local function renderArchive()
 	clear(archiveGrid)
 	clear(archiveFooter)
+	archiveResultCount = 0
 	renderMeridians()
 	renderBeast()
 	local owned = ownedCount()
@@ -2897,6 +2899,7 @@ local function renderArchive()
 		local shown = AwakenUI.displayHero(hero)
 		local visible = archiveSearch == "" or (state ~= nil and matchesSearch(shown, archiveSearch))
 		if visible then
+			archiveResultCount += 1
 			local cell = new("TextButton", {
 				Text = "",
 				AutoButtonColor = false,
@@ -3001,6 +3004,9 @@ archiveSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	archiveSearch = archiveSearchBox.Text
 	if isOpen and view == "archive" then
 		renderArchive()
+		if Viewport.isPhone() then
+			resizePanel()
+		end
 	end
 end)
 
@@ -3018,8 +3024,8 @@ local SECTION_GAP = 12
 local PHONE_TAB_LIFT = Viewport.TOUCH_MIN - 34
 
 local function archiveGridHeight(): number
-	local rows = math.ceil(#AwakenUI.roster() / ARCHIVE_COLUMNS)
-	return rows * (ARCHIVE_CELL.Y + ARCHIVE_GAP.Y) - ARCHIVE_GAP.Y
+	local rows = math.ceil(archiveResultCount / ARCHIVE_COLUMNS)
+	return math.max(0, rows * (ARCHIVE_CELL.Y + ARCHIVE_GAP.Y) - ARCHIVE_GAP.Y)
 end
 
 local function layoutPanel(): Vector2
