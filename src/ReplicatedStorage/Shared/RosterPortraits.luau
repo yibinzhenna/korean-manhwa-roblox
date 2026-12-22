@@ -70,7 +70,7 @@ function RosterPortraits.create(heroId: string, surface: Color3, ink: Color3, zI
 	placeholder.Parent = holder
 	local bounds = Instance.new("UITextSizeConstraint")
 	bounds.MaxTextSize = 54
-	bounds.MinTextSize = 12
+	bounds.MinTextSize = UITheme.Webtoon.TextSize.Min
 	bounds.Parent = placeholder
 
 	local function refresh()
