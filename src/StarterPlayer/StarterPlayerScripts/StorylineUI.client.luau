@@ -618,13 +618,13 @@ do
 	new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 6),
+		Padding = UDim.new(0, Viewport.GAP_MIN),
 	}, difficultyBar)
 	for index, key in { "normal", "hard", "nightmare" } do
 		local difficulty: ReplayDifficulty? = if key == "normal" then nil else key :: ReplayDifficulty
 		local tab: TextButton = new("TextButton", {
 			Name = key,
-			Size = UDim2.new(1 / 3, -4, 1, 0),
+			Size = UDim2.new(1 / 3, -2 * Viewport.GAP_MIN / 3, 1, 0),
 			LayoutOrder = index,
 		}, difficultyBar)
 		WebtoonPanel.button(tab, {
