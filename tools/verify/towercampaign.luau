@@ -479,6 +479,52 @@ do
 end
 
 do
+	local ruleId = "eleceed_lightning_step"
+	local allies = BattleConfig.buildSquad({
+		BattleConfig.StarterSquad[1],
+		BattleConfig.StarterSquad[2],
+		BattleConfig.StarterSquad[3],
+		BattleConfig.StarterSquad[4],
+	}, 30)
+	local enemies = buildCampaignEnemies("world_eleceed_1")
+	local battle = BattleConfig.newBattle(allies, enemies)
+	allies[1].spd, allies[2].spd, allies[3].spd, allies[4].spd = 130, 124, 123, 124
+	enemies[1].spd, enemies[2].spd, enemies[3].spd = 104, 107, 108
+	local calls: { [string]: number } = {}
+	battle.hooks = {
+		modifyTurnSpeed = function(unit: any, speed: number)
+			calls[unit.uid] = (calls[unit.uid] or 0) + 1
+			return if unit == enemies[2] then speed + 1 else speed
+		end,
+	}
+	CampaignBattleRules.attach(battle, ruleId)
+	local function order(round: number): string
+		battle.round = round
+		table.clear(calls)
+		local uids = {}
+		for _, unit in BattleConfig.turnOrder(battle) do
+			equal(calls[unit.uid], 1, "turn-speed modifiers run once per living unit")
+			table.insert(uids, unit.uid)
+		end
+		return table.concat(uids, ",")
+	end
+
+	local normalOrder = "a1,a2,a4,a3,e2,e3,e1"
+	local surgeOrder = "a1,a2,a4,e1,a3,e2,e3"
+	for round = 0, 6 do
+		equal(order(round), if round == 1 or round == 3 then surgeOrder else normalOrder, `Lightning Step round {round}`)
+	end
+	equal(enemies[1].spd, 104, "Lightning Step leaves the boss's base Speed intact")
+	equal(enemies[2].spd, 107, "Lightning Step preserves an escort's base Speed")
+	enemies[1].hp = 0
+	equal(order(1), "a1,a2,a4,a3,e2,e3", "a defeated boss loses its turn")
+	equal(calls.e1, nil, "turn-speed modifiers skip defeated units")
+	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_unordinary_6"))
+	CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(wrongWorld.hooks, nil, "Lightning Step requires an Eleceed boss")
+end
+
+do
 	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
 	rootFake.HeroRoster = loadModule(
 		"src/ReplicatedStorage/HeroRoster.luau",
@@ -601,6 +647,13 @@ do
 		local stageId = `world_unordinary_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "unordinary_ability_surge", 24)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in { { act = 1, level = 32 }, { act = 6, level = 42 }, { act = 6, level = 45 } } do
+		local stageId = `world_eleceed_{fixture.act}`
+		local baseline = simulate(stageId, fixture.level, nil, 24)
+		local withRule = simulate(stageId, fixture.level, "eleceed_lightning_step", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
@@ -1100,8 +1153,31 @@ do
 		3,
 		"weaker unOrdinary replay preserves the best score"
 	)
+	local beforeEleceed = #fights
+	send(plr, Actions.ChallengeTower, "world_eleceed", "world_eleceed_2")
+	equal(#fights, beforeEleceed, "a locked Eleceed act never reaches the arena")
+	nextOutcome = "defeat"
 	send(plr, Actions.ChallengeTower, "world_eleceed", "world_eleceed_1")
-	equal(fights[#fights].ruleId, nil, "Eleceed has no unOrdinary mechanic")
+	equal(#fights, beforeEleceed + 1, "Eleceed unlocks after unOrdinary Act 6")
+	equal(fights[#fights].ruleId, "eleceed_lightning_step", "Eleceed defeat uses Lightning Step")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, nil, "Eleceed defeat awards no stars")
+	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
+	for act = 1, 6 do
+		local count = #fights
+		send(plr, Actions.ChallengeTower, "world_eleceed", `world_eleceed_{act}`)
+		equal(#fights, count + 1, `Eleceed Act {act} reaches the arena`)
+		equal(fights[#fights].ruleId, "eleceed_lightning_step", `Eleceed Act {act} selects Lightning Step`)
+	end
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 3, "Eleceed clear awards earned stars")
+	nextRounds, nextAlliesAlive = 9, false
+	send(plr, Actions.ChallengeTower, "world_eleceed", "world_eleceed_6")
+	equal(fights[#fights].ruleId, "eleceed_lightning_step", "Eleceed replay selects Lightning Step")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 1, "Eleceed replay tracks the result")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_eleceed_6,
+		3,
+		"weaker Eleceed replay preserves the best score"
+	)
 
 	local fightsBeforeLegacy = #fights
 	send(plr, Actions.Challenge, 1)
