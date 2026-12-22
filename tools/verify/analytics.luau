@@ -72,7 +72,11 @@ do
 		)
 	end
 	equal(summon.targets[1], "path:MurimArena/Root/Summon", "the summon step target")
-	check(string.find(arena, 'Name = "Summon",', 1, true) ~= nil, "the arena has no Summon button")
+	check(
+		string.find(arena, 'Name = "Summon",', 1, true) ~= nil
+			or string.find(arena, 'navButton(root, "Summon",', 1, true) ~= nil,
+		"the arena has no Summon button"
+	)
 	local ids = {}
 	for _, step in OnboardingConfig.Steps do
 		table.insert(ids, step.id)
