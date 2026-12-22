@@ -296,12 +296,64 @@ assert(not find("SingleSummon").Active and not find("MultiSummon").Active, "expi
 
 phone = true
 reveal.Visible = false
-local phoneSize = sheetOptions.measure(roblox.Vector2.new(300, 310))
 local feature, controls, terms = find("FeaturedRoster"), find("Altar"), find("BannerPanel")
-assert(phoneSize.X == 300 and feature.Position.Y.Offset + feature.Size.Y.Offset < controls.Position.Y.Offset)
-assert(controls.Position.Y.Offset + controls.Size.Y.Offset < terms.Position.Y.Offset, "phone sections overlap")
-for _, name in { "SingleSummon", "MultiSummon", "SkipAnimation", "DestinedHero" } do
-	assert(find(name).Size.Y.Offset >= 44, name .. " is under the phone touch minimum")
+local wish, skip, toast = find("DestinedHero"), find("SkipAnimation"), find("Toast")
+local treasury, pity = find("EdictsPanel"), find("PityPanel")
+local wishHero
+for _, hero in root.HeroRoster.LaunchHeroes do
+	if hero.rarity == "Legendary" and (not wishHero or #hero.name > #wishHero.name) then
+		wishHero = hero
+	end
+end
+assert(wishHero, "no eligible standard Wish hero")
+state.wishHeroId = wishHero.id
+find("StandardTab").Activated:Fire()
+sync:Fire(state)
+assert(wish.Text == "Wish Target: " .. wishHero.name and wish.Active and wish.TextWrapped)
+
+local function right(item: any, parentWidth: number): number
+	return item.Position.X.Offset
+		+ item.Position.X.Scale * parentWidth
+		+ item.Size.X.Offset
+		+ item.Size.X.Scale * parentWidth
 end
 
-print("roster summon UI: featured choice, Gun Park, mobile layout, server costs, Wish and result receipt verified")
+local function bottom(item: any): number
+	return item.Position.Y.Offset + item.Size.Y.Offset
+end
+
+for _, safeWidth in { 320, 366, 390 } do
+	local roomWidth = safeWidth - 16
+	local phoneSize = sheetOptions.measure(roblox.Vector2.new(roomWidth, 600))
+	local contentWidth = roomWidth - 28
+	assert(phoneSize.X == roomWidth and bottom(feature) < controls.Position.Y.Offset)
+	assert(bottom(controls) < terms.Position.Y.Offset, "phone sections overlap")
+	for _, name in { "SingleSummon", "MultiSummon", "SkipAnimation", "DestinedHero" } do
+		local action = find(name)
+		assert(action.Size.Y.Offset >= 44, name .. " is under the phone touch minimum")
+		assert(right(action, contentWidth) <= contentWidth, name .. " extends past its column")
+	end
+	assert(wish.Position.X.Offset == 0 and right(wish, contentWidth) == contentWidth, "Wish text needs the full row")
+	assert(skip.Position.X.Offset == 0 and right(skip, contentWidth) == contentWidth, "Skip needs the full row")
+	assert(bottom(wish) < skip.Position.Y.Offset and bottom(skip) < treasury.Position.Y.Offset)
+	assert(bottom(treasury) < pity.Position.Y.Offset and bottom(pity) < toast.Position.Y.Offset)
+	assert(bottom(toast) < controls.Size.Y.Offset, "notice is clipped by the controls section")
+end
+wish.Activated:Fire()
+assert(calls[#calls][1] == "Wish", "the compact Wish action lost its handler")
+find("LimitedTab").Activated:Fire()
+assert(wish.Text == "Wish: Standard Banner Only" and not wish.Active, "Limited incorrectly enables a Wish")
+local callsBefore = #calls
+wish.Activated:Fire()
+assert(#calls == callsBefore, "Limited Wish sent a request")
+
+sheetOptions.measure(roblox.Vector2.new(734, 300))
+assert(wish.Position == roblox.UDim2.fromOffset(186, 152) and wish.Size == roblox.UDim2.new(1, -186, 0, 44))
+assert(skip.Position == roblox.UDim2.fromOffset(0, 152) and skip.Size == roblox.UDim2.fromOffset(176, 44))
+assert(treasury.Position.Y.Offset == 208 and pity.Position.Y.Offset == 324 and toast.Position.Y.Offset == 458)
+phone = false
+sheetOptions.measure(roblox.Vector2.new(1000, 660))
+assert(wish.Position == roblox.UDim2.fromOffset(186, 402) and skip.Position == roblox.UDim2.fromOffset(0, 402))
+assert(treasury.Position.Y.Offset == 56 and pity.Position.Y.Offset == 172 and toast.Position.Y.Offset == 458)
+
+print("roster summon UI: featured choice, Gun Park, compact controls, server costs, Wish and result receipt verified")
