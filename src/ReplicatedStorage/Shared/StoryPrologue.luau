@@ -1,12 +1,8 @@
 --!strict
 
 export type Speaker = {
-	id: string,
 	name: string,
-	title: string?,
-	faction: string?,
-	rarity: string?,
-	emblem: string,
+	channel: string,
 	accentColor: Color3,
 }
 
@@ -15,90 +11,58 @@ export type Beat = {
 	text: string,
 }
 
-local Characters = require(script.Parent.Characters)
-
 local StoryPrologue = {
-	CHAPTER_GLYPH = "序",
-	CHAPTER_TITLE = "Prologue",
-	CHAPTER_SUBTITLE = "The Boy Who Sweeps Like a King",
-	TUTORIAL_ACTION_TEXT = "Channel the Array  ·  Free 10x Summon",
+	CHAPTER_TITLE = "Manhwa Rift Tower",
+	CHAPTER_SUBTITLE = "First Signal",
+	TUTORIAL_ACTION_TEXT = "Activate Recruitment",
 }
 
-local NARRATOR: Speaker = {
-	id = "narrator",
-	name = "Jade Lotus Peak",
-	emblem = "龍",
-	accentColor = Color3.fromRGB(150, 70, 60),
+local speakers: { [string]: Speaker } = {
+	gun = {
+		name = "Gun Park",
+		channel = "RIFT COMMS",
+		accentColor = Color3.fromRGB(115, 220, 255),
+	},
+	terminal = {
+		name = "Tower Terminal",
+		channel = "SYSTEM",
+		accentColor = Color3.fromRGB(176, 164, 255),
+	},
 }
 
--- Plays straight after the PrologueCinematic: sixteen years on, Elder Shen finds the reborn prince.
 StoryPrologue.Prologue = {
 	{
-		speakerId = "narrator",
-		text = "Jade Lotus Peak: a sect so minor the tax collectors forget it. You are its lowest servant. "
-			.. "No family name, no Qi, one bad leg, and dreams of a palace you have never seen.",
+		speakerId = "gun",
+		text = "Eyes up. The Tower is turning on. Let's see how many gates this thing has.",
 	},
 	{
-		speakerId = "elder_shen",
-		text = "Boy. You hold that broom the way a general holds a map. "
-			.. "Do not look so startled. I am old, not blind.",
+		speakerId = "terminal",
+		text = "Seven worlds connected. The first gate opens onto a boxing ring.",
 	},
 	{
-		speakerId = "elder_shen",
-		text = "Your meridians are not crippled. They are sealed, and by a finer hand than any on this mountain. "
-			.. "Someone went to great trouble to hide you.",
-	},
-	{
-		speakerId = "narrator",
-		text = 'A woman\'s voice, from a life ago: "Behind me, Tianyu." You do not know the name. '
-			.. "Your hands remember it anyway.",
-	},
-	{
-		speakerId = "elder_shen",
-		text = "Whoever you were, the courtyard still needs sweeping. But a dragon should not sweep alone. "
-			.. "Come. The old array owes this sect one favour.",
+		speakerId = "gun",
+		text = "The bell's already ringing. Pick fighters who won't fold when it gets loud.",
 	},
 } :: { Beat }
 
 StoryPrologue.TutorialPrompt = {
-	speakerId = "elder_shen",
-	text = "Our ancestral summoning array still holds a single charge. Channel it, child, and see who answers a servant's call.",
+	speakerId = "terminal",
+	text = "Activate recruitment to open your fighter and squad options.",
 } :: Beat
 
 StoryPrologue.PostSummon = {
 	{
-		speakerId = "general_wei",
-		text = "The array called and an old spear answered. I buried a prince with eyes like yours. "
-			.. "I will not ask. Not yet. My spear is yours.",
+		speakerId = "terminal",
+		text = "Recruitment online. Use Edicts in Summon to recruit more fighters.",
 	},
 	{
-		speakerId = "lin_mei",
-		text = "My sister Mei Lan died guarding someone. I mean to learn if he was worth it. "
-			.. "Until then, my blade walks ahead of you.",
-	},
-	{
-		speakerId = "elder_shen",
-		text = "Loyalty before the crown is even found. Remember how that feels. "
-			.. "The summoning horn by the courtyard holds Recruitment Edicts. "
-			.. "Make your first call there a tenfold one, and ten different heroes will answer. "
-			.. "Now cultivate your Qi and break through. Act I awaits.",
+		speakerId = "gun",
+		text = "Not bad. I see potential. Let's see if your lineup can back it up.",
 	},
 } :: { Beat }
 
 function StoryPrologue.getSpeaker(speakerId: string): Speaker
-	local character = Characters.get(speakerId)
-	if character then
-		return {
-			id = character.id,
-			name = character.name,
-			title = character.title,
-			faction = character.faction,
-			rarity = character.rarity,
-			emblem = character.emblem,
-			accentColor = character.accentColor,
-		}
-	end
-	return NARRATOR
+	return speakers[speakerId] or speakers.terminal
 end
 
 return StoryPrologue
