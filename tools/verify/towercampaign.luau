@@ -409,6 +409,76 @@ do
 end
 
 do
+	local ruleId = "unordinary_ability_surge"
+	local function setup(withRule: boolean)
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
+		local enemies = buildCampaignEnemies("world_unordinary_1")
+		local battle = BattleConfig.newBattle(allies, enemies)
+		local boss = enemies[1]
+		boss.maxHp, boss.hp, boss.energy = 1000, 800, 0
+		local wounds = {}
+		battle.hooks = {
+			onWound = function(target: any, lost: number)
+				table.insert(wounds, { target = target, lost = lost })
+			end,
+		}
+		CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
+		battle.round = 1
+		return battle, boss, wounds
+	end
+
+	local battle, boss, wounds = setup(true)
+	BattleConfig.wound(battle, boss, 49, true)
+	equal(boss.energy, 0, "Ability Surge waits for the health threshold")
+	equal(wounds[1].target, boss, "Ability Surge forwards the wounded unit")
+	equal(wounds[1].lost, 49, "Ability Surge forwards actual HP loss")
+	boss.shield = 1
+	BattleConfig.wound(battle, boss, 1, true)
+	equal(boss.energy, 0, "a fully shielded hit does not trigger Ability Surge")
+	local escort = battle.byUid.e2
+	local ally = battle.byUid.a1
+	BattleConfig.wound(battle, escort, math.ceil(escort.maxHp * 0.25), true)
+	BattleConfig.wound(battle, ally, math.ceil(ally.maxHp * 0.25), true)
+	equal(escort.energy, 0, "Ability Surge excludes enemy escorts")
+	equal(ally.energy, 0, "Ability Surge excludes allies")
+	boss.energy = 65
+	BattleConfig.wound(battle, boss, 1)
+	equal(boss.hp, 750, "Ability Surge includes exactly 75% health")
+	equal(boss.energy, Techniques.ENERGY_CAP, "Ability Surge adds 25 to the regular 10 energy from being hit")
+	boss.stun = 1
+	equal(BattleConfig.act(battle, boss, math.random), nil, "Ability Surge does not bypass a stunned turn")
+	local charge = BattleConfig.act(battle, boss, math.random)
+	equal(charge.kind, "charge", "Ability Surge uses the existing boss charge action")
+	equal(charge.charging, 1, "Ability Surge uses the regular technique windup")
+	local cast = BattleConfig.act(battle, boss, function()
+		return 0.5
+	end)
+	equal(cast.kind, "technique", "Ability Surge uses the regular technique release")
+	equal(boss.energy, 0, "the ordinary release consumes the accumulated energy")
+	boss.hp = 800
+	BattleConfig.wound(battle, boss, 50, true)
+	equal(boss.energy, 0, "healing above the threshold cannot retrigger Ability Surge")
+
+	local retry, retryBoss = setup(true)
+	BattleConfig.wound(retry, retryBoss, 51, true)
+	equal(retryBoss.energy, 25, "Ability Surge is fresh on a retry and grants exactly 25 energy")
+	local capped, cappedBoss = setup(true)
+	cappedBoss.energy = 95
+	BattleConfig.wound(capped, cappedBoss, 51, true)
+	equal(cappedBoss.energy, Techniques.ENERGY_CAP, "Ability Surge respects the energy cap")
+	local lethal, lethalBoss = setup(true)
+	BattleConfig.wound(lethal, lethalBoss, lethalBoss.hp, true)
+	equal(lethalBoss.energy, 0, "a lethal hit does not trigger Ability Surge")
+	local baseline, baselineBoss = setup(false)
+	BattleConfig.wound(baseline, baselineBoss, 50, true)
+	equal(baselineBoss.energy, 0, "an encounter with no campaign rule keeps the normal energy")
+
+	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_lookism_6"))
+	CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(wrongWorld.hooks, nil, "Ability Surge requires an unOrdinary boss")
+end
+
+do
 	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
 	rootFake.HeroRoster = loadModule(
 		"src/ReplicatedStorage/HeroRoster.luau",
@@ -524,6 +594,13 @@ do
 		local stageId = `world_lookism_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "lookism_crew_tag_in", 24)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in { { act = 1, level = 20 }, { act = 6, level = 29 }, { act = 6, level = 32 } } do
+		local stageId = `world_unordinary_{fixture.act}`
+		local baseline = simulate(stageId, fixture.level, nil, 24)
+		local withRule = simulate(stageId, fixture.level, "unordinary_ability_surge", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
@@ -996,6 +1073,36 @@ do
 		"writeProfile saves 3 first-clear + 1 re-clear boxer_tape"
 	)
 	equal(saved.towerCampaignBestStars.world_boxer_1, 3, "writeProfile saves the best replay score")
+
+	local beforeUnOrdinary = #fights
+	send(plr, Actions.ChallengeTower, "world_lookism", "world_unordinary_1")
+	send(plr, Actions.ChallengeTower, "world_unordinary", "world_unordinary_2")
+	equal(#fights, beforeUnOrdinary, "wrong-world and locked unOrdinary challenges never reach the bridge")
+	nextOutcome = "defeat"
+	send(plr, Actions.ChallengeTower, "world_unordinary", "world_unordinary_1")
+	equal(#fights, beforeUnOrdinary + 1, "unOrdinary unlocks after Lookism Act 6")
+	equal(fights[#fights].ruleId, "unordinary_ability_surge", "unOrdinary defeat uses Ability Surge")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, nil, "unOrdinary defeat awards no stars")
+	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
+	for act = 1, 6 do
+		local count = #fights
+		send(plr, Actions.ChallengeTower, "world_unordinary", `world_unordinary_{act}`)
+		equal(#fights, count + 1, `unOrdinary Act {act} reaches the arena`)
+		equal(fights[#fights].ruleId, "unordinary_ability_surge", `unOrdinary Act {act} selects Ability Surge`)
+	end
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 3, "unOrdinary clear awards earned stars")
+	nextRounds, nextAlliesAlive = 9, false
+	send(plr, Actions.ChallengeTower, "world_unordinary", "world_unordinary_6")
+	equal(fights[#fights].ruleId, "unordinary_ability_surge", "unOrdinary replay selects Ability Surge")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 1, "unOrdinary replay tracks the result")
+	equal(
+		syncRemote._sent[#syncRemote._sent].payload.towerCampaignBestStars.world_unordinary_6,
+		3,
+		"weaker unOrdinary replay preserves the best score"
+	)
+	send(plr, Actions.ChallengeTower, "world_eleceed", "world_eleceed_1")
+	equal(fights[#fights].ruleId, nil, "Eleceed has no unOrdinary mechanic")
+
 	local fightsBeforeLegacy = #fights
 	send(plr, Actions.Challenge, 1)
 	equal(#fights, fightsBeforeLegacy + 1, "legacy Act 1 uses the same arena bridge")
