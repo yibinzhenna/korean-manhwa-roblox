@@ -2207,7 +2207,7 @@ do
 			end
 			checkPanels(where, destination)
 			if destination == "Storyline" then
-				local storyline = findGui("StorylineUI")
+				local storyline = findGui("StorylineScroll")
 				local worlds = storyline and METHODS.FindFirstChild(storyline, "TowerCampaignList", true)
 				if not worlds or not isShown(worlds) then
 					fail(where, "Tower campaign route did not show Manhwa Worlds")
@@ -2248,15 +2248,11 @@ do
 					fail(where, "Weekly Climb help did not open")
 				else
 					asClient(function()
-						fireIfExists(
-							game:GetService("UserInputService"),
-							"InputBegan",
-							{
-								KeyCode = roblox.Enum.KeyCode.ButtonB,
-								UserInputType = roblox.Enum.UserInputType.Gamepad1,
-							},
-							false
-						)
+						local gamepadBack = {
+							KeyCode = roblox.Enum.KeyCode.ButtonB,
+							UserInputType = roblox.Enum.UserInputType.Gamepad1,
+						}
+						fireIfExists(game:GetService("UserInputService"), "InputBegan", gamepadBack, false)
 					end)
 					ltask.wait(SETTLE)
 					if help.Enabled then
