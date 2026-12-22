@@ -4,7 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
 
-export type RuleId = "boxer_ring_tempo" | "lookism_crew_tag_in" | "unordinary_ability_surge" | "solo_shadow_wave"
+export type RuleId =
+	"boxer_ring_tempo"
+	| "lookism_crew_tag_in"
+	| "unordinary_ability_surge"
+	| "eleceed_lightning_step"
+	| "solo_shadow_wave"
 
 local CampaignBattleRules = {}
 local BOXER_PRESSURE_DAMAGE_MULTIPLIER = 1.15
@@ -12,6 +17,7 @@ local BOXER_RECOVERY_DAMAGE_MULTIPLIER = 1.15
 local CREW_TAG_IN_DAMAGE_MULTIPLIER = 1.15
 local ABILITY_SURGE_HP_THRESHOLD = 0.75
 local ABILITY_SURGE_ENERGY = 25
+local LIGHTNING_STEP_SPEED = 20
 local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
@@ -19,6 +25,7 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 		ruleId ~= "boxer_ring_tempo"
 		and ruleId ~= "lookism_crew_tag_in"
 		and ruleId ~= "unordinary_ability_surge"
+		and ruleId ~= "eleceed_lightning_step"
 		and ruleId ~= "solo_shadow_wave"
 	then
 		return
@@ -27,6 +34,24 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 	-- Campaign enemy construction puts the act boss in slot one, including Acts 1–5.
 	local boss = battle.byUid.e1
 	if not boss or boss.side ~= "enemy" or not boss.isBoss then
+		return
+	end
+	if ruleId == "eleceed_lightning_step" then
+		if string.sub(boss.id, 1, 8) ~= "eleceed_" then
+			return
+		end
+		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
+		local modifyTurnSpeed = hooks.modifyTurnSpeed
+		hooks.modifyTurnSpeed = function(unit, speed)
+			if modifyTurnSpeed then
+				speed = modifyTurnSpeed(unit, speed)
+			end
+			if unit == boss and (battle.round == 1 or battle.round == 3) then
+				speed += LIGHTNING_STEP_SPEED
+			end
+			return speed
+		end
+		battle.hooks = hooks
 		return
 	end
 	if ruleId == "unordinary_ability_surge" then

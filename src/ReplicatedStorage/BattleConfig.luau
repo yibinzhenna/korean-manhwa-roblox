@@ -101,6 +101,7 @@ export type Action = {
 export type CombatHooks = {
 	canTarget: ((target: Unit) -> boolean)?,
 	shouldDodge: ((actor: Unit, target: Unit, random: () -> number) -> boolean)?,
+	modifyTurnSpeed: ((unit: Unit, speed: number) -> number)?,
 	modifyDef: ((actor: Unit, target: Unit, def: number) -> number)?,
 	bonusCritRate: ((actor: Unit) -> number)?,
 	bonusCritDamage: ((actor: Unit) -> number)?,
@@ -644,14 +645,21 @@ end
 
 function BattleConfig.turnOrder(battle: Battle): { Unit }
 	local order = {}
+	local modifyTurnSpeed = if battle.hooks then battle.hooks.modifyTurnSpeed else nil
+	local turnSpeeds: { [Unit]: number }? = if modifyTurnSpeed then {} else nil
 	for _, unit in battle.units do
 		if unit.hp > 0 then
 			table.insert(order, unit)
+			if turnSpeeds and modifyTurnSpeed then
+				turnSpeeds[unit] = modifyTurnSpeed(unit, unit.spd)
+			end
 		end
 	end
 	table.sort(order, function(a, b)
-		if a.spd ~= b.spd then
-			return a.spd > b.spd
+		local aSpeed = if turnSpeeds then turnSpeeds[a] else a.spd
+		local bSpeed = if turnSpeeds then turnSpeeds[b] else b.spd
+		if aSpeed ~= bSpeed then
+			return aSpeed > bSpeed
 		end
 		if a.side ~= b.side then
 			return a.side == "ally"
