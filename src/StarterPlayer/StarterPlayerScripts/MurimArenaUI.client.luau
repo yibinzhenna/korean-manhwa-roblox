@@ -299,13 +299,19 @@ end
 type FigureSpec = { faction: string, weapon: string, isBoss: boolean, role: string?, id: string?, name: string? }
 
 -- Uploaded pixel-art sprite standing on a soft ground shadow; nil when no sprite applies.
-local function buildSpriteFigure(parent: Instance, spec: FigureSpec, flip: boolean): CanvasGroup?
-	local sprite = HeroSpriteAssets.CreateHeroFigure(spec.id or spec.name, spec.faction, {
-		flipX = flip,
-		size = UDim2.fromOffset(FIG_H, FIG_H),
-		position = UDim2.new(0.5, 0, 1, -4),
-		zIndex = 3,
-	})
+local function buildSpriteFigure(
+	parent: Instance,
+	spec: FigureSpec,
+	flip: boolean,
+	retainedSprite: GuiObject?
+): CanvasGroup?
+	local sprite = retainedSprite
+		or HeroSpriteAssets.CreateHeroFigure(spec.id or spec.name, spec.faction, {
+			flipX = flip,
+			size = UDim2.fromOffset(FIG_H, FIG_H),
+			position = UDim2.new(0.5, 0, 1, -4),
+			zIndex = 3,
+		})
 	if not sprite then
 		return nil
 	end
@@ -326,8 +332,8 @@ local function buildSpriteFigure(parent: Instance, spec: FigureSpec, flip: boole
 	return figure
 end
 
-local function buildFigure(parent: Instance, spec: FigureSpec, flip: boolean): CanvasGroup
-	local spriteFigure = buildSpriteFigure(parent, spec, flip)
+local function buildFigure(parent: Instance, spec: FigureSpec, flip: boolean, retainedSprite: GuiObject?): CanvasGroup
+	local spriteFigure = buildSpriteFigure(parent, spec, flip, retainedSprite)
 	if spriteFigure then
 		return spriteFigure
 	end
@@ -490,12 +496,51 @@ local function stopEnergyTween(view: UnitView)
 	end
 end
 
-local function clearField()
+local function clearField(nextIdleAllies: { UnitSnapshot }?): { [string]: GuiObject }?
+	local retained: { [string]: GuiObject }? = if nextIdleAllies then {} else nil
+	if nextIdleAllies and retained then
+		for index = 1, math.min(#nextIdleAllies, #ALLY_SLOTS) do
+			local unit = nextIdleAllies[index]
+			local view = views[unit.uid]
+			local old = if view then view.snapshot else nil
+			if
+				view
+				and old
+				and unit.side == "ally"
+				and old.side == "ally"
+				and not unit.backupAlly
+				and not old.backupAlly
+				and not unit.isBoss
+				and not old.isBoss
+				and view.alive
+				and view.hp > 0
+				and unit.hp > 0
+				and old.slot == unit.slot
+				and old.name == unit.name
+				and old.faction == unit.faction
+				and old.weapon == unit.weapon
+				and view.container.Parent == field
+				and view.container.Visible
+				and view.figure.Parent == view.container
+				and view.figure.Visible
+				and view.figure.GroupTransparency == 0
+				and HeroSpriteAssets.GetArtKey(unit.name)
+			then
+				local art = view.figure:FindFirstChild("HeroSprite")
+				if art and art:IsA("GuiObject") and art.Visible then
+					-- Battle effects target the outer figure, which is destroyed with the old unit.
+					art.Parent = nil
+					retained[unit.uid] = art
+				end
+			end
+		end
+	end
 	for _, view in views do
 		stopEnergyTween(view)
 		view.container:Destroy()
 	end
 	table.clear(views)
+	return retained
 end
 
 -- Jade while it fills, gold when the technique is ready. `ratio` comes off the wire, so it is clamped.
@@ -536,7 +581,7 @@ local function setCharging(view: UnitView, turns: unknown)
 	end
 end
 
-local function spawnUnit(snapshot: UnitSnapshot)
+local function spawnUnit(snapshot: UnitSnapshot, retainedSprite: GuiObject?)
 	local spot = slotPosition(snapshot.side, snapshot.slot)
 	local home = UDim2.fromScale(spot.X, spot.Y)
 	local container = frame(field, UDim2.fromOffset(FIG_W, FIG_H + 26), home)
@@ -574,7 +619,7 @@ local function spawnUnit(snapshot: UnitSnapshot)
 			isBoss = snapshot.isBoss,
 			id = snapshot.name:lower(),
 			name = snapshot.name,
-		}, snapshot.side == "enemy")
+		}, snapshot.side == "enemy", retainedSprite)
 	end
 
 	local bar = frame(container, UDim2.fromOffset(66, 8), UDim2.new(0.5, -33, 0, 8), C.BarBack, 2)
@@ -1969,12 +2014,21 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		closeDialogue()
 	end
 	battleGeneration += 1
-	clearField()
+	local reuse = current
+		and current.id ~= payload.id
+		and current.mode == "idle"
+		and payload.mode == "idle"
+		and not payload.storyline
+	local retained = clearField(if reuse then payload.allies else nil)
 	CombatVFX.clear()
 	CombatFeelFX.clear()
 	local bossUid: string? = nil
 	for _, unit in payload.allies do
-		spawnUnit(unit)
+		local art = if retained then retained[unit.uid] else nil
+		if retained then
+			retained[unit.uid] = nil
+		end
+		spawnUnit(unit, art)
 	end
 	for _, unit in payload.enemies do
 		spawnUnit(unit)
