@@ -96,6 +96,8 @@ TowerCampaignConfig.WORLD_COUNT = 7
 TowerCampaignConfig.TOTAL_ACTS = 42
 TowerCampaignConfig.MAX_MATERIAL_COUNT = 1e6
 TowerCampaignConfig.QUICK_CLEAR_ROUNDS = 8
+-- Published by StorylineService from the contiguous Normal clears, independent of legacy Storyline.
+TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE = "ManhwaClearedThrough"
 
 TowerCampaignConfig.ReplayDifficultyNames = table.freeze({
 	hard = "Hard",
@@ -847,6 +849,15 @@ function TowerCampaignConfig.totalCleared(progress: Progress): number
 		end
 	end
 	return count
+end
+
+function TowerCampaignConfig.clearedThrough(progress: Progress): number
+	for index, stage in stageOrderList do
+		if progress.clearedStages[stage.id] ~= true then
+			return index - 1
+		end
+	end
+	return #stageOrderList
 end
 
 function TowerCampaignConfig.getRewardsForClear(stageId: string, firstClear: boolean): Rewards?

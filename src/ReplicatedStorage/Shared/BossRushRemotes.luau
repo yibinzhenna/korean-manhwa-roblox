@@ -25,7 +25,7 @@ export type Snapshot = {
 	dayId: number,
 	-- Rungs won today.
 	cleared: number,
-	-- The player's highest cleared story stage, as the server reads it; picks the bosses.
+	-- The server's Boss Rush rotation level. Manhwa-only unlocks use the legacy entry rotation.
 	highestStage: number,
 	-- Server clock (os.time) values; compare with Workspace:GetServerTimeNow().
 	cooldownEndsAt: number,
