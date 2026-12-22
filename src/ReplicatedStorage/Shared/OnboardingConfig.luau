@@ -58,9 +58,7 @@ OnboardingConfig.Actions = {
 OnboardingConfig.GUIDE = {
 	heroId = "char_0001",
 	title = "Arena Guide",
-	-- Set to an rbxassetid:// URI if a dedicated guide portrait is uploaded.
-	portraitAsset = nil,
-} :: { heroId: string, title: string, portraitAsset: string? }
+}
 
 OnboardingConfig.SERVER_KINDS = {
 	heroLevel = true,

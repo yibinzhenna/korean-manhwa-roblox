@@ -11,7 +11,7 @@ local RunService = game:GetService("RunService")
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local FocusHighlight = require(ReplicatedStorage.Shared.FocusHighlight)
-local HeroRoster = require(ReplicatedStorage.HeroRoster)
+local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
@@ -28,7 +28,7 @@ local Theme = UITheme.Webtoon
 local TextSize = Theme.TextSize
 local Faces = Theme.Faces
 local guide = OnboardingConfig.GUIDE
-local guideHero = assert(HeroRoster.getHero(guide.heroId), "The arena guide must be a roster hero")
+local guidePortrait = assert(RosterPortraits.resolve(guide.heroId), "The arena guide must be a roster hero")
 
 local PANEL_WIDTH = 640
 local FOLDED_WIDTH = 420
@@ -103,7 +103,7 @@ local portraitFrame = WebtoonPanel.frame(panel, {
 	active = false,
 	zIndex = 3,
 })
-local rosterFigure = HeroSpriteAssets.CreateHeroFigure(guideHero.id, nil, {
+local rosterFigure = HeroSpriteAssets.CreateHeroFigure(guide.heroId, nil, {
 	name = "GuideFigure",
 	exact = true,
 	size = UDim2.fromScale(0.92, 0.92),
@@ -113,12 +113,12 @@ local rosterFigure = HeroSpriteAssets.CreateHeroFigure(guideHero.id, nil, {
 if rosterFigure then
 	rosterFigure.Parent = portraitFrame
 end
-if guide.portraitAsset then
+if guidePortrait.image then
 	local portrait: ImageLabel = make("ImageLabel", {
 		Name = "GuidePortrait",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		Image = guide.portraitAsset,
+		Image = guidePortrait.image,
 		ScaleType = Enum.ScaleType.Crop,
 		ZIndex = 5,
 	}, portraitFrame)
@@ -144,7 +144,7 @@ local speaker: TextLabel = make("TextLabel", {
 	Size = UDim2.fromOffset(SPEAKER_WIDTH, HEADER_HEIGHT),
 	FontFace = Faces.Caption,
 	TextSize = TextSize.Caption,
-	Text = `{guideHero.name} · {guide.title}`,
+	Text = `{guidePortrait.name} · {guide.title}`,
 	TextColor3 = UITheme.webtoonTextOn("caption"),
 	ZIndex = 3,
 }, content)
