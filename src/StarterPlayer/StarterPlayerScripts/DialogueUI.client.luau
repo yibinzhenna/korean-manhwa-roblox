@@ -56,6 +56,7 @@ local skipRequested = false
 local isTyping = false
 local typingToken = 0
 local latestPrologueCompleted = false
+local tutorialRequestIssued = false
 local currentSpeakerId: string? = nil
 local advanceSignal = Instance.new("BindableEvent")
 local onSkipHeld: () -> ()
@@ -414,7 +415,6 @@ local function runPrologue(ui: Refs)
 end
 
 local function runPostSummon(ui: Refs)
-	phase = "postSummon"
 	ui.actionButton.Visible = false
 	showScene(ui)
 	showDialogue(ui)
@@ -461,6 +461,7 @@ local function onTutorialSummonClicked()
 		finishTyping(ui)
 	end
 	phase = "awaitingSummon"
+	tutorialRequestIssued = true
 	setActionButtonEnabled(ui, false)
 	if not latestPrologueCompleted then
 		RemotesModule.GetRemote(RemotesModule.CompletePrologue):FireServer()
@@ -477,9 +478,16 @@ end
 
 local function onSummonResult(result: Summons.SummonResult)
 	local ui = refs
-	if not ui or not result.isTutorial or phase ~= "awaitingSummon" then
+	-- The timeout only re-enables the button. The server may still complete that request.
+	if
+		not ui
+		or result.isTutorial ~= true
+		or not tutorialRequestIssued
+		or (phase ~= "awaitingSummon" and phase ~= "tutorial")
+	then
 		return
 	end
+	tutorialRequestIssued = false
 	phase = "revealing"
 	-- The recruitment overlay covers this screen. Hide synchronously so a quick Continue
 	-- cannot reopen the dialogue before a deferred hide finishes.
@@ -513,6 +521,7 @@ local function onSummonAnimationClosed(isTutorial: boolean)
 	if not ui or not isTutorial or phase ~= "revealing" then
 		return
 	end
+	phase = "postSummon"
 	task.spawn(function()
 		local ok, message = xpcall(function()
 			runPostSummon(ui)
