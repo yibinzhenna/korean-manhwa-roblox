@@ -372,7 +372,7 @@ local function render()
 	if boss then
 		local template = boss.templates[1]
 		accent = CombatVFXConfig.resolveStyle(template.faction, template.id, template.name).arc
-		bossStage.Text = `Story stage {boss.stage}`
+		bossStage.Text = `Murim Chronicles Stage {boss.stage}`
 	end
 	bossStage.TextColor3 = accent
 	bossBorder.Color = accent
@@ -386,7 +386,7 @@ local function render()
 	elseif not boss then
 		bossName.Text = "Locked"
 		bossName.TextColor3 = DIM
-		bossDetail.Text = `Clear Murim Chronicles Stage {RaidConfig.UNLOCK_STAGE} to unlock raids.`
+		bossDetail.Text = RaidConfig.UNLOCK_HINT
 		bossReward.Text = ""
 		damageValue.Text = "0"
 		bestValue.Text = "0"

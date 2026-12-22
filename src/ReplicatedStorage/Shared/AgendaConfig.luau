@@ -332,7 +332,8 @@ local function raid(state: State): Item
 		return entry
 	end
 	if not RaidConfig.isUnlocked(snapshot.highestStage) then
-		lock(entry, RaidConfig.UNLOCK_STAGE)
+		entry.locked = true
+		entry.text = RaidConfig.UNLOCK_HINT
 		return entry
 	end
 	entry.count = math.max(RaidConfig.ATTEMPTS_PER_DAY - whole(snapshot.used), 0)

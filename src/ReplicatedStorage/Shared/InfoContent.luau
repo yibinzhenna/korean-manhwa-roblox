@@ -685,12 +685,12 @@ end
 define("Raid", function(): Entry
 	return {
 		title = "Demon Raid",
-		what = "Deal as much damage as you can to a fresh boss in each attempt.",
+		what = `Deal as much damage as you can. The boss starts each attempt with {num(RaidConfig.HP_SCALE)} times its usual life and no Defense.`,
 		how = {
-			`Clear Murim Chronicles Stage {num(RaidConfig.UNLOCK_STAGE)} to unlock Raid from Today or Tower. The boss is the last story boss you beat, with {num(
-				RaidConfig.HP_SCALE
-			)} times its life and no Defense.`,
-			`You have {num(RaidConfig.ATTEMPTS_PER_DAY)} raids a day. Every raid pays, whatever the damage.`,
+			`{RaidConfig.UNLOCK_HINT}. Open Raid from Today or Tower.`,
+			`The boss follows Murim Chronicles clears from Stage {num(RaidConfig.UNLOCK_STAGE)}. All {num(
+				RaidConfig.ATTEMPTS_PER_DAY
+			)} daily attempts pay.`,
 			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
 			`Community rewards count completed raids across all players ({raidWorldGoals()} a week). Each reached goal pays Gems to players who raided that week.`,
 		},

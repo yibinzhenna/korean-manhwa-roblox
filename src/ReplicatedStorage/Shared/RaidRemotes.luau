@@ -29,7 +29,7 @@ export type Snapshot = {
 	best: number,
 	-- Fights used today.
 	used: number,
-	-- The player's highest cleared story stage, as the server reads it; picks the boss.
+	-- The server's raid rotation stage. Manhwa-only unlocks use the legacy Stage 20 encounter.
 	highestStage: number,
 	-- Server clock (os.time) values; compare with Workspace:GetServerTimeNow().
 	cooldownEndsAt: number,
