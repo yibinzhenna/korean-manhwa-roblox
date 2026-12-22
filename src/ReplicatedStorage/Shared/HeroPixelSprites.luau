@@ -34,7 +34,7 @@ export type RenderOptions = {
 HeroPixelSprites.WIDTH = 40
 HeroPixelSprites.HEIGHT = 48
 
-HeroPixelSprites.Sprites = {
+local sprites = {
 	-- Mei Lan 梅蘭: jade guard coat over white, blade at the hip, jade petals off the open palm.
 	mei_lan = {
 		aura = Color3.fromRGB(150, 214, 176),
@@ -433,12 +433,12 @@ local function crossoverSprite(hero: HeroRoster.Hero): Sprite
 	return { rows = rows, palette = palette, aura = visual.aura }
 end
 
+local pendingSprites: { [string]: HeroRoster.Hero } = {}
 for _, hero in HeroRoster.LaunchHeroes do
-	HeroPixelSprites.Sprites[hero.id] = crossoverSprite(hero)
+	pendingSprites[hero.id] = hero
 end
 for _, path in HeroRoster.Awakenings do
-	local hero = path.evolved
-	HeroPixelSprites.Sprites[hero.id] = crossoverSprite(hero)
+	pendingSprites[path.evolved.id] = path.evolved
 end
 
 type Run = { x: number, y: number, w: number, h: number, color: Color3 }
@@ -482,12 +482,18 @@ end
 
 -- Lookups take a hero id only ("mei_lan"), never a display name, so story dialogue portraits are untouched.
 function HeroPixelSprites.has(key: string?): boolean
-	return key ~= nil and HeroPixelSprites.Sprites[key] ~= nil
+	return key ~= nil and (sprites[key] ~= nil or pendingSprites[key] ~= nil)
 end
 
 -- Draws the sprite standing on the bottom edge of `parent`, as large as fits. Returns nil for unknown keys.
 function HeroPixelSprites.render(key: string, parent: Instance?, options: RenderOptions?): Frame?
-	local sprite = HeroPixelSprites.Sprites[key]
+	local sprite = sprites[key]
+	local hero = pendingSprites[key]
+	if hero then
+		sprite = crossoverSprite(hero)
+		sprites[key] = sprite
+		pendingSprites[key] = nil
+	end
 	if not sprite then
 		return nil
 	end
@@ -545,4 +551,23 @@ function HeroPixelSprites.render(key: string, parent: Instance?, options: Render
 	return figure
 end
 
-return HeroPixelSprites
+type Catalog = { [string]: Sprite }
+type Public = typeof(HeroPixelSprites) & { Sprites: Catalog }
+
+local spriteModule = setmetatable(HeroPixelSprites, {
+	__index = function(self: { Sprites: Catalog? }, key: string): Catalog?
+		if key ~= "Sprites" then
+			return nil
+		end
+		-- Explicit catalog readers still get the complete ordinary table.
+		for id, hero in pendingSprites do
+			sprites[id] = crossoverSprite(hero)
+		end
+		table.clear(pendingSprites)
+		self.Sprites = sprites
+		return sprites
+	end,
+})
+
+-- The metatable guarantees a complete catalog whenever the public field is read.
+return (spriteModule :: any) :: Public
