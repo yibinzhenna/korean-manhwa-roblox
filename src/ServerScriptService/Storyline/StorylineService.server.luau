@@ -456,15 +456,7 @@ local function runTowerChallenge(
 	if difficulty then
 		stageName ..= ` · {TowerCampaignConfig.ReplayDifficultyNames[difficulty]}`
 	end
-	local ruleId: CampaignBattleRules.RuleId? = if stage.worldId == "world_boxer"
-		then "boxer_ring_tempo"
-		elseif stage.worldId == "world_lookism" then "lookism_crew_tag_in"
-		elseif stage.worldId == "world_unordinary" then "unordinary_ability_surge"
-		elseif stage.worldId == "world_eleceed" then "eleceed_lightning_step"
-		elseif stage.worldId == "world_tbate" then "tbate_aether_lattice"
-		elseif stage.worldId == "world_orv" then "orv_scenario_directive"
-		elseif stage.id == "world_sololeveling_6" then "solo_shadow_wave"
-		else nil
+	local ruleId: CampaignBattleRules.RuleId? = TowerCampaignConfig.ruleForStage(stage)
 	local outcome, rounds, allAlliesAlive =
 		fightSquad(player, stage.globalOrder, stageName, buildTowerEnemies(stage.id, difficulty), nil, ruleId, stage.id)
 	if not outcome or player.Parent ~= Players or towerStates[player] ~= towerState then
