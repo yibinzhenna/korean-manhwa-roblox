@@ -483,7 +483,12 @@ local function onSummonResult(result: Summons.SummonResult)
 		return
 	end
 	phase = "revealing"
-	task.spawn(hideAll, ui)
+	-- The recruitment overlay covers this screen. Hide synchronously so a quick Continue
+	-- cannot reopen the dialogue before a deferred hide finishes.
+	ui.skip.setVisible(false)
+	ui.dialogue.GroupTransparency = 1
+	ui.scene.GroupTransparency = 1
+	ui.screenGui.Enabled = false
 end
 
 -- The opening scene covers the whole screen, so a fault in it must not strand the player behind it: the
