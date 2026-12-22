@@ -9,6 +9,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -353,6 +354,153 @@ local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/IdleSpoilsUI.c
 check(has(panel, "actionRemote:FireServer(StageRemotes.Actions.Swift)"), "panel: no Swift Hunt button")
 check(not has(panel, "Actions.Swift,"), "panel: sends arguments with the hunt")
 check(has(panel, "s.swiftReady"), "panel: does not read swiftReady")
+check(has(panel, "measure = measurePanel"), "Idle Spoils fits through the actual phone sheet")
+
+do
+	local fixture = {
+		stage = 8,
+		pot = { seconds = 0, coins = 43, xp = 20, ironCaches = 2 },
+		minCollectSeconds = Config.MIN_COLLECT_SECONDS,
+		capSeconds = Config.IDLE_CAP_SECONDS,
+		swiftReady = false,
+		multiplier = 1,
+	}
+	local function row()
+		return { frame = {}, title = {}, amount = {}, rate = {} }
+	end
+	local function button(): any
+		local instance: any = {}
+		instance.Activated = {
+			Connect = function(_, listener)
+				instance.activate = listener
+			end,
+		}
+		return instance
+	end
+	local phone, elapsed = true, 0
+	local spoilsPanel: any = {}
+	local collect, swift = button(), button()
+	local rewardRows = { row(), row(), row() }
+	local emitted: { { any } } = {}
+	local env = {
+		UDim2 = roblox.UDim2,
+		Vector2 = roblox.Vector2,
+		PANEL_SIZE = roblox.Vector2.new(440, 360),
+		Viewport = {
+			isPhone = function()
+				return phone
+			end,
+			TOUCH_MIN = 44,
+		},
+		StageConfig = Config,
+		StageRemotes = Remotes,
+		SWIFT_HOURS = Config.SWIFT_SECONDS / 3600,
+		actionRemote = {
+			FireServer = function(_, ...)
+				table.insert(emitted, { ... })
+			end,
+		},
+		os = {
+			clock = function()
+				return elapsed
+			end,
+		},
+		receivedAt = 0,
+		snapshot = fixture,
+		isOpen = true,
+		panel = spoilsPanel,
+		titlePlate = {},
+		stageLine = {},
+		barBack = { Size = roblox.UDim2.new(1, -40, 0, 20) },
+		barFill = {},
+		barText = {},
+		chestTimer = {},
+		readyDot = {},
+		noticeText = {},
+		collectButton = collect,
+		swiftButton = swift,
+		rewardRows = rewardRows,
+		coinRow = rewardRows[1],
+		ironRow = rewardRows[2],
+		xpRow = rewardRows[3],
+		formatNumber = tostring,
+		OfflineGainsConfig = { formatDuration = tostring },
+		C = { Collect = "collect", Swift = "swift", LightText = "light", Disabled = "disabled", MutedText = "muted" },
+	}
+	local measureSource = assert(panel:match("(local function measurePanel%b().-)-- State & rendering"))
+	local renderSource = assert(panel:match("(local function currentPot%b().-)local function showSummary"))
+	local actions = assert(panel:match("(collectButton.Activated:Connect%b().-)local elapsed = 0"))
+	local measure, render = luau.load(
+		measureSource .. renderSource .. actions .. "\nreturn measurePanel, render",
+		{ environment = env, debugName = "Idle Spoils view" }
+	)()
+	local function bounds(widget: any, room: any): (number, number, number, number)
+		local x = widget.Position.X.Scale * room.X + widget.Position.X.Offset
+		local y = widget.Position.Y.Scale * room.Y + widget.Position.Y.Offset
+		local w = widget.Size.X.Scale * room.X + widget.Size.X.Offset
+		local h = widget.Size.Y.Scale * room.Y + widget.Size.Y.Offset
+		check(x >= 0 and y >= 0 and x + w <= room.X and y + h <= room.Y, "Idle Spoils control exceeds its container")
+		return x, y, w, h
+	end
+	local left = (320 - 440) / 2 + 6 + (440 - 12) / 2 - 200
+	check(left == -40 and left + 210 + 190 == 360, "old phone layout clips both actions by 40px")
+	for _, width in { 320, 366, 390, 844, 1024 } do
+		phone = width < 1024
+		local size = measure(roblox.Vector2.new(width - 16, 480))
+		equal(size.X, if phone then math.min(width - 16, 440) else 440, "panel fits safe width")
+		equal(
+			spoilsPanel.Size,
+			roblox.UDim2.fromOffset(size.X, size.Y),
+			"the measured phone sheet hosts the full panel"
+		)
+		local body = size - roblox.Vector2.new(12, 12)
+		local _, _, _, stageHeight = bounds(env.stageLine, body)
+		check(stageHeight >= if width < 440 then 32 else 20, "stage text needs space")
+		bounds(env.barBack, body)
+		local _, noticeY, _, noticeHeight = bounds(env.noticeText, body)
+		local collectX, collectY, collectW, collectH = bounds(collect, body)
+		local swiftX, swiftY, swiftW, swiftH = bounds(swift, body)
+		check(
+			not phone or (collectW >= 44 and swiftW >= 44 and collectH >= 44 and swiftH >= 44),
+			"phone actions are touch sized"
+		)
+		check(noticeY + noticeHeight < collectY, "collection notice overlaps Collect")
+		check(collectX + collectW < swiftX or collectY + collectH < swiftY, "Collect overlaps Swift Hunt")
+		for _, reward in rewardRows do
+			local _, y, w, h = bounds(reward.frame, body)
+			local room = roblox.Vector2.new(w, h)
+			local titleX, _, titleWidth = bounds(reward.title, room)
+			local amountX, amountY, _, amountHeight = bounds(reward.amount, room)
+			local rateX, rateY, rateWidth = bounds(reward.rate, room)
+			check(y + h <= noticeY, "rewards overlap the collection notice")
+			check(titleX + titleWidth <= math.min(amountX, rateX), "reward title overlaps its numbers")
+			check(rateX + rateWidth <= amountX or amountY + amountHeight <= rateY, "reward rate and amount overlap")
+		end
+	end
+
+	render()
+	check(not collect.Active and not swift.Active, "an empty pot and unavailable hunt show disabled actions")
+	collect.activate()
+	swift.activate()
+	equal(#emitted, 0, "disabled actions do not send")
+	elapsed = fixture.minCollectSeconds
+	fixture.swiftReady = true
+	render()
+	local pot = Config.extendPot(fixture.pot, fixture.stage, elapsed, fixture.multiplier)
+	local rewards = Config.toRewards(pot, fixture.stage)
+	check(collect.Active and swift.Active, "the timer and sync make the actions ready")
+	equal(env.coinRow.amount.Text, `+{rewards.coins}`, "Coins preserve the original preview")
+	equal(env.ironRow.amount.Text, `+{rewards.spiritIron}`, "Spirit Iron preserves the original preview")
+	equal(env.xpRow.amount.Text, `+{rewards.xp}`, "Hero XP preserves the original preview")
+	collect.activate()
+	swift.activate()
+	equal(#emitted, 2, "ready actions each send once")
+	equal(#emitted[1], 1, "Collect sends only the action")
+	equal(emitted[1][1], Remotes.Actions.Collect, "Collect keeps its action")
+	equal(#emitted[2], 1, "Swift Hunt sends only the action")
+	equal(emitted[2][1], Remotes.Actions.Swift, "Swift Hunt keeps its action")
+end
+
 local funnel = fs.readFile("src/ReplicatedStorage/Shared/AnalyticsFunnel.luau")
 check(has(funnel, 'SwiftHunt = "SwiftHunt"'), "SwiftHunt is not an analytics event")
 local info = fs.readFile("src/ReplicatedStorage/Shared/InfoContent.luau")

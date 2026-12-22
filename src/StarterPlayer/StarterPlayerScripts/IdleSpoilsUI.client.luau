@@ -15,6 +15,7 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
@@ -27,6 +28,7 @@ type Snapshot = StageRemotes.Snapshot
 local PANEL_NAME = "IdleSpoils"
 local REF_HEIGHT = 720
 local MIN_WIDTH = 1280
+local PANEL_SIZE = Vector2.new(440, 360)
 local REFRESH_SECONDS = 0.5
 local RESYNC_SECONDS = 30
 
@@ -35,28 +37,24 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local actionRemote = StageRemotes.getRemote(StageRemotes.ACTION)
 local syncRemote = StageRemotes.getRemote(StageRemotes.SYNC)
 
-local function hex(value: string): Color3
-	return Color3.fromHex(value)
-end
-
+local Colors = UITheme.Webtoon.Colors
 local C = {
-	Parchment = UITheme.Colors.Parchment,
-	ParchmentDeep = UITheme.Colors.ParchmentDeep,
-	Lacquer = UITheme.Colors.LacquerLight,
-	LacquerDeep = UITheme.Colors.Lacquer,
-	Gold = UITheme.Colors.Gold,
-	GoldPale = UITheme.Colors.GoldPale,
-	Ink = UITheme.Colors.Ink,
-	InkSoft = UITheme.Colors.InkSoft,
-	Cream = UITheme.Colors.Text,
-	Coin = hex("#E0B04A"),
-	Iron = hex("#8C96A0"),
-	Jade = UITheme.Colors.Jade,
-	Muted = UITheme.Colors.ParchmentDim,
+	Paper = Color3.fromRGB(228, 243, 255),
+	Card = Color3.fromRGB(210, 231, 249),
+	Border = Color3.fromRGB(79, 133, 180),
+	Navy = Color3.fromRGB(21, 47, 76),
+	Ink = Colors.Ink,
+	MutedInk = Colors.InkMuted,
+	LightText = Colors.TextLight,
+	MutedText = Colors.TextLightMuted,
+	Collect = Colors.SystemCyanDeep,
+	Swift = Color3.fromRGB(35, 71, 114),
+	Disabled = Color3.fromRGB(60, 76, 98),
+	Chest = Color3.fromHex("#D5EAF9"),
 }
 
-local TITLE_FONT = UITheme.Faces.Title
-local BOLD_FONT = UITheme.Faces.Button
+local TITLE_FONT = UITheme.Webtoon.Faces.Heading
+local BOLD_FONT = UITheme.Webtoon.Faces.Action
 local BODY_FONT = UITheme.Faces.Body
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
@@ -74,7 +72,7 @@ local function frame(parent: Instance, size: UDim2, position: UDim2, color: Colo
 	return make("Frame", {
 		Size = size,
 		Position = position,
-		BackgroundColor3 = color or C.Parchment,
+		BackgroundColor3 = color or C.Paper,
 		BackgroundTransparency = if color then 0 else 1,
 		BorderSizePixel = 0,
 		ZIndex = z or 1,
@@ -111,27 +109,19 @@ local function label(
 	}, parent)
 end
 
-local function outline(textLabel: TextLabel, color: Color3?)
-	textLabel.TextStrokeColor3 = color or C.LacquerDeep
-	textLabel.TextStrokeTransparency = 0.1
-end
-
-local function lacquerButton(parent: Instance, text: string, size: UDim2, position: UDim2, z: number): TextButton
+local function actionButton(name: string, parent: Instance, text: string, position: UDim2): TextButton
 	local button: TextButton = make("TextButton", {
-		Size = size,
+		Name = name,
+		Size = UDim2.fromOffset(190, 40),
 		Position = position,
-		BackgroundColor3 = C.Lacquer,
 		Text = text,
-		TextColor3 = C.GoldPale,
-		TextSize = 17,
-		FontFace = TITLE_FONT,
-		AutoButtonColor = true,
-		ZIndex = z,
+		ZIndex = 24,
 	}, parent)
-	round(button, 6)
-	stroke(button, C.Gold, 2)
-	button.TextStrokeColor3 = C.LacquerDeep
-	button.TextStrokeTransparency = 0.1
+	WebtoonPanel.button(button, { surface = "system", minTouch = false })
+	button.Active = false
+	button.AutoButtonColor = false
+	button.BackgroundColor3 = C.Disabled
+	button.TextColor3 = C.MutedText
 	return button
 end
 
@@ -189,7 +179,7 @@ function placeChest(scale: number)
 		chestButton.Position = UDim2.new(1, -18, 0, 62)
 	end
 end
-local chestFrame = frame(chestButton, UDim2.fromOffset(68, 68), UDim2.fromOffset(8, 0), Color3.fromHex("#D5EAF9"), 11)
+local chestFrame = frame(chestButton, UDim2.fromOffset(68, 68), UDim2.fromOffset(8, 0), C.Chest, 11)
 round(chestFrame, 6)
 stroke(chestFrame, Color3.fromHex("#5689B5"), 2)
 local chestInner = frame(chestFrame, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), Color3.fromHex("#185984"), 12)
@@ -220,7 +210,7 @@ local isOpen = false
 
 local shade: TextButton = make("TextButton", {
 	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = C.LacquerDeep,
+	BackgroundColor3 = C.Navy,
 	BackgroundTransparency = 0.5,
 	AutoButtonColor = false,
 	Text = "",
@@ -228,90 +218,97 @@ local shade: TextButton = make("TextButton", {
 	ZIndex = 20,
 }, root)
 
-local panel = frame(shade, UDim2.fromOffset(440, 360), UDim2.new(0.5, -220, 0.5, -180), C.Lacquer, 21)
+local panel = frame(shade, UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y), UDim2.new(0.5, -220, 0.5, -180), C.Paper, 21)
 panel.Active = true
-round(panel, 6)
-stroke(panel, C.Gold, 2)
-local body = frame(panel, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), C.Parchment, 22)
-round(body, 6)
-stroke(body, C.Gold, 1)
+WebtoonPanel.dress(panel, { surface = "paper", borderColor = C.Border })
+panel.BackgroundColor3 = C.Paper
+local body = frame(panel, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), nil, 22)
 
-local titlePlate = frame(panel, UDim2.fromOffset(220, 36), UDim2.new(0.5, -110, 0, -16), C.Lacquer, 26)
-round(titlePlate)
-stroke(titlePlate, C.Gold, 2)
-local titleText = label(titlePlate, "Idle Spoils", UDim2.fromScale(1, 1), UDim2.new(), 19, C.GoldPale, TITLE_FONT, 27)
-outline(titleText)
-
+local titlePlate = frame(panel, UDim2.fromOffset(220, 36), UDim2.new(0.5, -110, 0, -16), C.Navy, 26)
+WebtoonPanel.dress(titlePlate, { surface = "dark", borderColor = C.Border })
+titlePlate.BackgroundColor3 = C.Navy
+label(titlePlate, "Idle Spoils", UDim2.fromScale(1, 1), UDim2.new(), 20, C.LightText, TITLE_FONT, 27)
 local closeButton: TextButton = make("TextButton", {
 	Size = UDim2.fromOffset(32, 32),
-	Position = UDim2.new(1, -22, 0, -10),
-	BackgroundColor3 = C.LacquerDeep,
+	Position = UDim2.new(1, -40, 0, 8),
+	BackgroundColor3 = C.Navy,
 	Text = UITheme.Glyphs.Close,
-	TextColor3 = C.Cream,
+	TextColor3 = C.LightText,
 	TextSize = 16,
 	FontFace = BOLD_FONT,
 	ZIndex = 27,
 }, panel)
-round(closeButton)
-stroke(closeButton, C.Gold, 1.5)
+WebtoonPanel.button(closeButton, { surface = "dark", minTouch = false })
 InfoTip.attachBeside(closeButton, "IdleSpoils")
 
-local stageLine = label(body, "", UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 30), 15, C.Lacquer, TITLE_FONT, 23)
+local stageLine = label(body, "", UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 30), 16, C.Navy, TITLE_FONT, 23)
+stageLine.TextWrapped = true
 
-local barBack = frame(body, UDim2.new(1, -40, 0, 18), UDim2.fromOffset(20, 58), C.LacquerDeep, 23)
-round(barBack, 6)
-stroke(barBack, C.Gold, 1)
-local barFill = frame(barBack, UDim2.fromScale(0, 1), UDim2.new(), C.Gold, 24)
-round(barFill, 6)
-local barText = label(barBack, "", UDim2.fromScale(1, 1), UDim2.new(), 15, C.Cream, BOLD_FONT, 25)
-outline(barText)
+local barBack = frame(body, UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 58), C.Navy, 23)
+round(barBack, 3)
+local barFill = frame(barBack, UDim2.fromScale(0, 1), UDim2.new(), C.Collect, 24)
+round(barFill, 3)
+local barText = label(barBack, "", UDim2.fromScale(1, 1), UDim2.new(), 15, C.LightText, BOLD_FONT, 25)
 
-type RewardRow = { amount: TextLabel, rate: TextLabel }
+type RewardRow = { frame: Frame, title: TextLabel, amount: TextLabel, rate: TextLabel }
 
-local function rewardRow(order: number, name: string, color: Color3): RewardRow
-	local row = frame(body, UDim2.new(1, -40, 0, 40), UDim2.fromOffset(20, 88 + (order - 1) * 46), C.ParchmentDeep, 23)
-	round(row, 6)
-	stroke(row, C.Gold, 1)
-	local gem = frame(row, UDim2.fromOffset(18, 18), UDim2.fromOffset(12, 11), color, 24)
-	round(gem, 4)
-	stroke(gem, C.LacquerDeep, 1.5)
-	local title = label(row, name, UDim2.fromOffset(150, 40), UDim2.fromOffset(40, 0), 15, C.Ink, BOLD_FONT, 24)
+local function rewardRow(order: number, name: string): RewardRow
+	local row = frame(body, UDim2.new(1, -40, 0, 40), UDim2.fromOffset(20, 88 + (order - 1) * 46), C.Card, 23)
+	round(row, 3)
+	stroke(row, C.Border, 1)
+	frame(row, UDim2.fromOffset(4, 18), UDim2.fromOffset(12, 11), C.Collect, 24)
+	local title = label(row, name, UDim2.fromOffset(112, 40), UDim2.fromOffset(40, 0), 15, C.Ink, BOLD_FONT, 24)
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	local rate = label(row, "", UDim2.fromOffset(110, 40), UDim2.new(1, -230, 0, 0), 15, C.InkSoft, BODY_FONT, 24)
+	local rate = label(row, "", UDim2.fromOffset(110, 40), UDim2.new(1, -230, 0, 0), 15, C.MutedInk, BODY_FONT, 24)
 	rate.TextXAlignment = Enum.TextXAlignment.Right
-	local amount = label(row, "0", UDim2.fromOffset(100, 40), UDim2.new(1, -112, 0, 0), 18, C.Lacquer, BOLD_FONT, 24)
+	local amount = label(row, "0", UDim2.fromOffset(100, 40), UDim2.new(1, -112, 0, 0), 18, C.Navy, BOLD_FONT, 24)
 	amount.TextXAlignment = Enum.TextXAlignment.Right
-	return { amount = amount, rate = rate }
+	return { frame = row, title = title, amount = amount, rate = rate }
 end
 
-local coinRow = rewardRow(1, "Coins", C.Coin)
-local ironRow = rewardRow(2, EconomyConfig.CURRENCY_NAME, C.Iron)
-local xpRow = rewardRow(3, "Hero XP", C.Jade)
+local coinRow = rewardRow(1, "Coins")
+local ironRow = rewardRow(2, EconomyConfig.CURRENCY_NAME)
+local xpRow = rewardRow(3, "Hero XP")
+local rewardRows = { coinRow, ironRow, xpRow }
 
-local noticeText = label(body, "", UDim2.new(1, -40, 0, 34), UDim2.fromOffset(20, 228), 15, C.InkSoft, BODY_FONT, 23)
+local noticeText = label(body, "", UDim2.new(1, -40, 0, 54), UDim2.fromOffset(20, 228), 15, C.MutedInk, BODY_FONT, 23)
 noticeText.TextWrapped = true
 
-local collectButton =
-	lacquerButton(body, "Collect", UDim2.fromOffset(190, 40), UDim2.new(0.5, -200, 1, -58), 24) :: TextButton
-Viewport.adapt(
-	collectButton,
-	{ Size = UDim2.fromOffset(190, 40), Position = UDim2.new(0.5, -200, 1, -58) },
-	{ Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN), Position = UDim2.new(0.5, -200, 1, -60) }
-)
--- 速戰 Swift Hunt: once a day, hours of spoils into the chest at once.
 local SWIFT_HOURS = StageConfig.SWIFT_SECONDS / 3600
-local swiftButton = lacquerButton(
-	body,
-	`Swift Hunt +{SWIFT_HOURS}h`,
-	UDim2.fromOffset(190, 40),
-	UDim2.new(0.5, 10, 1, -58),
-	24
-) :: TextButton
-Viewport.adapt(
-	swiftButton,
-	{ Size = UDim2.fromOffset(190, 40), Position = UDim2.new(0.5, 10, 1, -58) },
-	{ Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN), Position = UDim2.new(0.5, 10, 1, -60) }
-)
+local collectButton = actionButton("Collect", body, "Collect", UDim2.new(0.5, -200, 1, -58))
+local swiftButton = actionButton("SwiftHunt", body, `Swift Hunt +{SWIFT_HOURS}h`, UDim2.new(0.5, 10, 1, -58))
+
+local function measurePanel(room: Vector2): Vector2
+	local phone = Viewport.isPhone()
+	local width = if phone then math.min(PANEL_SIZE.X, math.floor(room.X)) else PANEL_SIZE.X
+	local compact = width < PANEL_SIZE.X
+	local height = if compact then 466 else PANEL_SIZE.Y
+	panel.Size = UDim2.fromOffset(width, height)
+	titlePlate.Visible = not phone
+	stageLine.Position = UDim2.fromOffset(20, if compact then 14 else 30)
+	-- Keep the stage text clear of the info seal when the phone sheet supplies the close button.
+	stageLine.Size = UDim2.new(1, if phone then -108 else -40, 0, if compact then 36 else 20)
+	barBack.Position = UDim2.fromOffset(20, if compact then 54 else 58)
+	for order, row in rewardRows do
+		row.frame.Position = UDim2.fromOffset(20, if compact then 88 + (order - 1) * 58 else 88 + (order - 1) * 46)
+		row.frame.Size = UDim2.new(1, -40, 0, if compact then 50 else 40)
+		row.title.Position = UDim2.fromOffset(if compact then 26 else 40, 0)
+		row.title.Size = if compact then UDim2.new(0.5, -30, 1, 0) else UDim2.fromOffset(112, 40)
+		row.amount.Position = if compact then UDim2.new(0.5, 0, 0, 3) else UDim2.new(1, -112, 0, 0)
+		row.amount.Size = if compact then UDim2.new(0.5, -12, 0, 24) else UDim2.fromOffset(100, 40)
+		row.rate.Position = if compact then UDim2.new(0.5, 0, 0, 27) else UDim2.new(1, -230, 0, 0)
+		row.rate.Size = if compact then UDim2.new(0.5, -12, 0, 20) else UDim2.fromOffset(110, 40)
+	end
+	noticeText.Position = UDim2.fromOffset(20, if compact then 262 else 228)
+	noticeText.Size = UDim2.new(1, -40, 0, if compact then 72 else 54)
+	local actionHeight = if phone then Viewport.TOUCH_MIN else 40
+	local actionSize = if compact then UDim2.new(1, -40, 0, actionHeight) else UDim2.fromOffset(190, actionHeight)
+	collectButton.Size = actionSize
+	swiftButton.Size = actionSize
+	collectButton.Position = if compact then UDim2.fromOffset(20, 346) else UDim2.new(0.5, -200, 1, -actionHeight - 18)
+	swiftButton.Position = if compact then UDim2.fromOffset(20, 398) else UDim2.new(0.5, 10, 1, -actionHeight - 18)
+	return Vector2.new(width, height)
+end
 
 -- State & rendering --------------------------------------------------------------------------------------
 
@@ -357,11 +354,13 @@ local function render()
 	xpRow.rate.Text = perHour(StageConfig.xpPerCycle(s.stage))
 	collectButton.Active = ready
 	collectButton.AutoButtonColor = ready
-	collectButton.BackgroundColor3 = if ready then C.Lacquer else C.Muted
+	collectButton.BackgroundColor3 = if ready then C.Collect else C.Disabled
+	collectButton.TextColor3 = if ready then C.LightText else C.MutedText
 	swiftButton.Text = if s.swiftReady then `Swift Hunt +{SWIFT_HOURS}h` else "Swift Hunt: tomorrow"
 	swiftButton.Active = s.swiftReady
 	swiftButton.AutoButtonColor = s.swiftReady
-	swiftButton.BackgroundColor3 = if s.swiftReady then C.Lacquer else C.Muted
+	swiftButton.BackgroundColor3 = if s.swiftReady then C.Swift else C.Disabled
+	swiftButton.TextColor3 = if s.swiftReady then C.LightText else C.MutedText
 end
 
 local function showSummary(summary: StageRemotes.Summary)
@@ -387,7 +386,7 @@ local function showSummary(summary: StageRemotes.Summary)
 		text ..= `. Squad reached Lv {summary.levelUp}!`
 	end
 	noticeText.Text = text
-	noticeText.TextColor3 = C.Lacquer
+	noticeText.TextColor3 = C.Navy
 end
 
 local function setOpen(open: boolean)
@@ -407,14 +406,14 @@ syncRemote.OnClientEvent:Connect(
 		if summary then
 			showSummary(summary)
 			AudioConfig.cue("loot_collect")
-			local pop = TweenService:Create(chestFrame, TweenInfo.new(0.25), { BackgroundColor3 = C.Gold })
+			local pop = TweenService:Create(chestFrame, TweenInfo.new(0.25), { BackgroundColor3 = Colors.SystemCyan })
 			pop.Completed:Once(function()
-				TweenService:Create(chestFrame, TweenInfo.new(0.4), { BackgroundColor3 = C.Lacquer }):Play()
+				TweenService:Create(chestFrame, TweenInfo.new(0.4), { BackgroundColor3 = C.Chest }):Play()
 			end)
 			pop:Play()
 		elseif notice then
 			noticeText.Text = notice.text
-			noticeText.TextColor3 = if notice.ok then C.Lacquer else C.InkSoft
+			noticeText.TextColor3 = if notice.ok then C.Navy else C.MutedInk
 		end
 		render()
 	end
@@ -481,8 +480,10 @@ Viewport.onChanged(showChest)
 MurimFrame.onDockChanged(showChest)
 PhoneSheet.attach({
 	panel = panel,
-	designSize = Vector2.new(480, 400),
+	designSize = PANEL_SIZE,
 	title = "Idle Spoils",
+	style = "webtoon",
+	measure = measurePanel,
 	visibleFrom = shade,
 	host = gui,
 	hide = closeButton,
