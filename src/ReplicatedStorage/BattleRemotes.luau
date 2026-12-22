@@ -79,11 +79,14 @@ export type StartPayload = {
 -- The Lookism escort damage bonus starts next round (pending) or is taking effect now (active).
 export type CrewTagInPhase = "pending" | "active"
 export type AbilitySurgeCue = { targetUid: string, energyGained: number }
+export type LightningStepCue = { targetUid: string, speedBonus: number }
 
 export type RoundPayload = {
 	id: number,
 	round: number,
 	crewTagIn: CrewTagInPhase?,
+	-- The living Eleceed boss receives this bonus when this round's turn order is set.
+	lightningStep: LightningStepCue?,
 }
 
 -- Presentation hints for CombatVFX; the authoritative numbers stay in `action`.

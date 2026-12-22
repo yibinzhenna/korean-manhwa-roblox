@@ -174,7 +174,8 @@ local roundPill: { Size: UDim2? } = {}
 local hud = luau.load(
 	section("local arenaHud =", "local function lunge")
 		.. section("local function onSync", "-- Gold gain floats")
-		.. "return { header = arenaHud.setHeader, round = arenaHud.setRound, surge = arenaHud.showAbilitySurge, sync = onSync }",
+		.. "return { header = arenaHud.setHeader, round = arenaHud.setRound, refreshRound = arenaHud.renderRound,"
+		.. "surge = arenaHud.showAbilitySurge, sync = onSync }",
 	{
 		debugName = "Arena HUD animation targets",
 		environment = {
@@ -260,6 +261,31 @@ assert(roundText.Text == "Round 5/15" and roundPill.Size == roblox.UDim2.fromOff
 taggedBattle.ended = true
 hud.round(taggedBattle, 6, "active")
 assert(roundText.Text == "Round 6/15", "an ended fight cannot reactivate Tag-In")
+
+local eleceed = { round = 1, roundCap = 15, bossUid = "e1", ended = false }
+local lightning = { targetUid = "e1", speedBonus = 20 }
+hud.round(eleceed, 1, nil)
+assert(roundText.Text == "Round 1/15", "pre-combat resync has no Lightning Step")
+hud.round(eleceed, 1, nil, true)
+hud.round(eleceed, 1, nil, false, lightning)
+assert(roundText.Text == "Round 1 · Lightning Step +20 SPD" and roundPill.Size == roblox.UDim2.fromOffset(248, 26))
+hud.round(eleceed, 1, nil, true)
+assert(roundText.Text == "Round 1 · Lightning Step +20 SPD", "an action does not own the turn-order cue")
+hud.round(eleceed, 2, nil, true)
+hud.round(eleceed, 1, nil, false, lightning)
+assert(roundText.Text == "Round 2/15", "the cue clears with the round and ignores delayed packets")
+hud.round(eleceed, 3, nil, false, { targetUid = "e2", speedBonus = 20 })
+assert(roundText.Text == "Round 3/15", "only the active boss owns the cue")
+hud.round(eleceed, 3, nil, false, lightning)
+assert(roundText.Text == "Round 3 · Lightning Step +20 SPD")
+boss.alive = false
+hud.refreshRound(eleceed)
+hud.round(eleceed, 3, nil, false, lightning)
+assert(roundText.Text == "Round 3/15", "a defeated boss cannot retain the cue")
+boss.alive = true
+eleceed.ended = true
+hud.round(eleceed, 3, nil, false, lightning)
+assert(roundText.Text == "Round 3/15", "an ended fight cannot restore the cue")
 
 local sync = {
 	speed = 1,
@@ -441,7 +467,7 @@ do
 				roundText = {},
 				rewardText = {},
 				vsStageText = {},
-				arenaHud = { setHeader = noop, setRound = noop },
+				arenaHud = { setHeader = noop, renderRound = noop },
 				CombatVFX = { clear = noop },
 				CombatFeelFX = {
 					clear = noop,

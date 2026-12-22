@@ -127,7 +127,8 @@ local worlds: { [string]: WorldScenes } = {
 			"The wind tears a training mat loose. Jisuk grins as it sails past your squad.",
 			"The World Academy seats fill for a friendly spar. Sucheon asks the referee to step farther back.",
 			"Jiwoo checks that the track is clear. On the starter's signal, a row of cones jumps into the air.",
-			"The city loses power block by block. Kayden walks into the clearing as the lamps go out.",
+			"The city loses power block by block. Kayden walks into the clearing as the lamps go out."
+				.. "\n\nLightning Step: A fast ally can act ahead of Kayden in rounds 1 and 3.",
 		},
 		splash = {
 			motif = "LightningStrike",
@@ -268,6 +269,13 @@ function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 			title = "Ability Surge",
 			text = "If Zeke survives the hit that first drops him to 75% health or less, he gains up to 25 Energy."
 				.. " Land a stun during his windup to weaken the strike.",
+		})
+	elseif stage.id == "world_eleceed_1" then
+		table.insert(panels, {
+			kind = "caption",
+			title = "Lightning Step",
+			text = "Wooin gets +20 Speed when turn order is set in rounds 1 and 3."
+				.. " A fast ally can still act ahead of him. A durable frontline helps absorb early basic attacks.",
 		})
 	elseif stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
 		table.insert(panels, { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.beforeBoss })

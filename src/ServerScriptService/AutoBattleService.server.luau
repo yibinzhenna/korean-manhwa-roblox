@@ -461,13 +461,14 @@ local function runBattle(
 	HeroPassives.attach(battle, pstate)
 	local pendingAbilitySurge: BattleRemotes.AbilitySurgeCue? = nil
 	local getCrewTagIn
+	local getLightningStep
 	if encounter and encounter.ruleId then
 		local onAbilitySurge = if encounter.ruleId == "unordinary_ability_surge"
 			then function(cue: BattleRemotes.AbilitySurgeCue)
 				pendingAbilitySurge = cue
 			end
 			else nil
-		getCrewTagIn = CampaignBattleRules.attach(battle, encounter.ruleId, onAbilitySurge)
+		getCrewTagIn, getLightningStep = CampaignBattleRules.attach(battle, encounter.ruleId, onAbilitySurge)
 	end
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
@@ -512,7 +513,12 @@ local function runBattle(
 	end
 
 	local function roundPayload(): BattleRemotes.RoundPayload
-		return { id = id, round = math.max(1, battle.round), crewTagIn = crewTagIn() }
+		return {
+			id = id,
+			round = math.max(1, battle.round),
+			crewTagIn = crewTagIn(),
+			lightningStep = if getLightningStep then getLightningStep() else nil,
+		}
 	end
 
 	state.inStory = mode == "story"
