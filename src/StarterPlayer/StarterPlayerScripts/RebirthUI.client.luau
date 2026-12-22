@@ -598,6 +598,7 @@ PhoneSheet.attach({
 	designSize = SCROLL_SIZE,
 	scale = scrollScale,
 	title = "Prestige",
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	measure = measure,
