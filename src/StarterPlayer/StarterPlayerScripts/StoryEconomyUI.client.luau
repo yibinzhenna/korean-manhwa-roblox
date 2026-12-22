@@ -14,6 +14,7 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = StoryEconomyNet.Snapshot
 type Notice = StoryEconomyNet.Notice
@@ -234,7 +235,7 @@ screenGui.Parent = playerGui
 -- Gear / Shop toggles (bottom-right, beside Codex) --------------------------------
 
 local tabButtons: { [PageName]: TextButton } = {}
-for _, entry in { { "Gear", "劍" }, { "Shop", "市" } } do
+for _, entry in { { "Gear", "劍" }, { "Shop", "◇" } } do
 	local page = entry[1]
 	local tab = MurimFrame.dockButton(screenGui, playerGui, page, entry[2], page)
 	tabButtons[page] = tab
@@ -258,12 +259,12 @@ local panelStroke = stroke(panel, UITheme.Colors.Lacquer, 0)
 panelStroke.Thickness = 3
 pad(panel, 16)
 
-local headerTitle = label(panel, "", UDim2.new(1, -40, 0, 26), {
+local headerTitle = label(panel, "Forge & Refine", UDim2.new(1, -40, 0, 26), {
 	font = Faces.Title,
 	textSize = 20,
 	color = Palette.Gold,
 })
-local headerSubtitle = label(panel, "", UDim2.new(1, -40, 0, 18), {
+label(panel, "Spend Coins to strengthen each disciple's equipment.", UDim2.new(1, -40, 0, 18), {
 	position = UDim2.fromOffset(0, 32),
 	color = Palette.PaperDim,
 	textSize = 15,
@@ -274,11 +275,7 @@ headerRule.BackgroundTransparency = 0.6
 local closeButton = button(panel, UITheme.Glyphs.Close, UDim2.fromOffset(30, 30), "ghost", function() end)
 closeButton.Position = UDim2.new(1, -30, 0, 0)
 MurimFrame.closeSeal(closeButton)
--- One seal per page in the same spot; setPage shows the one for the open page.
-local pageInfo: { [PageName]: TextButton? } = {
-	Gear = InfoTip.attachBeside(closeButton, "Gear"),
-	Shop = InfoTip.attachBeside(closeButton, "Shop"),
-}
+InfoTip.attachBeside(closeButton, "Gear")
 PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
@@ -293,11 +290,6 @@ MurimFrame.shelf(headerTitle)
 headerTitle.Size = UDim2.new(0, 320, 0, 28)
 
 local body = frame(panel, UDim2.new(1, 0, 1, -64), UDim2.fromOffset(0, 64))
-
-local pages: { [PageName]: Frame } = {
-	Gear = frame(body, UDim2.fromScale(1, 1)),
-	Shop = frame(body, UDim2.fromScale(1, 1)),
-}
 
 -- Toast -------------------------------------------------------------------------
 
@@ -358,7 +350,7 @@ end
 
 -- Gear page ---------------------------------------------------------------------
 
-local gearPage = pages.Gear
+local gearPage = frame(body, UDim2.fromScale(1, 1))
 local characterTabs = frame(gearPage, UDim2.new(1, 0, 0, 40))
 listLayout(characterTabs, Enum.FillDirection.Horizontal, 8)
 Viewport.touchRow(characterTabs, 40)
@@ -494,110 +486,247 @@ end
 
 -- Shop page ---------------------------------------------------------------------
 
-local shopPage = pages.Shop
--- The intro line wraps to two lines beside the Gift Code button.
-local SHOP_INTRO_HEIGHT = 44
-local SHOP_GIFT_WIDTH = 140
-label(
-	shopPage,
-	"Gems are earned from story clears and act milestones. Exchange them for Coins, Recruitment Edicts, or scrolls.",
-	UDim2.new(1, -SHOP_GIFT_WIDTH - 12, 0, SHOP_INTRO_HEIGHT),
-	{ textSize = 15, color = Palette.PaperDim }
-)
--- Opens the 禮券 Gift Code panel (RedeemUI).
-local giftButton = button(
-	shopPage,
-	"Gift Code",
-	UDim2.fromOffset(SHOP_GIFT_WIDTH, if Viewport.isPhone() then Viewport.TOUCH_MIN else 30),
-	"ghost",
-	function() end
-)
-giftButton.Name = "GiftCode"
-giftButton.AnchorPoint = Vector2.new(1, 0)
-giftButton.Position = UDim2.fromScale(1, 0)
+local SHOP_BG = Color3.fromRGB(13, 21, 36)
+local SHOP_CARD = Color3.fromRGB(24, 38, 58)
+local SHOP_LINE = Color3.fromRGB(74, 111, 146)
+local SHOP_ICE = Color3.fromRGB(145, 219, 255)
+local SHOP_TEXT = UITheme.Webtoon.Colors.TextLight
+local SHOP_DIM = UITheme.Webtoon.Colors.TextLightMuted
+local SHOP_FACES = UITheme.Webtoon.Faces
+local SHOP_WIDTH = 656
+local SHOP_HEADER = 148
+local SHOP_GAP = 8
+local SHOP_CARD_HEIGHT = 120
+
+local function shopControl(parent: Instance, name: string, text: string, size: UDim2): TextButton
+	local control = Instance.new("TextButton")
+	control.Name = name
+	control.Size = size
+	control.TextWrapped = true
+	control.Selectable = true
+	WebtoonPanel.button(control, { text = text, surface = "dark", minTouch = false })
+	control.BackgroundColor3 = SHOP_CARD
+	control.Parent = parent
+	return control
+end
+
+local shopBackdrop = PanelRouter.backdrop(screenGui, 0.28)
+shopBackdrop.Name = "ShopBackdrop"
+shopBackdrop.BackgroundColor3 = SHOP_BG
+local shopPanel = WebtoonPanel.frame(screenGui, {
+	name = "ShopPanel",
+	surface = "dark" :: WebtoonPanel.Surface,
+	size = UDim2.fromOffset(SHOP_WIDTH, 570),
+	position = PANEL_POSITION,
+	anchorPoint = Vector2.new(0.5, 0.5),
+	borderColor = SHOP_LINE,
+	active = true,
+})
+shopPanel.BackgroundColor3 = SHOP_BG
+frame(shopPanel, UDim2.new(1, 0, 0, 3), nil, SHOP_ICE)
+
+label(shopPanel, "Shop", UDim2.new(1, -140, 0, 44), {
+	position = UDim2.fromOffset(14, 8),
+	color = SHOP_TEXT,
+	font = SHOP_FACES.Heading,
+	textSize = UITheme.Webtoon.TextSize.ChapterTitle,
+})
+local shopClose = shopControl(shopPanel, "Close", UITheme.Glyphs.Close, UDim2.fromOffset(44, 44))
+shopClose.Position = UDim2.new(1, -56, 0, 8)
+InfoTip.attachBeside(shopClose, "Shop")
+
+local balanceBar = WebtoonPanel.frame(shopPanel, {
+	name = "Wallet",
+	surface = "dark" :: WebtoonPanel.Surface,
+	borderColor = SHOP_LINE,
+	position = UDim2.fromOffset(12, 58),
+	size = UDim2.new(1, -24, 0, 56),
+})
+balanceBar.BackgroundColor3 = SHOP_CARD
+local shopBalance = label(balanceBar, "Loading balance…", UDim2.new(1, -122, 1, 0), {
+	position = UDim2.fromOffset(10, 0),
+	color = SHOP_ICE,
+	font = SHOP_FACES.Action,
+	textSize = 16,
+})
+shopBalance.Name = "Balance"
+local giftButton = shopControl(balanceBar, "GiftCode", "Gift Code", UDim2.fromOffset(100, Viewport.TOUCH_MIN))
+giftButton.Position = UDim2.new(1, -106, 0, 6)
 PanelRouter.opener(giftButton, "Redeem")
-local shopColumns =
-	frame(shopPage, UDim2.new(1, 0, 1, -(SHOP_INTRO_HEIGHT + 8)), UDim2.fromOffset(0, SHOP_INTRO_HEIGHT + 8))
+
+local shopDeal = label(shopPanel, "", UDim2.new(1, -24, 0, 26), {
+	position = UDim2.fromOffset(12, 118),
+	color = SHOP_DIM,
+	font = SHOP_FACES.Caption,
+	textSize = 15,
+})
+shopDeal.Name = "DealStatus"
+local shopOffers = Instance.new("ScrollingFrame")
+shopOffers.Name = "Offers"
+shopOffers.Position = UDim2.fromOffset(12, SHOP_HEADER)
+shopOffers.Size = UDim2.new(1, -24, 1, -SHOP_HEADER)
+shopOffers.BackgroundTransparency = 1
+shopOffers.BorderSizePixel = 0
+shopOffers.ScrollingDirection = Enum.ScrollingDirection.Y
+shopOffers.ScrollBarImageColor3 = SHOP_ICE
+shopOffers.Parent = shopPanel
+
+type ShopOffer = {
+	item: Economy.ShopItem,
+	card: Frame,
+	border: UIStroke,
+	detail: TextLabel,
+	buy: TextButton,
+}
+type ShopSection = { root: Frame, offers: { ShopOffer } }
+local shopSections: { ShopSection } = {}
+local SHOP_CATEGORY_LABELS: { [string]: string } = {
+	["Coin Pouches"] = "Coins",
+	Refinement = "Refinement Scrolls",
+}
+local SHOP_ITEM_USES: { [string]: string } = {
+	["Recruitment Edicts"] = "Spend in the Summoning Hall",
+	Refinement = "Halves an upgrade's Coin cost",
+}
+
+for _, category in Economy.CategoryOrder do
+	local section = frame(shopOffers, UDim2.new(1, -6, 0, 0))
+	section.Name = category
+	label(section, SHOP_CATEGORY_LABELS[category] or category, UDim2.new(1, 0, 0, 24), {
+		color = SHOP_ICE,
+		font = SHOP_FACES.Heading,
+		textSize = 18,
+	})
+	local offers: { ShopOffer } = {}
+	for _, item in Economy.ShopItems do
+		if item.category ~= category then
+			continue
+		end
+		local card = frame(section, UDim2.new(1, 0, 0, SHOP_CARD_HEIGHT))
+		card.Name = item.id
+		local border = WebtoonPanel.dress(card, { surface = "dark", borderColor = SHOP_LINE })
+		card.BackgroundColor3 = SHOP_CARD
+		label(card, Economy.describeGrant(item.grant), UDim2.new(1, -20, 0, 32), {
+			position = UDim2.fromOffset(10, 5),
+			color = SHOP_TEXT,
+			font = SHOP_FACES.Heading,
+			textSize = 20,
+		}).Name =
+			"Reward"
+		local detail = label(card, "", UDim2.new(1, -20, 0, 32), {
+			position = UDim2.fromOffset(10, 34),
+			color = SHOP_DIM,
+			font = SHOP_FACES.Caption,
+			textSize = 15,
+		})
+		detail.Name = "DealDetail"
+		local buy = shopControl(card, "Buy", "Loading…", UDim2.new(1, -20, 0, Viewport.TOUCH_MIN))
+		buy.Position = UDim2.fromOffset(10, 66)
+		buy.Active = false
+		buy.Selectable = false
+		buy.Activated:Connect(function()
+			if buy.Active then
+				fire(StoryEconomyNet.BuyShopItem, item.id)
+			end
+		end)
+		table.insert(offers, { item = item, card = card, border = border, detail = detail, buy = buy })
+	end
+	table.insert(shopSections, { root = section, offers = offers })
+end
+
+local function layoutShop(room: Vector2, phone: boolean): Vector2
+	local width = math.min(SHOP_WIDTH, room.X)
+	local columns = if width >= 520 then 2 else 1
+	local cardWidth = UDim.new(1 / columns, if columns == 1 then 0 else -SHOP_GAP / 2)
+	local y = 0
+	for _, section in shopSections do
+		local rows = math.ceil(#section.offers / columns)
+		local height = 28 + rows * (SHOP_CARD_HEIGHT + SHOP_GAP)
+		section.root.Position = UDim2.fromOffset(0, y)
+		section.root.Size = UDim2.new(1, -6, 0, height)
+		for index, offer in section.offers do
+			local column = (index - 1) % columns
+			local row = (index - 1) // columns
+			offer.card.Position =
+				UDim2.new(column / columns, column * SHOP_GAP / 2, 0, 28 + row * (SHOP_CARD_HEIGHT + SHOP_GAP))
+			offer.card.Size = UDim2.new(cardWidth.Scale, cardWidth.Offset, 0, SHOP_CARD_HEIGHT)
+		end
+		y += height + 4
+	end
+	local height = SHOP_HEADER + y + 4
+	local size = Vector2.new(width, if phone then height else math.min(height, room.Y))
+	shopPanel.Size = UDim2.fromOffset(size.X, size.Y)
+	-- The phone sheet provides the outer scroll. Desktop keeps the Shop header fixed.
+	shopOffers.ScrollingEnabled = not phone
+	shopOffers.Active = not phone
+	shopOffers.ScrollBarThickness = if phone then 0 else 4
+	shopOffers.CanvasSize = UDim2.fromOffset(0, y)
+	if phone then
+		shopOffers.CanvasPosition = Vector2.zero
+	end
+	return size
+end
+
+local function layoutDesktopShop(): Vector2
+	local safe = Viewport.safeSize()
+	return layoutShop(Vector2.new(safe.X - 24, safe.Y - 24), false)
+end
+
+PhoneSheet.attach({
+	panel = shopPanel,
+	designSize = Vector2.new(SHOP_WIDTH, 570),
+	title = "Shop",
+	style = "webtoon",
+	hide = shopClose,
+	measure = function(room)
+		return if Viewport.isPhone() then layoutShop(room, true) else layoutDesktopShop()
+	end,
+	onClose = function()
+		PanelRouter.close("Shop")
+	end,
+})
+if not Viewport.isPhone() then
+	layoutDesktopShop()
+end
+Viewport.onChanged(function()
+	if not Viewport.isPhone() then
+		layoutDesktopShop()
+	end
+end)
 
 local function renderShop()
 	local state = snapshot
 	if not state then
 		return
 	end
-
-	-- The purse the prices below are checked against, so the player need not look for it elsewhere.
-	if activePage == "Shop" then
-		headerSubtitle.Text = `You hold {formatNumber(state.gems)} Gems and {formatNumber(state.coins)} Coins.`
-	end
-
-	clearChildren(shopColumns)
-	if not shopColumns:FindFirstChildOfClass("UIListLayout") then
-		local l = listLayout(shopColumns, Enum.FillDirection.Horizontal, 10)
-		l.VerticalAlignment = Enum.VerticalAlignment.Top
-	end
-
+	shopBalance.Text = `{formatNumber(state.gems)} Gems   ·   {formatNumber(state.coins)} Coins`
 	local today = Economy.dayId(Workspace:GetServerTimeNow())
-	local columnCount = #Economy.CategoryOrder
-	for columnIndex, category in Economy.CategoryOrder do
-		local column = frame(shopColumns, UDim2.new(1 / columnCount, -7, 1, 0))
-		column.LayoutOrder = columnIndex
-		local columnLayout = listLayout(column, Enum.FillDirection.Vertical, 8)
-		columnLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-		MurimFrame.shelf(label(column, category, UDim2.new(1, 0, 0, 24), { font = Faces.Title, textSize = 16 }))
-
-		local order = 1
-		for _, item in Economy.ShopItems do
-			if item.category ~= category then
-				continue
-			end
-			order += 1
-			local card = frame(column, UDim2.new(1, 0, 0, 144), nil, Palette.LacquerRaised)
-			card.LayoutOrder = order
-			corner(card, 4)
-			local border = stroke(card, Palette.GoldDim, 0.6)
-			pad(card, 10)
-			MurimFrame.carve(card)
-
-			label(card, item.name, UDim2.new(1, 0, 0, 18), { font = Faces.Title, textSize = 15 })
-			label(card, item.description, UDim2.new(1, 0, 0, 32), {
-				position = UDim2.fromOffset(0, 20),
-				textSize = 15,
-				color = Palette.PaperDim,
-				yAlign = Enum.TextYAlignment.Top,
-			})
-			label(card, Economy.describeGrant(item.grant), UDim2.new(1, 0, 0, 16), {
-				position = UDim2.fromOffset(0, 56),
-				textSize = 15,
-				color = Palette.Jade,
-			})
-			-- Display only: the server prices the purchase again (Economy.priceOf).
+	shopDeal.Text = if Economy.dealOpen(today, state.shopDealDay)
+		then "Daily Deal available · Resets at 00:00 UTC"
+		else "Next Daily Deal at 00:00 UTC"
+	for _, section in shopSections do
+		for _, offer in section.offers do
+			local item = offer.item
+			-- Display only: the server calculates the price from the item ID.
 			local cost, isDeal = Economy.priceOf(item, today, state.shopDealDay)
-			if isDeal then
-				border.Color = Palette.Gold
-				border.Transparency = 0
-			end
 			local affordable = state.gems >= cost
-			local buy = button(
-				card,
-				if isDeal then `Deal: {cost} Gems (was {item.gemCost})` else `{cost} Gems`,
-				UDim2.new(1, 0, 0, if Viewport.isPhone() then Viewport.TOUCH_MIN else 30),
-				if affordable then "primary" else "disabled",
-				function()
-					fire(StoryEconomyNet.BuyShopItem, item.id)
-				end
-			)
-			buy.AnchorPoint = Vector2.new(0, 1)
-			buy.Position = UDim2.fromScale(0, 1)
+			offer.border.Color = if isDeal then SHOP_ICE else SHOP_LINE
+			offer.detail.TextColor3 = if isDeal then SHOP_ICE else SHOP_DIM
+			offer.detail.Text = if isDeal
+				then `Daily Deal · Was {formatNumber(item.gemCost)} Gems`
+				elseif not affordable then `Need {formatNumber(cost - state.gems)} more Gems`
+				else SHOP_ITEM_USES[item.category] or ""
+			offer.buy.Text = if affordable then `Buy · {formatNumber(cost)} Gems` else `{formatNumber(cost)} Gems`
+			offer.buy.Active = affordable
+			offer.buy.Selectable = affordable
+			offer.buy.AutoButtonColor = affordable
+			offer.buy.BackgroundColor3 = if affordable then SHOP_ICE else SHOP_BG
+			offer.buy.TextColor3 = if affordable then SHOP_BG else SHOP_DIM
 		end
 	end
 end
 
 -- Page switching ------------------------------------------------------------------
-
-local PAGE_HEADERS: { [PageName]: { string } } = {
-	Gear = { "Forge & Refine", "Spend Coins to strengthen each disciple's equipment." },
-	Shop = { "Pavilion of Treasures", "Spend Gems on Coins, Recruitment Edicts, and Refinement Scrolls." },
-}
 
 local function renderActive()
 	if activePage == "Gear" then
@@ -609,24 +738,20 @@ end
 
 local function setPage(page: PageName?)
 	local wasOpen = activePage ~= nil
+	local wasGear = activePage == "Gear"
 	activePage = page
 
 	if page == nil then
-		tween(panel, { GroupTransparency = 1, Position = PANEL_POSITION + UDim2.fromOffset(0, 12) })
+		if wasGear then
+			tween(panel, { GroupTransparency = 1, Position = PANEL_POSITION + UDim2.fromOffset(0, 12) })
+		end
 		return
 	end
 
-	headerTitle.Text = PAGE_HEADERS[page][1]
-	headerSubtitle.Text = PAGE_HEADERS[page][2]
-	for name, pageFrame in pages do
-		pageFrame.Visible = name == page
-	end
-	for name, seal in pageInfo do
-		if seal then
-			seal.Visible = name == page
-		end
-	end
 	renderActive()
+	if page == "Shop" then
+		return
+	end
 
 	if not wasOpen then
 		panel.Position = PANEL_POSITION + UDim2.fromOffset(0, 12)
@@ -638,11 +763,12 @@ local function setPage(page: PageName?)
 end
 
 for page, tab in tabButtons do
+	local shop = page == "Shop"
 	PanelRouter.register(page, {
-		roots = { backdrop, panel },
+		roots = if shop then { shopBackdrop, shopPanel } else { backdrop, panel },
 		button = tab,
-		close = { closeButton, backdrop },
-		closeDelay = 0.3,
+		close = if shop then { shopClose, shopBackdrop } else { closeButton, backdrop },
+		closeDelay = if shop then nil else 0.3,
 		onOpen = function()
 			setPage(page)
 		end,

@@ -11,6 +11,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -178,6 +179,151 @@ do
 	check(has(body, "for {cost} Gems."), "the purchase toast does not state the Gems charged")
 	local _, sends = string.gsub(ui, "StoryEconomyNet%.BuyShopItem", "")
 	equal(sends, 1, "BuyShopItem sends in the shop UI")
+end
+
+-- Render the actual Shop page against a server snapshot, then activate the rendered controls.
+do
+	local source = fs.readFile("src/StarterPlayer/StarterPlayerScripts/StoryEconomyUI.client.luau")
+	local shop = assert(string.match(source, "%-%- Shop page.-\n(.-)\n%-%- Page switching"))
+	local snapshot = { gems = 60, coins = 750, shopDealDay = 0 }
+	local sends: { { any } } = {}
+	local now = NOW
+	local opened: string? = nil
+	local function control(): any
+		local node: any = {}
+		node.Activated = {
+			Connect = function(_, callback)
+				node.press = callback
+			end,
+		}
+		return node
+	end
+	local function noop() end
+	local run = luau.load(
+		shop .. "\nreturn renderShop, layoutShop, shopSections, shopBalance, shopDeal, giftButton, shopOffers",
+		{
+			environment = {
+				Economy = Economy,
+				snapshot = snapshot,
+				Workspace = {
+					GetServerTimeNow = function()
+						return now
+					end,
+				},
+				Instance = { new = control },
+				Color3 = roblox.Color3,
+				UDim = roblox.UDim,
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				Enum = roblox.Enum,
+				frame = function(_, size)
+					return { Size = size }
+				end,
+				label = function(parent, value)
+					local text = { Text = value }
+					parent.lastLabel = text
+					return text
+				end,
+				formatNumber = tostring,
+				screenGui = {},
+				PANEL_POSITION = roblox.UDim2.fromScale(0.5, 0.5),
+				UITheme = { Glyphs = { Close = "×" }, Webtoon = { Colors = {}, Faces = {}, TextSize = {} } },
+				WebtoonPanel = {
+					button = function(button, options)
+						button.Text = options.text
+					end,
+					frame = function(_, options)
+						return { Name = options.name, Size = options.size }
+					end,
+					dress = function()
+						return {}
+					end,
+				},
+				Viewport = {
+					TOUCH_MIN = 44,
+					isPhone = function()
+						return false
+					end,
+					safeSize = function()
+						return roblox.Vector2.new(1280, 720)
+					end,
+					onChanged = noop,
+				},
+				InfoTip = { attachBeside = noop },
+				PanelRouter = {
+					backdrop = control,
+					opener = function(button, route)
+						button.Activated:Connect(function()
+							opened = route
+						end)
+					end,
+				},
+				PhoneSheet = { attach = noop },
+				StoryEconomyNet = { BuyShopItem = "BuyShopItem" },
+				fire = function(...)
+					table.insert(sends, { ... })
+				end,
+			},
+		}
+	)
+	local render, layout, sections, balance, deal, gift, list = run()
+	local byId = {}
+	for _, section in sections do
+		for _, offer in section.offers do
+			check(byId[offer.item.id] == nil, "each item appears only once")
+			byId[offer.item.id] = offer
+			offer.buy.press()
+		end
+	end
+	equal(#sends, 0, "loading purchases emit no requests")
+	render()
+	equal(balance.Text, "60 Gems   ·   750 Coins", "Shop uses the server balance")
+	local today = Economy.dailyDeal(TODAY)
+	for _, item in items do
+		local offer = byId[item.id]
+		check(offer ~= nil, `Shop is missing {item.id}`)
+		local cost, isDeal = Economy.priceOf(item, TODAY, snapshot.shopDealDay)
+		local affordable = snapshot.gems >= cost
+		equal(offer.buy.Text, if affordable then `Buy · {cost} Gems` else `{cost} Gems`, `{item.id}: visible price`)
+		equal(offer.buy.Active, affordable, `{item.id}: affordability`)
+		equal(
+			string.find(offer.detail.Text, "Was ", 1, true) ~= nil,
+			isDeal,
+			`{item.id}: base price is shown for today's deal`
+		)
+		local sent = #sends
+		offer.buy.press()
+		equal(#sends, sent + (if affordable then 1 else 0), `{item.id}: button sends only when affordable`)
+		if affordable then
+			equal(#sends[#sends], 2, `{item.id}: no supplied price or reward`)
+			equal(sends[#sends][1], "BuyShopItem", `{item.id}: purchase intent`)
+			equal(sends[#sends][2], item.id, `{item.id}: canonical ID`)
+		end
+	end
+
+	snapshot.shopDealDay = TODAY
+	render()
+	check(string.find(deal.Text, "Next Daily Deal", 1, true), "used deal status is visible")
+	check(not string.find(byId[today.id].detail.Text, "Was ", 1, true), "used deal no longer shows a discount")
+	now += DAY
+	render()
+	local tomorrow = Economy.dailyDeal(TODAY + 1)
+	check(string.find(byId[tomorrow.id].detail.Text, "Was ", 1, true), "the new UTC day changes the discounted offer")
+	gift.press()
+	equal(opened, "Redeem", "Gift Code opens its existing panel")
+	for _, width in { 750, 320 } do
+		local size = layout(roblox.Vector2.new(width, 290), true)
+		check(size.X <= width and size.Y > 290, "phone sheet contains the full offer list")
+		check(not list.ScrollingEnabled, "phone uses the outer vertical scrollbar")
+		check(gift.Size.Y.Offset >= 44, "Gift Code touch target")
+		for _, section in sections do
+			for _, offer in section.offers do
+				check(offer.buy.Size.Y.Offset >= 44, "purchase touch target")
+			end
+		end
+	end
+	local size = layout(roblox.Vector2.new(640, 500), false)
+	check(size.Y <= 500 and list.ScrollingEnabled, "desktop keeps the offer list within the panel")
 end
 
 if #failures > 0 then
