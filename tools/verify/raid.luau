@@ -16,6 +16,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -1133,6 +1134,130 @@ do
 		"the Tower board does not open the raid"
 	)
 	equal(Remotes.PANEL_NAME, "Raid", "panel name")
+
+	local start = assert(string.find(panel, "local BOARD_SIZE", 1, true))
+	local finish = assert(string.find(panel, "local function showNotice", start, true))
+	local phone, safe = true, roblox.Vector2.new(320, 435)
+	local raidView = luau.load(string.sub(panel, start, finish - 1) .. [[
+		return {
+			measure = measureRaid,
+			render = function(state)
+				snapshot = state
+				render()
+			end,
+			board = board,
+			content = content,
+			bossName = bossName,
+			bossStage = bossStage,
+			bossDetail = bossDetail,
+			bossReward = bossReward,
+			attempt = attemptButton,
+			close = closeButton,
+			claim = claimButton,
+			damage = damageValue,
+			joint = jointValue,
+		}
+	]], {
+		debugName = "Raid presentation",
+		environment = {
+			Color3 = roblox.Color3,
+			UDim = roblox.UDim,
+			UDim2 = roblox.UDim2,
+			Vector2 = roblox.Vector2,
+			Enum = roblox.Enum,
+			Instance = { new = function()
+				return {}
+			end },
+			Colors = {},
+			Faces = {},
+			TextSize = {},
+			UITheme = { Glyphs = { Close = "Close" } },
+			Viewport = {
+				TOUCH_MIN = 44,
+				GAP_MIN = 8,
+				isPhone = function()
+					return phone
+				end,
+				safeSize = function()
+					return safe
+				end,
+			},
+			Workspace = { GetServerTimeNow = function()
+				return NOW
+			end },
+			RaidConfig = Raid,
+			PANEL_TITLE = "Demon Raid",
+			InfoTip = { attachBeside = function() end },
+			PanelRouter = {
+				backdrop = function()
+					return {}
+				end,
+				hide = function() end,
+			},
+			CombatVFXConfig = { resolveStyle = function()
+				return { arc = roblox.Color3.new(0, 1, 1) }
+			end },
+			WebtoonPanel = { dress = function()
+				return {}
+			end, button = function() end },
+		},
+	})()
+	for _, fixture in {
+		{ true, roblox.Vector2.new(320, 435) },
+		{ true, roblox.Vector2.new(366, 788) },
+		{ true, roblox.Vector2.new(750, 369) },
+		{ false, roblox.Vector2.new(800, 600) },
+	} do
+		phone, safe = table.unpack(fixture)
+		local room = safe - (if phone then roblox.Vector2.new(16, 88) else roblox.Vector2.new(24, 24))
+		local size = raidView.measure(room)
+		check(size.X <= room.X and size.Y <= room.Y, "Raid fits in its safe sheet")
+		local contentHeight = size.Y + raidView.content.Size.Y.Offset
+		check(contentHeight >= 160, "Raid detail list has usable height")
+		for _, button in { raidView.attempt, raidView.claim } do
+			local width = size.X + raidView.content.Size.X.Offset + button.Parent.Size.X.Offset
+			check(width + button.Size.X.Offset >= 44, "Raid action has touch width")
+			equal(button.Size.Y.Offset, 44, "Raid action has touch height")
+			check(button.Position.Y.Offset + button.Size.Y.Offset <= button.Parent.Size.Y.Offset, "Raid action fits its card")
+		end
+		equal(raidView.close.Size.Y.Offset, 44, "Raid Close has touch height")
+	end
+
+	raidView.render(nil)
+	check(not raidView.attempt.Active and not raidView.claim.Active, "loading raid does not enable either action")
+	local viewState = {
+		highestStage = Raid.UNLOCK_STAGE - 1,
+		damage = 1e5,
+		best = 40000,
+		used = 0,
+		fights = 0,
+		claimed = 0,
+		worldTotal = Raid.WORLD_GOALS[2].raids,
+		cooldownEndsAt = 0,
+		resetsAt = Raid.getResetTime(NOW),
+		weekResetsAt = Tower.getResetTime(NOW),
+		fighting = false,
+	}
+	raidView.render(viewState)
+	check(not raidView.attempt.Active and not raidView.claim.Active, "locked Raid and unearned community goals are inactive")
+	viewState.highestStage = Raid.UNLOCK_STAGE
+	viewState.fights = 1
+	raidView.render(viewState)
+	local boss = Raid.getBoss(viewState.highestStage)
+	equal(raidView.bossName.Text, boss.bossName, "real boss name reaches the preview")
+	check(string.find(raidView.bossDetail.Text, Raid.formatDamage(boss.hp), 1, true) ~= nil, "personal boss HP is shown")
+	check(string.find(raidView.bossReward.Text, Raid.formatReward(boss.reward), 1, true) ~= nil, "per-attempt payout is shown")
+	equal(raidView.damage.Text, Raid.formatDamage(viewState.damage), "weekly damage remains personal")
+	check(string.find(raidView.joint.Text, tostring(viewState.worldTotal), 1, true) ~= nil, "community card uses server fight count")
+	check(raidView.attempt.Selectable and raidView.claim.Selectable, "eligible actions are keyboard/gamepad selectable")
+	viewState.fighting = true
+	raidView.render(viewState)
+	check(not raidView.attempt.Active and not raidView.claim.Active, "in-progress raid disables both actions")
+	viewState.fighting = false
+	viewState.used = Raid.ATTEMPTS_PER_DAY
+	viewState.claimed = 2
+	raidView.render(viewState)
+	check(not raidView.attempt.Selectable and not raidView.claim.Selectable, "spent and already claimed actions leave focus")
 end
 
 if #failures > 0 then
