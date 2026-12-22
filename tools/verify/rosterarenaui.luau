@@ -127,4 +127,195 @@ for _, contract in
 do
 	assert(string.find(arena, contract, 1, true), `missing Arena contract {contract}`)
 end
-print("rosterarenaui: named portrait slots, loading fallback, awakened art inheritance, and Arena destinations OK")
+local function section(first: string, last: string): string
+	local from = assert(string.find(arena, first, 1, true))
+	local to = assert(string.find(arena, last, from, true))
+	return string.sub(arena, from, to - 1)
+end
+
+local playback = roblox.Enum.PlaybackState
+local animations: { any } = {}
+local latestByTarget: { [any]: any } = {}
+local cancels = 0
+local function tween(target: any, _seconds: number, goals: { [string]: any }): any
+	local previous = latestByTarget[target]
+	assert(not previous or previous.PlaybackState ~= playback.Playing, "a HUD tween must be stopped before replacement")
+	local animation: any = { PlaybackState = playback.Playing, callback = nil, destroyed = false }
+	latestByTarget[target] = animation
+	animation.Completed = {
+		Once = function(_, callback)
+			animation.callback = callback
+		end,
+	}
+	function animation:Cancel()
+		assert(self.PlaybackState == playback.Playing, "only an in-flight tween needs cancelling")
+		self.PlaybackState = playback.Cancelled
+		cancels += 1
+		if self.callback then
+			self.callback(playback.Cancelled)
+		end
+	end
+	function animation:Destroy()
+		self.destroyed = true
+	end
+	function animation:finish()
+		assert(not self.destroyed, "an obsolete tween should never apply its target")
+		self.PlaybackState = playback.Completed
+		for property, value in goals do
+			target[property] = value
+		end
+		if self.callback then
+			self.callback(playback.Completed)
+		end
+	end
+	table.insert(animations, animation)
+	return animation
+end
+
+local function fill(ratio: number)
+	return { Size = roblox.UDim2.fromScale(ratio, 1) }
+end
+local reducedMotion = false
+local spotlight = true
+local idleHeader = { Visible = true, GroupTransparency = 0 }
+local vsHeader = { Visible = false, GroupTransparency = 1 }
+local challengeButton = { Visible = true }
+local xpFill, progressFill, waveFill = fill(0), fill(0), fill(1)
+local squadFill, bossFill = fill(1), fill(1)
+local current = { mode = "idle", bossUid = "e1" }
+local boss = { hp = 90, snapshot = { maxHp = 100 } }
+local enemyHp = 100
+local hud = luau.load(
+	section("local arenaHud =", "local function lunge")
+		.. section("local function onSync", "-- Gold gain floats")
+		.. "return { header = arenaHud.setHeader, sync = onSync }",
+	{
+		debugName = "Arena HUD animation targets",
+		environment = {
+			Enum = roblox.Enum,
+			UDim2 = roblox.UDim2,
+			tween = tween,
+			idleHeader = idleHeader,
+			vsHeader = vsHeader,
+			challengeButton = challengeButton,
+			xpFill = xpFill,
+			progressFill = progressFill,
+			waveFill = waveFill,
+			squadFill = squadFill,
+			bossFill = bossFill,
+			speedButton = {},
+			cpValue = {},
+			ribbonText = {},
+			stageTitle = {},
+			stageFrom = {},
+			stageTo = {},
+			challengeStroke = {},
+			waveText = {},
+			squadHp = {},
+			bossHp = {},
+			current = current,
+			views = { e1 = boss },
+			HUD = {},
+			CombatVFX = { setSpeed = function() end },
+			CombatFeelFX = { setSpeed = function() end },
+			BattleConfig = { WAVES_PER_STAGE = 5 },
+			PanelRouter = {
+				isOpen = function()
+					return false
+				end,
+			},
+			formatNumber = tostring,
+			sideTotals = function(side: string)
+				return if side == "enemy" then enemyHp else 75, 100
+			end,
+			WebtoonPanel = {
+				isReducedMotion = function()
+					return reducedMotion
+				end,
+			},
+			spotlightUI = {
+				setVisible = function(visible: boolean)
+					spotlight = visible
+				end,
+			},
+		},
+	}
+)()
+
+local sync = {
+	speed = 1,
+	teamPower = 100,
+	level = 2,
+	xp = 0,
+	xpNext = 100,
+	currentStage = 1,
+	wavesCleared = 0,
+	wavesPerStage = 5,
+}
+for _ = 1, 100 do
+	hud.header("idle")
+	hud.sync(sync)
+end
+assert(#animations == 0 and idleHeader.Visible and not vsHeader.Visible, "unchanged first display queues no animations")
+
+sync.xp, sync.wavesCleared, enemyHp = 50, 2, 40
+hud.sync(sync)
+for _ = 1, 100 do
+	hud.sync(sync)
+end
+assert(#animations == 3 and cancels == 0, "three distinct HUD ratios tween once, even while they are in flight")
+sync.xp, enemyHp = 60, 35
+hud.sync(sync)
+assert(#animations == 5 and cancels == 2, "only the XP and HP animations are replaced")
+assert(animations[1].destroyed and animations[3].destroyed and not animations[2].destroyed)
+for _, index in { 2, 4, 5 } do
+	animations[index]:finish()
+end
+assert(xpFill.Size == fill(0.6).Size and progressFill.Size == fill(0.4).Size and waveFill.Size == fill(0.35).Size)
+
+hud.header("story")
+for _ = 1, 100 do
+	hud.header("story")
+end
+assert(#animations == 7 and cancels == 2 and not spotlight and not challengeButton.Visible)
+local obsoleteFade = animations[7].callback
+idleHeader.GroupTransparency, vsHeader.GroupTransparency = 0.4, 0.6
+hud.header("idle")
+assert(#animations == 9 and cancels == 4, "reversing the header cancels each old fade before creating new fades")
+animations[8]:finish()
+animations[9]:finish()
+obsoleteFade(playback.Completed)
+assert(
+	idleHeader.Visible
+		and idleHeader.GroupTransparency == 0
+		and not vsHeader.Visible
+		and spotlight
+		and challengeButton.Visible
+)
+
+hud.header("story")
+sync.xp = 80
+hud.sync(sync)
+assert(#animations == 12 and cancels == 4)
+reducedMotion = true
+hud.header("story")
+hud.sync(sync)
+assert(#animations == 12 and cancels == 7, "reduced motion settles the in-flight mode and ratio without new tweens")
+assert(
+	vsHeader.Visible and vsHeader.GroupTransparency == 0 and not idleHeader.Visible and xpFill.Size == fill(0.8).Size
+)
+
+reducedMotion = false
+current.mode = "story"
+for _ = 1, 100 do
+	hud.sync(sync)
+end
+assert(#animations == 14 and cancels == 7, "the VS header animates each changed ratio once")
+boss.hp = 70
+hud.sync(sync)
+assert(#animations == 15 and cancels == 8, "a boss HP change replaces only the boss fill")
+animations[13]:finish()
+animations[15]:finish()
+assert(squadFill.Size == fill(0.75).Size and bossFill.Size == fill(0.7).Size)
+
+print("rosterarenaui: portrait fallback, Arena destinations and HUD tween target allocations OK")
