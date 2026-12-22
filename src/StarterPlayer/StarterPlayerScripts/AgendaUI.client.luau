@@ -1,33 +1,24 @@
 --!strict
 
--- 日程 Today: a dark lacquer board listing what is left to do and to claim across the daily and weekly
--- modes, each row opening that mode's own panel. Opened from the Tower board. The rows are display only:
--- the board listens to the sync events the other panels already use, asks each service to refresh, and
--- never claims or fights for them. Its one own reward is the Play-time gift strip, claimed here. It also publishes how many rows are alerting as a LocalPlayer attribute for the Tower plaque's dot.
--- Opens when LocalPlayer.ActivePanel == "Agenda".
+-- Today displays server snapshots for the campaign, daily rewards and challenges.
+-- Claims and expedition requests still go to their own services.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SocialService = game:GetService("SocialService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
-local RealmRemotes = require(ReplicatedStorage.Shared.RealmRemotes)
-local SectTrialRemotes = require(ReplicatedStorage.Shared.SectTrialRemotes)
-local AllianceRemotes = require(ReplicatedStorage.Shared.AllianceRemotes)
 local BountyRemotes = require(ReplicatedStorage.BountyRemotes)
-local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
-local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local PlaytimeConfig = require(ReplicatedStorage.Shared.PlaytimeConfig)
 local PlaytimeRemotes = require(ReplicatedStorage.Shared.PlaytimeRemotes)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local FeatRemotes = require(ReplicatedStorage.Shared.FeatRemotes)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
@@ -38,15 +29,19 @@ local SignInRemotes = require(ReplicatedStorage.Shared.SignInRemotes)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 local TowerRemotes = require(ReplicatedStorage.Shared.TowerRemotes)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
-local TextSize = UITheme.TextSize
+local Theme = UITheme.Webtoon
+local Colors = Theme.Colors
+local Faces = Theme.Faces
+local TextSize = Theme.TextSize
 
 local PANEL_NAME = AgendaConfig.PANEL_NAME
 local PANEL_TITLE = "Today"
@@ -54,77 +49,38 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 -- Seconds between two rounds of refresh requests.
 local RESYNC_SECONDS = 5
 local SECONDS_PER_DAY = 86400
--- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
--- no asset ids.
-local PLACEHOLDER_AGENDA_BANNER = "日程"
-local ROW_HEIGHT = 48
+local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
+local BOARD_WIDTH = 684
+local BOARD_PAD = 12
+local ROW_HEIGHT = 60
 local ROW_GAP = 6
-local ROWS_TOP = 112
-local GO_WIDTH = 64
-local INVITE_WIDTH = 84
-local COMPANION_TOP = ROWS_TOP + AgendaConfig.ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 6
-local PLAYTIME_TOP = COMPANION_TOP + ROW_HEIGHT + ROW_GAP
-local SIGN_IN_TOP = PLAYTIME_TOP + ROW_HEIGHT + ROW_GAP
-local EXPEDITION_TOP = SIGN_IN_TOP + ROW_HEIGHT + ROW_GAP
-local BOARD_SIZE = Vector2.new(460, EXPEDITION_TOP + ROW_HEIGHT + 14)
-
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local ACTION_WIDTH = 68
+local BODY_TOP = 162
+local SLATE = Color3.fromRGB(15, 29, 48)
+local TILE = Color3.fromRGB(24, 43, 66)
+local BLUE = Color3.fromRGB(19, 59, 89)
+local BORDER = Color3.fromRGB(60, 92, 120)
+local ICE = Color3.fromRGB(134, 220, 255)
+local LIGHT = Colors.TextLight
+local DIM = Colors.TextLightMuted
+local DAILY_ROWS = { "signIn", "playtime", "bounty", "expedition", "deal" }
+local CHALLENGE_ROWS = { "tower", "week", "raid", "rush", "duel", "season", "feat" }
 
 local state: AgendaConfig.State = {}
+local campaignProgress: TowerCampaignConfig.Progress? = nil
 local isOpen = false
 local lastResync = 0
 local lastDay = 0
 -- True when the snapshots may be out of date (a story clear can unlock a mode).
 local stale = false
 
-local function reducedMotion(): boolean
-	if player:GetAttribute(CombatVFXConfig.REDUCE_MOTION_ATTRIBUTE) == true then
-		return true
-	end
-	local ok, enabled = pcall(function(): boolean
-		return GuiService.ReducedMotionEnabled
-	end)
-	return ok and enabled == true
-end
-
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?)
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Transparency = transparency
-	s.Thickness = thickness or 1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
-end
-
-local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?): Frame
-	local f = Instance.new("Frame")
-	f.Size = size
-	f.Position = position
-	f.BorderSizePixel = 0
-	if color then
-		f.BackgroundColor3 = color
-	else
-		f.BackgroundTransparency = 1
-	end
-	f.Parent = parent
-	return f
-end
-
 local function label(parent: Instance, text: string, props: { [string]: any }): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
-	l.TextSize = TextSize.Body
+	l.FontFace = Faces.Caption
+	l.TextColor3 = LIGHT
+	l.TextSize = TextSize.Caption
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
 	for key, value in props do
@@ -143,214 +99,254 @@ screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 6
 
-local shade = Instance.new("TextButton")
+local shade = PanelRouter.backdrop(screenGui)
 shade.Name = "AgendaShade"
-shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = SLATE
 shade.BackgroundTransparency = 1
-shade.AutoButtonColor = false
-shade.Text = ""
+shade.Selectable = false
 PanelRouter.hide(shade)
-shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
-board.Name = "AgendaBoard"
-board.AnchorPoint = Vector2.new(0.5, 0.5)
-board.Active = true
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+local board = WebtoonPanel.frame(shade, {
+	name = "AgendaBoard",
+	surface = "dark" :: "dark",
+	position = UDim2.fromScale(0.5, 0.5),
+	anchorPoint = Vector2.new(0.5, 0.5),
+	borderColor = BORDER,
+	radius = 8,
+	active = true,
+})
+board.BackgroundColor3 = SLATE
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
-local function fitScale(): number
-	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
-		return 1
-	end
-	local viewport = Viewport.size()
-	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
-end
-
-local titleSeal = label(board, PLACEHOLDER_AGENDA_BANNER, {
-	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
-	TextXAlignment = Enum.TextXAlignment.Center,
-})
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
-local title = label(board, PANEL_TITLE, {
+label(board, PANEL_TITLE, {
 	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
-	Size = UDim2.new(1, -96, 0, 24),
-	TextXAlignment = Enum.TextXAlignment.Center,
+	Position = UDim2.fromOffset(16, 7),
+	Size = UDim2.new(1, -130, 0, 30),
+	FontFace = Faces.Heading,
+	TextSize = 26,
 })
-MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
 	Name = "Subtitle",
-	Position = UDim2.fromOffset(20, 78),
-	Size = UDim2.new(1, -40, 0, 20),
-	TextXAlignment = Enum.TextXAlignment.Center,
+	Position = UDim2.fromOffset(16, 36),
+	Size = UDim2.new(1, -130, 0, 21),
 	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
 })
 
 local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
-closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
+closeButton.Name = "Close"
+closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
+closeButton.Position = UDim2.new(1, -BOARD_PAD - Viewport.TOUCH_MIN, 0, 9)
 closeButton.Parent = board
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, { surface = "dark", text = UITheme.Glyphs.Close, minTouch = false, radius = 5 })
 InfoTip.attachBeside(closeButton, "Agenda")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
-rule.BackgroundTransparency = 0.3
-
--- Rows -------------------------------------------------------------------------------------------------
-
-type RowView = { name: TextLabel, text: TextLabel, go: TextButton, panel: string }
-local rows: { RowView } = {}
-
-for index, entry in AgendaConfig.build({}) do
-	local strip = frame(
-		board,
-		UDim2.new(1, -32, 0, ROW_HEIGHT),
-		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
-	)
-	strip.Name = `Row{index}`
-	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
-	local name = label(strip, entry.name, {
-		Name = "Name",
-		Position = UDim2.fromOffset(12, 4),
-		Size = UDim2.new(1, -GO_WIDTH - 32, 0, 20),
-		TextSize = TextSize.Small,
-	})
-	local text = label(strip, entry.text, {
-		Name = "Text",
-		Position = UDim2.fromOffset(12, 24),
-		Size = UDim2.new(1, -GO_WIDTH - 32, 0, 20),
-		TextColor3 = DIM,
-		TextSize = TextSize.Caption,
-	})
-	local go = Instance.new("TextButton")
-	go.Name = "Go"
-	go.AutoButtonColor = false
-	go.AnchorPoint = Vector2.new(1, 0.5)
-	go.Size = UDim2.fromOffset(GO_WIDTH, Viewport.TOUCH_MIN)
-	go.Position = UDim2.new(1, -2, 0.5, 0)
-	go.BackgroundColor3 = Colors.LacquerHover
-	go.FontFace = Faces.Button
-	go.TextSize = TextSize.Small
-	go.TextColor3 = CREAM
-	go.Text = "Go"
-	go.Parent = strip
-	corner(go, UITheme.Sizes.CornerRadiusSmall)
-	local view: RowView = { name = name, text = text, go = go, panel = entry.panel }
-	go.Activated:Connect(function()
-		PanelRouter.open(view.panel)
-	end)
-	rows[index] = view
+local function createAction(parent: Frame, name: string, caption: string, ready: boolean): TextButton
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.AnchorPoint = Vector2.new(1, 0.5)
+	button.Position = UDim2.new(1, -8, 0.5, 0)
+	button.Size = UDim2.fromOffset(ACTION_WIDTH, Viewport.TOUCH_MIN)
+	button.Active = ready
+	button.Selectable = ready
+	button.Parent = parent
+	WebtoonPanel.button(button, { surface = "dark", text = caption, minTouch = false, radius = 4 })
+	return button
 end
 
--- 結義 Sworn Companions: friends in this server add Coins to arena waves (CompanionConfig). The count is the
--- server's; Invite opens Roblox's own invite prompt.
-local companionStrip =
-	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, COMPANION_TOP), Colors.LacquerLight)
-companionStrip.Name = "Companions"
-corner(companionStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(companionStrip, Colors.GoldMuted, 0.6)
-label(companionStrip, "Sworn Companions", {
+local function styleAction(button: TextButton, enabled: boolean, highlight: boolean)
+	button.Active = enabled
+	button.Selectable = enabled
+	button.AutoButtonColor = enabled
+	button.BackgroundColor3 = if highlight then Colors.SystemCyanDeep else SLATE
+	button.TextColor3 = if enabled then LIGHT else DIM
+end
+
+local campaign = WebtoonPanel.frame(board, {
+	name = "Campaign",
+	surface = "dark" :: "dark",
+	borderColor = BORDER,
+	radius = 5,
+	position = UDim2.fromOffset(BOARD_PAD, 64),
+	size = UDim2.new(1, -BOARD_PAD * 2, 0, 88),
+})
+campaign.BackgroundColor3 = BLUE
+label(campaign, "Manhwa Worlds", {
 	Name = "Name",
-	Position = UDim2.fromOffset(12, 4),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextSize = TextSize.Small,
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -92, 0, 25),
+	FontFace = Faces.Heading,
+	TextSize = 22,
 })
-local companionText = label(companionStrip, "", {
-	Name = "Text",
-	Position = UDim2.fromOffset(12, 24),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
+local campaignText = label(campaign, "", {
+	Name = "Progress",
+	Position = UDim2.fromOffset(12, 35),
+	Size = UDim2.new(1, -92, 0, 20),
+	TextColor3 = ICE,
+})
+local campaignNext = label(campaign, "", {
+	Name = "NextAct",
+	Position = UDim2.fromOffset(12, 57),
+	Size = UDim2.new(1, -92, 0, 21),
 	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
 })
-local inviteButton = Instance.new("TextButton")
-inviteButton.Name = "Invite"
-inviteButton.AutoButtonColor = false
-inviteButton.AnchorPoint = Vector2.new(1, 0.5)
-inviteButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
-inviteButton.Position = UDim2.new(1, -2, 0.5, 0)
-inviteButton.BackgroundColor3 = Colors.LacquerHover
-inviteButton.FontFace = Faces.Button
-inviteButton.TextSize = TextSize.Small
-inviteButton.TextColor3 = CREAM
-inviteButton.Text = "Invite"
-inviteButton.Parent = companionStrip
-corner(inviteButton, UITheme.Sizes.CornerRadiusSmall)
-
-local function renderCompanions()
-	local count = CompanionConfig.readCount(player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
-	companionText.Text = CompanionConfig.describe(count)
-	companionText.TextColor3 = if count > 0 then GOLD else DIM
-end
-player:GetAttributeChangedSignal(CompanionConfig.COUNT_ATTRIBUTE):Connect(renderCompanions)
-renderCompanions()
-
-local inviting = false
-inviteButton.Activated:Connect(function()
-	if inviting then
-		return
-	end
-	inviting = true
-	-- Both calls can fail (no friends, invites switched off, Studio): the button then does nothing.
-	local ok, allowed = pcall(function(): boolean
-		return SocialService:CanSendGameInviteAsync(player)
-	end)
-	if ok and allowed then
-		pcall(function()
-			SocialService:PromptGameInvite(player)
-		end)
-	end
-	inviting = false
+local campaignButton = createAction(campaign, "Go", "Open", true)
+styleAction(campaignButton, true, true)
+campaignButton.Activated:Connect(function()
+	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
+	PanelRouter.open(StorylineRemotes.PANEL_NAME)
 end)
 
--- 駐足 Play-time gifts: Gems for time spent in the game today (PlaytimeConfig). The server counts the time
--- and pays; the count shown here runs on from the server's last snapshot for display only.
-local playtimeStrip =
-	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, PLAYTIME_TOP), Colors.LacquerLight)
-playtimeStrip.Name = "Playtime"
-corner(playtimeStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(playtimeStrip, Colors.GoldMuted, 0.6)
-label(playtimeStrip, "Play-time Gift", {
-	Name = "Name",
-	Position = UDim2.fromOffset(12, 4),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextSize = TextSize.Small,
+local function renderCampaign()
+	local progress = campaignProgress
+	if not progress then
+		campaignText.Text = "Campaign progress unavailable"
+		campaignNext.Text = "Challenge bosses across " .. TowerCampaignConfig.WORLD_COUNT .. " worlds."
+		return
+	end
+	local cleared = TowerCampaignConfig.totalCleared(progress)
+	campaignText.Text = string.format("%d / %d acts cleared", cleared, TowerCampaignConfig.TOTAL_ACTS)
+	local stage = TowerCampaignConfig.Stages[cleared + 1]
+	local world = if stage then TowerCampaignConfig.getWorld(stage.worldId) else nil
+	campaignNext.Text = if stage and world
+		then string.format("Next: %s · Act %d", world.shortName, stage.actNumber)
+		else "Campaign complete"
+end
+
+type RowView = { strip: Frame, text: TextLabel, go: TextButton }
+local rows: { [string]: RowView } = {}
+
+local function makeRow(
+	id: string,
+	nodeName: string,
+	title: string,
+	buttonName: string,
+	caption: string,
+	initiallyEnabled: boolean
+): RowView
+	local strip = WebtoonPanel.frame(board, {
+		name = nodeName,
+		surface = "dark" :: "dark",
+		borderColor = BORDER,
+		radius = 5,
+	})
+	strip.BackgroundColor3 = TILE
+	label(strip, title, {
+		Name = "Name",
+		Position = UDim2.fromOffset(10, 5),
+		Size = UDim2.new(1, -ACTION_WIDTH - 28, 0, 20),
+		FontFace = Faces.Heading,
+		TextSize = 17,
+	})
+	local text = label(strip, AgendaConfig.WAITING, {
+		Name = "Text",
+		Position = UDim2.fromOffset(10, 26),
+		Size = UDim2.new(1, -ACTION_WIDTH - 28, 0, 29),
+		TextColor3 = DIM,
+		TextWrapped = true,
+	})
+	local go = createAction(strip, buttonName, caption, initiallyEnabled)
+	styleAction(go, initiallyEnabled, false)
+	local row = { strip = strip, text = text, go = go }
+	rows[id] = row
+	return row
+end
+
+local visibleItems: { [string]: boolean } = {}
+for _, group in { DAILY_ROWS, CHALLENGE_ROWS } do
+	for _, id in group do
+		visibleItems[id] = true
+	end
+end
+for index, entry in AgendaConfig.build({}) do
+	if visibleItems[entry.id] then
+		local view = makeRow(entry.id, "Row" .. index, entry.name, "Go", "Open", true)
+		view.go.Activated:Connect(function()
+			PanelRouter.open(entry.panel)
+		end)
+	end
+end
+
+local playtimeRow = makeRow("playtime", "Playtime", "Playtime Gifts", "Claim", "Claim", false)
+local playtimeText, claimButton = playtimeRow.text, playtimeRow.go
+local signInRow = makeRow("signIn", "SignIn", "Daily Sign-in", "Claim", "Claim", false)
+local signInText, signInButton = signInRow.text, signInRow.go
+local expeditionRow = makeRow("expedition", "Expedition", "Expedition", "Act", "Send", false)
+local expeditionText, expeditionButton = expeditionRow.text, expeditionRow.go
+
+local dailyHeading = label(board, "Daily rewards", {
+	Name = "DailyHeading",
+	FontFace = Faces.Heading,
+	TextSize = 18,
+	TextColor3 = ICE,
 })
-local playtimeText = label(playtimeStrip, AgendaConfig.WAITING, {
-	Name = "Text",
-	Position = UDim2.fromOffset(12, 24),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
+local challengesHeading = label(board, "Challenges", {
+	Name = "ChallengesHeading",
+	FontFace = Faces.Heading,
+	TextSize = 18,
+	TextColor3 = ICE,
 })
-local claimButton = Instance.new("TextButton")
-claimButton.Name = "Claim"
-claimButton.AutoButtonColor = false
-claimButton.AnchorPoint = Vector2.new(1, 0.5)
-claimButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
-claimButton.Position = UDim2.new(1, -2, 0.5, 0)
-claimButton.BackgroundColor3 = Colors.LacquerHover
-claimButton.FontFace = Faces.Button
-claimButton.TextSize = TextSize.Small
-claimButton.TextColor3 = DIM
-claimButton.Text = "Claim"
-claimButton.Parent = playtimeStrip
-corner(claimButton, UITheme.Sizes.CornerRadiusSmall)
+local compact = Viewport.isPhone()
+local function refreshFocus()
+	local columns: { { TextButton } } = { {}, {} }
+	for column, ids in { DAILY_ROWS, CHALLENGE_ROWS } do
+		for _, id in ids do
+			local button = rows[id].go
+			if button.Selectable then
+				table.insert(columns[if compact then 1 else column], button)
+			end
+		end
+	end
+	local left, right = columns[1], columns[2]
+	campaignButton.NextSelectionDown = left[1] or right[1]
+	closeButton.NextSelectionDown = campaignButton
+	local campaignSelection = campaignButton :: any
+	campaignSelection.NextSelectionUp = if compact then nil else closeButton
+	for column, buttons in columns do
+		local other = columns[3 - column]
+		for index, button in buttons do
+			local selection = button :: any
+			selection.NextSelectionUp = buttons[index - 1] or campaignButton
+			selection.NextSelectionDown = buttons[index + 1]
+			selection.NextSelectionLeft = if column == 2 then other[math.min(index, #other)] else nil
+			selection.NextSelectionRight = if column == 1 then other[math.min(index, #other)] else nil
+		end
+	end
+end
+
+local function measure(room: Vector2): Vector2
+	compact = Viewport.isPhone()
+	local width = if compact then math.min(540, room.X) else BOARD_WIDTH
+	local columnWidth = if compact then width - 2 * BOARD_PAD else (width - 3 * BOARD_PAD) / 2
+	local y = BODY_TOP
+	local function place(ids: { string }, heading: TextLabel, x: number, top: number): number
+		heading.Position = UDim2.fromOffset(x, top)
+		heading.Size = UDim2.fromOffset(columnWidth, 24)
+		for index, id in ids do
+			local strip = rows[id].strip
+			strip.Position = UDim2.fromOffset(x, top + 26 + (index - 1) * (ROW_HEIGHT + ROW_GAP))
+			strip.Size = UDim2.fromOffset(columnWidth, ROW_HEIGHT)
+		end
+		return top + 26 + #ids * (ROW_HEIGHT + ROW_GAP)
+	end
+	local dailyBottom = place(DAILY_ROWS, dailyHeading, BOARD_PAD, y)
+	local challengeTop = if compact then dailyBottom + 8 else y
+	local challengeX = if compact then BOARD_PAD else 2 * BOARD_PAD + columnWidth
+	local challengesBottom = place(CHALLENGE_ROWS, challengesHeading, challengeX, challengeTop)
+	local size = Vector2.new(width, math.max(dailyBottom, challengesBottom) + 8)
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	refreshFocus()
+	return size
+end
+
+local function fitScale(): number
+	if Viewport.isPhone() then
+		return 1
+	end
+	local viewport = Viewport.safeSize()
+	local size = board.Size
+	return math.min(1, (viewport.Y - 32) / size.Y.Offset, (viewport.X - 32) / size.X.Offset)
+end
 
 local playtime: PlaytimeRemotes.Snapshot? = nil
 local playtimeWaiting = 0
@@ -368,55 +364,24 @@ local function renderPlaytime(): boolean
 		return false
 	end
 	local seconds = playedSeconds(snapshot)
-	local waiting = PlaytimeConfig.claimable(seconds, snapshot.claimed)
-	playtimeText.Text = PlaytimeConfig.describe(seconds, snapshot.claimed)
-	playtimeText.TextColor3 = if waiting > 0 then GOLD else DIM
-	claimButton.BackgroundColor3 = if waiting > 0 then Colors.Cinnabar else Colors.LacquerHover
-	claimButton.TextColor3 = if waiting > 0 then CREAM else DIM
+	local current = Workspace:GetServerTimeNow() < snapshot.resetsAt
+	local waiting = if current then PlaytimeConfig.claimable(seconds, snapshot.claimed) else 0
+	playtimeText.Text = if current then PlaytimeConfig.describe(seconds, snapshot.claimed) else AgendaConfig.WAITING
+	playtimeText.TextColor3 = if waiting > 0 then ICE else DIM
+	styleAction(claimButton, waiting > 0, waiting > 0)
 	local changed = waiting ~= playtimeWaiting
 	playtimeWaiting = waiting
 	return changed
 end
 
 claimButton.Activated:Connect(function()
-	if playtimeWaiting > 0 then
+	local snapshot = playtime
+	if snapshot and playtimeWaiting > 0 and Workspace:GetServerTimeNow() < snapshot.resetsAt then
 		PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Claim)
 	end
 end)
 
--- 簽到 Daily sign-in: one gift a day on a 7-day cycle (SignInConfig). The server decides the day and pays.
-local signInStrip =
-	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, SIGN_IN_TOP), Colors.LacquerLight)
-signInStrip.Name = "SignIn"
-corner(signInStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(signInStrip, Colors.GoldMuted, 0.6)
-label(signInStrip, "Daily Sign-in", {
-	Name = "Name",
-	Position = UDim2.fromOffset(12, 4),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextSize = TextSize.Small,
-})
-local signInText = label(signInStrip, AgendaConfig.WAITING, {
-	Name = "Text",
-	Position = UDim2.fromOffset(12, 24),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
-})
-local signInButton = Instance.new("TextButton")
-signInButton.Name = "Claim"
-signInButton.AutoButtonColor = false
-signInButton.AnchorPoint = Vector2.new(1, 0.5)
-signInButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
-signInButton.Position = UDim2.new(1, -2, 0.5, 0)
-signInButton.BackgroundColor3 = Colors.LacquerHover
-signInButton.FontFace = Faces.Button
-signInButton.TextSize = TextSize.Small
-signInButton.TextColor3 = DIM
-signInButton.Text = "Claim"
-signInButton.Parent = signInStrip
-corner(signInButton, UITheme.Sizes.CornerRadiusSmall)
-
+-- Daily sign-in: one gift per UTC day.
 local signIn: SignInRemotes.Snapshot? = nil
 local signInWaiting = false
 
@@ -426,53 +391,23 @@ local function renderSignIn()
 		return
 	end
 	-- A snapshot from before midnight says nothing about today; the daily resync replaces it.
-	signInWaiting = snapshot.claimable and Workspace:GetServerTimeNow() < snapshot.resetsAt
-	signInText.Text = SignInConfig.describe(snapshot.count, snapshot.claimable, snapshot.returning)
-	signInText.TextColor3 = if signInWaiting then GOLD else DIM
-	signInButton.BackgroundColor3 = if signInWaiting then Colors.Cinnabar else Colors.LacquerHover
-	signInButton.TextColor3 = if signInWaiting then CREAM else DIM
+	local current = Workspace:GetServerTimeNow() < snapshot.resetsAt
+	signInWaiting = snapshot.claimable and current
+	signInText.Text = if current
+		then SignInConfig.describe(snapshot.count, snapshot.claimable, snapshot.returning)
+		else AgendaConfig.WAITING
+	signInText.TextColor3 = if signInWaiting then ICE else DIM
+	styleAction(signInButton, signInWaiting, signInWaiting)
 end
 
 signInButton.Activated:Connect(function()
-	if signInWaiting then
+	local snapshot = signIn
+	if snapshot and signInWaiting and Workspace:GetServerTimeNow() < snapshot.resetsAt then
 		SignInRemotes.getRemote(SignInRemotes.ACTION):FireServer(SignInRemotes.Actions.Claim)
 	end
 end)
 
--- 遠征 Expedition: the bench heroes leave for 8 hours and return with Coins and Gems (ExpeditionConfig).
--- The server keeps the clock, counts the heroes and pays.
-local expeditionStrip =
-	frame(board, UDim2.new(1, -32, 0, ROW_HEIGHT), UDim2.fromOffset(16, EXPEDITION_TOP), Colors.LacquerLight)
-expeditionStrip.Name = "Expedition"
-corner(expeditionStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(expeditionStrip, Colors.GoldMuted, 0.6)
-label(expeditionStrip, "Expedition", {
-	Name = "Name",
-	Position = UDim2.fromOffset(12, 4),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextSize = TextSize.Small,
-})
-local expeditionText = label(expeditionStrip, AgendaConfig.WAITING, {
-	Name = "Text",
-	Position = UDim2.fromOffset(12, 24),
-	Size = UDim2.new(1, -INVITE_WIDTH - 32, 0, 20),
-	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
-})
-local expeditionButton = Instance.new("TextButton")
-expeditionButton.Name = "Act"
-expeditionButton.AutoButtonColor = false
-expeditionButton.AnchorPoint = Vector2.new(1, 0.5)
-expeditionButton.Size = UDim2.fromOffset(INVITE_WIDTH, Viewport.TOUCH_MIN)
-expeditionButton.Position = UDim2.new(1, -2, 0.5, 0)
-expeditionButton.BackgroundColor3 = Colors.LacquerHover
-expeditionButton.FontFace = Faces.Button
-expeditionButton.TextSize = TextSize.Small
-expeditionButton.TextColor3 = DIM
-expeditionButton.Text = "Send"
-expeditionButton.Parent = expeditionStrip
-corner(expeditionButton, UITheme.Sizes.CornerRadiusSmall)
-
+-- Expedition availability and payout come from the server.
 local expedition: ExpeditionConfig.View? = nil
 -- What the button would do now: nil while the heroes are away or nobody is free.
 local expeditionAction: string? = nil
@@ -492,10 +427,9 @@ local function renderExpedition()
 		elseif not away and view.heroes > 0 then ExpeditionRemotes.Actions.Send
 		else nil
 	expeditionText.Text = ExpeditionConfig.describe(view, now)
-	expeditionText.TextColor3 = if returned then GOLD else DIM
+	expeditionText.TextColor3 = if returned then ICE else DIM
 	expeditionButton.Text = if away then "Claim" else "Send"
-	expeditionButton.BackgroundColor3 = if expeditionAction then Colors.Cinnabar else Colors.LacquerHover
-	expeditionButton.TextColor3 = if expeditionAction then CREAM else DIM
+	styleAction(expeditionButton, expeditionAction ~= nil, returned)
 end
 
 expeditionButton.Activated:Connect(function()
@@ -511,26 +445,31 @@ local function render()
 	renderPlaytime()
 	renderSignIn()
 	renderExpedition()
+	renderCampaign()
 	local now = Workspace:GetServerTimeNow()
 	state.now = now
 	state.day = math.floor(now / SECONDS_PER_DAY)
-	local highestStage = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
-	state.story = if type(highestStage) == "number" then { highestStage = highestStage } else nil
-	local items = AgendaConfig.build(state)
+	local items = {}
+	for _, entry in AgendaConfig.build(state) do
+		local view = rows[entry.id]
+		if view then
+			table.insert(items, entry)
+			view.text.Text = entry.text
+			view.text.TextColor3 = if entry.alert then ICE else DIM
+			styleAction(view.go, true, entry.alert)
+		end
+	end
 	local alerts = AgendaConfig.alerts(items)
 		+ (if playtimeWaiting > 0 then 1 else 0)
 		+ (if signInWaiting then 1 else 0)
 		+ (if expeditionWaiting then 1 else 0)
 	player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)
-	for index, entry in items do
-		local view = rows[index]
-		view.text.Text = entry.text
-		view.text.TextColor3 = if entry.alert then GOLD else DIM
-		view.name.TextColor3 = if entry.locked then DIM else CREAM
-		view.go.BackgroundColor3 = if entry.alert then Colors.Cinnabar else Colors.LacquerHover
-		view.go.TextColor3 = if entry.locked then DIM else CREAM
+	subtitle.Text = if alerts > 0 then string.format("%d ready for you", alerts) else "Rewards and challenges"
+	refreshFocus()
+	local selected = GuiService.SelectedObject
+	if isOpen and selected and selected:IsDescendantOf(board) and not selected.Selectable then
+		GuiService.SelectedObject = campaignButton
 	end
-	subtitle.Text = if alerts > 0 then "Gold rows have something waiting." else "Nothing is waiting right now."
 end
 
 -- Asks every service for a fresh snapshot (each one rolls its own day and week over first).
@@ -540,9 +479,6 @@ local function refreshAll()
 	lastDay = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
 	BountyRemotes.getRemote(BountyRemotes.ACTION):FireServer(BountyRemotes.Actions.Sync)
 	BossRushRemotes.getRemote(BossRushRemotes.ACTION):FireServer(BossRushRemotes.Actions.Refresh)
-	RealmRemotes.getRemote(RealmRemotes.ACTION):FireServer(RealmRemotes.Actions.Refresh)
-	SectTrialRemotes.getRemote(SectTrialRemotes.ACTION):FireServer(SectTrialRemotes.Actions.Refresh)
-	AllianceRemotes.getRemote(AllianceRemotes.ACTION):FireServer(AllianceRemotes.Actions.Refresh)
 	DuelRemotes.getRemote(DuelRemotes.ACTION):FireServer(DuelRemotes.Actions.Refresh)
 	RaidRemotes.getRemote(RaidRemotes.ACTION):FireServer(RaidRemotes.Actions.Refresh)
 	TowerRemotes.getRemote(TowerRemotes.ACTION):FireServer(TowerRemotes.Actions.Refresh)
@@ -551,15 +487,25 @@ local function refreshAll()
 	PlaytimeRemotes.getRemote(PlaytimeRemotes.ACTION):FireServer(PlaytimeRemotes.Actions.Refresh)
 	SignInRemotes.getRemote(SignInRemotes.ACTION):FireServer(SignInRemotes.Actions.Refresh)
 	ExpeditionRemotes.getRemote(ExpeditionRemotes.ACTION):FireServer(ExpeditionRemotes.Actions.Refresh)
+	StorylineRemotes.getRemote(StorylineRemotes.ACTION):FireServer(StorylineRemotes.Actions.Sync)
 end
 
+local previousSelection: GuiObject? = nil
 local function setOpen(open: boolean)
 	if open == isOpen then
 		return
 	end
 	isOpen = open
-	local still = reducedMotion()
+	local still = WebtoonPanel.isReducedMotion()
 	if open then
+		if GuiService.SelectedObject then
+			task.defer(function()
+				if isOpen then
+					previousSelection = GuiService.SelectedObject
+					GuiService.SelectedObject = campaignButton
+				end
+			end)
+		end
 		if still then
 			shade.BackgroundTransparency = 0.45
 			boardScale.Scale = fitScale()
@@ -572,10 +518,19 @@ local function setOpen(open: boolean)
 			refreshAll()
 		end
 		render()
-	elseif still then
-		shade.BackgroundTransparency = 1
 	else
-		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
+		local selected = GuiService.SelectedObject
+		if selected and selected:IsDescendantOf(shade) then
+			GuiService.SelectedObject = if previousSelection and previousSelection.Parent
+				then previousSelection
+				else nil
+		end
+		previousSelection = nil
+		if still then
+			shade.BackgroundTransparency = 1
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
+		end
 	end
 end
 
@@ -592,14 +547,18 @@ local function listen(getRemote: (string) -> RemoteEvent, name: string, key: str
 end
 listen(BountyRemotes.getRemote, BountyRemotes.SYNC, "bounty")
 listen(BossRushRemotes.getRemote, BossRushRemotes.SYNC, "rush")
-listen(RealmRemotes.getRemote, RealmRemotes.SYNC, "realm")
-listen(SectTrialRemotes.getRemote, SectTrialRemotes.SYNC, "trials")
-listen(AllianceRemotes.getRemote, AllianceRemotes.SYNC, "alliance")
 listen(DuelRemotes.getRemote, DuelRemotes.SYNC, "duel")
 listen(RaidRemotes.getRemote, RaidRemotes.SYNC, "raid")
 listen(TowerRemotes.getRemote, TowerRemotes.SYNC, "tower")
 listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")
 listen(FeatRemotes.getRemote, FeatRemotes.SYNC, "feat")
+task.spawn(function()
+	StorylineRemotes.getRemote(StorylineRemotes.SYNC).OnClientEvent:Connect(function(snapshot: unknown)
+		local payload = if type(snapshot) == "table" then (snapshot :: any).towerCampaign else nil
+		campaignProgress = if type(payload) == "table" then TowerCampaignConfig.sanitize(payload) else nil
+		render()
+	end)
+end)
 task.spawn(function()
 	PlaytimeRemotes.getRemote(PlaytimeRemotes.SYNC).OnClientEvent:Connect(function(snapshot: unknown)
 		if type(snapshot) ~= "table" then
@@ -665,13 +624,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 	elapsed = 0
 	-- A gift coming due lights the dot, open or not.
-	if renderPlaytime() then
-		render()
-	end
+	local playtimeChanged = renderPlaytime()
+	local signInWasWaiting = signInWaiting
+	renderSignIn()
 	-- The countdown ticks, and a returned expedition lights the dot.
 	local wasWaiting = expeditionWaiting
 	renderExpedition()
-	if expeditionWaiting ~= wasWaiting then
+	if playtimeChanged or signInWaiting ~= signInWasWaiting or expeditionWaiting ~= wasWaiting then
 		render()
 	end
 	local day = math.floor(Workspace:GetServerTimeNow() / SECONDS_PER_DAY)
@@ -698,11 +657,14 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
+local boardSize = measure(Viewport.safeSize())
 PhoneSheet.attach({
 	panel = board,
-	designSize = BOARD_SIZE,
+	designSize = boardSize,
 	scale = boardScale,
 	title = PANEL_TITLE,
+	style = "webtoon",
+	measure = measure,
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()
@@ -721,4 +683,13 @@ PanelRouter.register(PANEL_NAME, {
 		setOpen(false)
 	end,
 })
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if processed or not isOpen or (input.KeyCode ~= Enum.KeyCode.Escape and input.KeyCode ~= Enum.KeyCode.ButtonB) then
+		return
+	end
+	local help = playerGui:FindFirstChild("MurimInfoTip")
+	if not (help and help:IsA("ScreenGui") and help.Enabled) then
+		PanelRouter.close(PANEL_NAME)
+	end
+end)
 task.spawn(refreshAll)

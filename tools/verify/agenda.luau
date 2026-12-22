@@ -12,6 +12,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -854,13 +855,14 @@ do
 		string.find(ui, "player:SetAttribute(AgendaConfig.ALERT_ATTRIBUTE, alerts)", 1, true) ~= nil,
 		"the board does not publish its alerts"
 	)
-	check(string.find(ui, "PanelRouter.open(view.panel)", 1, true) ~= nil, "Go does not open the row's panel")
+	check(string.find(ui, "PanelRouter.open(entry.panel)", 1, true) ~= nil, "Go does not open the row's panel")
 	local fires = 0
 	for call in string.gmatch(ui, ":FireServer%(([^%)]*)%)") do
 		fires += 1
 		check(
 			-- The requests that are not a refresh: claiming the Play-time gift and the Daily sign-in.
 			call == "BountyRemotes.Actions.Sync"
+				or call == "StorylineRemotes.Actions.Sync"
 				or call == "PlaytimeRemotes.Actions.Claim"
 				or call == "SignInRemotes.Actions.Claim"
 				-- The Expedition button sends "send" or "claim", whichever the last snapshot allows.
@@ -871,7 +873,7 @@ do
 			`the board sends {call}`
 		)
 	end
-	equal(fires, 16, "refresh requests, the two claims and the Expedition button")
+	equal(fires, 14, "visible modes refresh requests, the two claims and the Expedition button")
 	check(
 		string.find(ui, 'listen(StoryEconomyNet.getRemote, StoryEconomyNet.StoryEconomySync, "shop")', 1, true) ~= nil,
 		"the board does not listen for the shop"
@@ -880,8 +882,21 @@ do
 		string.find(ui, "state.day = math.floor(now / SECONDS_PER_DAY)", 1, true) ~= nil,
 		"the board does not take the day from the server clock"
 	)
-	for _, key in { "bounty", "rush", "realm", "trials", "alliance", "duel", "raid", "feat", "tower" } do
+	for _, key in { "bounty", "rush", "duel", "raid", "feat", "tower" } do
 		check(string.find(ui, `SYNC, "{key}")`, 1, true) ~= nil, `the board does not listen for {key}`)
+	end
+	for _, hidden in
+		{
+			"Secret Realm",
+			"Sect Trials",
+			"Alliance",
+			"Sworn Companions",
+			"RealmRemotes",
+			"SectTrialRemotes",
+			"AllianceRemotes",
+		}
+	do
+		check(string.find(ui, hidden, 1, true) == nil, `Today still includes {hidden}`)
 	end
 	check(
 		string.find(ui, "player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE)", 1, true) ~= nil
@@ -889,10 +904,15 @@ do
 		"the board does not refresh after a story clear (a mode may have unlocked)"
 	)
 	check(
-		string.find(ui, "state.story = if type(highestStage)", 1, true) ~= nil,
-		"the board does not read the story stage"
+		string.find(ui, "StorylineRemotes.getRemote(StorylineRemotes.SYNC).OnClientEvent", 1, true) ~= nil
+			and string.find(ui, "TowerCampaignConfig.sanitize(payload)", 1, true) ~= nil,
+		"the board does not read the server's Manhwa Worlds progress"
 	)
 	check(string.find(ui, "rbxassetid", 1, true) == nil, "the board uses an asset id")
+	check(string.find(ui, 'style = "webtoon"', 1, true) ~= nil, "Today does not use the system-blue phone sheet")
+	for _, codepoint in utf8.codes(ui) do
+		assert(codepoint < 0x4E00 or codepoint > 0x9FFF, "Today still includes a Hanzi label")
+	end
 
 	local tower = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
 	check(
@@ -910,6 +930,132 @@ do
 	end
 	local schema = fs.readFile("src/ServerScriptService/Persistence/ProfileSchema.luau")
 	check(string.find(string.lower(schema), "agenda", 1, true) == nil, "Today has a save key")
+end
+
+do
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AgendaUI.client.luau")
+	local function section(first: string, last: string): string
+		local from = assert(string.find(ui, first, 1, true))
+		local to = assert(string.find(ui, last, from, true))
+		return string.sub(ui, from, to - 1)
+	end
+	local towerCampaign = load(ReplicatedStorage.Shared.TowerCampaignConfig)
+	local launch: any = nil
+	local attributes: { [string]: string } = {}
+	local destination = ""
+	local campaignProgress, campaignNext = { Text = "" }, { Text = "" }
+	local board, dailyHeading, challengesHeading = {}, {}, {}
+	local rows: { [string]: any } = {}
+	for _, id in
+		{
+			"signIn",
+			"playtime",
+			"bounty",
+			"expedition",
+			"deal",
+			"tower",
+			"week",
+			"raid",
+			"rush",
+			"duel",
+			"season",
+			"feat",
+		}
+	do
+		rows[id] = { strip = {}, go = { Selectable = id ~= "signIn" } }
+	end
+	local compact = false
+	local closeButton = {}
+	local campaignButton: any = {
+		Activated = {
+			Connect = function(_self: any, fn: () -> ())
+				launch = fn
+			end,
+		},
+	}
+	local fixture = luau.load(
+		section("local BOARD_WIDTH =", "local SLATE =")
+			.. section("local DAILY_ROWS =", "local state:")
+			.. "local campaignProgress\n"
+			.. section("campaignButton.Activated:Connect", "type RowView")
+			.. section("local compact = Viewport.isPhone()", "local function fitScale")
+			.. [[
+				return {
+					measure = measure,
+					show = function(progress)
+						campaignProgress = progress
+						renderCampaign()
+					end,
+				}
+			]],
+		{
+			debugName = "Today campaign and layout",
+			environment = {
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				rows = rows,
+				board = board,
+				dailyHeading = dailyHeading,
+				challengesHeading = challengesHeading,
+				campaignButton = campaignButton,
+				campaignText = campaignProgress,
+				campaignNext = campaignNext,
+				closeButton = closeButton,
+				Viewport = {
+					isPhone = function()
+						return compact
+					end,
+				},
+				STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent",
+				StorylineRemotes = { PANEL_NAME = "Storyline" },
+				playerGui = {
+					SetAttribute = function(_self: any, key: string, value: string)
+						attributes[key] = value
+					end,
+				},
+				PanelRouter = {
+					open = function(target: string)
+						check(
+							attributes.StorylineCampaignIntent == "tower",
+							"the board opens before setting the campaign intent"
+						)
+						destination = target
+					end,
+				},
+				TowerCampaignConfig = towerCampaign,
+			},
+		}
+	)()
+	launch()
+	equal(destination, "Storyline", "Today opens the campaign panel")
+	fixture.show(nil)
+	equal(campaignProgress.Text, "Campaign progress unavailable", "missing campaign snapshot does not invent progress")
+	local progress = towerCampaign.createDefault()
+	fixture.show(progress)
+	equal(campaignProgress.Text, "0 / 42 acts cleared", "fresh Manhwa Worlds count")
+	check(string.find(campaignNext.Text, "Act 1", 1, true) ~= nil, "fresh campaign points to Act 1")
+	for index, stage in towerCampaign.Stages do
+		if index > 6 then
+			break
+		end
+		progress.clearedStages[stage.id] = true
+	end
+	fixture.show(progress)
+	equal(campaignProgress.Text, "6 / 42 acts cleared", "cleared Manhwa Worlds count")
+	equal(campaignNext.Text, "Next: Lookism · Act 1", "the next series follows confirmed progress")
+
+	for _, width in { 304, 540, 844 } do
+		compact = width < 700
+		local size = fixture.measure(roblox.Vector2.new(width, 310))
+		check(size.X <= width, "Today exceeds the available width")
+		equal(campaignButton.NextSelectionDown, rows.playtime.go, "focus skips the disabled sign-in action")
+		for _, row in rows do
+			local pos, rowSize = row.strip.Position, row.strip.Size
+			check(pos.X.Offset >= 0 and pos.X.Offset + rowSize.X.Offset <= size.X, "Today row exceeds its width")
+			check(pos.Y.Offset + rowSize.Y.Offset <= size.Y, "Today row exceeds the scrollable board")
+			check(rowSize.Y.Offset >= 44, "Today row is below the touch target floor")
+		end
+	end
 end
 
 if #failures > 0 then
