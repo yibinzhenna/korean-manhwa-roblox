@@ -3715,6 +3715,21 @@ do
 		-- The panel: a rebirth past the record names its 破境 share and the compounded bonus.
 		if schema and config and type(first) == "table" then
 			mutedRemotes[sync] = true
+			local prestigeButton: any = nil
+			local prestigePaper: any = nil
+			for _, inst in METHODS.GetDescendants(gui) do
+				if S[inst].name == "RebirthConfirm" then
+					prestigeButton = inst
+				elseif S[inst].name == "PrestigeBody" then
+					prestigePaper = inst
+				end
+			end
+			if not prestigePaper or S[prestigePaper].attrs.WebtoonPanel ~= true then
+				fail(where, "Prestige does not use WebtoonPanel chrome")
+			end
+			if not prestigeButton or prestigeButton.Size.Y.Offset < 44 then
+				fail(where, "Prestige button is missing or shorter than 44px")
+			end
 			local snapshot = copyAcrossBoundary(first)
 			snapshot.count, snapshot.daoSeals, snapshot.bestStage = 2, 30, 40
 			snapshot.highestCleared = 60
@@ -3735,7 +3750,7 @@ do
 						if S[inst].name == "Value_record" and text ~= `+{yield.record} (new best: Stage 60)` then
 							fail(where, `the preview's record row reads "{text}"`)
 						end
-						if S[inst].name == "Cue" and not string.find(text, "A good time to rebirth", 1, true) then
+						if S[inst].name == "Cue" and not string.find(text, "A good time to prestige", 1, true) then
 							fail(where, `the preview's cue reads "{text}" for a rebirth that triples the bonus`)
 						end
 						if string.find(text, config.formatBonus(30) .. " Team Power", 1, true) then
@@ -3760,7 +3775,7 @@ do
 			if not grant then
 				local shown = "nothing"
 				for _, inst in METHODS.GetDescendants(gui) do
-					if classIsA(S[inst].class, "TextLabel") and string.find(inst.Text, "Rebirth", 1, true) then
+					if S[inst].name == "Value_now" then
 						shown = inst.Text
 					end
 				end
@@ -3771,6 +3786,16 @@ do
 			end
 			if not bonus then
 				fail(where, `the panel does not show the compounded bonus {config.formatBonus(30)}`)
+			end
+			if prestigeButton then
+				METHODS.SetAttribute(player, "BattleHighestStage", 60)
+				toClient(sync, snapshot)
+				asClient(function()
+					fireIfExists(prestigeButton, "Activated", nil, 1)
+				end)
+				if prestigeButton.Text ~= "Confirm Prestige" then
+					fail(where, `the Prestige action did not ask for a second press (shows "{prestigeButton.Text}")`)
+				end
 			end
 			METHODS.SetAttribute(player, "BattleHighestStage", stageBefore)
 			toClient(sync, first)

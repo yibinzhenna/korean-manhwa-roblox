@@ -1,9 +1,7 @@
 --!strict
 
--- Sect Rebirth scroll: a small lacquer "道" button above the bottom-right stack (gold dot once a rebirth is
--- available) that opens a parchment scroll showing Dao Seals, the current bonus, what a rebirth would grant, and
--- what it resets / keeps. Rebirth needs a second "Confirm" press. Display only: the server validates everything.
--- Opens when LocalPlayer.ActivePanel == "Rebirth".
+-- Prestige previews the existing Rebirth reward and requires a second press before requesting the reset.
+-- The route stays "Rebirth" so Arena and dock callers open the same server-authoritative feature.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +18,7 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local RebirthCinematicFX = require(script.Parent:WaitForChild("RebirthCinematicFX"))
 
@@ -32,18 +31,18 @@ local actionRemote = RebirthRemotes.getRemote(RebirthRemotes.ACTION)
 local syncRemote = RebirthRemotes.getRemote(RebirthRemotes.SYNC)
 
 local Faces = UITheme.Faces
+local Webtoon = UITheme.Webtoon
 local Actions = RebirthRemotes.Actions
 local rgb = Color3.fromRGB
 
-local PARCHMENT = rgb(246, 231, 200) -- #F6E7C8
-local LACQUER = rgb(74, 24, 18) -- #4A1812
-local GOLD = rgb(217, 169, 78) -- #D9A94E
-local INK = UITheme.Colors.Ink
-local INK_SOFT = UITheme.Colors.InkSoft
-local CINNABAR = UITheme.Colors.Cinnabar
-local JADE = UITheme.Colors.JadeDark
-local ROW_COLOR = PARCHMENT:Lerp(UITheme.Colors.ParchmentShade, 0.35)
-local TRACK_COLOR = UITheme.Colors.ParchmentShade
+local PAPER = rgb(241, 248, 255)
+local SKY = rgb(222, 239, 253)
+local BORDER = rgb(154, 188, 219)
+local INK = rgb(20, 43, 69)
+local INK_SOFT = rgb(53, 82, 111)
+local BLUE = rgb(26, 91, 160)
+local WARNING = rgb(153, 45, 62)
+local SUCCESS = rgb(22, 104, 89)
 
 local PANEL_NAME = "Rebirth"
 local STAGE_ATTRIBUTE = "BattleHighestStage"
@@ -51,8 +50,7 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 3
 local CONFIRM_SECONDS = 5
 
--- Above Sect/Codex, left of BountyUI's narrow-screen fallback slot at (1,-24,1,-136).
-local SCROLL_SIZE = Vector2.new(460, 690)
+local SCROLL_SIZE = Vector2.new(460, 710)
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -95,7 +93,7 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
+	l.FontFace = Faces.Body
 	l.TextColor3 = INK
 	l.TextSize = UITheme.Sizes.BodyText
 	l.TextTruncate = Enum.TextTruncate.AtEnd
@@ -118,20 +116,20 @@ screenGui.DisplayOrder = 6
 
 -- Button ----------------------------------------------------------------------------------------------
 
-local toggle = MurimFrame.dockButton(screenGui, playerGui, "Rebirth", "道", "Rebirth")
+local toggle = MurimFrame.dockButton(screenGui, playerGui, "Rebirth", "道", "Prestige")
 
-local readyDot = frame(toggle, UDim2.fromOffset(12, 12), UDim2.new(1, -2, 0, 2), GOLD)
+local readyDot = frame(toggle, UDim2.fromOffset(12, 12), UDim2.new(1, -2, 0, 2), Webtoon.Colors.SystemCyan)
 readyDot.AnchorPoint = Vector2.new(0.5, 0.5)
 readyDot.Visible = false
 corner(readyDot, 6)
-stroke(readyDot, LACQUER, 0, 2)
+stroke(readyDot, INK, 0, 2)
 
-local tooltip = frame(toggle, UDim2.fromOffset(110, 22), UDim2.new(0.5, 0, 0, -6), PARCHMENT)
+local tooltip = frame(toggle, UDim2.fromOffset(110, 22), UDim2.new(0.5, 0, 0, -6), PAPER)
 tooltip.AnchorPoint = Vector2.new(0.5, 1)
 tooltip.Visible = false
 corner(tooltip, 4)
-stroke(tooltip, GOLD, 0.3)
-label(tooltip, "Sect Rebirth", {
+stroke(tooltip, BORDER, 0)
+label(tooltip, "Prestige", {
 	Size = UDim2.fromScale(1, 1),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextSize = 15,
@@ -149,7 +147,7 @@ end)
 local shade = Instance.new("TextButton")
 shade.Name = "RebirthShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = LACQUER
+shade.BackgroundColor3 = INK
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
@@ -173,207 +171,185 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / SCROLL_SIZE.Y, (viewport.X - 32) / SCROLL_SIZE.X)
 end
 
-local body = frame(scroll, UDim2.new(1, -20, 1, -20), UDim2.fromOffset(10, 10), PARCHMENT)
-body.Active = true
-stroke(body, GOLD, 0.2, 1.5)
+local body = WebtoonPanel.frame(scroll, {
+	name = "PrestigeBody",
+	size = UDim2.new(1, -20, 1, -20),
+	position = UDim2.fromOffset(10, 10),
+	borderColor = BLUE,
+	borderThickness = 2,
+	radius = 8,
+	active = true,
+})
+body.BackgroundColor3 = PAPER
 
-MurimFrame.roller(scroll, UDim2.new(), nil, 3)
-MurimFrame.roller(scroll, UDim2.fromScale(0, 1), Vector2.new(0, 1), 3)
-MurimFrame.dress(body, { rollers = false })
+local function card(size: UDim2, position: UDim2, fill: Color3, name: string?): Frame
+	local panel = WebtoonPanel.frame(body, {
+		name = name,
+		size = size,
+		position = position,
+		borderColor = BORDER,
+		borderThickness = 1,
+		radius = 6,
+	})
+	panel.BackgroundColor3 = fill
+	return panel
+end
 
-label(body, "Sect Rebirth", {
-	Position = UDim2.fromOffset(0, 16),
-	Size = UDim2.new(1, 0, 0, 32),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = LACQUER,
-	TextSize = 30,
-	FontFace = Faces.Display,
+label(body, "Prestige", {
+	Position = UDim2.fromOffset(16, 8),
+	Size = UDim2.new(1, -132, 0, 44),
+	TextColor3 = BLUE,
+	TextSize = 32,
+	FontFace = Webtoon.Faces.Heading,
 })
 local subtitle = label(body, "", {
-	Position = UDim2.fromOffset(40, 48),
-	Size = UDim2.new(1, -80, 0, 18),
-	TextXAlignment = Enum.TextXAlignment.Center,
+	Position = UDim2.fromOffset(16, 55),
+	Size = UDim2.new(1, -32, 0, 32),
 	TextColor3 = INK_SOFT,
 	TextSize = 15,
+	TextWrapped = true,
+	TextTruncate = Enum.TextTruncate.None,
 })
 
 local closeButton = Instance.new("TextButton")
 closeButton.Name = "Close"
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 18)
-closeButton.BackgroundColor3 = LACQUER
-closeButton.FontFace = Faces.Button
-closeButton.TextSize = 15
-closeButton.TextColor3 = PARCHMENT
-closeButton.Text = UITheme.Glyphs.Close
+closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
+closeButton.Position = UDim2.new(1, -56, 0, 8)
 closeButton.Parent = body
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, { surface = "paper", text = UITheme.Glyphs.Close, radius = 6, borderThickness = 1 })
+closeButton.BackgroundColor3 = SKY
 InfoTip.attachBeside(closeButton, "Rebirth")
 
-local rule = frame(body, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 74), GOLD)
-rule.BackgroundTransparency = 0.3
-
--- Dao Seal ledger: a large seal stamp beside the current totals.
-local ledger = frame(body, UDim2.new(1, -32, 0, 92), UDim2.fromOffset(16, 86), ROW_COLOR)
-corner(ledger, 6)
-stroke(ledger, GOLD, 0.45)
-
-local stamp = frame(ledger, UDim2.fromOffset(68, 68), UDim2.new(0, 12, 0.5, -34), LACQUER)
-corner(stamp, 6)
-stroke(stamp, GOLD, 0.15, 1.5)
-local stampGlyph = label(stamp, "道印", {
-	Size = UDim2.fromScale(1, 1),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextSize = 26,
+local ledger = card(UDim2.new(1, -32, 0, 94), UDim2.fromOffset(16, 90), SKY, "CurrentPrestige")
+label(ledger, "Current rewards", {
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = BLUE,
+	TextSize = 18,
+	FontFace = Webtoon.Faces.Heading,
 })
-UITheme.applyHanzi(stampGlyph, 26)
-
 local sealsLabel = label(ledger, "", {
-	Position = UDim2.fromOffset(94, 10),
-	Size = UDim2.new(1, -106, 0, 24),
-	TextColor3 = LACQUER,
+	Position = UDim2.fromOffset(12, 30),
+	Size = UDim2.new(0.55, -12, 0, 24),
+	TextColor3 = BLUE,
 	TextSize = 22,
-	FontFace = Faces.Title,
+	FontFace = Webtoon.Faces.Heading,
 })
 local bonusLabel = label(ledger, "", {
-	Position = UDim2.fromOffset(94, 38),
-	Size = UDim2.new(1, -106, 0, 18),
-	TextColor3 = INK,
+	Position = UDim2.fromOffset(12, 58),
+	Size = UDim2.new(1, -24, 0, 22),
 	TextSize = 16,
-	FontFace = Faces.Body,
 })
 local countLabel = label(ledger, "", {
-	Position = UDim2.fromOffset(94, 62),
-	Size = UDim2.new(1, -106, 0, 16),
+	Position = UDim2.new(0.55, 0, 0, 30),
+	Size = UDim2.new(0.45, -12, 0, 24),
+	TextXAlignment = Enum.TextXAlignment.Right,
 	TextColor3 = INK_SOFT,
 	TextSize = 15,
 })
 
 -- Requirement track.
 local stageLabel = label(body, "", {
-	Position = UDim2.fromOffset(16, 190),
-	Size = UDim2.new(1, -32, 0, 18),
+	Position = UDim2.fromOffset(16, 194),
+	Size = UDim2.new(1, -32, 0, 22),
 	TextSize = 16,
-	FontFace = Faces.Body,
 })
-local track = frame(body, UDim2.new(1, -32, 0, 8), UDim2.fromOffset(16, 214), TRACK_COLOR)
+local track = frame(body, UDim2.new(1, -32, 0, 8), UDim2.fromOffset(16, 221), SKY)
 corner(track, 4)
-local trackFill = frame(track, UDim2.fromScale(0, 1), UDim2.new(), GOLD)
+local trackFill = frame(track, UDim2.fromScale(0, 1), UDim2.new(), BLUE)
 corner(trackFill, 4)
--- Preview: what a rebirth now pays, the record share, the next stage that pays more, where the next life
--- starts, and a cue for whether now is a good time. All of it comes from Shared RebirthPreview.
-local PREVIEW_TOP = 236
-local PREVIEW_ROW = 22
-local preview = frame(body, UDim2.new(1, -32, 0, 126), UDim2.fromOffset(16, PREVIEW_TOP), ROW_COLOR)
-preview.Name = "Preview"
-corner(preview, 6)
-stroke(preview, GOLD, 0.45)
+local PREVIEW_ROW = 21
+local preview = card(UDim2.new(1, -32, 0, 158), UDim2.fromOffset(16, 241), Webtoon.Colors.DialogueBg, "Preview")
+label(preview, "If you prestige now", {
+	Position = UDim2.fromOffset(12, 7),
+	Size = UDim2.new(1, -24, 0, 22),
+	TextColor3 = BLUE,
+	TextSize = 19,
+	FontFace = Webtoon.Faces.Heading,
+})
 local previewValues: { [string]: TextLabel } = {}
 for index, id in RebirthPreview.ROW_ORDER do
-	local y = 8 + (index - 1) * PREVIEW_ROW
-	local name = label(preview, "", {
+	local y = 33 + (index - 1) * PREVIEW_ROW
+	label(preview, "", {
 		Name = `Label_{id}`,
 		Position = UDim2.fromOffset(12, y),
-		Size = UDim2.new(0.42, -12, 0, 20),
+		Size = UDim2.new(0.38, -12, 0, 20),
 		TextColor3 = INK_SOFT,
 		TextSize = 15,
 	})
-	name.Text = ""
 	previewValues[id] = label(preview, "", {
 		Name = `Value_{id}`,
-		Position = UDim2.new(0.42, 0, 0, y),
-		Size = UDim2.new(0.58, -12, 0, 20),
+		Position = UDim2.new(0.38, 0, 0, y),
+		Size = UDim2.new(0.62, -12, 0, 20),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextSize = 15,
-		FontFace = Faces.Body,
 	})
 end
 local cueLabel = label(preview, "", {
 	Name = "Cue",
-	Position = UDim2.fromOffset(12, 8 + #RebirthPreview.ROW_ORDER * PREVIEW_ROW + 2),
-	Size = UDim2.new(1, -24, 0, 22),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = CINNABAR,
-	TextSize = 16,
-	FontFace = Faces.Title,
+	Position = UDim2.fromOffset(12, 119),
+	Size = UDim2.new(1, -24, 0, 32),
+	TextColor3 = WARNING,
+	TextSize = 15,
+	TextWrapped = true,
+	TextTruncate = Enum.TextTruncate.None,
 })
 
 -- Resets / Keeps columns.
 local function listCard(x: UDim, title: string, lines: { string }, accent: Color3)
-	local card = frame(body, UDim2.new(0.5, -22, 0, 150), UDim2.new(x, UDim.new(0, 372)), ROW_COLOR)
-	corner(card, 6)
-	stroke(card, accent, 0.4)
-	label(card, title, {
+	local panel = card(UDim2.new(0.5, -22, 0, 132), UDim2.new(x, UDim.new(0, 411)), SKY)
+	label(panel, title, {
 		Position = UDim2.fromOffset(12, 8),
 		Size = UDim2.new(1, -24, 0, 22),
 		TextColor3 = accent,
 		TextSize = 18,
-		FontFace = Faces.Title,
+		FontFace = Webtoon.Faces.Heading,
 	})
 	for index, text in lines do
-		label(card, `·  {text}`, {
-			Position = UDim2.fromOffset(12, 10 + index * 24),
+		label(panel, text, {
+			Position = UDim2.fromOffset(12, 10 + index * 23),
 			Size = UDim2.new(1, -24, 0, 20),
 			TextSize = 15,
 		})
 	end
 end
-listCard(UDim.new(0, 16), "Resets", {
+listCard(UDim.new(0, 16), "What resets", {
 	"Stage progress",
 	"Squad level & XP",
 	`Coins (to {Economy.STARTING_COINS})`,
-	"Uncollected idle spoils",
-}, CINNABAR)
-listCard(UDim.new(0.5, 6), "Keeps", {
+	"Unclaimed spoils",
+}, WARNING)
+listCard(UDim.new(0.5, 6), "What you keep", {
 	"Heroes & stars",
 	"Hero gear",
 	"Gems",
-	"Every Dao Seal earned",
-}, JADE)
+	"Earned Dao Seals",
+}, SUCCESS)
 
 local rebirthButton = Instance.new("TextButton")
 rebirthButton.Name = "RebirthConfirm"
-rebirthButton.AutoButtonColor = false
 rebirthButton.AnchorPoint = Vector2.new(0.5, 0)
-Viewport.adapt(
-	rebirthButton,
-	{ Size = UDim2.fromOffset(220, 40) },
-	{ Size = UDim2.fromOffset(220, Viewport.TOUCH_MIN) }
-)
-rebirthButton.Position = UDim2.new(0.5, 0, 0, 536)
-rebirthButton.FontFace = Faces.Button
-rebirthButton.TextSize = 18
+rebirthButton.Size = UDim2.new(1, -32, 0, 44)
+rebirthButton.Position = UDim2.new(0.5, 0, 0, 554)
 rebirthButton.Parent = body
-corner(rebirthButton, 4)
-local rebirthStroke = stroke(rebirthButton, GOLD, 0.2, 1.5)
-MurimFrame.button(rebirthButton, { textStroke = true })
+WebtoonPanel.button(rebirthButton, { surface = "system", textSize = 20, radius = 6, borderThickness = 1 })
 
-local footnote = label(body, "Collect your idle spoils first; they are forfeited on rebirth.", {
-	Position = UDim2.fromOffset(16, 584),
-	Size = UDim2.new(1, -32, 0, 16),
-	TextXAlignment = Enum.TextXAlignment.Center,
+label(body, "Collect your idle spoils before you prestige.", {
+	Position = UDim2.fromOffset(16, 601),
+	Size = UDim2.new(1, -32, 0, 24),
 	TextColor3 = INK_SOFT,
 	TextSize = 15,
 })
-footnote.TextWrapped = true
 
 -- 悟道 Dao Tree: opens the tree scroll; shows the Insight waiting to be spent.
 local treeButton = Instance.new("TextButton")
 treeButton.Name = "OpenDaoTree"
-treeButton.AutoButtonColor = false
 treeButton.AnchorPoint = Vector2.new(0.5, 0)
-Viewport.adapt(treeButton, { Size = UDim2.fromOffset(300, 40) }, { Size = UDim2.fromOffset(300, Viewport.TOUCH_MIN) })
-treeButton.Position = UDim2.new(0.5, 0, 0, 612)
-treeButton.BackgroundColor3 = LACQUER
-treeButton.TextColor3 = PARCHMENT
-treeButton.FontFace = Faces.Button
-treeButton.TextSize = 17
-treeButton.Text = "Dao Tree"
+treeButton.Size = UDim2.new(1, -32, 0, 44)
+treeButton.Position = UDim2.new(0.5, 0, 0, 632)
 treeButton.Parent = body
-corner(treeButton, 4)
-stroke(treeButton, GOLD, 0.2, 1.5)
-MurimFrame.button(treeButton, { textStroke = true })
+WebtoonPanel.button(treeButton, { surface = "paper", textSize = 17, radius = 6, borderThickness = 1 })
+treeButton.BackgroundColor3 = SKY
 treeButton.Activated:Connect(function()
 	PanelRouter.open("DaoTree")
 end)
@@ -395,7 +371,10 @@ local function renderSubtitle()
 		return
 	end
 	subtitle.TextColor3 = INK_SOFT
-	subtitle.Text = if snapshot then "輪迴  ·  Begin again, carrying the Dao" else "Unrolling the sect records…"
+	subtitle.Text = if confirming
+		then "Confirm to reset your Arena stage progress."
+		elseif snapshot then "Reset your Arena progress to earn permanent Dao Seals."
+		else "Loading Prestige progress…"
 end
 
 local function render()
@@ -415,38 +394,39 @@ local function render()
 	local eligible = s ~= nil and view.eligible
 
 	readyDot.Visible = eligible
-	sealsLabel.Text = `Dao Seals  {seals}`
-	bonusLabel.Text = `{RebirthConfig.formatBonus(seals)} Team Power & Idle Spoils`
-	countLabel.Text = if s then `Rebirths completed: {s.count}` else ""
-	stageLabel.Text = `Highest stage cleared   {math.min(cleared, 1e6)} / {required}`
+	sealsLabel.Text = if s then `{seals} Dao Seals` else "Dao Seals"
+	bonusLabel.Text = if s then `{RebirthConfig.formatBonus(seals)} Team Power & Idle Spoils` else ""
+	countLabel.Text = if s then `Prestige count: {s.count}` else ""
+	stageLabel.Text = `Stage requirement   {math.min(cleared, 1e6)} / {required} cleared`
 	trackFill.Size = UDim2.fromScale(math.clamp(cleared / required, 0, 1), 1)
 	for _, row in view.rows do
 		local value = previewValues[row.id]
 		local name = preview:FindFirstChild(`Label_{row.id}`)
 		if value and name and name:IsA("TextLabel") then
-			name.Text = row.label
+			name.Text = if row.id == "now" then "New rewards" else row.label
 			value.Text = if s then row.value else ""
 		end
 	end
-	cueLabel.Text = if s then view.cueText else ""
-	cueLabel.TextColor3 = if view.cue == "good" then JADE elseif view.cue == "wait" then INK else CINNABAR
+	cueLabel.Text = if s then (view.cueText:gsub("[Rr]ebirth", "prestige")) else ""
+	cueLabel.TextColor3 = if view.cue == "good" then SUCCESS elseif view.cue == "wait" then INK else WARNING
 
+	rebirthButton.AutoButtonColor = eligible
 	if not eligible then
 		confirming = false
-		rebirthButton.BackgroundColor3 = TRACK_COLOR
+		rebirthButton.BackgroundColor3 = SKY
 		rebirthButton.TextColor3 = INK_SOFT
-		rebirthButton.Text = if complete then "Seals complete" else `Requires Stage {required}`
-		rebirthStroke.Transparency = 0.6
+		rebirthButton.Text = if not s
+			then "Loading…"
+			elseif complete then "Seals complete"
+			else `Clear Stage {required}`
 	elseif confirming then
-		rebirthButton.BackgroundColor3 = CINNABAR
-		rebirthButton.TextColor3 = PARCHMENT
-		rebirthButton.Text = "Confirm Rebirth"
-		rebirthStroke.Transparency = 0
+		rebirthButton.BackgroundColor3 = WARNING
+		rebirthButton.TextColor3 = Webtoon.Colors.TextLight
+		rebirthButton.Text = "Confirm Prestige"
 	else
-		rebirthButton.BackgroundColor3 = LACQUER
-		rebirthButton.TextColor3 = PARCHMENT
-		rebirthButton.Text = "Rebirth"
-		rebirthStroke.Transparency = 0.2
+		rebirthButton.BackgroundColor3 = BLUE
+		rebirthButton.TextColor3 = Webtoon.Colors.TextLight
+		rebirthButton.Text = "Prestige"
 	end
 	renderSubtitle()
 end
@@ -456,7 +436,7 @@ local function showNotice(notice: RebirthRemotes.Notice)
 	local token = noticeToken
 	noticeActive = true
 	subtitle.Text = notice.text
-	subtitle.TextColor3 = if notice.ok then JADE else CINNABAR
+	subtitle.TextColor3 = if notice.ok then SUCCESS else WARNING
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			noticeActive = false
@@ -506,9 +486,14 @@ local function setOpen(open: boolean)
 	tooltip.Visible = false
 	confirming = false
 	if open then
-		scrollScale.Scale = fitScale() * 0.96
+		local scale = fitScale()
+		local animateScale = not Viewport.isPhone()
+			and player:GetAttribute(WebtoonPanel.REDUCE_MOTION_ATTRIBUTE) ~= true
+		scrollScale.Scale = if animateScale then scale * 0.98 else scale
 		TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
-		TweenService:Create(scrollScale, FADE, { Scale = fitScale() }):Play()
+		if animateScale then
+			TweenService:Create(scrollScale, FADE, { Scale = scale }):Play()
+		end
 		actionRemote:FireServer(Actions.Sync)
 		render()
 	else
@@ -553,9 +538,14 @@ PhoneSheet.attach({
 	panel = scroll,
 	designSize = SCROLL_SIZE,
 	scale = scrollScale,
-	title = "Rebirth",
+	title = "Prestige",
 	visibleFrom = shade,
 	hide = closeButton,
+	measure = function(room)
+		local size = Vector2.new(math.min(room.X, SCROLL_SIZE.X), SCROLL_SIZE.Y)
+		scroll.Size = UDim2.fromOffset(size.X, size.Y)
+		return size
+	end,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
 	end,
