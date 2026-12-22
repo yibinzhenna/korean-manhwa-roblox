@@ -259,6 +259,7 @@ end
 local Rush = load(ReplicatedStorage.Shared.BossRushConfig)
 local Remotes = load(ReplicatedStorage.Shared.BossRushRemotes)
 local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
+local TowerCampaign = load(ReplicatedStorage.Shared.TowerCampaignConfig)
 local Battle = load(ReplicatedStorage.BattleConfig)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
 
@@ -267,6 +268,11 @@ local DAY = 86400
 local NOW = 1796817600
 local TODAY = Rush.getDayId(NOW)
 local RUNGS = Rush.RUNG_COUNT
+
+equal(Rush.MANHWA_UNLOCK_STAGE, 12, "Lookism Act 6 is the Manhwa entry milestone")
+for _, value in { "12", 11, 12.5, 43, math.huge, 0 / 0 } do
+	equal(Rush.rotationHighest(8, value), 8, "invalid or incomplete Manhwa progress leaves the legacy rotation alone")
+end
 
 -- Day id ----------------------------------------------------------------------------------------------------
 equal(Rush.SECONDS_PER_DAY, DAY, "SECONDS_PER_DAY")
@@ -533,14 +539,35 @@ do
 	check(sync and sync:IsA("RemoteEvent"), "BossRushSync is not a RemoteEvent")
 	check(type(sectionWriters.bossRush) == "function", "the server did not register the `bossRush` save section")
 
-	local function join(name: string, highest: number, bossRush: any): any
+	local function join(name: string, highest: number, bossRush: any, towerProgress: any?): any
 		local player = { Name = name, Parent = Players, highest = highest }
 		function player.GetAttribute(self: any, attribute: string): any
-			return if attribute == Storyline.STAGE_ATTRIBUTE then self.highest else nil
+			return if attribute == Storyline.STAGE_ATTRIBUTE
+				then self.highest
+				elseif attribute == TowerCampaign.CLEARED_THROUGH_ATTRIBUTE then self.clearedThrough
+				else nil
+		end
+		function player.GetAttributeChangedSignal(self: any, attribute: string): any
+			equal(attribute, TowerCampaign.CLEARED_THROUGH_ATTRIBUTE, "Boss Rush watches server Manhwa progress")
+			return {
+				Connect = function(_, callback)
+					self.onProgressChanged = callback
+					return {
+						Disconnect = function()
+							self.onProgressChanged = nil
+						end,
+					}
+				end,
+			}
 		end
 		local profile = Schema.createDefault()
 		profile.bossRush = bossRush
-		profiles[player] = (Schema.migrate(profile))
+		profile.towerCampaign = towerProgress
+		local migrated = Schema.migrate(profile)
+		profiles[player] = migrated
+		if towerProgress then
+			player.clearedThrough = TowerCampaign.clearedThrough(migrated.towerCampaign)
+		end
 		Players.PlayerAdded.fire(player)
 		return player
 	end
@@ -585,10 +612,11 @@ do
 
 	-- Locked under the unlock stage: no fight, no pay.
 	local novice = join("novice", Rush.UNLOCK_STAGE - 1, nil)
-	send(novice, Remotes.Actions.Attempt)
+	send(novice, Remotes.Actions.Attempt, { highestStage = Rush.UNLOCK_STAGE, manhwaClearedThrough = 42 })
 	equal(#fights, 0, "a locked player fought")
 	local _, lockedNotice = last(novice)
 	check(lockedNotice and lockedNotice.ok == false, "a locked attempt has no refusal notice")
+	equal(lockedNotice.message, Rush.UNLOCK_HINT, "locked attempts explain both unlock paths")
 	equal(totalGranted(), 0, "a locked attempt paid")
 
 	-- Unknown actions and non-strings are ignored.
@@ -748,6 +776,7 @@ do
 	do
 		local count = #released
 		Players.PlayerRemoving.fire(hero)
+		equal(hero.onProgressChanged, nil, "leaving disconnects the Manhwa progress listener")
 		equal(#released, count + 1, "leaving did not release the save section")
 		equal(released[#released], "bossRush", "released section")
 		local profile = Schema.createDefault()
@@ -757,6 +786,56 @@ do
 		local fought = #fights
 		send(hero, Remotes.Actions.Attempt)
 		equal(#fights, fought, "a player who left can still fight")
+	end
+
+	do
+		local towerProgress = TowerCampaign.createDefault()
+		for index = 1, Rush.MANHWA_UNLOCK_STAGE do
+			towerProgress.clearedStages[TowerCampaign.Stages[index].id] = true
+		end
+		local entry = join("Manhwa entry", 0, nil, towerProgress)
+		local mixed = join("cross-campaign", 27, nil, towerProgress)
+		local oldEntry = join("legacy entry", Rush.UNLOCK_STAGE, nil)
+		equal(last(entry).highestStage, Rush.UNLOCK_STAGE, "migrated Manhwa-only clear enters the existing rotation")
+		equal(last(mixed).highestStage, 27, "mixed progress preserves advanced legacy rotation")
+		equal(last(oldEntry).highestStage, Rush.UNLOCK_STAGE, "legacy Stage 10 still unlocks without Manhwa")
+		equal(entry.highest, 0, "Boss Rush leaves the real legacy progress alone")
+
+		towerProgress.clearedStages[TowerCampaign.Stages[2].id] = nil
+		local sparse = join("non-contiguous", 9, nil, towerProgress)
+		equal(last(sparse).highestStage, 9, "isolated Lookism boss clear does not bypass missing Normal acts")
+		local beforeFight, beforePay = #fights, totalGranted()
+		send(sparse, Remotes.Actions.Attempt)
+		equal(#fights, beforeFight, "non-contiguous save cannot run a fight")
+		equal(totalGranted(), beforePay, "non-contiguous save cannot earn entry rewards")
+
+		sparse.clearedThrough = Rush.MANHWA_UNLOCK_STAGE
+		sparse.onProgressChanged()
+		equal(last(sparse).highestStage, Rush.UNLOCK_STAGE, "live Manhwa milestone refreshes the board")
+
+		local today = Rush.getDayId(clock)
+		local expected = Rush.getRung(today, 1, Rush.UNLOCK_STAGE)
+		nextOutcome = "interrupted"
+		send(entry, Remotes.Actions.Attempt)
+		equal(fights[#fights].stage, expected.stage, "Manhwa-only attempt runs the existing entry encounter")
+		equal(last(entry).cleared, 0, "interrupted Manhwa entry keeps the rung")
+		equal(totalGranted(), beforePay, "interrupted Manhwa entry grants nothing")
+		clock += COOLDOWN
+		nextOutcome = "victory"
+		local oldCoins, oldGems, oldEdicts, oldIron = granted.coins, granted.gems, granted.edicts, granted.spiritIron
+		send(entry, Remotes.Actions.Attempt)
+		equal(last(entry).cleared, 1, "Manhwa entry clears the same rung on retry")
+		local reward = load(ReplicatedStorage.Shared.FestivalConfig).scale(clock, "rush", expected.reward)
+		equal(granted.coins - oldCoins, reward.coins, "entry still pays the legacy rung Coins")
+		equal(granted.gems - oldGems, reward.gems, "entry still pays the legacy rung Gems")
+		equal(granted.edicts - oldEdicts, reward.edicts, "entry still pays the legacy rung Edicts")
+		equal(granted.spiritIron - oldIron, reward.spiritIron, "entry still pays the legacy rung Spirit Iron")
+		local snapshotFields = 0
+		local entrySnapshot = last(entry)
+		for _ in entrySnapshot do
+			snapshotFields += 1
+		end
+		equal(snapshotFields, 6, "Manhwa entry uses the existing wire shape")
 	end
 end
 

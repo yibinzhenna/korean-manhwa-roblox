@@ -327,7 +327,7 @@ local function renderClock()
 	resetValue.Text = formatDuration(s.resetsAt - Workspace:GetServerTimeNow())
 	if not BossRushConfig.isUnlocked(s.highestStage) then
 		cooldownValue.Text = "Locked"
-		setAttempt(`Clear story stage {BossRushConfig.UNLOCK_STAGE}`, false)
+		setAttempt("Locked", false)
 	elseif not rung then
 		cooldownValue.Text = "Rush won"
 		setAttempt("Rush won today", false)
@@ -352,9 +352,7 @@ local function render()
 			rungRow.name.TextColor3 = DIM
 			rungRow.state.Text = if s then "Locked" else "..."
 			rungRow.state.TextColor3 = DIM
-			rungRow.detail.Text = if s
-				then `Clear story stage {BossRushConfig.UNLOCK_STAGE} to open the Boss Rush.`
-				else "..."
+			rungRow.detail.Text = if not s then "..." elseif index == 1 then BossRushConfig.UNLOCK_HINT else ""
 			continue
 		end
 		local rung = BossRushConfig.getRung(s.dayId, index, s.highestStage)
@@ -371,7 +369,7 @@ local function render()
 end
 
 local function showSubtitle()
-	subtitle.Text = "Three bosses you have beaten, stronger than before. New ones every day."
+	subtitle.Text = "Three stronger bosses from Murim Chronicles. New challengers every day."
 	subtitle.TextColor3 = DIM
 end
 

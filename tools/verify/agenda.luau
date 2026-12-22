@@ -612,7 +612,7 @@ end
 do
 	local locked = byId(Agenda.build({ rush = { cleared = 0, highestStage = Rush.UNLOCK_STAGE - 1 } })).rush
 	equal(locked.locked, true, "rush lock below the unlock stage")
-	equal(locked.text, `Clear story stage {Rush.UNLOCK_STAGE}`, "rush lock text")
+	equal(locked.text, Rush.UNLOCK_HINT, "rush lock explains both paths")
 	equal(locked.count, 0, "rush count while locked")
 	for cleared = 0, Rush.RUNG_COUNT do
 		local row = byId(Agenda.build({ rush = { cleared = cleared, highestStage = Rush.UNLOCK_STAGE } })).rush

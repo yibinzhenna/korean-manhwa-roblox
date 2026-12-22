@@ -554,11 +554,11 @@ end)
 define("BossRush", function(): Entry
 	return {
 		title = "Boss Rush",
-		what = "A daily gauntlet: three story bosses you have already beaten come back stronger.",
+		what = "Fight three stronger versions of Murim Chronicles bosses in a daily gauntlet.",
 		how = {
-			`It opens once you clear story stage {num(BossRushConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
+			`{BossRushConfig.UNLOCK_HINT}. Open it from Today or the Tower board.`,
 			"Beat the bosses in order. Each win pays once per day, and the last boss pays the most.",
-			"The bosses come from your newest story clears, so the rush grows as you do.",
+			"The entry rotation starts at Murim Chronicles Stage 10. Later clears in that campaign advance the rotation.",
 			"Every day at midnight UTC the rush starts over with new bosses.",
 		},
 		tip = "Lost to the last boss? The first two wins are still yours for the day.",
