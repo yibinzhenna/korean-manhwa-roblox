@@ -13,6 +13,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -266,6 +267,52 @@ for name, cue in AudioConfig.Cues do
 	for _, variant in cue.variants do
 		checkId(name, variant)
 	end
+end
+
+do
+	local source = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AudioManager.client.luau")
+	local first = assert(string.find(source, "local function fallbackRoot", 1, true))
+	local last = assert(string.find(source, "local function buildToggle", first, true))
+	local changed: () -> () = function() end
+	local phone = true
+	local camera = { ViewportSize = roblox.Vector2.new(844, 390) }
+	local fallback = luau.load(string.sub(source, first, last - 1) .. "return fallbackRoot", {
+		debugName = "Audio fallback scale",
+		environment = {
+			Enum = roblox.Enum,
+			Instance = roblox.Instance,
+			UDim2 = roblox.UDim2,
+			Vector2 = roblox.Vector2,
+			REF_HEIGHT = 720,
+			MIN_WIDTH = 1280,
+			playerGui = roblox.Instance.new("Folder"),
+			Workspace = { CurrentCamera = camera },
+			Viewport = {
+				isPhone = function()
+					return phone
+				end,
+				onChanged = function(callback: () -> ())
+					changed = callback
+				end,
+			},
+		},
+	})()
+	local root = fallback()
+	local scale = root:FindFirstChildOfClass("UIScale")
+	check(scale.Scale == 1, "phone fallback preserves a 44px logical touch target in rendered pixels")
+	check(root.Size == roblox.UDim2.fromScale(1, 1), "phone fallback fits the device-safe canvas")
+	check(root.Parent.ScreenInsets == roblox.Enum.ScreenInsets.DeviceSafeInsets, "fallback uses device safe insets")
+
+	phone = false
+	camera.ViewportSize = roblox.Vector2.new(1920, 1080)
+	changed()
+	check(scale.Scale == 1.5, "rotating out of phone mode restores desktop scaling")
+	check(root.Size == roblox.UDim2.fromOffset(1280, 720), "desktop keeps the 1280x720 reference canvas")
+
+	phone = true
+	camera.ViewportSize = roblox.Vector2.new(844, 390)
+	changed()
+	check(scale.Scale == 1, "returning to phone mode restores unscaled touch targets")
 end
 
 print(`audio: {libraryCount} library assets, {#ARENA} arena cues, {checks} checks`)
