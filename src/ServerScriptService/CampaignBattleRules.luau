@@ -124,19 +124,27 @@ function CampaignBattleRules.attach(
 		if string.sub(boss.id, 1, 8) ~= "eleceed_" then
 			return
 		end
+		local function lightningStepActive(): boolean
+			return boss.hp > 0 and (battle.round == 1 or battle.round == 3)
+		end
 		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
 		local modifyTurnSpeed = hooks.modifyTurnSpeed
 		hooks.modifyTurnSpeed = function(unit, speed)
 			if modifyTurnSpeed then
 				speed = modifyTurnSpeed(unit, speed)
 			end
-			if unit == boss and (battle.round == 1 or battle.round == 3) then
+			if unit == boss and lightningStepActive() then
 				speed += LIGHTNING_STEP_SPEED
 			end
 			return speed
 		end
 		battle.hooks = hooks
-		return
+		return nil,
+			function()
+				return if lightningStepActive()
+					then { targetUid = boss.uid, speedBonus = LIGHTNING_STEP_SPEED }
+					else nil
+			end
 	end
 	if ruleId == "unordinary_ability_surge" then
 		if string.sub(boss.id, 1, 6) ~= "unord_" then

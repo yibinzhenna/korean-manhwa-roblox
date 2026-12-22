@@ -536,7 +536,8 @@ do
 			return if unit == enemies[2] then speed + 1 else speed
 		end,
 	}
-	CampaignBattleRules.attach(battle, ruleId)
+	local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, ruleId)
+	equal(crewTagIn, nil, "Eleceed does not expose Lookism's tag-in cue")
 	local function order(round: number): string
 		battle.round = round
 		table.clear(calls)
@@ -551,15 +552,25 @@ do
 	local normalOrder = "a1,a2,a4,a3,e2,e3,e1"
 	local surgeOrder = "a1,a2,a4,e1,a3,e2,e3"
 	for round = 0, 6 do
-		equal(order(round), if round == 1 or round == 3 then surgeOrder else normalOrder, `Lightning Step round {round}`)
+		local active = round == 1 or round == 3
+		equal(order(round), if active then surgeOrder else normalOrder, `Lightning Step round {round}`)
+		local cue = lightningStep()
+		if active then
+			equal(cue and cue.targetUid, "e1", "the round cue names the Eleceed boss")
+			equal(cue and cue.speedBonus, 20, "the round cue reports the same Speed bonus")
+		else
+			equal(cue, nil, "no Lightning Step cue before combat or in an inactive round")
+		end
 	end
 	equal(enemies[1].spd, 104, "Lightning Step leaves the boss's base Speed intact")
 	equal(enemies[2].spd, 107, "Lightning Step preserves an escort's base Speed")
 	enemies[1].hp = 0
 	equal(order(1), "a1,a2,a4,a3,e2,e3", "a defeated boss loses its turn")
 	equal(calls.e1, nil, "turn-speed modifiers skip defeated units")
+	equal(lightningStep(), nil, "a defeated boss does not appear in a current-round snapshot")
 	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_unordinary_6"))
-	CampaignBattleRules.attach(wrongWorld, ruleId)
+	local _, wrongWorldCue = CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(wrongWorldCue, nil, "the rule never exposes a cue for another world's boss")
 	equal(wrongWorld.hooks, nil, "Lightning Step requires an Eleceed boss")
 end
 

@@ -975,6 +975,8 @@ type Current = {
 	round: number,
 	roundCap: number,
 	actionRound: number?,
+	crewTagIn: BattleRemotes.CrewTagInPhase?,
+	lightningStep: BattleRemotes.LightningStepCue?,
 	ended: boolean?,
 	bossUid: string?,
 }
@@ -1031,34 +1033,54 @@ do
 		end
 	end
 
-	function arenaHud.setRound(
-		active: Current,
-		roundNumber: number,
-		tagIn: BattleRemotes.CrewTagInPhase?,
-		fromAction: boolean?
-	)
-		-- An Action describes the state after a turn. A delayed same-round start cannot supersede it.
-		if
-			roundNumber < active.round or (not active.ended and not fromAction and active.actionRound == roundNumber)
-		then
-			return
-		end
-		active.round = roundNumber
-		if fromAction then
-			active.actionRound = roundNumber
-		end
-		local status = if active.ended then nil else tagIn
-		local width = if status then 248 else 136
-		local title = if status == "pending"
-			then `Round {roundNumber} · Crew Tag-In next`
-			elseif status == "active" then `Round {roundNumber} · Crew +15% damage`
+	function arenaHud.renderRound(active: Current)
+		local tagIn = if active.ended then nil else active.crewTagIn
+		local cue = if active.ended then nil else active.lightningStep
+		local boss = if cue and cue.targetUid == active.bossUid then views[cue.targetUid] else nil
+		local lightning = if cue and boss and boss.alive then cue else nil
+		local roundNumber = active.round
+		local width = if tagIn or lightning then 248 else 136
+		local title = if lightning
+			then `Round {roundNumber} · Lightning Step +{lightning.speedBonus} SPD`
+			elseif tagIn == "pending" then `Round {roundNumber} · Crew Tag-In next`
+			elseif tagIn == "active" then `Round {roundNumber} · Crew +15% damage`
 			else `Round {roundNumber}/{active.roundCap}`
 		if roundText.Text ~= title then
 			roundText.Text = title
 			roundPill.Size = UDim2.fromOffset(width, 26)
 			roundPill.Position = UDim2.new(0.5, -width / 2, 0, 58)
-			roundPill.BackgroundColor3 = if status then HUD.Light else HUD.Paper
+			roundPill.BackgroundColor3 = if tagIn or lightning then HUD.Light else HUD.Paper
 		end
+	end
+
+	function arenaHud.setRound(
+		active: Current,
+		roundNumber: number,
+		tagIn: BattleRemotes.CrewTagInPhase?,
+		fromAction: boolean?,
+		lightningStep: BattleRemotes.LightningStepCue?
+	)
+		if roundNumber < active.round then
+			return
+		end
+		if active.ended or roundNumber ~= active.round then
+			active.crewTagIn = nil
+			active.lightningStep = nil
+		end
+		active.round = roundNumber
+		if not active.ended then
+			-- Crew Tag-In is authoritative after a turn. Lightning Step comes from the round's turn order.
+			if fromAction then
+				active.actionRound = roundNumber
+				active.crewTagIn = tagIn
+			else
+				if active.actionRound ~= roundNumber then
+					active.crewTagIn = tagIn
+				end
+				active.lightningStep = lightningStep
+			end
+		end
+		arenaHud.renderRound(active)
 	end
 
 	function arenaHud.showAbilitySurge(active: Current, cue: BattleRemotes.AbilitySurgeCue?)
@@ -2074,14 +2096,14 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		stage = payload.stage,
 		round = if resumed then resumed.round else 1,
 		roundCap = payload.roundCap,
+		crewTagIn = if resumed then resumed.crewTagIn else nil,
+		lightningStep = if resumed then resumed.lightningStep else nil,
 		ended = if resumed then resumed.ended else nil,
 		bossUid = bossUid,
 	}
 	current = active
 	arenaHud.setHeader(payload.mode)
-	if not resumed then
-		arenaHud.setRound(active, 1, nil)
-	end
+	arenaHud.renderRound(active)
 	vsStageText.Text = `Stage {payload.stage} · {payload.stageName}`
 	rewardText.Text = if payload.storyline then "" else `Clear +₩{formatNumber(payload.reward.gold)}`
 	refreshBars()
@@ -2097,7 +2119,7 @@ end
 local function onRound(payload: BattleRemotes.RoundPayload)
 	local active = current
 	if active and active.id == payload.id and not active.ended then
-		arenaHud.setRound(active, payload.round, payload.crewTagIn)
+		arenaHud.setRound(active, payload.round, payload.crewTagIn, false, payload.lightningStep)
 	end
 end
 
@@ -2291,6 +2313,9 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		end
 		applyMeters()
 		arenaHud.showAbilitySurge(active, payload.abilitySurge)
+		if current == active and active.lightningStep then
+			arenaHud.renderRound(active)
+		end
 		refreshBars()
 		return hold
 	end
