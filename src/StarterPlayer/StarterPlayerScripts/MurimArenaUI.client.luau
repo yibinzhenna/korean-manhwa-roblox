@@ -761,7 +761,7 @@ local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 33
 
 -- Currency pills
 
-local wallet = frame(root, UDim2.fromOffset(440, 40), UDim2.new(1, -14, 0, 14))
+local wallet = frame(root, UDim2.fromOffset(234, 40), UDim2.new(1, -14, 0, 14))
 chrome(wallet)
 wallet.Name = "Wallet"
 wallet.AnchorPoint = Vector2.new(1, 0)
@@ -1580,7 +1580,9 @@ local function layoutChrome()
 	local gap = Viewport.GAP_MIN
 	local usableWidth = (root.Size.X.Offset - left - right) * scale
 	local badgeWidth = math.clamp(math.floor(usableWidth * 0.30), 96, 172)
-	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 6 * gap) / 3), 40, 106)
+	-- Leave room for a heavy hit to nudge the arena without moving the wallet under the notch.
+	local shakeMargin = math.max(CombatFeel.SHAKE_FINAL_PIXELS, CombatVFXConfig.Timing.SHAKE_BOSS_PIXELS)
+	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 6 * gap - shakeMargin) / #walletPills), 40, 106)
 
 	-- Name board
 	avatarRing.Visible = not compact
@@ -1627,9 +1629,9 @@ local function layoutChrome()
 	walletList.Padding = UDim.new(0, if compact then gap else 14)
 	if compact then
 		wallet.Size = UDim2.fromOffset(pillWidth * #walletPills + gap * (#walletPills - 1), 40)
-		wallet.Position = UDim2.new(1, -(right + gap * unit), 0, rowTwo * unit)
+		wallet.Position = UDim2.new(1, -(right + (gap + shakeMargin) * unit), 0, rowTwo * unit)
 	else
-		wallet.Size = UDim2.fromOffset(358, 40)
+		wallet.Size = UDim2.fromOffset(110 * #walletPills + 14 * (#walletPills - 1), 40)
 		wallet.Position = UDim2.new(1, -14 - right, 0, 14 + top)
 	end
 

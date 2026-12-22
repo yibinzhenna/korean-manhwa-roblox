@@ -2426,6 +2426,7 @@ do
 			local walletBox = layoutOf(wallet)
 			local challenge = layoutOf(childPath(arena, "StagePanel/ChallengeBoss"))
 			local nearChallenge = walletBox.x < challenge.x + challenge.w - 0.5
+				and challenge.x < walletBox.x + walletBox.w - 0.5
 				and walletBox.y < challenge.y + challenge.h - 0.5
 				and challenge.y < walletBox.y + walletBox.h - 0.5
 			if nearChallenge or walletBox.x + walletBox.w > VIEW_W - SAFE_SIDE + 0.5 then
