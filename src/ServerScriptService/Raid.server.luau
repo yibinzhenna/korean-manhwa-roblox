@@ -143,9 +143,15 @@ local function grantReward(player: Player, reward: RaidConfig.Reward)
 	end
 end
 
-local function attempt(player: Player, save: RaidConfig.SaveData)
+local function attempt(player: Player, save: RaidConfig.SaveData, expectedWeek: unknown)
 	local now = os.time()
+	local week = TowerConfig.getWeekId(now)
 	RaidConfig.rollover(save, now)
+	-- A client can only confirm the displayed week. The server still chooses the encounter.
+	if expectedWeek ~= nil and expectedWeek ~= week then
+		sync(player, { ok = false, message = "The raid rotation has changed. Review the current boss and try again." })
+		return
+	end
 	local previousAttempt = lastAttempt[player]
 	local highest = rotationHighest(player)
 	local refusal = RaidConfig.planAttempt(save, highest, previousAttempt, now)
@@ -159,7 +165,7 @@ local function attempt(player: Player, save: RaidConfig.SaveData)
 	end
 
 	-- The boss and what the fight pays are fixed here, before the fight.
-	local boss = RaidConfig.getBoss(highest, TowerConfig.getWeekId(now))
+	local boss = RaidConfig.getBoss(highest, week)
 	lastAttempt[player] = now
 	fighting[player] = true
 	sync(player)
@@ -212,7 +218,7 @@ local function claim(player: Player, save: RaidConfig.SaveData)
 	sync(player, { ok = true, message = `Joint Subjugation: {gems} Gems.` })
 end
 
-local handlers: { [string]: (Player, RaidConfig.SaveData) -> () } = {
+local handlers: { [string]: (Player, RaidConfig.SaveData, unknown) -> () } = {
 	[Actions.Refresh] = function(player: Player, save: RaidConfig.SaveData)
 		RaidConfig.rollover(save, os.time())
 		sync(player)
@@ -221,7 +227,7 @@ local handlers: { [string]: (Player, RaidConfig.SaveData) -> () } = {
 	[Actions.Claim] = claim,
 }
 
-local function onAction(player: Player, action: unknown)
+local function onAction(player: Player, action: unknown, expectedWeek: unknown)
 	local save = states[player]
 	if not save or typeof(action) ~= "string" or fighting[player] then
 		return
@@ -235,7 +241,7 @@ local function onAction(player: Player, action: unknown)
 		return
 	end
 	lastAction[player] = now
-	handler(player, save)
+	handler(player, save, expectedWeek)
 end
 
 local function writeProfile(player: Player, profile: PlayerData.Profile)

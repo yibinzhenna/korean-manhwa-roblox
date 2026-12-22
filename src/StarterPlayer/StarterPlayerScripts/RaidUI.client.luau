@@ -282,6 +282,10 @@ local claimButton = action(community, "JointClaim", "Community reward", 111)
 
 -- Rendering --------------------------------------------------------------------------------------------
 
+local function previewWeek(s: Snapshot): number
+	return TowerConfig.getWeekId(s.weekResetsAt - 1)
+end
+
 local function cooldownLeft(s: Snapshot): number
 	return math.max(0, math.ceil(s.cooldownEndsAt - Workspace:GetServerTimeNow()))
 end
@@ -317,10 +321,12 @@ local function renderClock()
 	if not RaidConfig.isUnlocked(s.highestStage) then
 		attemptsValue.Text = ""
 		styleAction(attemptButton, "Raid locked", false)
-	elseif left <= 0 then
-		styleAction(attemptButton, "No raids left today", false)
 	elseif s.fighting then
 		styleAction(attemptButton, "Raid in progress", false)
+	elseif now >= s.weekResetsAt then
+		styleAction(attemptButton, "Updating raid boss…", false)
+	elseif left <= 0 then
+		styleAction(attemptButton, "No raids left today", false)
 	elseif wait > 0 then
 		styleAction(attemptButton, `Next raid in {wait}s`, false)
 	else
@@ -368,7 +374,7 @@ local function render()
 	renderJoint()
 	local s = snapshot
 	local boss = if s and RaidConfig.isUnlocked(s.highestStage)
-		then RaidConfig.getBoss(s.highestStage, TowerConfig.getWeekId(s.weekResetsAt - 1))
+		then RaidConfig.getBoss(s.highestStage, previewWeek(s))
 		else nil
 	local accent = Colors.SystemCyan
 	bossStage.Text = ""
@@ -456,6 +462,10 @@ end)
 
 attemptButton.Activated:Connect(function()
 	local s = snapshot
+	if s and Workspace:GetServerTimeNow() >= s.weekResetsAt then
+		renderClock()
+		return
+	end
 	if
 		s
 		and PanelRouter.isOpen(PANEL_NAME)
@@ -464,7 +474,7 @@ attemptButton.Activated:Connect(function()
 		and not s.fighting
 		and cooldownLeft(s) <= 0
 	then
-		actionRemote:FireServer(Actions.Attempt)
+		actionRemote:FireServer(Actions.Attempt, previewWeek(s))
 	end
 end)
 
