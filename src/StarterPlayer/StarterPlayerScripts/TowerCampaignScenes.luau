@@ -24,6 +24,8 @@ type Panel =
 type WorldScenes = {
 	openings: { string },
 	splash: Splash,
+	beforeBoss: string,
+	bossReply: string,
 	closingSpeaker: string,
 	closingLine: string,
 }
@@ -56,6 +58,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(160, 39, 8, 52),
 			},
 		},
+		beforeBoss = "Let him spend the first rush. Step in when he has to breathe.",
+		bossReply = "The bell is for both of us. Show me what you heard.",
 		closingSpeaker = "Ringside Coach",
 		closingLine = "Take the wraps off slowly. Your hands are shaking because the bell finally stopped.",
 	},
@@ -80,6 +84,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(96, 69, 84, 3),
 			},
 		},
+		beforeBoss = "I told the kids they could come back in the morning. Keep the crew away from these doors.",
+		bossReply = "My crew is watching. They won't walk off just because I go down.",
 		closingSpeaker = "Street Vendor",
 		closingLine = "You can help me lift the shutter. The kids will be here for breakfast soon.",
 	},
@@ -105,6 +111,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(114, 58, 7, 3),
 			},
 		},
+		beforeBoss = "I cleared the stairs. If his aura spikes, keep your formation.",
+		bossReply = "They always run when the balance changes. Are you going to stay?",
 		closingSpeaker = "Wellston Student",
 		closingLine = "The stairwell is open. Can we walk back down together?",
 	},
@@ -129,6 +137,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(63, 65, 13, 3, -34),
 			},
 		},
+		beforeBoss = "The evacuation is done. You can open up without anyone in the way.",
+		bossReply = "Good. Pick your footing while you can still see the floor.",
 		closingSpeaker = "Academy Trainee",
 		closingLine = "The lights are back. Someone should tell the cats they can come out now.",
 	},
@@ -154,6 +164,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(145, 43, 9, 9, 45),
 			},
 		},
+		beforeBoss = "The way back was here a moment ago. Keep your eyes on the lantern.",
+		bossReply = "Stay close to your squad. These walls have learned to separate people.",
 		closingSpeaker = "Relictombs Guide",
 		closingLine = "Hold that lantern steady. I want to mark the way back while the walls are still here.",
 	},
@@ -179,6 +191,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(92, 57, 92, 3),
 			},
 		},
+		beforeBoss = "The last scenario has no map. It just lists the names of people still inside.",
+		bossReply = "Then give it an ending that gets every one of them out.",
 		closingSpeaker = "Subway Survivor",
 		closingLine = "The map says the scenario is over. I still want to count everyone on the platform.",
 	},
@@ -204,6 +218,8 @@ local worlds: { [string]: WorldScenes } = {
 				mark(96, 76, 114, 3),
 			},
 		},
+		beforeBoss = "I've lost the corridor cameras. I can still hear two waves of footsteps.",
+		bossReply = "Stay behind your front line. The shadows won't wait for you to recover.",
 		closingSpeaker = "Raid Dispatcher",
 		closingLine = "I have all your signals again. Leave the channel open until you're through the gate.",
 	},
@@ -230,6 +246,8 @@ function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 	end
 	local panels: { Panel } = { { kind = "caption", title = stage.name, text = text } }
 	if stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
+		table.insert(panels, { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.beforeBoss })
+		table.insert(panels, { kind = "dialogue", speaker = stage.boss.name, text = scene.bossReply })
 		table.insert(panels, {
 			kind = "entrance",
 			name = stage.boss.name,
@@ -340,7 +358,7 @@ end
 local function renderPanel(sheet: Frame, panel: Panel, accent: Color3): Frame
 	if panel.kind == "dialogue" then
 		return WebtoonPanel.dialogue(sheet, {
-			name = "VictoryDialogue",
+			name = "StoryDialogue",
 			speaker = panel.speaker,
 			body = panel.text,
 			accentColor = accent,

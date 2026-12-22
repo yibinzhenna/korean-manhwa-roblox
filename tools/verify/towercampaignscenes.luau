@@ -77,6 +77,9 @@ end
 
 local function makePanel(_: any, options: any): any
 	visiblePanels[options.name] = options.body or options.text
+	if options.speaker then
+		report.speaker = options.speaker
+	end
 	return { root = newInstance("Frame") }
 end
 
@@ -160,12 +163,13 @@ local function resultFor(stage: any): { [string]: any }
 end
 
 local seenOpenings: { [string]: boolean } = {}
+local seenDialogue: { [string]: boolean } = {}
 local seenClosings: { [string]: boolean } = {}
 local seenMotifs: { [string]: boolean } = {}
 local seenSplashLines: { [string]: boolean } = {}
 for _, stage in campaign.Stages do
 	local opening = scenes.getOpening(stage)
-	check(#opening == (if stage.isWorldBoss then 2 else 1), `{stage.id} opening panel count`)
+	check(#opening == (if stage.isWorldBoss then 4 else 1), `{stage.id} opening panel count`)
 	check(opening[1].kind == "caption" and opening[1].title == stage.name, `{stage.id} opening caption title`)
 	check(#opening[1].text > 12 and not seenOpenings[opening[1].text], `{stage.id} unique opening caption`)
 	seenOpenings[opening[1].text] = true
@@ -173,13 +177,23 @@ for _, stage in campaign.Stages do
 	local victory = scenes.getVictory(stage, result)
 	check(#victory == (if stage.isWorldBoss then 1 else 0), `{stage.id} victory panel count`)
 	if stage.isWorldBoss then
+		local warning, reply = opening[2], opening[3]
 		check(
-			opening[2].kind == "entrance"
-				and opening[2].name == stage.boss.name
-				and opening[2].title == stage.boss.title,
+			warning.kind == "dialogue" and warning.speaker == victory[1].speaker and warning.speaker ~= stage.boss.name,
+			`{stage.id} scene contact opens the exchange`
+		)
+		check(reply.kind == "dialogue" and reply.speaker == stage.boss.name, `{stage.id} boss answers by name`)
+		for _, line in { warning.text, reply.text } do
+			check(#line > 12 and not seenDialogue[line], `{stage.id} has original dialogue`)
+			seenDialogue[line] = true
+		end
+		check(
+			opening[4].kind == "entrance"
+				and opening[4].name == stage.boss.name
+				and opening[4].title == stage.boss.title,
 			`{stage.id} shows its Act 6 boss and title`
 		)
-		local splash = opening[2].splash
+		local splash = opening[4].splash
 		check(not seenMotifs[splash.motif], `{stage.id} has a distinct illustration`)
 		check(#splash.line > 12 and not seenSplashLines[splash.line], `{stage.id} has its own entrance line`)
 		seenMotifs[splash.motif] = true
@@ -238,16 +252,20 @@ end
 for _, campaignWorld in campaign.Worlds do
 	local stage = campaignWorld.stages[6]
 	local panels = scenes.getOpening(stage)
-	local splash = panels[2].splash
+	local splash = panels[4].splash
 	playAndCheck(panels, function()
 		check(services.GuiService.SelectedObject == buttons.Advance, "gamepad focuses the advance control")
 		if elapsed == 1 then
 			check(visiblePanels.OpeningCaption ~= nil and buttons.Advance.Text == "Next panel", "opening is first")
 			check(findInstance("BossEntrance") == nil, "the splash is built only when shown")
+		elseif elapsed <= 3 then
+			check(visiblePanels.StoryDialogue == panels[elapsed].text, "the dialogue body is shown in order")
+			check(report.speaker == panels[elapsed].speaker, "the speaker label matches the dialogue")
+			check(buttons.Advance.Text == "Next panel", "dialogue advances without starting the fight")
 		else
 			local entrance = findInstance("BossEntrance")
 			local art = findInstance(splash.motif)
-			check(entrance ~= nil and buttons.Advance.Text == "Finish", "entrance follows the opening")
+			check(entrance ~= nil and buttons.Advance.Text == "Finish", "entrance follows the dialogue")
 			check(art ~= nil and art.Parent == entrance and art.Size.Y.Offset == 88, "splash has a bounded art region")
 			check(findInstance("BossName").Text == stage.boss.name, "rendered splash uses the authored boss name")
 			check(findInstance("BossTitle").Text == stage.boss.title, "rendered splash uses the authored boss title")
@@ -255,7 +273,7 @@ for _, campaignWorld in campaign.Worlds do
 		end
 		buttons.Advance.Activated.fire()
 	end, stage.id, campaignWorld.accent)
-	check(elapsed == 2, "both panels were actionable")
+	check(elapsed == 4, "all four panels were actionable")
 end
 
 playAndCheck(opening, function()
@@ -264,16 +282,16 @@ end, "skip button")
 check(elapsed == 1 and not findInstance("BossEntrance"), "skip dismisses the whole scene")
 
 playAndCheck(opening, function()
-	if elapsed == 1 then
+	if elapsed < 4 then
 		buttons.Advance.Activated.fire()
 	else
 		input.fire({ KeyCode = roblox.Enum.KeyCode.Escape }, false)
 	end
 end, "dismiss from splash")
-check(elapsed == 2, "escape dismisses the splash without waiting")
+check(elapsed == 4, "escape dismisses the splash without waiting")
 
 playAndCheck(scenes.getVictory(finale, resultFor(finale)), function()
-	check(visiblePanels.VictoryDialogue ~= nil, "post-boss scene renders with WebtoonPanel.dialogue")
+	check(visiblePanels.StoryDialogue ~= nil, "post-boss scene renders with WebtoonPanel.dialogue")
 	input.fire({ KeyCode = roblox.Enum.KeyCode.ButtonB }, false)
 end, "gamepad dismiss")
 check(elapsed == 1, "dismiss does not wait for timeout")
@@ -317,7 +335,11 @@ for _, replay in { false, true } do
 			TowerCampaignScenes = {
 				getOpening = scenes.getOpening,
 				play = function(_: any, panels: any, accent: any, finishText: string)
-					check(panels[2].kind == "entrance", "first Act 6 challenge receives the splash")
+					check(
+						panels[2].kind == "dialogue" and panels[3].kind == "dialogue",
+						"first Act 6 has a conversation"
+					)
+					check(panels[4].kind == "entrance", "first Act 6 challenge receives the splash")
 					check(accent == world.accent and finishText == "Start fight", "challenge uses the current world")
 					table.insert(events, "opening")
 				end,
