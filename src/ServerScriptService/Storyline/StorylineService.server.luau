@@ -30,6 +30,7 @@ local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
+local CampaignBattleRules = require(script.Parent.Parent.CampaignBattleRules)
 local GearService = require(script.Parent.Parent.Gear.GearService)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
@@ -209,7 +210,8 @@ local function fightSquad(
 	stageNumber: number,
 	stageName: string,
 	enemies: { Unit },
-	analyticsStage: number?
+	analyticsStage: number?,
+	ruleId: CampaignBattleRules.RuleId?
 ): (StorylineRemotes.Outcome?, number)
 	local bridge = ServerStorage:FindFirstChild("ArenaBattleBridge")
 	local run = if bridge then bridge:FindFirstChild("RunStoryline") else nil
@@ -221,7 +223,7 @@ local function fightSquad(
 		if analyticsStage ~= nil then
 			AnalyticsHook.record(player, "FirstStorylineAttempt", analyticsStage)
 		end
-		return run:Invoke(player, stageNumber, stageName, enemies)
+		return run:Invoke(player, stageNumber, stageName, enemies, nil, ruleId)
 	end)
 	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") and type(rounds) == "number" then
 		return outcome :: StorylineRemotes.Outcome, rounds
@@ -445,12 +447,14 @@ local function onChallengeTower(player: Player, towerState: TowerProgress, world
 
 	fighting[player] = true
 	local power = teamPower(player)
+	local ruleId: CampaignBattleRules.RuleId? = if stage.worldId == "world_boxer" then "boxer_ring_tempo" else nil
 	local outcome, rounds = fightSquad(
 		player,
 		stage.globalOrder,
 		`{world.code} Act {stage.actNumber} · {stage.name}`,
 		buildTowerEnemies(stage.id),
-		nil
+		nil,
+		ruleId
 	)
 	fighting[player] = nil
 	if not outcome or towerStates[player] ~= towerState then

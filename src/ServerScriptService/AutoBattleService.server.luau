@@ -37,6 +37,7 @@ local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local HeroPassives = require(ReplicatedStorage.Shared.HeroPassives)
 
 local BountyProgress = require(ServerScriptService.Bounties.BountyProgress)
+local CampaignBattleRules = require(ServerScriptService.CampaignBattleRules)
 local GearService = require(ServerScriptService.Gear.GearService)
 local StageService = require(ServerScriptService.Stages.StageService)
 
@@ -56,6 +57,7 @@ type Encounter = {
 	-- Multipliers on the allies' stats for this fight only (秘境 relics, 門派試煉 sect trials); nil fights at
 	-- normal strength.
 	boost: BattleConfig.Boost?,
+	ruleId: CampaignBattleRules.RuleId?,
 	-- `damage` is the life the enemies lost over the fight.
 	done: (result: Result?, rounds: number, damage: number) -> (),
 }
@@ -450,6 +452,9 @@ local function runBattle(
 		else BattleConfig.buildIdleWave(stage, state.wave)
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
 	HeroPassives.attach(battle, pstate)
+	if encounter and encounter.ruleId then
+		CampaignBattleRules.attach(battle, encounter.ruleId)
+	end
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
 
@@ -792,7 +797,8 @@ StageService.bindBattle({
 	end,
 })
 
--- ServerStorage.ArenaBattleBridge.RunStoryline:Invoke(player, stage, stageName, enemies, boost?) -> (result?, rounds, damage)
+-- ServerStorage.ArenaBattleBridge.RunStoryline:Invoke(player, stage, stageName, enemies, boost?, ruleId?)
+-- Returns (result?, rounds, damage).
 -- (server-only). Interrupts the idle wave, streams the Storyline stage to the player's arena and yields
 -- until it ends. Returns nil when it was not fought: the player is gone, an arena Story fight is running or
 -- queued, another Storyline stage is queued, or the fight did not start within STORYLINE_START_SECONDS
@@ -806,7 +812,8 @@ runStoryline.OnInvoke = function(
 	stage: number,
 	stageName: string,
 	enemies: { Unit },
-	boost: BattleConfig.Boost?
+	boost: BattleConfig.Boost?,
+	ruleId: CampaignBattleRules.RuleId?
 ): (Result?, number, number)
 	local state = states[player]
 	if not state or state.encounter or state.inStory or state.pendingStage then
@@ -823,6 +830,7 @@ runStoryline.OnInvoke = function(
 		stageName = stageName,
 		enemies = enemies,
 		boost = boost,
+		ruleId = ruleId,
 		done = function(result: Result?, rounds: number, damage: number)
 			outcome, endedOn, dealt, finished = result, rounds, damage, true
 		end,
