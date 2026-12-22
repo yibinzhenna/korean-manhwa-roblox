@@ -21,8 +21,8 @@ has("WebtoonPanel.button(skipButton")
 has("WebtoonPanel.button(primary")
 has("active = false")
 has("Viewport.TOUCH_MIN")
-has("if folded then step.hint else step.title")
-has("primary.Visible = step.button ~= nil and not folded")
+has("if compact then step.hint else step.title")
+has("primary.Visible = step.button ~= nil and not compact")
 has("state.prologueCompleted == true and state.tutorialSummonClaimed == true")
 has('local REVEAL_GUI = "SummonReveal"')
 has("playerGui:FindFirstChild(REVEAL_GUI)")
@@ -40,7 +40,7 @@ has("Image = guidePortrait.image")
 has('portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)')
 has("rosterFigure.Visible = not portrait.IsLoaded")
 has("if phone then PHONE_PORTRAIT else PORTRAIT")
-has("portraitFrame.Visible = not (phone and folded)")
+has("portraitFrame.Visible = not (phone and compact)")
 assert(not string.find(source, "MurimFrame", 1, true), "the arena guide still uses scroll chrome")
 assert(not string.find(source, ":SetAttribute(", 1, true), "the arena guide writes player or panel state")
 assert(not string.find(string.lower(configSource .. source), "shen", 1, true), "the former guide is still referenced")
@@ -144,4 +144,206 @@ end
 
 assert(config.sanitize(nil, 0) == 0 and config.sanitize(nil, 1) == config.DONE, "legacy player detection changed")
 assert(config.advance(#steps - 1) == config.DONE, "the last step no longer finishes the guide")
-print(`onboarding UI: Gun Park portrait, webtoon chrome, reveal gate and {#steps} step contracts verified`)
+
+-- Resolve actual Arena layout math to rendered boxes instead of estimating where the buttons sit.
+local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")
+local function excerpt(text: string, first: string, last: string): string
+	local start = assert(string.find(text, first, 1, true), first)
+	return string.sub(text, start, assert(string.find(text, last, start + #first, true), last) - 1)
+end
+local arenaLayout = [[
+local viewport = Viewport.size()
+]] .. excerpt(arena, "local scale = math.clamp(viewport.Y", "\nend\n") .. "\n" .. excerpt(
+	arena,
+	"local scale = rootScale.Scale",
+	"local badgeWidth ="
+) .. excerpt(arena, "local rowTwo =", "if compact then") .. excerpt(
+	arena,
+	"local portraitWidth = if compact",
+	"local versusWidth ="
+) .. excerpt(arena, "tutorialStagesNav.button.Position = if compact", "local separation") .. "\nreturn scale, k"
+
+local function arenaTargets(width: number, height: number, side: number, top: number, bottom: number): { [string]: any }
+	local stage, challenge, stageButton = {}, {}, {}
+	local track: any = { Scale = 1 }
+	local scale, chrome = luau.load(arenaLayout, {
+		environment = {
+			Viewport = {
+				size = function()
+					return roblox.Vector2.new(width, height)
+				end,
+				isPhone = function()
+					return math.min(width, height) <= 500
+				end,
+				class = function()
+					return if math.min(width, height) <= 500 then "phone" else "desktop"
+				end,
+				insets = function()
+					return { left = side, right = side, top = top, bottom = bottom }
+				end,
+				topbar = function()
+					return { Height = 36 }
+				end,
+				TOUCH_MIN = 44,
+				SHEET_HEADER = 48,
+				GAP_MIN = 8,
+			},
+			UDim2 = roblox.UDim2,
+			REF_HEIGHT = tonumber(assert(string.match(arena, "local REF_HEIGHT = (%d+)"))),
+			MIN_WIDTH = tonumber(assert(string.match(arena, "local MIN_WIDTH = (%d+)"))),
+			rootScale = track,
+			root = {},
+			chromeScales = {},
+			stagePanel = stage,
+			challengeButton = challenge,
+			tutorialStagesNav = { button = stageButton },
+			waveBar = {},
+		},
+	})()
+	local scaleChrome = scale * chrome
+	local stageWidth = stage.Size.X.Offset * scaleChrome
+	local stageX = width * stage.Position.X.Scale + stage.Position.X.Offset * scale - stageWidth / 2
+	local stageY = stage.Position.Y.Offset * scale
+	local function target(button: any, size: any): any
+		return {
+			AbsolutePosition = roblox.Vector2.new(
+				stageX + stageWidth * button.Position.X.Scale + button.Position.X.Offset * scaleChrome,
+				stageY + button.Position.Y.Offset * scaleChrome
+			),
+			AbsoluteSize = roblox.Vector2.new(size.X.Offset * scaleChrome, size.Y.Offset * scaleChrome),
+			IsA = function(_, class: string)
+				return class == "GuiButton"
+			end,
+			IsDescendantOf = function()
+				return false
+			end,
+		}
+	end
+	return {
+		["button:Challenge Boss"] = target(challenge, challenge.Size),
+		["path:MurimArena/Root/StagePanel/TutorialStages"] = target(stageButton, roblox.UDim2.fromOffset(76, 44)),
+	}
+end
+
+local function guideLayout(
+	step: any,
+	width: number,
+	height: number,
+	side: number,
+	top: number,
+	bottom: number,
+	resolveLater: boolean?
+): (any, any, (boolean?) -> (), any)
+	local safe = roblox.Vector2.new(width - 2 * side, height - top - bottom)
+	local phone = math.min(width, height) <= 500
+	local targets = arenaTargets(width, height, side, top, bottom)
+	local panel = {}
+	local presentation = { title = {}, body = {}, primary = {}, skip = { Visible = true } }
+	local function noop() end
+	targets["self:primary"] = {
+		AbsolutePosition = roblox.Vector2.new(width / 2, top + 280),
+		AbsoluteSize = roblox.Vector2.new(66, 44),
+		IsA = function(_, class: string)
+			return class == "GuiButton"
+		end,
+		IsDescendantOf = function()
+			return true
+		end,
+	}
+	local layout, refresh = luau.load(
+		excerpt(source, "local PANEL_WIDTH", "local function make")
+			.. excerpt(source, "local function setPadding", "-- The summon reveal")
+			.. "\nreturn layoutGuide, refreshTarget",
+		{
+			environment = {
+				Viewport = {
+					isPhone = function()
+						return phone
+					end,
+					safeSize = function()
+						return safe
+					end,
+					TOUCH_MIN = 44,
+					PHONE_BAR = 64,
+					GAP_MIN = 8,
+				},
+				currentStep = function()
+					return step
+				end,
+				resolve = function(key: string)
+					return if resolveLater then nil else targets[key]
+				end,
+				focus = { setTarget = noop },
+				folded = false,
+				portraitCompact = false,
+				gui = { AbsolutePosition = roblox.Vector2.new(side, top) },
+				Enum = roblox.Enum,
+				Vector2 = roblox.Vector2,
+				UDim = roblox.UDim,
+				UDim2 = roblox.UDim2,
+				TextSize = { Heading = 22, Dialogue = 17 },
+				panel = panel,
+				portraitFrame = {},
+				contentPadding = {},
+				speaker = {},
+				counter = {},
+				title = presentation.title,
+				body = presentation.body,
+				status = {},
+				primary = presentation.primary,
+				skipButton = presentation.skip,
+			},
+		}
+	)()
+	layout(step, phone, safe, false)
+	refresh()
+	return panel,
+		targets[step.targets[1]],
+		function(visible: boolean?)
+			resolveLater = visible == false
+			refresh()
+		end,
+		presentation
+end
+
+for _, index in { 4, 5 } do
+	local step = config.getStep(index)
+	local panel, target = guideLayout(step, 320, 568, 0, 0, 0)
+	assert(target.AbsoluteSize.Y >= 44, `{step.id}: Arena touch height`)
+	assert(
+		panel.Position.Y.Offset >= target.AbsolutePosition.Y + target.AbsoluteSize.Y + 8,
+		`{step.id}: guide y={panel.Position.Y.Offset} covers target at y={target.AbsolutePosition.Y}`
+	)
+	assert(panel.Position.Y.Offset + panel.Size.Y.Offset <= 568, `{step.id}: portrait guide leaves the viewport`)
+	local insetPanel, insetTarget = guideLayout(step, 390, 720, 0, 38, 22)
+	assert(
+		insetPanel.Position.Y.Offset + 38 + 0.01 >= insetTarget.AbsolutePosition.Y + insetTarget.AbsoluteSize.Y + 8,
+		`{step.id}: guide y={insetPanel.Position.Y.Offset + 38} must leave target y={insetTarget.AbsolutePosition.Y} clear`
+	)
+	local shortPanel, shortTarget, shortRefresh, shortGuide = guideLayout(step, 320, 480, 0, 24, 21)
+	local shortTop = shortPanel.Position.Y.Offset + 24
+	assert(
+		shortTop >= shortTarget.AbsolutePosition.Y + shortTarget.AbsoluteSize.Y + 8
+			or shortTop + shortPanel.Size.Y.Offset <= shortTarget.AbsolutePosition.Y - 8,
+		`{step.id}: short portrait guide y={shortTop} covers target y={shortTarget.AbsolutePosition.Y}`
+	)
+	assert(shortTop >= 24 and shortTop + shortPanel.Size.Y.Offset <= 459, "compact guide stays inside the safe area")
+	assert(shortGuide.title.Text == step.hint and not shortGuide.body.Visible, "compact guide shows the existing hint")
+	assert(shortGuide.skip.Visible and shortGuide.skip.Size.X.Offset >= 44 and shortGuide.skip.Size.Y.Offset == 44)
+	shortRefresh(false)
+	assert(shortPanel.Size.Y.Offset == 212 and shortGuide.body.Visible, "full copy returns when the target hides")
+	local landscape = guideLayout(step, 844, 390, 47, 0, 21)
+	assert(landscape.Position.Y.Offset == 136 and landscape.Size.Y.Offset == 169, "landscape guide layout changed")
+end
+local latePanel, lateTarget, refresh = guideLayout(config.getStep(5), 320, 568, 0, 0, 0, true)
+assert(latePanel.Position.Y.Offset == 136, "guide starts at its default while Stages is hidden")
+refresh()
+assert(
+	latePanel.Position.Y.Offset >= lateTarget.AbsolutePosition.Y + lateTarget.AbsoluteSize.Y + 8,
+	"the next target scan clears Stages when the Arena shows it"
+)
+local ownAction, _, _, ownGuide = guideLayout(config.getStep(0), 320, 480, 0, 24, 21)
+assert(ownAction.Position.Y.Offset == 136 and ownGuide.primary.Visible, "owned guide action keeps its full card")
+print(
+	`onboarding UI: Gun Park portrait, webtoon chrome, reveal gate, portrait targets and {#steps} step contracts verified`
+)

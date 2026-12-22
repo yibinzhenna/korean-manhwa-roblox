@@ -42,6 +42,8 @@ local BUTTON_GAP = 16
 local PHONE_TOP = 136
 local PHONE_COLUMN = 142
 local SKIP_WIDTH = 124
+local GUIDE_HEIGHT = 212
+local COMPACT_PADDING = 16
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local instance = Instance.new(className) :: any
@@ -201,6 +203,7 @@ local cultivation: CultivationState? = nil
 local lastGold: number? = nil
 local goldBaseline: number? = nil
 local folded = false
+local portraitCompact = false
 
 local function currentStep(): Step?
 	return if prologueDone then OnboardingConfig.getStep(stepIndex) else nil
@@ -286,23 +289,6 @@ local function resolve(key: string): GuiObject?
 	return if found and shown(found) then found else nil
 end
 
-local function refreshTarget()
-	local step = currentStep()
-	local found: GuiObject? = nil
-	local pointer = false
-	if step then
-		for _, key in step.targets do
-			found = resolve(key)
-			if found then
-				-- Only the bottom bar has clear space beside it for the pointer; other targets sit among text.
-				pointer = string.sub(key, 1, 4) == "nav:"
-				break
-			end
-		end
-	end
-	focus.setTarget(found, { pointer = pointer })
-end
-
 local function updateStatus(step: Step)
 	if step.kind == "realm" then
 		local state = cultivation
@@ -330,7 +316,7 @@ end
 -- Keep the hint and Skip Tutorial above a routed panel without covering its controls.
 local function layoutFolded(phone: boolean, safeWidth: number)
 	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
-	panel.Size = UDim2.fromOffset(math.min(FOLDED_WIDTH, safeWidth - 16), buttonHeight + 16)
+	panel.Size = UDim2.fromOffset(math.min(FOLDED_WIDTH, safeWidth - 16), buttonHeight + COMPACT_PADDING)
 	panel.Position = UDim2.new(0.5, 0, 0, 10)
 	portraitFrame.Size = UDim2.fromOffset(40, 40)
 	portraitFrame.Position = UDim2.new(0, 8, 0.5, 0)
@@ -348,7 +334,7 @@ local function layoutExpanded(phone: boolean, safe: Vector2, hasPrimary: boolean
 	local width = math.min(PANEL_WIDTH, safe.X - 16)
 	local sideActions = phone and width >= 520
 	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
-	local height = 212
+	local height = GUIDE_HEIGHT
 	local top = if phone then PHONE_TOP else 112
 	if sideActions then
 		height = math.clamp(safe.Y - Viewport.PHONE_BAR - top, 140, 172)
@@ -385,6 +371,82 @@ local function layoutExpanded(phone: boolean, safe: Vector2, hasPrimary: boolean
 	skipButton.Position = UDim2.new(1, skipX, 1, skipY)
 end
 
+local function layoutGuide(step: Step, phone: boolean, safe: Vector2, compact: boolean)
+	if compact then
+		layoutFolded(phone, safe.X)
+	else
+		layoutExpanded(phone, safe, step.button ~= nil)
+	end
+	portraitFrame.Visible = not (phone and compact)
+	speaker.Visible = not compact
+	counter.Visible = not compact
+	body.Visible = not compact
+	status.Visible = not compact
+	title.Text = if compact then step.hint else step.title
+	primary.Visible = step.button ~= nil and not compact
+end
+
+local function positionPortraitGuide(step: Step, target: GuiObject?)
+	if folded or not Viewport.isPhone() then
+		return
+	end
+	local safe = Viewport.safeSize()
+	if safe.X >= safe.Y then
+		return
+	end
+
+	local top, compact = PHONE_TOP, false
+	if target and target:IsA("GuiButton") and not target:IsDescendantOf(gui) then
+		local targetMin = target.AbsolutePosition - gui.AbsolutePosition
+		local targetMax = targetMin + target.AbsoluteSize
+		local left = (safe.X - math.min(PANEL_WIDTH, safe.X - 16)) / 2
+		local right = safe.X - left
+		if targetMin.X < right and targetMax.X > left and targetMin.Y < top + GUIDE_HEIGHT and targetMax.Y > top then
+			local gap = Viewport.GAP_MIN
+			local below = math.ceil(targetMax.Y + gap)
+			local above = math.floor(targetMin.Y - gap)
+			if below + GUIDE_HEIGHT <= safe.Y - gap then
+				top = below
+			elseif above - GUIDE_HEIGHT >= gap then
+				top = above - GUIDE_HEIGHT
+			elseif step.button == nil then
+				-- Keep the hint and Skip Tutorial reachable without covering the Arena action.
+				local compactHeight = Viewport.TOUCH_MIN + COMPACT_PADDING
+				if below + compactHeight <= safe.Y - gap then
+					top, compact = below, true
+				elseif above - compactHeight >= gap then
+					top, compact = above - compactHeight, true
+				end
+			end
+		end
+	end
+	if portraitCompact ~= compact then
+		portraitCompact = compact
+		layoutGuide(step, true, safe, compact)
+	end
+	if panel.Position.Y.Offset ~= top then
+		panel.Position = UDim2.new(0.5, 0, 0, top)
+	end
+end
+
+local function refreshTarget()
+	local step = currentStep()
+	local found: GuiObject? = nil
+	local pointer = false
+	if step then
+		for _, key in step.targets do
+			found = resolve(key)
+			if found then
+				-- Only the bottom bar has clear space beside it for the pointer; other targets sit among text.
+				pointer = string.sub(key, 1, 4) == "nav:"
+				break
+			end
+		end
+		positionPortraitGuide(step, found)
+	end
+	focus.setTarget(found, { pointer = pointer })
+end
+
 -- The summon reveal covers the whole screen and draws above the guide; the guide waits for it to close
 -- so its card never opens unseen behind the reveal.
 local REVEAL_GUI = "SummonReveal"
@@ -402,21 +464,11 @@ local function render()
 	folded = PanelRouter.current() ~= PanelRouter.NONE
 	local phone = Viewport.isPhone()
 	local safe = Viewport.safeSize()
-	if folded then
-		layoutFolded(phone, safe.X)
-	else
-		layoutExpanded(phone, safe, step.button ~= nil)
-	end
-	portraitFrame.Visible = not (phone and folded)
-	speaker.Visible = not folded
-	counter.Visible = not folded
-	body.Visible = not folded
-	status.Visible = not folded
-	title.Text = if folded then step.hint else step.title
+	portraitCompact = false
+	layoutGuide(step, phone, safe, folded)
 	counter.Text = `{stepIndex + 1} / {#OnboardingConfig.Steps}`
 	body.Text = step.body
 	primary.Text = step.button or ""
-	primary.Visible = step.button ~= nil and not folded
 	updateStatus(step)
 	refreshTarget()
 end
