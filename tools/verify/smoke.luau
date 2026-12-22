@@ -2177,7 +2177,32 @@ do
 			METHODS.SetAttribute(player, "OnboardingStep", 1)
 		end)
 		ltask.wait(SETTLE)
+		local resumeDraft = childPath(playerGui, "StarterDraftUI/ResumeStarterDraft")
+		local draftBackdrop = childPath(playerGui, "StarterDraftUI/Backdrop")
+		if activePanel() ~= "StarterDraft" and resumeDraft and isShown(resumeDraft) then
+			-- Earlier smoke phases can already have opened and dismissed the one-time offer.
+			checkPanels("a previous draft dismissal stays dismissed", nil)
+			press(resumeDraft)
+		end
 		checkPanels("tower waits for pending draft", "StarterDraft")
+		if draftBackdrop and resumeDraft then
+			press(draftBackdrop)
+			checkPanels("dismissed draft returns to Arena", nil)
+			if player:GetAttribute("StarterDraftStatus") ~= "pending" or not isShown(resumeDraft) then
+				fail(where, "dismissal forfeits the draft or leaves no way back")
+			end
+			local bounds = layoutOf(resumeDraft)
+			if bounds.w < 44 or bounds.h < 44 then
+				fail(where, `draft recovery touch target is only {bounds.w}x{bounds.h}`)
+			end
+			if bounds.x < SAFE_SIDE or bounds.x + bounds.w > VIEW_W - SAFE_SIDE then
+				fail(where, "draft recovery sits outside the horizontal device safe area")
+			end
+			press(resumeDraft)
+			checkPanels("draft recovery opens the pending draft", "StarterDraft")
+		else
+			fail(where, "draft recovery button or backdrop is missing")
+		end
 		asClient(function()
 			METHODS.SetAttribute(player, "StarterDraftStatus", "claimed")
 		end)
