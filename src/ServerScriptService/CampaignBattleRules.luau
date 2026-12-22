@@ -10,6 +10,7 @@ export type RuleId =
 	| "unordinary_ability_surge"
 	| "eleceed_lightning_step"
 	| "tbate_aether_lattice"
+	| "orv_scenario_directive"
 	| "solo_shadow_wave"
 
 local CampaignBattleRules = {}
@@ -29,6 +30,7 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 		and ruleId ~= "unordinary_ability_surge"
 		and ruleId ~= "eleceed_lightning_step"
 		and ruleId ~= "tbate_aether_lattice"
+		and ruleId ~= "orv_scenario_directive"
 		and ruleId ~= "solo_shadow_wave"
 	then
 		return
@@ -37,6 +39,21 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 	-- Campaign enemy construction puts the act boss in slot one, including Acts 1–5.
 	local boss = battle.byUid.e1
 	if not boss or boss.side ~= "enemy" or not boss.isBoss then
+		return
+	end
+	if ruleId == "orv_scenario_directive" then
+		if string.sub(boss.id, 1, 4) ~= "orv_" then
+			return
+		end
+		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
+		local preferWeakest = hooks.preferWeakestBasicTarget
+		hooks.preferWeakestBasicTarget = function(actor)
+			if preferWeakest and preferWeakest(actor) then
+				return true
+			end
+			return actor == boss and battle.round == 1
+		end
+		battle.hooks = hooks
 		return
 	end
 	if ruleId == "tbate_aether_lattice" then
