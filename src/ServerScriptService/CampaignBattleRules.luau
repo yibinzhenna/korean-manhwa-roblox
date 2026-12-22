@@ -58,16 +58,17 @@ function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?
 			elseif battle.round % 2 == 0 and target == boss and actor.side == "ally" then
 				amount *= BOXER_RECOVERY_DAMAGE_MULTIPLIER
 			end
-		elseif
-			ruleId == "lookism_crew_tag_in"
-			and battle.round == tagInRound
-			and actor.side == "enemy"
-			and actor.slot > 1
-			and not actor.isBoss
-			and actor.hp > 0
-			and target.side == "ally"
-		then
-			amount *= CREW_TAG_IN_DAMAGE_MULTIPLIER
+		elseif ruleId == "lookism_crew_tag_in" then
+			if
+				battle.round == tagInRound
+				and actor.side == "enemy"
+				and actor.slot > 1
+				and not actor.isBoss
+				and actor.hp > 0
+				and target.side == "ally"
+			then
+				amount *= CREW_TAG_IN_DAMAGE_MULTIPLIER
+			end
 		elseif
 			ruleId == "solo_shadow_wave"
 			and (battle.round == 3 or battle.round == 6)
