@@ -1758,11 +1758,11 @@ export type Awakening = {
 
 local SERIES_MATERIAL: { [string]: string } = {
 	["Lookism"] = "lookism_emblem",
-	["Solo Leveling"] = "solo_shadow_essence",
+	["Solo Leveling"] = "sololeveling_essence",
 	["unOrdinary"] = "unordinary_crystal",
-	["Omniscient Reader's Viewpoint"] = "orv_fable_page",
-	["Eleceed"] = "eleceed_spark",
-	["The Beginning After the End"] = "tbate_aether_shard",
+	["Omniscient Reader's Viewpoint"] = "orv_fable",
+	["Eleceed"] = "eleceed_core",
+	["The Beginning After the End"] = "tbate_aether",
 	["The Boxer"] = "boxer_tape",
 }
 HeroRoster.AWAKENING_MATERIAL_BY_SERIES = table.freeze(SERIES_MATERIAL)

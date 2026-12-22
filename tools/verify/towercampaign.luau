@@ -101,6 +101,14 @@ rootFake.EconomyConfig = loadModule("src/ReplicatedStorage/EconomyConfig.luau", 
 local Techniques = loadModule(`{SHARED}/Techniques.luau`, makeBaseEnv())
 sharedFake.Techniques = Techniques
 
+rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", makeBaseEnv())
+local HeroRoster = loadModule("src/ReplicatedStorage/HeroRoster.luau", makeBaseEnv({
+	script = { Parent = rootFake },
+	require = function(target: any)
+		return target
+	end,
+}))
+
 local BattleConfig = loadModule("src/ReplicatedStorage/BattleConfig.luau", makeBaseEnv({
 	script = { Parent = rootFake },
 	require = function(target: any)
@@ -123,6 +131,21 @@ sharedFake.StorylineRemotes = StorylineRemotes
 do
 	equal(#TowerCampaign.Worlds, 7, "exactly 7 manhwa worlds")
 	equal(#TowerCampaign.Stages, 42, "exactly 42 acts total")
+
+	-- Awakening costs must use the canonical saved Act 6 drop IDs for every series.
+	local worldNames: { [string]: boolean } = {}
+	for _, world in TowerCampaign.Worlds do
+		worldNames[world.name] = true
+		local materialId = HeroRoster.AWAKENING_MATERIAL_BY_SERIES[world.name]
+		check(materialId ~= nil, `{world.name} has a roster awakening material`)
+		equal(materialId, world.awakeningMaterial.id, `{world.name} roster material matches world drop`)
+		local act6 = world.stages[6]
+		equal(materialId, act6.firstClearRewards.awakeningMaterialId, `{world.name} roster material matches Act 6 first clear`)
+		equal(materialId, act6.reclearRewards.awakeningMaterialId, `{world.name} roster material matches Act 6 re-clear`)
+	end
+	for series in HeroRoster.AWAKENING_MATERIAL_BY_SERIES do
+		check(worldNames[series] == true, `{series} roster awakening material has a world`)
+	end
 
 	local expectedOrder = {
 		"world_boxer",
