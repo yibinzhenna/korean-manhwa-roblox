@@ -298,6 +298,7 @@ local Storyline = load(ReplicatedStorage.Shared.StorylineConfig)
 local Tower = load(ReplicatedStorage.Shared.TowerConfig)
 local Leaderboards = load(ReplicatedStorage.Shared.LeaderboardConfig)
 local Schema = load(ServerScriptService.Persistence.ProfileSchema)
+local ProgressionStores = load(ServerScriptService.Persistence.ProgressionStores)
 
 -- The real shared count, driven by hand: its periodic loop is not started here.
 local World = load(ServerScriptService.RaidWorld)
@@ -932,7 +933,7 @@ do
 	check(unsent > 0, "earlier raids were not counted")
 	equal(storeCalls.get + storeCalls.update, 0, "the store was called before a round")
 	World.sync(NOW)
-	equal(storeNames[1], Raid.WORLD_STORE, "the store's name")
+	equal(storeNames[1], ProgressionStores.current(Raid.WORLD_STORE), "the active release's store")
 	equal(worldStore[key], unsent, "the unsent raids were not added")
 	equal(World.total(NOW), unsent, "the total after sending")
 	-- Nothing to send: a read, which picks up other servers' raids.

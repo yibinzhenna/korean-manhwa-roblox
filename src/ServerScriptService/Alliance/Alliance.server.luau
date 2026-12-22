@@ -28,6 +28,7 @@ local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
+local ProgressionStores = require(script.Parent.Parent.Persistence.ProgressionStores)
 local StudioStores = require(script.Parent.Parent.Persistence.StudioStores)
 
 -- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
@@ -76,7 +77,7 @@ local function getStore(): DataStore?
 		return store
 	end
 	local ok, result = pcall(function(): DataStore
-		return DataStoreService:GetDataStore(AllianceConfig.STORE)
+		return DataStoreService:GetDataStore(ProgressionStores.current(AllianceConfig.STORE))
 	end)
 	if ok then
 		store = result
@@ -88,7 +89,7 @@ end
 
 local function getRankStore(week: number): OrderedDataStore?
 	local ok, result = pcall(function(): OrderedDataStore
-		return DataStoreService:GetOrderedDataStore(AllianceConfig.rankStore(week))
+		return DataStoreService:GetOrderedDataStore(ProgressionStores.current(AllianceConfig.rankStore(week)))
 	end)
 	return if ok then result else nil
 end

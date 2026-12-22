@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
+local ProgressionStores = require(script.Parent.Persistence.ProgressionStores)
 local StudioStores = require(script.Parent.Persistence.StudioStores)
 
 -- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
@@ -48,7 +49,7 @@ local function getStore(): DataStore?
 		return store
 	end
 	local ok, result = pcall(function(): DataStore
-		return DataStoreService:GetDataStore(RaidConfig.WORLD_STORE)
+		return DataStoreService:GetDataStore(ProgressionStores.current(RaidConfig.WORLD_STORE))
 	end)
 	if ok then
 		store = result

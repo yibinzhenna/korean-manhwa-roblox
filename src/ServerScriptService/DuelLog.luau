@@ -11,10 +11,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local ProgressionStores = require(script.Parent.Persistence.ProgressionStores)
 local StudioStores = require(script.Parent.Persistence.StudioStores)
 
 -- Roblox's service, or an in-memory stand-in in a Studio playtest that cannot reach the data stores.
 local DataStoreService = StudioStores.service()
+local LOG_STORE = ProgressionStores.current(DuelConfig.LOG_STORE)
 
 local DuelLog = {}
 
@@ -36,7 +38,7 @@ function DuelLog.append(
 )
 	local entry: DuelConfig.LogEntry = { name = challengerName, won = challengerWon, at = now, key = challengerKey }
 	local ok, err = pcall(function()
-		DataStoreService:GetDataStore(DuelConfig.LOG_STORE):UpdateAsync(defenderKey, function(stored: unknown): unknown
+		DataStoreService:GetDataStore(LOG_STORE):UpdateAsync(defenderKey, function(stored: unknown): unknown
 			return DuelConfig.appendLog(stored, entry, now)
 		end)
 	end)
@@ -48,7 +50,7 @@ end
 -- The defender's list, newest first; nil when it could not be read. Yields.
 function DuelLog.read(defenderKey: string, now: number): { DuelConfig.LogEntry }?
 	local ok, stored = pcall(function(): unknown
-		return DataStoreService:GetDataStore(DuelConfig.LOG_STORE):GetAsync(defenderKey)
+		return DataStoreService:GetDataStore(LOG_STORE):GetAsync(defenderKey)
 	end)
 	if not ok then
 		warnOnce(`[Duels] reading a challenge log failed: {stored}`)
