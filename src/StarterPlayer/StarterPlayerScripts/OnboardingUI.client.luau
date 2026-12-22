@@ -346,7 +346,6 @@ local function layoutExpanded(phone: boolean, safe: Vector2, hasPrimary: boolean
 	title.TextYAlignment = Enum.TextYAlignment.Top
 	body.Position = UDim2.fromOffset(0, bodyTop)
 	body.Size = UDim2.new(1, -actionColumn, 1, -(bodyTop + actionRow + 20))
-	body.TextSize = if phone then TextSize.Caption else TextSize.Dialogue
 	status.AnchorPoint = Vector2.new(0, 1)
 	status.Position = UDim2.new(0, 0, 1, -actionRow)
 	status.Size = UDim2.new(1, -actionColumn, 0, 20)
