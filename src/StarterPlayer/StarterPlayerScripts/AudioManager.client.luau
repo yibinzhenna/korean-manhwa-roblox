@@ -616,6 +616,12 @@ local function fallbackRoot(): Frame
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
 	local function rescale()
+		if Viewport.isPhone() then
+			-- The fallback has no arena layoutChrome to counteract its UIScale.
+			scale.Scale = 1
+			root.Size = UDim2.fromScale(1, 1)
+			return
+		end
 		local camera = Workspace.CurrentCamera
 		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 720)
 		local value = math.clamp(viewport.Y / REF_HEIGHT, 0.6, 2)
@@ -625,11 +631,8 @@ local function fallbackRoot(): Frame
 		scale.Scale = value
 		root.Size = UDim2.fromOffset(viewport.X / value, viewport.Y / value)
 	end
+	Viewport.onChanged(rescale)
 	rescale()
-	local camera = Workspace.CurrentCamera
-	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
-	end
 	gui.Parent = playerGui
 	return root
 end
@@ -638,6 +641,7 @@ local function buildToggle()
 	local arena = playerGui:WaitForChild("MurimArena", 15)
 	local arenaRoot = if arena then arena:FindFirstChild("Root") else nil
 	local parent: Instance = if arenaRoot and arenaRoot:IsA("Frame") then arenaRoot else fallbackRoot()
+	local fallback = parent ~= arenaRoot
 
 	-- Same row as the arena's Skip / Speed controls (x 124..284), left of the bottom nav (x 463 at 1280 wide).
 	local holder = Instance.new("Frame")
@@ -649,14 +653,23 @@ local function buildToggle()
 	holder.ZIndex = 45
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.Padding = UDim.new(0, 8)
+	local gap = Viewport.GAP_MIN
+	layout.Padding = UDim.new(0, gap)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = holder
 	toggleButton(holder, "SFX", SFX_MUTED, 46)
 	toggleButton(holder, "BGM", BGM_MUTED, 46)
 	-- Touch-sized on a phone; the arena's layoutChrome places the holder in the bottom bar.
 	local function fit()
-		local height = if Viewport.isPhone() then Viewport.TOUCH_MIN else 30
+		local phone = Viewport.isPhone()
+		local height = if phone then Viewport.TOUCH_MIN else 30
+		if fallback then
+			holder.AnchorPoint = Vector2.new(if phone then 1 else 0, 1)
+			holder.Position = if phone
+				then UDim2.new(1, -gap, 1, -(Viewport.PHONE_BAR + gap))
+				else UDim2.new(0, 296, 1, -58)
+			holder.Size = UDim2.fromOffset(48 * 2 + gap, height)
+		end
 		for _, child in holder:GetChildren() do
 			if child:IsA("GuiButton") then
 				child.Size = UDim2.fromOffset(48, height)
