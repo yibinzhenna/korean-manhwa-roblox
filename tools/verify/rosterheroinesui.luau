@@ -295,4 +295,127 @@ hosted = false
 renderView("archive", true)
 assert(desktopCanvas.CanvasPosition.Y == 90, "desktop view changes leave scroll unchanged")
 
-print("rosterheroinesui: series and Legacy filters, portraits, team actions, Archive sizing and view scroll OK")
+local campaign = luau.load(fs.readFile("src/ReplicatedStorage/Shared/TowerCampaignConfig.luau"), {
+	debugName = "Manhwa Worlds materials",
+	environment = {
+		script = { Parent = { Parent = { BattleConfig = {} } } },
+		require = function()
+			return {}
+		end,
+		Color3 = roblox.Color3,
+	},
+})()
+local starSource = assert(source:match("(local function renderStarTab%b().-)local function renderAscendTab"))
+local materialId = ""
+local hasTrial = true
+local isAwakened = false
+local awakeningAction
+local renderStarTab = luau.load(starSource .. "\nreturn renderStarTab", {
+	debugName = "Heroines awakening source",
+	environment = {
+		UDim2 = roblox.UDim2,
+		AwakenUI = {
+			campaign = campaign,
+			displayHero = function(target)
+				return target
+			end,
+			isAwakened = function()
+				return isAwakened
+			end,
+		},
+		HeroRoster = {
+			MAX_STARS = 5,
+			getAwakening = function()
+				return {
+					evolved = { name = "Evolved hero", stars = 6, tier = "S+", active = { name = "Ability" } },
+					materialId = materialId,
+					materialCost = 3,
+					shardCost = 30,
+				}
+			end,
+			getStarUpCost = function()
+				return nil, nil
+			end,
+			canAwaken = function()
+				return hasTrial
+			end,
+			computeStats = function()
+				return {}
+			end,
+		},
+		fightLevel = function()
+			return 1
+		end,
+		frame = node,
+		label = function(parent, text, properties)
+			properties.Text = text
+			return node(parent, properties)
+		end,
+		button = function(parent, text, color, size, position, click)
+			return node(parent, { Name = text, Color = color, Size = size, Position = position, click = click })
+		end,
+		C = { JadeDeep = dark, Crimson = light, LacquerSoft = lockedSurface },
+		TS = { Caption = 15 },
+		snapshot = { shards = { [hero.id] = 30 }, awakeningMaterials = {} },
+		UITheme = {
+			webtoonTextOn = function()
+				return dark
+			end,
+		},
+		send = function(action, heroId)
+			awakeningAction = { action, heroId }
+		end,
+		Actions = { Awaken = "Awaken" },
+	},
+})()
+
+for _, world in campaign.Worlds do
+	materialId = world.awakeningMaterial.id
+	local content = node(nil, {})
+	renderStarTab(content, hero, { stars = 5 })
+	local origin = find(content, "AwakeningMaterialSource")
+	local awaken = find(content, "AWAKEN")
+	assert(origin.Text == `Source · {world.name} Act 6`, "world Act 6 is the displayed material source")
+	assert(
+		origin.Position.Y.Offset > awaken.Position.Y.Offset + awaken.Size.Y.Offset,
+		"source overlaps the Awakening control"
+	)
+	assert(origin.Position.Y.Offset + origin.Size.Y.Offset <= 172, "source exceeds the Star Up content")
+end
+local lockedContent = node(nil, {})
+hasTrial = false
+renderStarTab(lockedContent, hero, { stars = 5 })
+find(lockedContent, "AwakeningMaterialSource")
+assert(find(lockedContent, "AWAKEN").Color == lockedSurface, "source does not change the trial requirement")
+find(lockedContent, "AWAKEN").click()
+assert(awakeningAction[1] == "Awaken" and awakeningAction[2] == hero.id, "the Awakening request is unchanged")
+
+local function containsText(content: any, expected: string): boolean
+	for _, child in content.children do
+		if child.Text == expected then
+			return true
+		end
+	end
+	return false
+end
+
+assert(containsText(lockedContent, "Requires Lookism Act 6 (Legend Trial) clear"), "trial copy is preserved")
+local awaitingStars = node(nil, {})
+hasTrial = true
+renderStarTab(awaitingStars, hero, { stars = 4 })
+assert(containsText(awaitingStars, "Requires 5★ before 6★ Awakening"), "star requirement remains visible")
+find(awaitingStars, "AwakeningMaterialSource")
+
+materialId = "legacy_material"
+local genericContent = node(nil, {})
+renderStarTab(genericContent, hero, { stars = 5 })
+assert(not pcall(find, genericContent, "AwakeningMaterialSource"), "unmapped materials have no invented source")
+assert(containsText(genericContent, "legacy_material: 0/3  ·  Shards: 30/30"), "legacy material quantity is preserved")
+
+materialId = campaign.Worlds[1].awakeningMaterial.id
+isAwakened = true
+local awakenedContent = node(nil, {})
+renderStarTab(awakenedContent, hero, { stars = 5 })
+assert(not pcall(find, awakenedContent, "AwakeningMaterialSource"), "completed Awakenings do not need a source label")
+
+print("rosterheroinesui: series filters, portraits, team actions, Archive sizing, view scroll and Awakening sources OK")
