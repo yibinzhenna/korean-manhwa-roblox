@@ -89,7 +89,7 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	return l
 end
 
-local function button(parent: Instance, text: string, color: Color3, x: number, y: number, onClick: () -> ())
+local function button(parent: Instance, text: string, color: Color3, size: UDim2, position: UDim2, onClick: () -> ())
 	local b = new("TextButton", {
 		Text = text,
 		FontFace = SANS_BOLD,
@@ -98,8 +98,8 @@ local function button(parent: Instance, text: string, color: Color3, x: number, 
 		BackgroundColor3 = color,
 		AutoButtonColor = true,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(96, 34),
-		Position = UDim2.fromOffset(x, y),
+		Size = size,
+		Position = position,
 	}, parent)
 	MurimFrame.button(b, { textStroke = true })
 	b.Activated:Connect(onClick)
@@ -254,6 +254,8 @@ MurimFrame.closeSeal(closeButton)
 closeButton.Activated:Connect(GearPanel.close)
 shade.Activated:Connect(GearPanel.close)
 
+local sheet: PhoneSheet.Sheet
+
 local function render()
 	for _, child in body:GetChildren() do
 		child:Destroy()
@@ -267,12 +269,38 @@ local function render()
 	titleLabel.Text = `{hero.name} · {slotName(slotId)}`
 	walletLabel.Text = `{EconomyConfig.CURRENCY_HANZI} {balance} {EconomyConfig.CURRENCY_NAME}`
 
-	-- Equipped item and refinement.
+	local phone = Viewport.isPhone()
+	local width = if phone then math.min(PANEL_SIZE.X, math.floor(PhoneSheet.room().X)) else PANEL_SIZE.X
+	local compact = width < PANEL_SIZE.X
 	local slot = getSlotState(heroId, slotId)
 	local equipped = GearConfig.getItem(slot.item)
+	local items = GearConfig.getSlotItems(slotId)
+	local heroGear = if snapshot then snapshot.heroes[heroId] else nil
+	local refineAll = GearConfig.planRefineAll(heroGear, math.huge).levels > 0
+	local headerHeight = if compact then 68 else 44
+	local cardHeight = if compact then (if equipped then 170 else 118) else 84
+	local rowHeight = if compact then 128 else ROW_HEIGHT
+	local itemsTop = 20 + cardHeight
+	local footerTop = itemsTop + #items * rowHeight + 4
+	local panelHeight = if compact then headerHeight + footerTop + (if refineAll then 100 else 52) else PANEL_SIZE.Y
+	panel.Size = UDim2.fromOffset(width, panelHeight)
+	header.Size = UDim2.new(1, 0, 0, headerHeight)
+	titleLabel.Size = if compact then UDim2.new(1, -32, 0, 34) else UDim2.fromOffset(270, 44)
+	walletLabel.Position = if compact then UDim2.fromOffset(16, 34) else UDim2.new()
+	walletLabel.Size = if compact then UDim2.new(1, -32, 0, 28) else UDim2.new(1, -56, 1, 0)
+	walletLabel.TextXAlignment = if compact then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+	body.Position = UDim2.fromOffset(0, headerHeight)
+	body.Size = UDim2.new(1, 0, 1, -headerHeight)
+
+	local actionHeight = if phone then Viewport.TOUCH_MIN else 34
+	local actionSize = if compact then UDim2.new(0.5, -16, 0, actionHeight) else UDim2.fromOffset(96, actionHeight)
+	local firstActionX = if compact then UDim.new(0, 12) else UDim.new(0, 268)
+	local secondActionX = if compact then UDim.new(0.5, 4) else UDim.new(0, 370)
+
+	-- Equipped item and refinement.
 	local card = new("Frame", {
 		Position = UDim2.fromOffset(12, 10),
-		Size = UDim2.new(1, -24, 0, 84),
+		Size = UDim2.new(1, -24, 0, cardHeight),
 		BackgroundColor3 = C.LacquerSoft,
 		BorderSizePixel = 0,
 	}, body)
@@ -280,49 +308,50 @@ local function render()
 	MurimFrame.carve(card)
 	label(card, `Equipped: {if equipped then `{equipped.name} +{slot.refine}` else "none"}`, {
 		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.fromOffset(250, 24),
+		Size = if compact then UDim2.new(1, -24, 0, 34) else UDim2.fromOffset(250, 24),
 		FontFace = SANS_BOLD,
 		TextSize = 15,
 		TextColor3 = C.GoldPale,
 	})
 	label(card, GearPanel.describeSlot(heroId, slotId), {
-		Position = UDim2.fromOffset(12, 30),
-		Size = UDim2.fromOffset(250, 26),
+		Position = UDim2.fromOffset(12, if compact then 40 else 30),
+		Size = if compact then UDim2.new(1, -24, 0, 36) else UDim2.fromOffset(250, 26),
 		TextSize = 15,
 		TextColor3 = C.Tan,
 	})
 	label(card, GearPanel.describeSet(heroId), {
-		Position = UDim2.fromOffset(12, 56),
-		Size = UDim2.new(1, -24, 0, 22),
+		Position = UDim2.fromOffset(12, if compact then 76 else 56),
+		Size = UDim2.new(1, -24, 0, if compact then 38 else 22),
 		TextSize = 15,
 		TextColor3 = C.GoldPale,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = compact,
+		TextTruncate = if compact then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd,
 	})
 	if equipped then
 		local cost = GearConfig.getRefineCost(slot.refine, equipped.tier)
+		local y = UDim.new(0, if compact then 118 elseif phone then 9 else 14)
 		button(
 			card,
 			if cost then `Refine {cost}` else "Max Refine",
 			if cost then C.JadeButton else C.TanDeep,
-			268,
-			14,
+			actionSize,
+			UDim2.new(firstActionX, y),
 			function()
 				send(Actions.Upgrade, heroId, slotId)
 			end
 		)
-		button(card, "Unequip", C.Crimson, 370, 14, function()
+		button(card, "Unequip", C.Crimson, actionSize, UDim2.new(secondActionX, y), function()
 			send(Actions.Unequip, heroId, slotId)
 		end)
 	end
 
 	-- Forgeable items for this slot, lowest tier first.
-	for index, item in GearConfig.getSlotItems(slotId) do
-		local y = 104 + (index - 1) * ROW_HEIGHT
+	for index, item in items do
+		local y = itemsTop + (index - 1) * rowHeight
 		local owned = if snapshot then snapshot.inventory[item.id] or 0 else 0
 		local row = new("Frame", {
 			Position = UDim2.fromOffset(12, y),
-			Size = UDim2.new(1, -24, 0, ROW_HEIGHT - 6),
+			Size = UDim2.new(1, -24, 0, rowHeight - 6),
 			BackgroundColor3 = C.Tan,
 			BorderSizePixel = 0,
 		}, body)
@@ -330,42 +359,41 @@ local function render()
 		MurimFrame.carve(row)
 		new("Frame", {
 			Position = UDim2.fromOffset(8, 8),
-			Size = UDim2.fromOffset(6, ROW_HEIGHT - 22),
+			Size = UDim2.fromOffset(6, rowHeight - 22),
 			BackgroundColor3 = GearConfig.TIER_COLORS[item.tier],
 			BorderSizePixel = 0,
 		}, row)
 		label(row, `{item.name}  ·  {GearConfig.TIER_NAMES[item.tier]}`, {
 			Position = UDim2.fromOffset(22, 4),
-			Size = UDim2.fromOffset(240, 22),
+			Size = if compact then UDim2.new(1, -34, 0, 36) else UDim2.fromOffset(240, 22),
 			FontFace = SANS_BOLD,
 		})
 		label(row, `{formatStats(GearConfig.getItemStats(item.id, 0))}   ·   Owned {owned}`, {
-			Position = UDim2.fromOffset(22, 24),
-			Size = UDim2.fromOffset(240, 20),
+			Position = UDim2.fromOffset(22, if compact then 40 else 24),
+			Size = if compact then UDim2.new(1, -34, 0, 30) else UDim2.fromOffset(240, 20),
 			TextSize = 15,
 			TextColor3 = C.InkSoft,
 		})
-		button(row, `Forge {item.forgeCost}`, C.LacquerSoft, 268, 8, function()
+		local actionY = UDim.new(0, if compact then 74 elseif phone then 3 else 8)
+		button(row, `Forge {item.forgeCost}`, C.LacquerSoft, actionSize, UDim2.new(firstActionX, actionY), function()
 			send(Actions.Forge, item.id)
 		end)
 		if owned > 0 and slot.item ~= item.id then
-			button(row, "Equip", C.JadeDeep, 370, 8, function()
+			button(row, "Equip", C.JadeDeep, actionSize, UDim2.new(secondActionX, actionY), function()
 				send(Actions.Equip, heroId, item.id)
 			end)
 		end
 	end
 
-	-- 齊煉 Refine all, for every equipped slot of this hero. Shown while any slot can still be refined.
-	local heroGear = if snapshot then snapshot.heroes[heroId] else nil
-	local refineAll = GearConfig.planRefineAll(heroGear, math.huge).levels > 0
+	-- Refine all is shown while any equipped slot of this hero can still be refined.
 	if refineAll then
 		local affordable = GearConfig.planRefineAll(heroGear, balance).levels > 0
 		button(
 			body,
 			"Refine all",
 			if affordable then C.JadeButton else C.TanDeep,
-			PANEL_SIZE.X - 12 - 96,
-			PANEL_SIZE.Y - 44 - 40,
+			if compact then UDim2.new(1, -24, 0, actionHeight) else UDim2.fromOffset(96, actionHeight),
+			if compact then UDim2.fromOffset(12, footerTop) else UDim2.new(1, -108, 1, -actionHeight - 6),
 			function()
 				send(Actions.UpgradeAll, heroId)
 			end
@@ -373,11 +401,14 @@ local function render()
 	end
 
 	label(body, noticeText, {
-		Position = UDim2.new(0, 14, 1, -34),
-		Size = UDim2.new(1, if refineAll then -28 - 104 else -28, 0, 28),
+		Position = if compact
+			then UDim2.fromOffset(14, footerTop + (if refineAll then 52 else 0))
+			else UDim2.new(0, 14, 1, -34),
+		Size = if compact then UDim2.new(1, -28, 0, 40) else UDim2.new(1, if refineAll then -132 else -28, 0, 28),
 		TextSize = 15,
 		TextColor3 = C.InkSoft,
 	})
+	sheet.refresh()
 end
 
 function GearPanel.open(heroId: string, slotId: string)
@@ -389,6 +420,10 @@ function GearPanel.open(heroId: string, slotId: string)
 	noticeText = `Win arena waves and stage clears to earn {EconomyConfig.CURRENCY_NAME}.`
 	screenGui.Enabled = true
 	render()
+	local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if window then
+		window.CanvasPosition = Vector2.zero
+	end
 end
 
 local function updateScale()
@@ -400,19 +435,24 @@ local function updateScale()
 		panelScale.Scale = math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 24) / PANEL_SIZE.Y)
 	end
 end
-PhoneSheet.attach({
+sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
+	measure = function(): Vector2
+		return Vector2.new(panel.Size.X.Offset, panel.Size.Y.Offset)
+	end,
 	scale = panelScale,
 	title = "Armory",
 	hide = closeButton,
 	onClose = GearPanel.close,
 })
 updateScale()
-local camera = Workspace.CurrentCamera
-if camera then
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-end
+Viewport.onChanged(function()
+	updateScale()
+	if screenGui.Enabled then
+		render()
+	end
+end)
 
 local function onSync(nextSnapshot: Snapshot, notice: GearRemotes.Notice?)
 	snapshot = nextSnapshot
