@@ -3,10 +3,12 @@
 -- Run with: lune run tools/verify/onboardingui.luau
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
 
 local configPath = "src/ReplicatedStorage/Shared/OnboardingConfig.luau"
 local uiPath = "src/StarterPlayer/StarterPlayerScripts/OnboardingUI.client.luau"
-local config = luau.load(fs.readFile(configPath), { debugName = configPath })()
+local configSource = fs.readFile(configPath)
+local config = luau.load(configSource, { debugName = configPath })()
 local source = fs.readFile(uiPath)
 
 local function has(text: string)
@@ -31,8 +33,57 @@ has("focus.setTarget(found")
 has("actionRemote:FireServer(OnboardingConfig.Actions.Complete, step.id)")
 has("actionRemote:FireServer(OnboardingConfig.Actions.Skip)")
 has("Remotes.GetRemote(Remotes.RequestBreakthrough):FireServer()")
+has("HeroRoster.getHero(guide.heroId)")
+has("HeroSpriteAssets.CreateHeroFigure(guideHero.id, nil")
+has("exact = true")
+has("Image = guide.portraitAsset")
+has('portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)')
+has("rosterFigure.Visible = not portrait.IsLoaded")
+has("if phone then PHONE_PORTRAIT else PORTRAIT")
+has("portraitFrame.Visible = not (phone and folded)")
 assert(not string.find(source, "MurimFrame", 1, true), "the arena guide still uses scroll chrome")
 assert(not string.find(source, ":SetAttribute(", 1, true), "the arena guide writes player or panel state")
+assert(not string.find(string.lower(configSource .. source), "shen", 1, true), "the former guide is still referenced")
+assert(not string.find(configSource .. source, "128223295948391", 1, true), "the former portrait still ships")
+
+local root: { [string]: any } = {}
+local shared: { [string]: any } = { Parent = root }
+root.Shared = shared
+local function loadModule(path: string, parent: { [string]: any }): any
+	return luau.load(fs.readFile(path), {
+		debugName = path,
+		environment = {
+			script = { Parent = parent },
+			require = function(module: any)
+				return module
+			end,
+			Color3 = roblox.Color3,
+			Instance = roblox.Instance,
+			UDim = roblox.UDim,
+			UDim2 = roblox.UDim2,
+			Vector2 = roblox.Vector2,
+		},
+	})()
+end
+root.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", root)
+shared.Techniques = loadModule("src/ReplicatedStorage/Shared/Techniques.luau", shared)
+root.HeroRoster = loadModule("src/ReplicatedStorage/HeroRoster.luau", root)
+shared.HeroPixelSprites = loadModule("src/ReplicatedStorage/Shared/HeroPixelSprites.luau", shared)
+local sprites = loadModule("src/ReplicatedStorage/HeroSpriteAssets.luau", root)
+local guide = assert(root.HeroRoster.getHero(config.GUIDE.heroId))
+assert(guide.id == "char_0001" and guide.name == "Gun Park", "the guide is not Gun Park from the roster")
+assert(config.GUIDE.portraitAsset == nil or string.match(config.GUIDE.portraitAsset, "^rbxassetid://%d+$"))
+local figure = assert(sprites.CreateHeroFigure(guide.id, nil, { exact = true }), "the guide needs a fallback figure")
+local sprite = sprites.GetExactSprite(guide.id)
+if sprite then
+	assert(figure.Image == sprite, "the guide displayed a different uploaded sprite")
+else
+	assert(
+		figure:GetAttribute("SpriteKey") == guide.id and #figure:GetDescendants() > 1,
+		"the guide needs its roster pixels"
+	)
+end
+figure:Destroy()
 
 local steps = {
 	{ id = "welcome", kind = "ack", targets = { "self:primary" }, primary = true },
@@ -91,4 +142,4 @@ end
 
 assert(config.sanitize(nil, 0) == 0 and config.sanitize(nil, 1) == config.DONE, "legacy player detection changed")
 assert(config.advance(#steps - 1) == config.DONE, "the last step no longer finishes the guide")
-print(`onboarding UI: webtoon chrome, reveal gate and {#steps} step contracts verified`)
+print(`onboarding UI: Gun Park portrait, webtoon chrome, reveal gate and {#steps} step contracts verified`)
