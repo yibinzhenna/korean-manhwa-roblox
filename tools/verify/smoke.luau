@@ -3707,6 +3707,9 @@ do
 					if summary ~= nil or (notice and notice.ok) then
 						fail(where, "the server granted a rebirth below the required stage")
 					end
+					if notice and notice.text ~= `Clear Stage {first.requiredStage} to unlock Prestige.` then
+						fail(where, `the unlock notice reads "{notice.text}"`)
+					end
 					if snapshot.count ~= first.count or snapshot.daoSeals ~= first.daoSeals then
 						fail(where, "a refused rebirth changed count / daoSeals")
 					end
@@ -3753,13 +3756,16 @@ do
 				for _, inst in METHODS.GetDescendants(gui) do
 					if classIsA(S[inst].class, "TextLabel") then
 						local text = inst.Text
-						if string.find(text, `+{yield.total} Seals`, 1, true) and S[inst].name == "Value_now" then
+						if
+							string.find(text, `+{yield.total} Prestige Seals`, 1, true)
+							and S[inst].name == "Value_now"
+						then
 							grant = true
 						end
 						if S[inst].name == "Value_record" and text ~= `+{yield.record} (new best: Stage 60)` then
 							fail(where, `the preview's record row reads "{text}"`)
 						end
-						if S[inst].name == "Cue" and not string.find(text, "A good time to prestige", 1, true) then
+						if S[inst].name == "Cue" and not string.find(text, "A good time to Prestige", 1, true) then
 							fail(where, `the preview's cue reads "{text}" for a rebirth that triples the bonus`)
 						end
 						if string.find(text, config.formatBonus(30) .. " Team Power", 1, true) then
@@ -4169,7 +4175,7 @@ do
 		local function rebirth()
 			signalOf(sync, "OnClientEvent"):fire(
 				copyAcrossBoundary(snapshot),
-				copyAcrossBoundary({ ok = true, text = "Reborn." }),
+				copyAcrossBoundary({ ok = true, text = "Prestige complete. +35 Prestige Seals." }),
 				copyAcrossBoundary(summary)
 			)
 			waitUntil(1, playing)
@@ -4197,18 +4203,22 @@ do
 		local view = gui()
 		local title = view and findPath(view, "Content/PrestigeTitle")
 		local count = view and findPath(view, "Content/SealCount")
+		local currency = view and findPath(view, "Content/CountCaption")
 		local ring = view and findPath(view, "Content/PrestigeRing")
 		local instances = view and #METHODS.GetDescendants(view)
 		if not playing() then
 			fail(where, "no ceremony appeared for a granted rebirth (or a tap in the first second skipped it)")
-		elseif not (title and count and ring) then
-			fail(where, "the ceremony has no PrestigeTitle, SealCount or PrestigeRing")
+		elseif not (title and count and currency and ring) then
+			fail(where, "the ceremony is missing its title, currency, count, or ring")
 		else
 			if title.Text ~= "PRESTIGE" or title.TextSize < 30 then
 				fail(where, `Prestige title wrong: {title.Text} at {title.TextSize}px`)
 			end
 			measureText(where, "Prestige title", title, 30)
 			measureText(where, "seal count", count, 15)
+			if currency.Text ~= "Prestige Seals" then
+				fail(where, "cinematic ledger uses the wrong currency label")
+			end
 			local captions = {}
 			for _, line in METHODS.GetChildren(findPath(view, "Content")) do
 				if S[line].name == "Line" and line.Visible then
@@ -4216,7 +4226,7 @@ do
 					measureText(where, `line "{line.Text}"`, line, 15)
 				end
 			end
-			for _, expected in { "Prestiges completed: 3", "+35 Dao Seals", "Arena resumes at Stage 7" } do
+			for _, expected in { "Prestiges completed: 3", "+35 Prestige Seals", "Arena resumes at Stage 7" } do
 				if not captions[expected] then
 					fail(where, `missing Prestige result caption "{expected}"`)
 				end

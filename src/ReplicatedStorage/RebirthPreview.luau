@@ -59,7 +59,7 @@ local function whole(value: unknown, maxValue: number): number
 end
 
 local function plural(count: number): string
-	return if count == 1 then "Seal" else "Seals"
+	return if count == 1 then "Prestige Seal" else "Prestige Seals"
 end
 
 function RebirthPreview.build(input: Input): Preview
@@ -99,25 +99,25 @@ function RebirthPreview.build(input: Input): Preview
 	local cue: Cue
 	local cueText: string
 	if complete then
-		cue, cueText = "complete", "Your Dao Seals are complete."
+		cue, cueText = "complete", "You have reached the Prestige Seal cap."
 	elseif not eligible then
-		cue, cueText = "locked", `Clear Stage {requiredStage} to earn a Rebirth.`
+		cue, cueText = "locked", `Clear Stage {requiredStage} to unlock Prestige.`
 	elseif bonusFactor >= RebirthPreview.GOOD_BONUS_FACTOR then
-		cue, cueText = "good", `A good time to rebirth: your bonus grows x{string.format("%.1f", bonusFactor)}.`
+		cue, cueText = "good", `A good time to Prestige: your bonus grows x{string.format("%.1f", bonusFactor)}.`
 	elseif nextStage then
 		cue, cueText = "wait", `Climb on: Stage {nextStage} pays {nextSeals} {plural(nextSeals :: number)}.`
 	else
 		-- No later stage pays more (this rebirth fills the last seals), so there is nothing to wait for.
-		cue, cueText = "good", "A good time to rebirth: no later stage pays more."
+		cue, cueText = "good", "A good time to Prestige: no later stage pays more."
 	end
 
 	local rows: { Row } = {
 		{
 			id = "now",
-			label = "Rebirth now",
+			label = "Reward now",
 			value = if eligible
 				then `+{sealsNow} {plural(sealsNow)}  ->  {RebirthConfig.formatBonus(seals + sealsNow)}`
-				elseif complete then "Seals complete"
+				elseif complete then "Seal cap reached"
 				else `From Stage {requiredStage}`,
 		},
 		{

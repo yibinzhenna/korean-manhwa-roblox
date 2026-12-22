@@ -195,7 +195,11 @@ for _, phone in { false, true } do
 				)
 			end
 			equal(spec.lines[1], "Prestiges completed: 3", `{what}: first line`)
-			equal(spec.lines[2], `+{case.gained} Dao Seal{if case.gained == 1 then "" else "s"}`, `{what}: gain line`)
+			equal(
+				spec.lines[2],
+				`+{case.gained} Prestige Seal{if case.gained == 1 then "" else "s"}`,
+				`{what}: gain line`
+			)
 			equal(spec.lines[#spec.lines], "Arena resumes at Stage 7", `{what}: restart line`)
 			if case.newRecord then
 				equal(spec.lines[3], `New record: Stage 60 (+{case.record})`, `{what}: record line`)

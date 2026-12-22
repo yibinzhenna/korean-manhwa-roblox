@@ -102,7 +102,7 @@ local function rebirth(player: Player, save: SaveData)
 		return
 	end
 	if cooldownLeft(player) > 0 then
-		reply(player, false, "The Dao is still settling. Wait a moment.")
+		reply(player, false, "Wait a moment before using Prestige again.")
 		return
 	end
 	local progress = StageService.getProgress(player)
@@ -114,17 +114,17 @@ local function rebirth(player: Player, save: SaveData)
 	local yield = RebirthConfig.sealsForRebirth(fromStage, save.bestStage, save.runStart)
 	local seals = yield.total
 	if seals <= 0 then
-		reply(player, false, `Clear Stage {RebirthConfig.rebirthStage(save.runStart)} to earn a Rebirth.`)
+		reply(player, false, `Clear Stage {RebirthConfig.rebirthStage(save.runStart)} to unlock Prestige.`)
 		return
 	end
 	-- A rebirth that can add no seals would only throw the run away.
 	seals = RebirthConfig.sealsGranted(save.daoSeals, seals)
 	if seals <= 0 then
-		reply(player, false, "Your Dao Seals are complete. There is nothing more a rebirth can give.")
+		reply(player, false, "You have reached the Prestige Seal cap.")
 		return
 	end
 	if save.count >= RebirthConfig.MAX_COUNT then
-		reply(player, false, "Your sect has been reborn as many times as the heavens allow.")
+		reply(player, false, "You have reached the maximum number of Prestiges.")
 		return
 	end
 	local resetCoins = getResetCoins()
@@ -140,7 +140,7 @@ local function rebirth(player: Player, save: SaveData)
 	local ok, reason = StageService.resetForRebirth(player, restart)
 	if not ok then
 		busy[player] = nil
-		reply(player, false, reason or "Your squad cannot rest right now.")
+		reply(player, false, reason or "Your squad cannot reset right now.")
 		return
 	end
 	local coinsOk, coinsReset = pcall(function(): unknown
@@ -165,7 +165,7 @@ local function rebirth(player: Player, save: SaveData)
 
 	sync(player, {
 		ok = true,
-		text = `Reborn. +{seals} Dao Seal{if seals == 1 then "" else "s"}{if yield.record > 0
+		text = `Prestige complete. +{seals} Prestige Seal{if seals == 1 then "" else "s"}{if yield.record > 0
 			then ` ({yield.record} for the new record)`
 			else ""}.`,
 	}, {
@@ -202,7 +202,7 @@ local function respec(player: Player, save: SaveData)
 	save.dao.ranks = {}
 	save.dao.respecAt = save.count
 	RebirthBonus.setTree(player, save.dao.ranks, true)
-	reply(player, true, `The scroll is cleared. {refunded} Insight returned.`)
+	reply(player, true, `Ranks refunded. {refunded} Insight returned.`)
 end
 
 local handlers: { [string]: (Player, SaveData, unknown) -> () } = {

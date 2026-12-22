@@ -235,7 +235,7 @@ label(spotlight, if hero then hero.name else "Sung Jinwoo", {
 	TextSize = 22,
 	TextColor3 = ICE,
 })
-label(spotlight, "Reset your Arena run to earn permanent Dao Seals.", {
+label(spotlight, "Reset your Arena run to earn permanent Prestige Seals.", {
 	Position = UDim2.fromOffset(96, 36),
 	Size = UDim2.new(1, -106, 0, 53),
 	TextColor3 = MUTED,
@@ -348,7 +348,7 @@ local kept = listCard(UDim.new(0.5, 5), "Kept", {
 	"Heroes & stars",
 	"Hero gear",
 	"Gems",
-	"Earned Dao Seals",
+	"Earned Prestige Seals",
 }, SUCCESS)
 
 local rebirthButton = Instance.new("TextButton")
@@ -452,7 +452,7 @@ local function render()
 	local eligible = s ~= nil and view.eligible
 
 	readyDot.Visible = eligible
-	sealsLabel.Text = if s then `{seals} Dao Seals` else "Dao Seals"
+	sealsLabel.Text = if s then `{seals} Prestige Seals` else "Prestige Seals"
 	bonusLabel.Text = if s then `{RebirthConfig.formatBonus(seals)} Team Power & Idle Spoils` else ""
 	countLabel.Text = if s then `Prestiges: {s.count}` else ""
 	stageLabel.Text = `Arena stages cleared · {math.min(cleared, 1e6)} / {required}`
@@ -461,11 +461,11 @@ local function render()
 		local value = previewValues[row.id]
 		local name = previewLabels[row.id]
 		if value and name then
-			name.Text = if row.id == "now" then "Reward now" else row.label
+			name.Text = row.label
 			value.Text = if s then row.value else ""
 		end
 	end
-	cueLabel.Text = if s then (view.cueText:gsub("[Rr]ebirth", "prestige")) else ""
+	cueLabel.Text = if s then view.cueText else ""
 	cueLabel.TextColor3 = if view.cue == "good" then SUCCESS elseif view.cue == "locked" then WARNING else MUTED
 
 	trackFill.BackgroundColor3 = if eligible then SUCCESS else ICE
@@ -495,8 +495,11 @@ local function showNotice(notice: RebirthRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	noticeActive = true
-	subtitle.Text =
-		notice.text:gsub("^Reborn%.", "Prestige complete."):gsub("Rebirth", "Prestige"):gsub("rebirth", "prestige")
+	subtitle.Text = notice.text
+		:gsub("^Reborn%.", "Prestige complete.")
+		:gsub("Rebirth", "Prestige")
+		:gsub("rebirth", "prestige")
+		:gsub("Dao Seal", "Prestige Seal")
 	subtitle.TextColor3 = if notice.ok then SUCCESS else WARNING
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then

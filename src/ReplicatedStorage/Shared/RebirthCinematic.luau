@@ -9,7 +9,7 @@
 	anywhere or changes what was granted.
 
 	  build(input)            { beats = { { t, kind, params } }, duration, skipAfter, seals, lines, ... }
-	  countAt(spec, t)        the Dao Seal count on screen at `t` seconds (rises from the old total to the new)
+	  countAt(spec, t)        the Prestige Seal count on screen at `t` seconds (rises from the old total to the new)
 	  luminanceTimes(spec)    when the screen brightens (flash beats), for the 3 Hz check
 
 	Full motion (about 5.2s): darken, rift glow, ring rotation, seal count, record and Prestige title, then results and fade.
@@ -25,7 +25,7 @@ export type Beat = { t: number, kind: BeatKind, params: { [string]: any } }
 export type Input = {
 	sealsGained: number,
 	recordSeals: number,
-	-- Lifetime Dao Seals after this rebirth.
+	-- Lifetime Prestige Seals after this Prestige.
 	daoSeals: number,
 	-- Prestiges completed, this one included.
 	count: number,
@@ -172,7 +172,7 @@ function RebirthCinematic.build(input: Input): Spec
 
 	local lines = {
 		`Prestiges completed: {whole(input.count, 1e9)}`,
-		`+{gained} Dao Seal{if gained == 1 then "" else "s"}`,
+		`+{gained} Prestige Seal{if gained == 1 then "" else "s"}`,
 	}
 	if newRecord then
 		table.insert(lines, `New record: Stage {fromStage} (+{record})`)

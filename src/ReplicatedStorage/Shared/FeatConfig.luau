@@ -126,8 +126,8 @@ local tracks: { Track } = {
 		-- follows the seals, not the number of Rebirths.
 		id = "seals",
 		title = "Many Lives",
-		goal = "Earn {n} Dao Seals from Rebirths",
-		goalOne = "Earn 1 Dao Seal from Rebirths",
+		goal = "Earn {n} Prestige Seals",
+		goalOne = "Earn 1 Prestige Seal",
 		thresholds = { 1, 25, 75, 150, 250, 330 },
 	},
 	{
