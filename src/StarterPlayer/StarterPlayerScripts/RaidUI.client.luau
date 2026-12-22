@@ -22,6 +22,7 @@ local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = RaidRemotes.Snapshot
 
@@ -34,6 +35,7 @@ local syncRemote = RaidRemotes.getRemote(RaidRemotes.SYNC)
 local Colors = UITheme.Colors
 local Faces = UITheme.Faces
 local TextSize = UITheme.TextSize
+local Webtoon = UITheme.Webtoon
 local Actions = RaidRemotes.Actions
 
 local PANEL_NAME = RaidRemotes.PANEL_NAME
@@ -41,9 +43,6 @@ local PANEL_TITLE = "Demon Raid"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
--- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
--- no asset ids.
-local PLACEHOLDER_RAID_BANNER = "伏魔"
 local BOARD_SIZE = Vector2.new(460, 564)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
@@ -164,20 +163,22 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
 end
 
-local titleSeal = label(board, PLACEHOLDER_RAID_BANNER, {
-	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
+local bossStage = label(board, "", {
+	Name = "BossStage",
+	Position = UDim2.fromOffset(70, 20),
+	Size = UDim2.new(1, -140, 0, 20),
 	TextXAlignment = Enum.TextXAlignment.Center,
+	FontFace = Webtoon.Faces.Caption,
+	TextSize = Webtoon.TextSize.Tag,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
-local title = label(board, PANEL_TITLE, {
+label(board, PANEL_TITLE, {
 	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
-	Size = UDim2.new(1, -96, 0, 24),
+	Position = UDim2.fromOffset(48, 44),
+	Size = UDim2.new(1, -96, 0, 32),
 	TextXAlignment = Enum.TextXAlignment.Center,
+	FontFace = Webtoon.Faces.Heading,
+	TextSize = Webtoon.TextSize.ChapterTitle,
 })
-MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
 	Name = "Subtitle",
 	Position = UDim2.fromOffset(20, 78),
@@ -200,19 +201,22 @@ closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Raid")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
-rule.BackgroundTransparency = 0.3
+local rule = frame(board, UDim2.new(1, -32, 0, 2), UDim2.fromOffset(16, 104), Webtoon.Colors.CaptionAccent)
 
 -- The boss: its name, its life and what a raid pays.
-local bossStrip = frame(board, UDim2.new(1, -32, 0, BOSS_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), Colors.LacquerLight)
+local bossStrip = frame(board, UDim2.new(1, -32, 0, BOSS_HEIGHT), UDim2.fromOffset(16, ROWS_TOP))
 bossStrip.Name = "Boss"
-corner(bossStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(bossStrip, Colors.GoldMuted, 0.6)
+local bossBorder = WebtoonPanel.dress(bossStrip, {
+	surface = "dark" :: WebtoonPanel.Surface,
+	borderColor = Webtoon.Colors.CaptionAccent,
+})
+bossStrip.BackgroundColor3 = Webtoon.Colors.PanelDarkElevated
 local bossName = label(bossStrip, "", {
 	Name = "Name",
 	Position = UDim2.fromOffset(12, 6),
 	Size = UDim2.new(1, -24, 0, 22),
-	TextSize = TextSize.Body,
+	FontFace = Webtoon.Faces.Heading,
+	TextSize = Webtoon.TextSize.Speaker,
 })
 local bossDetail = label(bossStrip, "", {
 	Name = "Detail",
@@ -370,19 +374,29 @@ end
 local function render()
 	renderJoint()
 	local s = snapshot
+	local boss = if s and RaidConfig.isUnlocked(s.highestStage) then RaidConfig.getBoss(s.highestStage) else nil
+	local accent = Webtoon.Colors.CaptionAccent
+	bossStage.Text = ""
+	if boss then
+		local template = boss.templates[1]
+		accent = CombatVFXConfig.resolveStyle(template.faction, template.id, template.name).arc
+		bossStage.Text = `Story stage {boss.stage}`
+	end
+	bossStage.TextColor3 = accent
+	rule.BackgroundColor3 = accent
+	bossBorder.Color = accent
 	if not s then
 		bossName.Text = "..."
 		bossDetail.Text = "..."
 		damageValue.Text = "..."
 		bestValue.Text = "..."
-	elseif not RaidConfig.isUnlocked(s.highestStage) then
+	elseif not boss then
 		bossName.Text = "Locked"
 		bossName.TextColor3 = DIM
 		bossDetail.Text = `Clear story stage {RaidConfig.UNLOCK_STAGE} to open the Demon Raid.`
 		damageValue.Text = "0"
 		bestValue.Text = "0"
 	else
-		local boss = RaidConfig.getBoss(s.highestStage)
 		bossName.Text = if boss.weakness then `{boss.bossName} · {boss.weakness}` else boss.bossName
 		bossName.TextColor3 = CREAM
 		bossDetail.Text =
@@ -394,7 +408,7 @@ local function render()
 end
 
 local function showSubtitle()
-	subtitle.Text = "Deal all the damage you can. The week's total is ranked."
+	subtitle.Text = "Damage counts toward this week's ranking."
 	subtitle.TextColor3 = DIM
 end
 
