@@ -281,7 +281,7 @@ local function renderEntrance(
 ): Frame
 	local root = WebtoonPanel.frame(sheet, {
 		name = "BossEntrance",
-		surface = "dark",
+		surface = "dark" :: WebtoonPanel.Surface,
 		borderColor = accent,
 		size = UDim2.fromScale(1, 0),
 		automaticSize = Enum.AutomaticSize.Y,
