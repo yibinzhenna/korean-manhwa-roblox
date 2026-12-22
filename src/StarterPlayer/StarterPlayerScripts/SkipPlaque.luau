@@ -1,7 +1,6 @@
 --!strict
 
--- The house Skip control: a small crimson-lacquer scroll plaque with brass corners, 跳過 beside a cream
--- "Hold to Skip", and a ring that fills while the plaque is held. It fires only after a full
+-- The house Skip control shows a ring that fills while the button is held. It fires only after a full
 -- PrologueTimeline.HOLD_SECONDS hold, so a stray tap never skips a scene. Each plaque lives in its own
 -- ScreenGui that keeps Roblox's safe-area insets, so it stays clear of the top bar and device cutouts.
 
@@ -13,8 +12,10 @@ local TweenService = game:GetService("TweenService")
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PrologueTimeline = require(ReplicatedStorage.Shared.PrologueTimeline)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local Colors = UITheme.Colors
+local Webtoon = UITheme.Webtoon
 
 local SkipPlaque = {}
 
@@ -25,6 +26,7 @@ export type Options = {
 	onSkip: () -> (),
 	label: string?,
 	holdSeconds: number?,
+	style: "webtoon"?,
 }
 
 export type Plaque = {
@@ -78,7 +80,7 @@ end
 
 -- One half of the hold ring: a clipped half that shows a full stroked circle through a hard-edged
 -- gradient. Rotating the two gradients sweeps the ring clockwise from the top.
-local function ringHalf(parent: Instance, left: boolean): UIGradient
+local function ringHalf(parent: Instance, left: boolean, color: Color3): UIGradient
 	local half = make("Frame", {
 		Name = if left then "RingLeft" else "RingRight",
 		Size = UDim2.fromScale(0.5, 1),
@@ -99,7 +101,7 @@ local function ringHalf(parent: Instance, left: boolean): UIGradient
 	}, half)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, circle)
 	local stroke = make("UIStroke", {
-		Color = Colors.Gold,
+		Color = color,
 		Thickness = RING_THICKNESS,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, circle)
@@ -116,6 +118,9 @@ end
 
 function SkipPlaque.create(options: Options): Plaque
 	local hold = PrologueTimeline.newHold(options.holdSeconds)
+	local webtoon = options.style == "webtoon"
+	local idleRimColor = if webtoon then Webtoon.Colors.BorderLight else MurimFrame.BRASS_DARK
+	local activeRimColor = if webtoon then Webtoon.Colors.SystemCyan else MurimFrame.BRASS
 
 	local gui: ScreenGui = make("ScreenGui", {
 		Name = options.name,
@@ -140,65 +145,79 @@ function SkipPlaque.create(options: Options): Plaque
 		ZIndex = 2,
 	}, gui)
 	button:SetAttribute("AudioCue", "none")
-	make("UICorner", { CornerRadius = UDim.new(0, MurimFrame.BUTTON_RADIUS) }, button)
-	make("UIGradient", {
-		Name = "Lacquer",
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, LACQUER_TOP),
-			ColorSequenceKeypoint.new(0.45, LACQUER_MID),
-			ColorSequenceKeypoint.new(1, LACQUER_BOTTOM),
-		}),
-	}, button)
-	local rim: UIStroke = make("UIStroke", {
-		Name = "BrassRim",
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = MurimFrame.BRASS_DARK,
-		Thickness = 2,
-	}, button)
-	for _, sx in { 0, 1 } do
-		for _, sy in { 0, 1 } do
-			brassCorner(button, sx, sy)
+	local rim: UIStroke
+	if webtoon then
+		rim = WebtoonPanel.dress(button, { surface = "dark" })
+	else
+		make("UICorner", { CornerRadius = UDim.new(0, MurimFrame.BUTTON_RADIUS) }, button)
+		make("UIGradient", {
+			Name = "Lacquer",
+			Rotation = 90,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, LACQUER_TOP),
+				ColorSequenceKeypoint.new(0.45, LACQUER_MID),
+				ColorSequenceKeypoint.new(1, LACQUER_BOTTOM),
+			}),
+		}, button)
+		rim = make("UIStroke", {
+			Name = "BrassRim",
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Color = idleRimColor,
+			Thickness = 2,
+		}, button)
+		for _, sx in { 0, 1 } do
+			for _, sy in { 0, 1 } do
+				brassCorner(button, sx, sy)
+			end
 		end
 	end
 
-	-- Hover / press glow: a soft gold wash over the lacquer and a brighter rim.
 	local glow: Frame = make("Frame", {
 		Name = "Glow",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Colors.GoldPale,
+		BackgroundColor3 = if webtoon then Webtoon.Colors.SystemCyan else Colors.GoldPale,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 		Active = false,
 	}, button)
-	make("UICorner", { CornerRadius = UDim.new(0, MurimFrame.BUTTON_RADIUS) }, glow)
+	local radius = if webtoon then Webtoon.Sizes.CornerRadius else MurimFrame.BUTTON_RADIUS
+	make("UICorner", { CornerRadius = UDim.new(0, radius) }, glow)
 
-	local hanzi: TextLabel = make("TextLabel", {
-		Name = "Hanzi",
-		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(0, 62, 1, 0),
-		BackgroundTransparency = 1,
-		Text = SkipPlaque.HANZI,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 3,
-		Active = false,
-	}, button)
-	UITheme.applyHanzi(hanzi, UITheme.TextSize.HanziMin)
+	if not webtoon then
+		local hanzi: TextLabel = make("TextLabel", {
+			Name = "Hanzi",
+			Position = UDim2.fromOffset(14, 0),
+			Size = UDim2.new(0, 62, 1, 0),
+			BackgroundTransparency = 1,
+			Text = SkipPlaque.HANZI,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 3,
+			Active = false,
+		}, button)
+		UITheme.applyHanzi(hanzi, UITheme.TextSize.HanziMin)
+	end
 
+	local labelLeft = if webtoon then 14 else 78
 	local label: TextLabel = make("TextLabel", {
 		Name = "Label",
-		Position = UDim2.fromOffset(78, 0),
-		Size = UDim2.new(1, -78 - RING_SIZE - 18, 1, 0),
+		Position = UDim2.fromOffset(labelLeft, 0),
+		Size = UDim2.new(1, -labelLeft - RING_SIZE - 18, 1, 0),
 		BackgroundTransparency = 1,
 		Text = options.label or SkipPlaque.LABEL,
-		FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold),
-		TextSize = UITheme.TextSize.Small,
+		FontFace = if webtoon
+			then Webtoon.Faces.Action
+			else Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold),
+		TextSize = if webtoon then Webtoon.TextSize.Button else UITheme.TextSize.Small,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 3,
 		Active = false,
 	}, button)
-	MurimFrame.textOn(label, "dark")
+	if webtoon then
+		label.TextColor3 = UITheme.webtoonTextOn("dark")
+	else
+		MurimFrame.textOn(label, "dark")
+	end
 
 	local ring: Frame = make("Frame", {
 		Name = "HoldRing",
@@ -222,13 +241,14 @@ function SkipPlaque.create(options: Options): Plaque
 	}, ring)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
 	make("UIStroke", {
-		Color = MurimFrame.INK_STROKE,
+		Color = if webtoon then Webtoon.Colors.BorderLight else MurimFrame.INK_STROKE,
 		Thickness = RING_THICKNESS,
 		Transparency = 0.45,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, track)
-	local rightSweep = ringHalf(ring, false)
-	local leftSweep = ringHalf(ring, true)
+	local ringColor = if webtoon then Webtoon.Colors.CaptionAccent else Colors.Gold
+	local rightSweep = ringHalf(ring, false, ringColor)
+	local leftSweep = ringHalf(ring, true, ringColor)
 
 	local hovered = false
 	local destroyed = false
@@ -250,7 +270,7 @@ function SkipPlaque.create(options: Options): Plaque
 		local level = if hold.held then 0.72 else if hovered then 0.86 else 1
 		TweenService:Create(glow, EASE, { BackgroundTransparency = level }):Play()
 		TweenService:Create(rim, EASE, {
-			Color = if hold.held or hovered then MurimFrame.BRASS else MurimFrame.BRASS_DARK,
+			Color = if hold.held or hovered then activeRimColor else idleRimColor,
 		}):Play()
 	end
 

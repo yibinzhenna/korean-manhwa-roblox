@@ -65,7 +65,8 @@ check(
 	Timeline.TOTAL_SECONDS >= 20 and Timeline.TOTAL_SECONDS <= 30,
 	`runtime {Timeline.TOTAL_SECONDS}s is outside 20-30s`
 )
-check(Timeline.TITLE_HANZI == "江湖傳說", "title hanzi changed")
+check(Timeline.TITLE_MAIN == "MANHWA" and Timeline.TITLE_SERIES == "WORLDS", "English series title changed")
+check(Timeline.TITLE_TAGLINE == "Enter the Tower", "Tower tagline changed")
 check(Timeline.HOLD_SECONDS == 1, "hold-to-skip must take 1s")
 
 local cueTotal, subtitles, shakes = 0, 0, 0
@@ -81,6 +82,11 @@ for _, beat in Timeline.Beats do
 			subtitles += 1
 			check(type(cue.text) == "string" and #cue.text > 0, `{beat.id}: empty subtitle`)
 			check(#cue.text <= 90, `{beat.id}: subtitle over 90 characters: {cue.text}`)
+			check(
+				string.find(cue.text, "[^ -~]") == nil
+					and (cue.speaker == nil or string.find(cue.speaker, "[^ -~]") == nil),
+				`{beat.id}: prologue cue copy should be plain English`
+			)
 			check((cue.hold or 0) >= 1, `{beat.id}: subtitle held under 1s`)
 			if cue.speaker == "Mei Lan" and cue.shout then
 				meiLanCry = true
@@ -172,41 +178,31 @@ for _, cue in handoffBeat.cues do
 	check(cue.kind ~= "subtitle" and cue.name ~= "titleSlam", "the handoff beat must not show text")
 end
 
--- No dark text on the film: every text colour the client module assigns is white (under a gold gradient),
--- a dark-surface theme colour, or a named constant that is light. Every outline is the house ink stroke.
-local function luminance(r: number, g: number, b: number): number
-	return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-end
-local constants: { [string]: number } = { WHITE = 1, BLACK = 0 }
-for name, r, g, b in string.gmatch(clientSource, "local ([%u_]+) = Color3%.fromRGB%((%d+), (%d+), (%d+)%)") do
-	constants[name] = luminance(tonumber(r) :: number, tonumber(g) :: number, tonumber(b) :: number)
-end
+-- The film's title and subtitle text draw from the matching high-contrast webtoon surfaces.
 local textColours = 0
 for expression in string.gmatch(clientSource, "TextColor3 = ([^\n]+)") do
 	textColours += 1
-	local light = true
-	for name in string.gmatch(expression, "%f[%w_]([%u_]+)%f[^%w_]") do
-		if constants[name] == nil or constants[name] < 0.6 then
-			light = false
-		end
+	local themed = false
+	for surface in string.gmatch(expression, 'UITheme%.webtoonTextOn%("(%a+)"') do
+		themed = true
+		check(
+			surface == "dark" or surface == "caption" or surface == "impact",
+			`PrologueCinematic has an unreadable text surface: {surface}`
+		)
 	end
-	for surface in string.gmatch(expression, 'textOn%("(%a+)"') do
-		if surface ~= "dark" then
-			light = false
-		end
-	end
-	if not (string.find(expression, "%f[%w_][%u_]+%f[^%w_]") or string.find(expression, "textOn%(")) then
-		light = false
-	end
-	check(light, `PrologueCinematic sets a text colour that is not light-on-dark: TextColor3 = {expression}`)
+	check(themed, `PrologueCinematic text does not use the webtoon theme: {expression}`)
 end
-check(textColours >= 2, "expected PrologueCinematic to set its text colours explicitly")
-for surface in string.gmatch(clientSource, 'MurimFrame%.textOn%([^\n]-, "(%a+)"') do
-	check(surface == "dark", `PrologueCinematic styles text for the "{surface}" surface; the film is dark`)
+check(textColours >= 5, "the prologue should explicitly style the title, caption and dialogue rows")
+for _, token in { 'name = "ComicBorder"', 'name = "ImpactCard"', 'name = "Subtitle"', 'style = "webtoon"' } do
+	check(string.find(clientSource, token, 1, true) ~= nil, `missing webtoon presentation element {token}`)
 end
-for name in string.gmatch(clientSource, "ColorSequenceKeypoint%.new%([%d%.]+, (TITLE_[%u_]+)%)") do
-	check((constants[name] or 0) >= 0.45, `title gradient stop {name} is too dark to read on the crimson sky`)
-end
+check(
+	string.find(clientSource, "MurimFrame", 1, true) == nil
+		and string.find(clientSource, "applyHanzi", 1, true) == nil
+		and string.find(clientSource, "panel.seal", 1, true) == nil
+		and string.find(clientSource, "panel.verse", 1, true) == nil,
+	"the cinematic should not render legacy frames or inscriptions"
+)
 check(
 	string.find(clientSource, "local function fadeText", 1, true) ~= nil
 		and string.find(clientSource, "{ TextTransparency =", 1, true)
@@ -285,8 +281,7 @@ Timeline.resetHold(hold)
 Timeline.press(hold)
 check(not Timeline.stepHold(hold, 0.99) and Timeline.stepHold(hold, 0.02), "reset plaque needs a fresh full hold")
 
--- Painted panels: four of them, one per story beat before the title, each with a two-glyph seal and a
--- short verse, drawn by the client, and a backdrop only when a real asset id is configured.
+-- Four illustrated panels, one per story beat before the title. A valid asset id is optional.
 local Art = luau.load(fs.readFile("src/ReplicatedStorage/Shared/PrologueArt.luau"), { debugName = "PrologueArt" })()
 check(#Art.Panels == 4, "the prologue should paint four panels")
 local panelBeats = {}
@@ -298,12 +293,6 @@ for _, panel in Art.Panels do
 	check(beatKnown, `panel {panel.layer} drifts on unknown beat {panel.beat}`)
 	check(not panelBeats[panel.beat], `two panels drift on beat {panel.beat}`)
 	panelBeats[panel.beat] = true
-	check(utf8.len(panel.seal) == 2, `panel {panel.layer} seal should be two glyphs`)
-	local verseLength = utf8.len(panel.verse)
-	check(
-		verseLength ~= nil and verseLength >= 2 and verseLength <= 5,
-		`panel {panel.layer} verse should be 2-5 glyphs`
-	)
 	check(string.find(clientSource, `"{panel.layer}"`, 1, true) ~= nil, `client never builds layer {panel.layer}`)
 	check(Art.panel(panel.layer) == panel and Art.panelForBeat(panel.beat) == panel, `lookup lost {panel.layer}`)
 end
