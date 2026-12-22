@@ -1,605 +1,489 @@
 --!strict
 
--- The arena guide shows the current onboarding step and points to the next control.
--- Progress comes from the server-owned `OnboardingStep` attribute. The guide forwards observed
--- actions to the server and leaves the rest of the game interactive.
-
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
-local Economy = require(ReplicatedStorage.Shared.Economy)
-local FocusHighlight = require(ReplicatedStorage.Shared.FocusHighlight)
-local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
-local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
+local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
+local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
-local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
-local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
-
-type Step = OnboardingConfig.Step
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-local Theme = UITheme.Webtoon
-local TextSize = Theme.TextSize
-local Faces = Theme.Faces
-local guide = OnboardingConfig.GUIDE
-local guidePortrait = assert(RosterPortraits.resolve(guide.heroId), "The arena guide must be a roster hero")
-
-local PANEL_WIDTH = 640
-local FOLDED_WIDTH = 420
-local PORTRAIT = 116
-local PHONE_PORTRAIT = 32
-local SCAN_INTERVAL = 0.25
-local HEADER_HEIGHT = 26
-local SPEAKER_WIDTH = 156
--- Room around the highlighted button for its glow, so the glow never lies on a neighbour.
-local BUTTON_GAP = 16
-local PHONE_TOP = 136
-local PHONE_COLUMN = 142
-local SKIP_WIDTH = 124
-local GUIDE_HEIGHT = 212
-local COMPACT_PADDING = 16
-
-local function make(className: string, props: { [string]: any }, parent: Instance?): any
-	local instance = Instance.new(className) :: any
-	for key, value in props do
-		instance[key] = value
-	end
-	if parent then
-		instance.Parent = parent
-	end
-	return instance
-end
-
-local function text(
-	parent: Instance,
-	name: string,
-	size: number,
-	face: Font,
-	tone: ("base" | "accent" | "soft")?
-): TextLabel
-	local label: TextLabel = make("TextLabel", {
-		Name = name,
-		BackgroundTransparency = 1,
-		FontFace = face,
-		TextSize = size,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true,
-		TextColor3 = UITheme.webtoonTextOn("paper", tone),
-		Text = "",
-	}, parent)
-	return label
-end
-
--- Overlay ------------------------------------------------------------------------------------------------------
-
-local gui: ScreenGui = make("ScreenGui", {
-	Name = "Onboarding",
-	ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
-	ResetOnSpawn = false,
-	DisplayOrder = 12,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	Enabled = false,
-}, playerGui)
-
-local panel = WebtoonPanel.frame(gui, {
-	name = "GuidePanel",
-	anchorPoint = Vector2.new(0.5, 0),
-	surface = "paper" :: WebtoonPanel.Surface,
-	borderThickness = Theme.Sizes.BorderHeavy,
-	active = false,
-	zIndex = 2,
-})
-
-local portraitFrame = WebtoonPanel.frame(panel, {
-	name = "Portrait",
-	anchorPoint = Vector2.new(0, 0.5),
-	surface = "dark" :: WebtoonPanel.Surface,
-	clipsDescendants = true,
-	active = false,
-	zIndex = 3,
-})
-local rosterFigure = HeroSpriteAssets.CreateHeroFigure(guide.heroId, nil, {
-	name = "GuideFigure",
-	exact = true,
-	size = UDim2.fromScale(0.92, 0.92),
-	position = UDim2.fromScale(0.5, 0.98),
-	zIndex = 4,
-})
-if rosterFigure then
-	rosterFigure.Parent = portraitFrame
-end
-if guidePortrait.image then
-	local portrait: ImageLabel = make("ImageLabel", {
-		Name = "GuidePortrait",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Image = guidePortrait.image,
-		ScaleType = Enum.ScaleType.Crop,
-		ZIndex = 5,
-	}, portraitFrame)
-	if rosterFigure then
-		local function refreshPortrait()
-			rosterFigure.Visible = not portrait.IsLoaded
-		end
-		portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)
-		refreshPortrait()
-	end
-end
-
-local content: Frame = make("Frame", {
-	Name = "Content",
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	ZIndex = 3,
-}, panel)
-local contentPadding: UIPadding = make("UIPadding", {}, content)
-
-local speaker: TextLabel = make("TextLabel", {
-	Name = "Speaker",
-	Size = UDim2.fromOffset(SPEAKER_WIDTH, HEADER_HEIGHT),
-	FontFace = Faces.Caption,
-	TextSize = TextSize.Caption,
-	Text = `{guidePortrait.name} · {guide.title}`,
-	TextColor3 = UITheme.webtoonTextOn("caption"),
-	ZIndex = 3,
-}, content)
-WebtoonPanel.dress(speaker, { surface = "caption", borderColor = Theme.Colors.Border })
-local counter = text(content, "Counter", TextSize.Caption, Faces.Caption, "soft")
-counter.AnchorPoint = Vector2.new(1, 0)
-counter.Size = UDim2.fromOffset(56, HEADER_HEIGHT)
-counter.TextXAlignment = Enum.TextXAlignment.Right
-counter.TextYAlignment = Enum.TextYAlignment.Center
-counter.TextWrapped = false
-local title = text(content, "Title", TextSize.Heading, Faces.Heading)
-local body = text(content, "Body", TextSize.Dialogue, Faces.Dialogue)
-local status = text(content, "Status", TextSize.Caption, Faces.Caption, "soft")
-status.TextYAlignment = Enum.TextYAlignment.Center
-status.TextTruncate = Enum.TextTruncate.AtEnd
-
-local skipButton: TextButton = make("TextButton", {
-	Name = "SkipTutorial",
-	AnchorPoint = Vector2.new(1, 1),
-	Text = "Skip Tutorial",
-	ZIndex = 4,
-}, content)
-WebtoonPanel.button(skipButton, { surface = "dark", textSize = TextSize.Caption, minTouch = false })
-
-local primary: TextButton = make("TextButton", {
-	Name = "Primary",
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.fromScale(1, 1),
-	Text = "",
-	Visible = false,
-	ZIndex = 4,
-}, content)
-WebtoonPanel.button(primary, { surface = "system", minTouch = false })
-
-local focus = FocusHighlight.new(gui)
-
--- State --------------------------------------------------------------------------------------------------------
-
-local actionRemote =
+local playerGui = player:WaitForChild("PlayerGui")
+local remote =
 	ReplicatedStorage:WaitForChild(OnboardingConfig.FOLDER_NAME):WaitForChild(OnboardingConfig.ACTION) :: RemoteEvent
+local BUBBLE_WIDTH, BUBBLE_HEIGHT = 228, 75
+local GAP, MARGIN = 28, 8
+local BLUE = Color3.fromRGB(177, 231, 255)
+local PAPER = Color3.fromRGB(240, 249, 255)
 
-type CultivationState = {
-	qi: number,
-	realmIndex: number,
-	nextRealmName: string?,
-	nextRealmQiRequired: number?,
-	prologueCompleted: boolean?,
-	tutorialSummonClaimed: boolean?,
-}
-
-local stepIndex = OnboardingConfig.DONE
-local prologueDone = false
-local cultivation: CultivationState? = nil
-local lastGold: number? = nil
-local goldBaseline: number? = nil
-local folded = false
-local portraitCompact = false
-
-local function currentStep(): Step?
-	return if prologueDone then OnboardingConfig.getStep(stepIndex) else nil
+local function create(className: string, parent: Instance, props: { [string]: any }): any
+	local node = Instance.new(className) :: any
+	for key, value in props do
+		node[key] = value
+	end
+	node.Parent = parent
+	return node
 end
 
-local function report(step: Step)
-	actionRemote:FireServer(OnboardingConfig.Actions.Complete, step.id)
+local gui: ScreenGui = create("ScreenGui", playerGui, {
+	Name = "Onboarding",
+	ResetOnSpawn = false,
+	ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+	DisplayOrder = 25,
+	Enabled = false,
+})
+local bubble: Frame = create("Frame", gui, {
+	Name = "GuideBubble",
+	BackgroundColor3 = PAPER,
+	BorderSizePixel = 0,
+})
+create("UICorner", bubble, { CornerRadius = UDim.new(0, 16) })
+create("UIStroke", bubble, {
+	Color = Color3.fromRGB(125, 189, 222),
+	Thickness = 1,
+	LineJoinMode = Enum.LineJoinMode.Round,
+})
+local heading: TextLabel = create("TextLabel", bubble, {
+	Name = "Heading",
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(12, 5),
+	Size = UDim2.new(1, -61, 0, 22),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = UITheme.webtoonTextOn("paper"),
+	TextSize = 17,
+	Font = Enum.Font.GothamBold,
+})
+local copy: TextLabel = create("TextLabel", bubble, {
+	Name = "Hint",
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(12, 28),
+	Size = UDim2.new(1, -24, 1, -32),
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextColor3 = UITheme.webtoonTextOn("paper"),
+	TextSize = 15,
+	Font = Enum.Font.Gotham,
+})
+local dismiss: TextButton = create("TextButton", bubble, {
+	Name = "SkipGuide",
+	Text = "Skip",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -4, 0, 0),
+	Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
+	BackgroundTransparency = 1,
+	TextColor3 = Color3.fromRGB(47, 94, 126),
+	TextSize = 15,
+	Font = Enum.Font.GothamBold,
+	ZIndex = 2,
+})
+local firstFight: TextButton = create("TextButton", bubble, {
+	Name = "RecruitFirstFight",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -8),
+	Size = UDim2.new(1, -24, 0, Viewport.TOUCH_MIN),
+	BackgroundColor3 = BLUE,
+	TextColor3 = UITheme.webtoonTextOn("paper"),
+	TextSize = 15,
+	Font = Enum.Font.GothamBold,
+	Visible = false,
+})
+create("UICorner", firstFight, { CornerRadius = UDim.new(0, 10) })
+local arrow: Frame = create("Frame", gui, {
+	Name = "BubbleArrow",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Size = UDim2.fromOffset(24, 24),
+	BackgroundColor3 = BLUE,
+	BorderSizePixel = 0,
+})
+create("UICorner", arrow, { CornerRadius = UDim.new(0.5, 0) })
+create("UIStroke", arrow, {
+	Color = Color3.fromRGB(107, 175, 222),
+	Thickness = 1,
+	LineJoinMode = Enum.LineJoinMode.Round,
+})
+local arrowGlyph: TextLabel = create("TextLabel", arrow, {
+	Name = "Direction",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "›",
+	TextColor3 = UITheme.webtoonTextOn("paper"),
+	TextSize = 22,
+	Font = Enum.Font.GothamBlack,
+})
+
+local closed = false
+local lastReportAt = -math.huge
+local lastStep: number? = nil
+local tickConnection: RBXScriptConnection? = nil
+local recruitHero: HeroRoster.Hero? = nil
+local recruitCue = false
+local lastLineupJSON: unknown = nil
+local lineup: { any }? = nil
+
+local function boxerAvailable(): boolean
+	return OnboardingConfig.canOfferFirstFight(player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE))
 end
 
-local function shown(object: GuiObject): boolean
-	local node: Instance? = object
-	while node and node ~= playerGui do
-		if node:IsA("GuiObject") and not node.Visible then
-			return false
-		elseif node:IsA("ScreenGui") and not node.Enabled then
+local function recruitLineupState(heroId: string): (boolean, boolean, boolean)
+	local raw = player:GetAttribute(HeroLineupRemotes.Attributes.LineupJSON)
+	if raw ~= lastLineupJSON then
+		lastLineupJSON = raw
+		lineup = nil
+		if type(raw) == "string" then
+			local ok, decoded = pcall(function()
+				return HttpService:JSONDecode(raw)
+			end)
+			if ok and type(decoded) == "table" then
+				lineup = decoded
+			end
+		end
+	end
+	local current = lineup
+	if not current then
+		return false, false, false
+	end
+	for _, entry in ipairs(current) do
+		if type(entry) == "table" and type(entry.heroId) == "string" then
+			local hero = HeroRoster.getHero(entry.heroId)
+			if entry.heroId == heroId or (hero and hero.awakensFrom == heroId) then
+				return true, #current >= HeroRoster.TEAM_SIZE, true
+			end
+		end
+	end
+	return false, #current >= HeroRoster.TEAM_SIZE, true
+end
+
+local function recruitmentResultVisible(): boolean
+	local hall = playerGui:FindFirstChild("SummoningHallUI")
+	local results = if hall then hall:FindFirstChild("Results", true) else nil
+	return results ~= nil and results:IsA("GuiObject") and results.Visible
+end
+
+local function revealVisible(panel: string): boolean
+	return PanelRouter.isOpen("StarterDraft")
+		or playerGui:FindFirstChild("SummonReveal") ~= nil
+		or (panel == "SummoningHall" and recruitmentResultVisible())
+end
+
+local function focusRecruit(heroId: string)
+	playerGui:SetAttribute(OnboardingConfig.RECRUIT_FOCUS_ATTRIBUTE, heroId)
+	PanelRouter.open(HeroLineupRemotes.PANEL_NAME)
+end
+
+local function shown(node: Instance?): boolean
+	if not node or not node:IsA("GuiObject") or node.AbsoluteSize.X <= 0 or node.AbsoluteSize.Y <= 0 then
+		return false
+	end
+	local minimum = node.AbsolutePosition
+	local maximum = minimum + node.AbsoluteSize
+	local current: Instance? = node
+	while current and current ~= playerGui do
+		if current:IsA("GuiObject") then
+			if not current.Visible then
+				return false
+			end
+			if current.ClipsDescendants then
+				local start = current.AbsolutePosition
+				local finish = start + current.AbsoluteSize
+				if maximum.X <= start.X or maximum.Y <= start.Y or minimum.X >= finish.X or minimum.Y >= finish.Y then
+					return false
+				end
+			end
+		elseif current:IsA("ScreenGui") and not current.Enabled then
 			return false
 		end
-		node = node.Parent
+		current = current.Parent
 	end
-	return node == playerGui and object.AbsoluteSize.X > 0 and object.AbsoluteSize.Y > 0
+	return current == playerGui
 end
 
-local function findPath(path: string): GuiObject?
-	local node: Instance? = playerGui
-	for part in string.gmatch(path, "[^/]+") do
-		node = node and node:FindFirstChild(part)
+local function find(root: Instance?, name: string): GuiObject?
+	local node = if root then root:FindFirstChild(name, true) else nil
+	if node and node:IsA("GuiObject") and shown(node) then
+		return node
 	end
-	return if node and node:IsA("GuiObject") then node else nil
+	return nil
 end
 
-local function findButton(prefix: string): GuiObject?
-	for _, screen in playerGui:GetChildren() do
-		if screen:IsA("ScreenGui") and screen.Enabled and screen ~= gui then
-			for _, object in screen:GetDescendants() do
+local function firstOwnedCard(heroes: Instance): GuiObject?
+	local candidate: GuiObject? = nil
+	for _, key in { "Roster", "RosterFlow" } do
+		local list = find(heroes, key)
+		if list then
+			for _, card in list:GetChildren() do
+				local portrait = card:FindFirstChild("Portrait")
 				if
-					object:IsA("TextButton")
-					and string.sub(object.Text, 1, #prefix) == prefix
-					and object.Active
-					and shown(object)
+					card:IsA("TextButton")
+					and portrait
+					and (portrait:FindFirstChild("InTeam") or portrait:FindFirstChild("Owned"))
+					and shown(card)
+					and (not candidate or card.LayoutOrder < candidate.LayoutOrder)
 				then
-					return object
+					candidate = card
 				end
 			end
+		end
+	end
+	return candidate
+end
+
+local function findUpgrade(heroes: Instance): GuiObject?
+	for _, node in heroes:GetDescendants() do
+		if node:IsA("TextButton") and node.Text:sub(1, 8) == "Level +1" and shown(node) then
+			return node
 		end
 	end
 	return nil
 end
 
--- The arena wallet is the top-right list of currency pills; gold is its first pill.
-local function findGoldPill(): GuiObject?
-	local root = findPath("MurimArena/Root")
-	if not root then
-		return nil
+local function recruitDeployTarget(heroId: string): (GuiObject?, boolean)
+	local detail = find(playerGui:FindFirstChild("HeroesLineupUI"), "Detail")
+	if not detail or detail:GetAttribute("HeroId") ~= heroId then
+		return nil, false
 	end
-	for _, child in root:GetChildren() do
-		if child:IsA("Frame") and child.AnchorPoint.X == 1 and child:FindFirstChildOfClass("UIListLayout") then
-			for _, pill in child:GetChildren() do
-				if pill:IsA("Frame") and pill.LayoutOrder == 1 then
-					return pill
-				end
-			end
+	for _, node in detail:GetDescendants() do
+		if node:IsA("TextButton") and node.Name == "Deploy" and shown(node) then
+			return node, true
 		end
 	end
-	return nil
+	return nil, true
 end
 
-local function resolve(key: string): GuiObject?
-	local kind, value = string.match(key, "^(%w+):(.+)$")
-	local found: GuiObject? = nil
-	if kind == "self" then
-		found = if primary.Visible and not folded then primary else nil
-	elseif kind == "nav" then
-		local nav = findPath("MurimArena/Root/BottomNav")
-		local button = nav and nav:FindFirstChild(value :: string, true)
-		found = if button and button:IsA("GuiObject") then button else nil
-	elseif kind == "button" then
-		found = findButton(value :: string)
-	elseif kind == "wallet" then
-		found = findGoldPill()
-	elseif kind == "path" then
-		found = findPath(value :: string)
-	end
-	return if found and shown(found) then found else nil
-end
-
-local function updateStatus(step: Step)
-	if step.kind == "realm" then
-		local state = cultivation
-		if state and state.nextRealmQiRequired then
-			local qi = math.floor(state.qi)
-			status.Text = `Progress {qi} / {state.nextRealmQiRequired}`
-			primary.AutoButtonColor = qi >= state.nextRealmQiRequired
-		else
-			status.Text = "Meter filling…"
+local function chooseTarget(step: OnboardingConfig.Step, panel: string): (GuiObject?, string, string)
+	local arena = playerGui:FindFirstChild("MurimArena")
+	local hall = playerGui:FindFirstChild("SummoningHallUI")
+	local heroes = playerGui:FindFirstChild("HeroesLineupUI")
+	if step.id == "make_recruit" then
+		if panel == "SummoningHall" then
+			local recruit = find(hall, "SingleSummon")
+			return recruit, step.title, if recruit then step.hint else "Scroll to Starter Pack or Summon ×1."
 		end
-	elseif step.kind == "goldGained" and lastGold then
-		status.Text = `Coins {lastGold}`
-	else
-		status.Text = ""
+	elseif step.id == "upgrade_hero" and panel == "Heroes" and heroes then
+		local upgrade = findUpgrade(heroes)
+		if upgrade then
+			return upgrade, "Tap Level +1", "Use Won earned in the arena to train this fighter."
+		end
+		return firstOwnedCard(heroes), "Pick a fighter", "Open any fighter you own to see their upgrades."
 	end
-end
-
-local function setPadding(top: number, left: number, right: number)
-	contentPadding.PaddingTop = UDim.new(0, top)
-	contentPadding.PaddingBottom = UDim.new(0, top)
-	contentPadding.PaddingLeft = UDim.new(0, left)
-	contentPadding.PaddingRight = UDim.new(0, right)
-end
-
--- Keep the hint and Skip Tutorial above a routed panel without covering its controls.
-local function layoutFolded(phone: boolean, safeWidth: number)
-	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
-	panel.Size = UDim2.fromOffset(math.min(FOLDED_WIDTH, safeWidth - 16), buttonHeight + COMPACT_PADDING)
-	panel.Position = UDim2.new(0.5, 0, 0, 10)
-	portraitFrame.Size = UDim2.fromOffset(40, 40)
-	portraitFrame.Position = UDim2.new(0, 8, 0.5, 0)
-	setPadding(8, if phone then 12 else 60, 12)
-	title.Position = UDim2.new()
-	title.Size = UDim2.new(1, -(SKIP_WIDTH + BUTTON_GAP), 1, 0)
-	title.TextSize = if phone then TextSize.Dialogue else TextSize.Heading
-	title.TextYAlignment = Enum.TextYAlignment.Center
-	skipButton.Size = UDim2.fromOffset(SKIP_WIDTH, buttonHeight)
-	skipButton.Position = UDim2.fromScale(1, 1)
-end
-
--- Move the actions beside the copy on landscape phones to leave room for the arena controls.
-local function layoutExpanded(phone: boolean, safe: Vector2, hasPrimary: boolean)
-	local width = math.min(PANEL_WIDTH, safe.X - 16)
-	local sideActions = phone and width >= 520
-	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
-	local height = GUIDE_HEIGHT
-	local top = if phone then PHONE_TOP else 112
-	if sideActions then
-		height = math.clamp(safe.Y - Viewport.PHONE_BAR - top, 140, 172)
+	if panel == "SummoningHall" then
+		local close = find(hall, "SheetClose") or find(hall, "Close")
+		return close, "Back to the arena", "Close Summon to find the next control."
+	elseif panel == "Heroes" then
+		local close = find(heroes, "SheetClose") or find(heroes, "Close")
+		return close, "Back to the arena", "Close Heroines to return to the fight."
+	elseif panel ~= PanelRouter.NONE then
+		return nil, "Back to the arena", "Close this menu to continue the guide."
 	end
-	panel.Size = UDim2.fromOffset(width, height)
-	panel.Position = UDim2.new(0.5, 0, 0, top)
-	local portraitSize = if phone then PHONE_PORTRAIT else PORTRAIT
-	portraitFrame.Size = UDim2.fromOffset(portraitSize, portraitSize)
-	portraitFrame.Position = if phone then UDim2.fromOffset(12, 10 + HEADER_HEIGHT / 2) else UDim2.new(0, 14, 0.5, 0)
-	setPadding(if phone then 10 else 14, if phone then 12 else PORTRAIT + 28, if phone then 12 else 14)
-	speaker.Position = UDim2.fromOffset(if phone then PHONE_PORTRAIT + 6 else 0, 0)
-
-	local actionColumn = if sideActions then PHONE_COLUMN + BUTTON_GAP else 0
-	local actionRow = if sideActions then 0 else buttonHeight + 8
-	local bodyTop = HEADER_HEIGHT + 32
-	counter.Position = UDim2.new(1, -actionColumn, 0, 0)
-	title.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 4)
-	title.Size = UDim2.new(1, -actionColumn, 0, 26)
-	title.TextSize = TextSize.Heading
-	title.TextYAlignment = Enum.TextYAlignment.Top
-	body.Position = UDim2.fromOffset(0, bodyTop)
-	body.Size = UDim2.new(1, -actionColumn, 1, -(bodyTop + actionRow + 20))
-	status.AnchorPoint = Vector2.new(0, 1)
-	status.Position = UDim2.new(0, 0, 1, -actionRow)
-	status.Size = UDim2.new(1, -actionColumn, 0, 20)
-	local primaryWidth = if phone and not sideActions
-		then math.min(PHONE_COLUMN, math.floor((width - 24 - BUTTON_GAP) / 2))
-		else PHONE_COLUMN
-	primary.Size = UDim2.fromOffset(primaryWidth, buttonHeight)
-	skipButton.Size =
-		UDim2.fromOffset(if sideActions then PHONE_COLUMN else math.min(SKIP_WIDTH, primaryWidth), buttonHeight)
-	local skipX = if hasPrimary and not sideActions then -(primaryWidth + BUTTON_GAP) else 0
-	local skipY = if hasPrimary and sideActions then -(buttonHeight + BUTTON_GAP) else 0
-	skipButton.Position = UDim2.new(1, skipX, 1, skipY)
+	if step.id == "first_summon" or step.id == "make_recruit" then
+		return find(arena, "Summon"), "Open Summon", step.hint
+	elseif step.id == "open_heroines" or step.id == "upgrade_hero" then
+		return find(arena, "Heroines"), "Open Heroines", step.hint
+	end
+	if step.id == "open_story" then
+		return find(arena, "TutorialStages"), step.title, step.hint
+	end
+	local challenge = find(arena, "ChallengeBoss")
+	return challenge, step.title, if challenge then step.hint else "Clear the arena waves to unlock Challenge Boss."
 end
 
-local function layoutGuide(step: Step, phone: boolean, safe: Vector2, compact: boolean)
-	if compact then
-		layoutFolded(phone, safe.X)
-	else
-		layoutExpanded(phone, safe, step.button ~= nil)
-	end
-	portraitFrame.Visible = not (phone and compact)
-	speaker.Visible = not compact
-	counter.Visible = not compact
-	body.Visible = not compact
-	status.Visible = not compact
-	title.Text = if compact then step.hint else step.title
-	primary.Visible = step.button ~= nil and not compact
-end
-
-local function positionPortraitGuide(step: Step, target: GuiObject?)
-	if folded or not Viewport.isPhone() then
-		return
-	end
+local function place(target: GuiObject?, height: number)
 	local safe = Viewport.safeSize()
-	if safe.X >= safe.Y then
+	local width = math.max(1, math.min(BUBBLE_WIDTH, safe.X - 2 * MARGIN))
+	bubble.Size = UDim2.fromOffset(width, height)
+	if not target then
+		arrow.Visible = false
+		bubble.Position = UDim2.fromOffset((safe.X - width) / 2, MARGIN)
 		return
 	end
 
-	local top, compact = PHONE_TOP, false
-	if target and target:IsA("GuiButton") and not target:IsDescendantOf(gui) then
-		local targetMin = target.AbsolutePosition - gui.AbsolutePosition
-		local targetMax = targetMin + target.AbsoluteSize
-		local left = (safe.X - math.min(PANEL_WIDTH, safe.X - 16)) / 2
-		local right = safe.X - left
-		if targetMin.X < right and targetMax.X > left and targetMin.Y < top + GUIDE_HEIGHT and targetMax.Y > top then
-			local gap = Viewport.GAP_MIN
-			local below = math.ceil(targetMax.Y + gap)
-			local above = math.floor(targetMin.Y - gap)
-			if below + GUIDE_HEIGHT <= safe.Y - gap then
-				top = below
-			elseif above - GUIDE_HEIGHT >= gap then
-				top = above - GUIDE_HEIGHT
-			elseif step.button == nil then
-				-- Keep the hint and Skip Tutorial reachable without covering the Arena action.
-				local compactHeight = Viewport.TOUCH_MIN + COMPACT_PADDING
-				if below + compactHeight <= safe.Y - gap then
-					top, compact = below, true
-				elseif above - compactHeight >= gap then
-					top, compact = above - compactHeight, true
-				end
-			end
-		end
-	end
-	if portraitCompact ~= compact then
-		portraitCompact = compact
-		layoutGuide(step, true, safe, compact)
-	end
-	if panel.Position.Y.Offset ~= top then
-		panel.Position = UDim2.new(0.5, 0, 0, top)
+	local minimum = target.AbsolutePosition - gui.AbsolutePosition
+	local extent = target.AbsoluteSize
+	local middleX = minimum.X + extent.X / 2
+	local above = minimum.Y >= height + GAP + MARGIN
+	local naturalY = if above then minimum.Y - height - GAP else minimum.Y + extent.Y + GAP
+	local bottom = math.max(MARGIN, safe.Y - height - MARGIN)
+	local y = math.clamp(naturalY, MARGIN, bottom)
+	local x = math.clamp(middleX - width / 2, MARGIN, math.max(MARGIN, safe.X - width - MARGIN))
+	bubble.Position = UDim2.fromOffset(x, y)
+	arrow.Visible = y == naturalY and middleX >= 12 and middleX <= safe.X - 12
+	if arrow.Visible then
+		arrow.Position =
+			UDim2.fromOffset(middleX, if above then minimum.Y - GAP / 2 else minimum.Y + extent.Y + GAP / 2)
+		arrowGlyph.Rotation = if above then 90 else -90
 	end
 end
 
-local function refreshTarget()
-	local step = currentStep()
-	local found: GuiObject? = nil
-	local pointer = false
+local function refresh()
+	local index = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
+	local step = if not closed and type(index) == "number" then OnboardingConfig.getStep(index) else nil
+	local panel = PanelRouter.current()
+	local clearedThrough = player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+	if type(clearedThrough) == "number" and clearedThrough > 0 then
+		recruitHero = nil
+	end
+	local recruit = if OnboardingConfig.canOfferFirstFight(clearedThrough)
+			and (panel == PanelRouter.NONE or panel == HeroLineupRemotes.PANEL_NAME)
+		then recruitHero
+		else nil
+	if not step and not recruit then
+		gui.Enabled = false
+		local connection = tickConnection
+		if connection then
+			connection:Disconnect()
+			tickConnection = nil
+		end
+		return
+	end
+	if lastStep ~= index then
+		lastStep = index
+		lastReportAt = -math.huge
+	end
+	if revealVisible(panel) then
+		gui.Enabled = false
+		return
+	end
+	gui.Enabled = true
+	if step and step.kind == "panelOpened" and step.panels and table.find(step.panels, panel) then
+		local now = os.clock()
+		if now - lastReportAt >= 0.55 then
+			lastReportAt = now
+			remote:FireServer(OnboardingConfig.Actions.Complete, step.id)
+		end
+	end
+	local target, title, hint
 	if step then
-		for _, key in step.targets do
-			found = resolve(key)
-			if found then
-				-- Only the bottom bar has clear space beside it for the pointer; other targets sit among text.
-				pointer = string.sub(key, 1, 4) == "nav:"
-				break
+		target, title, hint = chooseTarget(step, panel)
+	end
+	local actionText: string? = nil
+	recruitCue = false
+	if recruit then
+		local deployed, full, loaded = recruitLineupState(recruit.id)
+		if deployed then
+			actionText = "Open Back-Alley Gym"
+		elseif panel == PanelRouter.NONE then
+			actionText = "Find recruit"
+		end
+		if not step or (panel == HeroLineupRemotes.PANEL_NAME and not deployed) then
+			recruitCue = true
+			target = nil
+			if deployed then
+				title, hint = "Fighter deployed", `Take {recruit.name} into The Boxer.`
+			elseif not loaded then
+				title, hint = "Field your recruit", "Loading your active lineup…"
+			elseif panel == PanelRouter.NONE then
+				title, hint = "Field your recruit", `Open Heroines to deploy {recruit.name}.`
+			elseif full then
+				target = find(playerGui:FindFirstChild("HeroesLineupUI"), "DetailBack")
+				title = "Make room"
+				hint = if target
+					then `Tap Back, remove a fighter, then deploy {recruit.name}.`
+					else `Remove a fighter from the lineup, then deploy {recruit.name}.`
+			else
+				local deploy, focused = recruitDeployTarget(recruit.id)
+				target = deploy
+				title = "Field your recruit"
+				hint = if focused and not deploy
+					then `Scroll to Deploy to field {recruit.name}.`
+					else `Deploy {recruit.name} to an open slot.`
+				if not focused then
+					actionText = "Find recruit"
+				end
 			end
 		end
-		positionPortraitGuide(step, found)
 	end
-	focus.setTarget(found, { pointer = pointer })
+	dismiss.Text = if recruitCue then "Close" else "Skip"
+	firstFight.Visible = actionText ~= nil
+	firstFight.Text = actionText or ""
+	heading.Text = title or ""
+	copy.Text = hint or ""
+	local copyHeight = if recruitCue then 62 else BUBBLE_HEIGHT - 32
+	copy.Size = UDim2.new(1, -24, 0, copyHeight)
+	place(target, 32 + copyHeight + (if actionText then Viewport.TOUCH_MIN + 8 else 0))
 end
 
--- The summon reveal covers the whole screen and draws above the guide; the guide waits for it to close
--- so its card never opens unseen behind the reveal.
-local REVEAL_GUI = "SummonReveal"
-
-local function render()
-	local step = currentStep()
-	if step and playerGui:FindFirstChild(REVEAL_GUI) then
-		step = nil
-	end
-	gui.Enabled = step ~= nil
-	if not step then
-		focus.setTarget(nil)
-		return
-	end
-	folded = PanelRouter.current() ~= PanelRouter.NONE
-	local phone = Viewport.isPhone()
-	local safe = Viewport.safeSize()
-	portraitCompact = false
-	layoutGuide(step, phone, safe, folded)
-	counter.Text = `{stepIndex + 1} / {#OnboardingConfig.Steps}`
-	body.Text = step.body
-	primary.Text = step.button or ""
-	updateStatus(step)
-	refreshTarget()
-end
-
-local function arm()
-	local step = currentStep()
-	goldBaseline = lastGold
-	render()
-	if not step then
-		return
-	end
-	local panelOpen = step.kind == "panelOpened"
-		and step.panels ~= nil
-		and table.find(step.panels, PanelRouter.current()) ~= nil
-	local realmReached = step.kind == "realm" and cultivation ~= nil and cultivation.realmIndex >= (step.realm or 2)
-	if panelOpen or realmReached then
-		report(step)
+local function wake()
+	refresh()
+	if gui.Enabled and not tickConnection then
+		local elapsed = 0
+		tickConnection = RunService.Heartbeat:Connect(function(dt)
+			elapsed += dt
+			if elapsed >= 0.12 then
+				elapsed = 0
+				refresh()
+			end
+		end)
 	end
 end
 
--- Real game signals -> reports ---------------------------------------------------------------------------------
-
-primary.Activated:Connect(function()
-	local step = currentStep()
-	if not step then
+dismiss.Activated:Connect(function()
+	if recruitCue then
+		recruitHero = nil
+		wake()
 		return
 	end
-	if step.kind == "ack" then
-		report(step)
-	elseif step.kind == "realm" then
-		local state = cultivation
-		if state and state.nextRealmQiRequired and state.qi >= state.nextRealmQiRequired then
-			Remotes.GetRemote(Remotes.RequestBreakthrough):FireServer()
-		else
-			status.Text = "Keep fighting until the meter fills."
-		end
-	end
+	closed = true
+	refresh()
+	remote:FireServer(OnboardingConfig.Actions.Skip)
 end)
-
-skipButton.Activated:Connect(function()
-	actionRemote:FireServer(OnboardingConfig.Actions.Skip)
-	stepIndex = OnboardingConfig.DONE
-	render()
-end)
-
-local function onStepAttribute()
-	local value = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
-	stepIndex = if type(value) == "number" then value else OnboardingConfig.DONE
-	arm()
-end
-player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE):Connect(onStepAttribute)
-
-Remotes.GetRemote(Remotes.StateSync).OnClientEvent:Connect(function(state: CultivationState)
-	cultivation = state
-	local ready = state.prologueCompleted == true and state.tutorialSummonClaimed == true
-	if ready ~= prologueDone then
-		prologueDone = ready
-		arm()
+firstFight.Activated:Connect(function()
+	local hero = recruitHero
+	local panel = PanelRouter.current()
+	if
+		not hero
+		or not boxerAvailable()
+		or not firstFight.Visible
+		or (panel ~= PanelRouter.NONE and panel ~= HeroLineupRemotes.PANEL_NAME)
+		or revealVisible(panel)
+	then
 		return
 	end
-	local step = currentStep()
-	if step and step.kind == "realm" then
-		if state.realmIndex >= (step.realm or 2) then
-			report(step)
-		end
-		updateStatus(step)
-	end
-end)
-
-PanelRouter.onChanged(function(name: string)
-	local step = currentStep()
-	if step and step.kind == "panelOpened" and step.panels and table.find(step.panels, name) then
-		report(step)
-	end
-	render()
-end)
-
-task.spawn(function()
-	BattleRemotes.get(BattleRemotes.BattleEnd).OnClientEvent:Connect(function(payload: BattleRemotes.EndPayload)
-		local step = currentStep()
-		if step and step.kind == "battleVictory" and payload.result == "victory" then
-			report(step)
-		end
-	end)
-end)
-
--- Coins are the purse's own attribute (Shared/Economy), the number the arena wallet shows.
-local function onCoinsChanged()
-	local coins = player:GetAttribute(Economy.COINS_ATTRIBUTE)
-	if typeof(coins) ~= "number" then
-		return
-	end
-	lastGold = coins
-	local step = currentStep()
-	if not step or step.kind ~= "goldGained" then
-		return
-	end
-	-- Coins spent during the step lower the mark, so the next Coins earned still count.
-	if goldBaseline ~= nil and coins > goldBaseline then
-		report(step)
+	local deployed = recruitLineupState(hero.id)
+	if deployed then
+		playerGui:SetAttribute(StorylineRemotes.CAMPAIGN_INTENT_ATTRIBUTE, StorylineRemotes.BOXER_FIRST_FIGHT_INTENT)
+		PanelRouter.open(StorylineRemotes.PANEL_NAME)
 	else
-		goldBaseline = coins
-	end
-	updateStatus(step)
-end
-player:GetAttributeChangedSignal(Economy.COINS_ATTRIBUTE):Connect(onCoinsChanged)
-onCoinsChanged()
-
--- The focus glow follows its target every frame by itself; which control is the target is re-resolved a few
--- times a second, because panels and their buttons come and go.
-local sinceScan = 0
-RunService.Heartbeat:Connect(function(dt: number)
-	sinceScan += dt
-	if gui.Enabled and sinceScan >= SCAN_INTERVAL then
-		sinceScan = 0
-		refreshTarget()
+		focusRecruit(hero.id)
 	end
 end)
 
-local function onRevealChanged(child: Instance)
-	if child.Name == REVEAL_GUI then
-		-- Deferred: on removal the child is still in PlayerGui while this runs.
-		task.defer(render)
+local function receiveRecruit()
+	local requested = playerGui:GetAttribute(OnboardingConfig.FIRST_RECRUIT_HERO_INTENT)
+	if type(requested) ~= "string" then
+		return
+	end
+	playerGui:SetAttribute(OnboardingConfig.FIRST_RECRUIT_HERO_INTENT, nil)
+	local hero = HeroRoster.getHero(requested)
+	if
+		hero
+		and boxerAvailable()
+		and PanelRouter.current() == PanelRouter.NONE
+		and not recruitmentResultVisible()
+		and not revealVisible(PanelRouter.NONE)
+	then
+		recruitHero = hero
+		focusRecruit(hero.id)
+		wake()
 	end
 end
-playerGui.ChildAdded:Connect(onRevealChanged)
-playerGui.ChildRemoved:Connect(onRevealChanged)
 
--- Rotation, window resize and safe-area changes reflow the guide.
-Viewport.onChanged(function()
-	render()
+player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE):Connect(wake)
+player:GetAttributeChangedSignal(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE):Connect(wake)
+player:GetAttributeChangedSignal(HeroLineupRemotes.Attributes.LineupJSON):Connect(wake)
+playerGui:GetAttributeChangedSignal(OnboardingConfig.FIRST_RECRUIT_HERO_INTENT):Connect(receiveRecruit)
+PanelRouter.onChanged(wake)
+playerGui.ChildRemoved:Connect(function(child)
+	if child.Name == "SummonReveal" then
+		wake()
+	end
 end)
-
-onStepAttribute()
+Viewport.onChanged(wake)
+receiveRecruit()
+wake()

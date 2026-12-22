@@ -565,14 +565,14 @@ local function playRecruitmentConfirmation()
 	size.MaxSize = Vector2.new(440, 208)
 	size.Parent = panel
 
-	local title = createLabel("Title", panel, "Recruitment active", theme.Faces.Heading, 30, theme.Colors.TextLight)
+	local title = createLabel("Title", panel, "Starter pack claimed", theme.Faces.Heading, 30, theme.Colors.TextLight)
 	title.Position = UDim2.fromOffset(20, 20)
 	title.Size = UDim2.new(1, -40, 0, 42)
 
 	local body = createLabel(
 		"NextStep",
 		panel,
-		"Next, choose your starter heroes in the Starter Draft.",
+		"Next, open Heroines to view and train your lineup.",
 		UITheme.Faces.Body,
 		17,
 		theme.Colors.TextLightMuted

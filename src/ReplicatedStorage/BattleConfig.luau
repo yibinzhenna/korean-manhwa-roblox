@@ -21,6 +21,7 @@ export type UnitTemplate = {
 	atk: number,
 	def: number,
 	spd: number,
+	startingEnergy: number?,
 	-- 參悟 Rank of the hero's technique (Techniques.sanitizeMastery); nil = 0.
 	mastery: number?,
 }
@@ -95,6 +96,8 @@ export type Action = {
 	phase: number?,
 	casterId: string?,
 	techniqueId: string?,
+	-- This cast used reduced power after an earlier stagger.
+	weakened: boolean?,
 	results: { Techniques.Result }?,
 }
 
@@ -561,7 +564,7 @@ local function makeUnit(template: UnitTemplate, side: Side, slot: number, scale:
 		spd = template.spd,
 		isBoss = isBoss,
 		actions = 0,
-		energy = 0,
+		energy = Techniques.gain(0, template.startingEnergy or 0),
 		shield = 0,
 		stun = 0,
 		-- Unblinking heroes (Ah Yu) are steadfast from the first action to the last: no stun takes.
@@ -839,7 +842,8 @@ local function cast(
 	local allies = living(battle, actor.side) :: { any }
 	local targetFoes = filterTargetable(battle, foes)
 	local results = Techniques.resolve(technique, actor, allies, targetFoes :: { any }, random)
-	local power = if actor.staggered then Techniques.STAGGER_POWER else 1
+	local weakened = actor.staggered
+	local power = if weakened then Techniques.STAGGER_POWER else 1
 	actor.staggered = false
 	-- 參悟 A studied technique deals, heals and shields more.
 	local mastery = Techniques.masteryMultiplier(actor.mastery)
@@ -912,6 +916,7 @@ local function cast(
 		hits = hits,
 		casterId = actor.uid,
 		techniqueId = actor.id,
+		weakened = if weakened then true else nil,
 		results = results,
 	}
 end

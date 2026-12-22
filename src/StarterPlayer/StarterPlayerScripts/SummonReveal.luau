@@ -25,8 +25,8 @@ local WSizes = UITheme.Webtoon.Sizes
 local WText = UITheme.Webtoon.TextSize
 
 local GAP = 10
-local CARD_HEIGHT = 192
-local SOLO_HEIGHT = 336
+local CARD_HEIGHT = 195
+local SOLO_HEIGHT = 354
 local EDGE = 12
 local SEAL_HOLD = 0.22
 local MYTHIC_ACCENT = Color3.fromRGB(255, 132, 92)
@@ -74,7 +74,7 @@ local function makeButton(parent: Instance, text: string, surface: WebtoonPanel.
 	WebtoonPanel.button(control, {
 		surface = surface,
 		text = text,
-		textSize = WText.Caption,
+		textSize = WText.Button,
 		minTouch = false,
 	})
 	return control
@@ -91,14 +91,27 @@ local function reducedMotion(): boolean
 	return WebtoonPanel.isReducedMotion()
 end
 
-local function buildCard(parent: Instance, pull: Pull, index: number, solo: boolean): Card
+local function strongestPullIndex(pulls: { Pull }): number?
+	local bestIndex: number? = nil
+	local bestOrder = -1
+	for index, pull in pulls do
+		local rarity = HeroRoster.Rarities[pull.rarity]
+		local order = if rarity then rarity.order else 0
+		if order > bestOrder then
+			bestIndex, bestOrder = index, order
+		end
+	end
+	return bestIndex
+end
+
+local function buildCard(parent: Instance, pull: Pull, index: number, solo: boolean, strongest: boolean): Card
 	local hero = HeroRoster.getHero(pull.heroId)
 	local rarity = HeroRoster.Rarities[pull.rarity]
 	local mythic = pull.rarity == "Mythic"
 	local high = mythic or pull.rarity == "Legendary"
 	local tint = if rarity then rarity.color else WColors.SystemCyanDeep
 	local accent = if mythic then MYTHIC_ACCENT else WColors.CaptionAccent
-	local surface: WebtoonPanel.Surface = if high then "dark" else "paper"
+	local surface: WebtoonPanel.Surface = "dark"
 
 	local holder = panel(parent, nil, { Name = `Card{index}`, LayoutOrder = index })
 	local face: CanvasGroup = make("CanvasGroup", holder, {
@@ -107,19 +120,20 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
 		BorderSizePixel = 0,
-		BackgroundColor3 = if high then accent else WColors.Border,
+		BackgroundColor3 = WColors.PanelDark,
 	})
 	face:SetAttribute("WebtoonPanel", true)
-	rim(face, if high then accent else WColors.BorderLight, WSizes.CornerRadius, if high then 2.5 else 2)
+	local border = if strongest then WColors.SystemCyan else if high then accent else WColors.BorderLight
+	rim(face, border, WSizes.CornerRadius, if strongest then 3 else if high then 2.5 else 2)
 	local scale: UIScale = make("UIScale", face, {})
 
-	local sheet = panel(face, if high then WColors.PanelDark else WColors.PanelPaper, {
+	local sheet = panel(face, WColors.PanelDark, {
 		Position = UDim2.fromOffset(3, 3),
 		Size = UDim2.new(1, -6, 1, -6),
 	})
 	make("UICorner", sheet, { CornerRadius = UDim.new(0, WSizes.CornerRadius) })
 
-	local band = panel(sheet, if high then WColors.CaptionBg else tint:Lerp(WColors.Border, 0.35), {
+	local band = panel(sheet, if high then WColors.CaptionBg else tint:Lerp(WColors.PanelDark, 0.7), {
 		Size = UDim2.new(1, 0, 0, 22),
 	})
 	label(band, if rarity then string.upper(rarity.label) else string.upper(pull.rarity), {
@@ -130,15 +144,20 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 
-	local footerHeight = if solo then 98 else 84
-	local window = panel(sheet, if high then WColors.PanelDarkElevated else WColors.PanelPaperShade, {
+	local footerHeight = if solo then 98 else 76
+	local window = panel(sheet, Color3.new(1, 1, 1), {
 		Position = UDim2.fromOffset(3, 24),
 		Size = UDim2.new(1, -6, 1, -(24 + footerHeight + 2)),
 		ClipsDescendants = true,
 	})
 	rim(window, if high then accent else WColors.Border, WSizes.CornerRadius, 1.5)
 
-	local iconSize = if solo then (if high then 154 else 132) else (if high then 66 else 58)
+	make("UIGradient", window, {
+		Rotation = 33,
+		Color = ColorSequence.new(tint:Lerp(WColors.PanelDark, 0.48), WColors.PanelDark),
+	})
+
+	local iconSize = if solo then 188 else 94
 	local ringSize = iconSize + (if solo then 24 else 8)
 	if high then
 		local halo = panel(window, tint:Lerp(accent, 0.35), {
@@ -160,12 +179,35 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 	end
 
 	if hero then
-		HeroSpriteAssets.CreateHeroFigure(hero.id, hero.faction, {
+		local options: HeroSpriteAssets.SpriteOptions = {
+			name = "SummonArtwork",
+			exact = true,
 			anchorPoint = Vector2.new(0.5, 0.5),
-			position = UDim2.fromScale(0.5, 0.52),
+			position = UDim2.fromScale(0.5, 0.54),
 			size = UDim2.fromOffset(iconSize, iconSize),
 			zIndex = 2,
-			parent = window :: Instance,
+			parent = window,
+		}
+		-- Uploaded roster sprites load directly, without flashing the lower-resolution battle fallback.
+		if not HeroSpriteAssets.CreateSpriteLabel(hero.id, nil, options) then
+			HeroSpriteAssets.CreateHeroFigure(hero.id, nil, options)
+		end
+	end
+
+	if strongest then
+		local topBadge = panel(window, WColors.CaptionBg, {
+			Name = "TopPull",
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.fromOffset(72, 21),
+			ZIndex = 3,
+		})
+		rim(topBadge, WColors.SystemCyan, WSizes.CornerRadius, 1.5)
+		label(topBadge, "Top pull", {
+			Size = UDim2.fromScale(1, 1),
+			FontFace = WFaces.Action,
+			TextSize = WText.Caption,
+			TextColor3 = WColors.SystemCyan,
+			ZIndex = 4,
 		})
 	end
 
@@ -187,8 +229,7 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		})
 	end
 
-	local nameHeight = if solo then 28 else 22
-	local titleHeight = if solo then 24 else 20
+	local nameHeight = if solo then 28 else 20
 	label(sheet, if hero then hero.name else pull.heroId, {
 		Name = "HeroName",
 		Position = UDim2.new(0, 4, 1, -footerHeight),
@@ -199,31 +240,38 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	label(sheet, if hero then hero.title else "", {
-		Position = UDim2.new(0, 4, 1, -footerHeight + nameHeight),
-		Size = UDim2.new(1, -8, 0, titleHeight),
-		FontFace = WFaces.Dialogue,
-		TextSize = WText.Caption,
-		TextColor3 = UITheme.webtoonTextOn(surface, "soft"),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	})
-
-	panel(sheet, if high then accent else WColors.Border, {
-		Position = UDim2.new(0.06, 0, 1, -39),
-		Size = UDim2.new(0.88, 0, 0, 2),
-	})
-
-	label(sheet, if pull.isNew then "NEW RECRUIT" else `+{pull.shardsGained} shards`, {
-		Position = UDim2.new(0, 4, 1, -36),
-		Size = UDim2.new(1, -8, 0, if pull.isNew then 34 else 18),
+	label(sheet, if pull.isNew then "New recruit" else "Duplicate", {
+		Name = "PullOutcome",
+		Position = UDim2.new(0, 4, 1, -footerHeight + nameHeight + 2),
+		Size = UDim2.new(1, -8, 0, 17),
 		FontFace = WFaces.Action,
 		TextSize = WText.Caption,
-		TextColor3 = if pull.isNew then (if high then accent else WColors.Impact) else UITheme.webtoonTextOn(surface),
+		TextColor3 = if pull.isNew
+			then (if high then accent else WColors.SystemCyan)
+			else UITheme.webtoonTextOn(surface),
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 
-	if not pull.isNew then
+	if pull.isNew then
+		label(sheet, if hero then hero.title else "", {
+			Position = UDim2.new(0, 4, 1, -35),
+			Size = UDim2.new(1, -8, 0, 24),
+			TextSize = WText.Caption,
+			TextColor3 = UITheme.webtoonTextOn(surface, "soft"),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+	else
+		local unit = if pull.shardsGained == 1 then "shard" else "shards"
+		label(sheet, `+{pull.shardsGained} {unit}`, {
+			Name = "ShardConversion",
+			Position = UDim2.new(0, 4, 1, -37),
+			Size = UDim2.new(1, -8, 0, 18),
+			FontFace = WFaces.Action,
+			TextSize = WText.Caption,
+			TextColor3 = UITheme.webtoonTextOn(surface),
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
 		local cost = HeroRoster.getStarUpCost(pull.stars)
 		label(
 			sheet,
@@ -272,7 +320,12 @@ end
 
 local SummonReveal = {}
 
-function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSummonAgain: () -> ())
+function SummonReveal.mount(
+	parent: Instance,
+	onPlaying: (boolean) -> (),
+	onSummonAgain: () -> (),
+	onTryRecruit: ((string) -> ())?
+)
 	local view = panel(parent, WColors.Page, {
 		Name = "Results",
 		Size = UDim2.fromScale(1, 1),
@@ -281,7 +334,8 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 	})
 	view:SetAttribute("WebtoonPanel", true)
 
-	local title = label(view, "RECRUITMENT RESULTS", {
+	local title = label(view, "Recruitment results", {
+		Name = "ResultTitle",
 		Position = UDim2.fromOffset(EDGE, 6),
 		Size = UDim2.new(1, -2 * EDGE, 0, 30),
 		FontFace = WFaces.Heading,
@@ -289,6 +343,8 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 		TextSize = WText.Heading,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
+	title.TextWrapped = false
+	title.TextTruncate = Enum.TextTruncate.AtEnd
 	local caption = label(view, "", {
 		Name = "Summary",
 		Position = UDim2.fromOffset(EDGE, 36),
@@ -315,6 +371,9 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 	back.Name = "ReturnToHall"
 	local again = makeButton(controls, "", "system")
 	again.Name = "SummonAgain"
+	local try = makeButton(controls, "Try in battle", "impact")
+	try.Name = "TryInBattle"
+	try.Visible = false
 
 	local grid = panel(view, nil, { Name = "Grid" })
 	local layout: UIGridLayout = make("UIGridLayout", grid, {
@@ -335,7 +394,9 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 
 	local cards: { Card } = {}
 	local summary = ""
+	local resultTitle = "Recruitment results"
 	local receiptText = ""
+	local eligibleHeroId: string? = nil
 	local clock: RBXScriptConnection? = nil
 	local playing = false
 	local canReturn = false
@@ -346,6 +407,8 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 		setEnabled(show, playing or (canReturn and not reducedMotion()))
 		setEnabled(back, canReturn)
 		setEnabled(again, canSummon and not playing)
+		try.Visible = eligibleHeroId ~= nil
+		setEnabled(try, eligibleHeroId ~= nil and canReturn and not playing)
 	end
 
 	local function stop()
@@ -362,7 +425,7 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 			card.scale.Scale = 1
 		end
 		stamp.Visible = false
-		title.Text = "RECRUITMENT RESULTS"
+		title.Text = resultTitle
 		caption.Text = summary
 		receiptLabel.Text = receiptText
 		playing = false
@@ -430,6 +493,16 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 		table.clear(cards)
 	end
 
+	local function dismiss()
+		if not view.Visible then
+			return
+		end
+		eligibleHeroId = nil
+		clear()
+		finish()
+		view.Visible = false
+	end
+
 	show.Activated:Connect(function()
 		if playing then
 			AudioConfig.cue("ui_confirm")
@@ -441,25 +514,42 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 	end)
 	back.Activated:Connect(function()
 		if canReturn then
-			view.Visible = false
-			clear()
-			finish()
+			dismiss()
 		end
 	end)
 	again.Activated:Connect(function()
-		if canSummon and not playing then
+		if view.Visible and canSummon and not playing then
 			onSummonAgain()
+		end
+	end)
+	try.Activated:Connect(function()
+		local heroId = eligibleHeroId
+		if view.Visible and canReturn and not playing and heroId and onTryRecruit then
+			dismiss()
+			onTryRecruit(heroId)
 		end
 	end)
 	view.Destroying:Connect(stop)
 
 	return {
 		view = view,
-		present = function(result: Result, skip: boolean)
+		present = function(result: Result, skip: boolean, tryHeroId: string?)
 			stop()
 			clear()
+			eligibleHeroId = nil
+			resultTitle = "Recruitment results"
+			local solo = #result.pulls == 1
+			local bestIndex = if solo then nil else strongestPullIndex(result.pulls)
 			for index, pull in result.pulls do
-				cards[index] = buildCard(grid, pull, index, #result.pulls == 1)
+				local strongest = index == bestIndex
+				if strongest then
+					local hero = HeroRoster.getHero(pull.heroId)
+					resultTitle = `Top pull · {if hero then hero.name else pull.heroId}`
+				end
+				if onTryRecruit and tryHeroId == pull.heroId and pull.isNew then
+					eligibleHeroId = pull.heroId
+				end
+				cards[index] = buildCard(grid, pull, index, solo, strongest)
 			end
 			summary = Timeline.summary(result.pulls, function(pull: Pull)
 				return pull.isNew, pull.shardsGained
@@ -470,6 +560,7 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 			end
 			play(skip)
 		end,
+		dismiss = dismiss,
 		setReceipt = function(text: string)
 			receiptText = text
 			receiptLabel.Text = text
@@ -481,22 +572,37 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 		end,
 		setActions = function(returnEnabled: boolean, summonEnabled: boolean, cost: number)
 			canReturn, canSummon = returnEnabled, summonEnabled
-			again.Text = `Recruit Again · {cost} {if cost == 1 then "Edict" else "Edicts"}`
+			again.Text = if cost > 0
+				then `Recruit Again · {cost} {if cost == 1 then "Edict" else "Edicts"}`
+				else "Recruit Again"
 			updateControls()
 		end,
 		layout = function(width: number, phone: boolean): number
 			local available = width - EDGE * 2
 			local compact = available < 460
-			controls.Size = UDim2.fromOffset(available, if compact then 94 else 44)
-			local actionWidth = math.min(200, math.floor((available - 2 * GAP) / 3))
+			local receiptHeight = if available < 340 then 54 else if compact then 38 else 20
+			local controlsY = 57 + receiptHeight + 5
+			local controlsHeight = if compact then 94 else 44
+			local hasTry = eligibleHeroId ~= nil
+			local actionCount = if hasTry then 4 else 3
+			title.TextSize = if available < 340 then WText.Button else WText.Heading
+			receiptLabel.Size = UDim2.new(1, -2 * EDGE, 0, receiptHeight)
+			controls.Position = UDim2.fromOffset(EDGE, controlsY)
+			controls.Size = UDim2.fromOffset(available, controlsHeight)
+			local actionWidth = math.min(200, math.floor((available - (actionCount - 1) * GAP) / actionCount))
 			local halfWidth = math.floor((available - GAP) / 2)
 			show.Size = UDim2.fromOffset(if compact then halfWidth else actionWidth, 44)
-			back.Size = show.Size
-			again.Size = UDim2.fromOffset(if compact then available else actionWidth, 44)
-			local start = if compact then 0 else math.floor((available - 3 * actionWidth - 2 * GAP) / 2)
+			back.Size, try.Size = show.Size, show.Size
+			again.Size =
+				UDim2.fromOffset(if compact then (if hasTry then halfWidth else available) else actionWidth, 44)
+			local step = actionWidth + GAP
+			local start = if compact then 0 else math.floor((available - actionCount * step + GAP) / 2)
 			show.Position = UDim2.fromOffset(start, 0)
-			back.Position = UDim2.fromOffset(if compact then halfWidth + GAP else start + 2 * (actionWidth + GAP), 0)
-			again.Position = if compact then UDim2.fromOffset(0, 50) else UDim2.fromOffset(start + actionWidth + GAP, 0)
+			back.Position = UDim2.fromOffset(if compact then halfWidth + GAP else start + (actionCount - 1) * step, 0)
+			again.Position = if compact then UDim2.fromOffset(0, 50) else UDim2.fromOffset(start + step, 0)
+			try.Position = if compact
+				then UDim2.fromOffset(halfWidth + GAP, 50)
+				else UDim2.fromOffset(start + 2 * step, 0)
 
 			local solo = #cards == 1
 			local columns = if solo
@@ -508,7 +614,7 @@ function SummonReveal.mount(parent: Instance, onPlaying: (boolean) -> (), onSumm
 			local cardHeight = if solo then SOLO_HEIGHT else CARD_HEIGHT
 			local rows = math.max(1, math.ceil(#cards / columns))
 			local gridHeight = rows * cardHeight + (rows - 1) * GAP
-			local gridY = if compact then 184 else 134
+			local gridY = controlsY + controlsHeight + 8
 			grid.Position = UDim2.fromOffset(EDGE, gridY)
 			grid.Size = UDim2.fromOffset(available, gridHeight)
 			layout.FillDirectionMaxCells = columns

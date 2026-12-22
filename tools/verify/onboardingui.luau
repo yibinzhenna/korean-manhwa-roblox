@@ -1,374 +1,201 @@
 --!strict
 
--- Run with: lune run tools/verify/onboardingui.luau
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
-local roblox = require("@lune/roblox")
 
-local configPath = "src/ReplicatedStorage/Shared/OnboardingConfig.luau"
-local uiPath = "src/StarterPlayer/StarterPlayerScripts/OnboardingUI.client.luau"
-local configSource = fs.readFile(configPath)
-local config = luau.load(configSource, { debugName = configPath })()
-local source = fs.readFile(uiPath)
-
-local function has(text: string)
-	assert(string.find(source, text, 1, true), `onboarding UI is missing {text}`)
+local config = luau.load(fs.readFile("src/ReplicatedStorage/Shared/OnboardingConfig.luau"))()
+local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/OnboardingUI.client.luau")
+local ordered = { "first_summon", "make_recruit", "open_heroines", "upgrade_hero", "clear_stage_1", "open_story" }
+for index, id in ordered do
+	assert(config.Steps[index].id == id and #config.Steps[index].hint > 0)
 end
+assert(#config.Steps == #ordered)
+assert(config.acceptsReport(0, "first_summon") and config.acceptsReport(2, "open_heroines"))
+assert(config.acceptsReport(5, "open_story") and config.migrate(5, 1, nil) == 5)
+assert(not config.acceptsReport(1, "make_recruit"))
+assert(not config.acceptsReport(3, "upgrade_hero"))
+assert(not config.acceptsReport(4, "clear_stage_1"))
+assert(not config.isSatisfied(config.Steps[2], { highestStage = 0, maxHeroLevel = 1, recruited = false }))
+assert(config.isSatisfied(config.Steps[2], { highestStage = 0, maxHeroLevel = 1, recruited = true }))
+assert(config.migrate(3, 0, nil) == 3 and config.migrate(4, 0, nil) == 4)
+assert(config.migrate(7, 1, nil) == config.DONE and config.migrate(999, 0, nil) == config.DONE)
+assert(config.migrate(1, 0, config.VERSION) == 1)
+assert(config.Steps[5].rewardCoins == 100)
+assert(ui:find('Name = "BubbleArrow"', 1, true) and ui:find('find(arena, "Summon")', 1, true))
+assert(ui:find('Name = "SkipGuide"', 1, true))
+assert(ui:find('target = find(playerGui:FindFirstChild("HeroesLineupUI"), "DetailBack")', 1, true))
+assert(ui:find("if focused and not deploy", 1, true) and ui:find("Scroll to Deploy", 1, true))
+assert(not ui:find("GuidePanel", 1, true))
 
-luau.load(source, { debugName = uiPath })
-has("WebtoonPanel.frame(gui")
-has("WebtoonPanel.button(skipButton")
-has("WebtoonPanel.button(primary")
-has("active = false")
-has("Viewport.TOUCH_MIN")
-has("if compact then step.hint else step.title")
-has("primary.Visible = step.button ~= nil and not compact")
-has("state.prologueCompleted == true and state.tutorialSummonClaimed == true")
-has('local REVEAL_GUI = "SummonReveal"')
-has("playerGui:FindFirstChild(REVEAL_GUI)")
-has("playerGui.ChildRemoved:Connect(onRevealChanged)")
-has("PanelRouter.onChanged")
-has("GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE)")
-has("focus.setTarget(found")
-has("actionRemote:FireServer(OnboardingConfig.Actions.Complete, step.id)")
-has("actionRemote:FireServer(OnboardingConfig.Actions.Skip)")
-has("Remotes.GetRemote(Remotes.RequestBreakthrough):FireServer()")
-has("RosterPortraits.resolve(guide.heroId)")
-has("HeroSpriteAssets.CreateHeroFigure(guide.heroId, nil")
-has("exact = true")
-has("Image = guidePortrait.image")
-has('portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)')
-has("rosterFigure.Visible = not portrait.IsLoaded")
-has("if phone then PHONE_PORTRAIT else PORTRAIT")
-has("portraitFrame.Visible = not (phone and compact)")
-assert(not string.find(source, "MurimFrame", 1, true), "the arena guide still uses scroll chrome")
-assert(not string.find(source, ":SetAttribute(", 1, true), "the arena guide writes player or panel state")
-assert(not string.find(string.lower(configSource .. source), "shen", 1, true), "the former guide is still referenced")
-assert(not string.find(configSource .. source, "128223295948391", 1, true), "the former portrait still ships")
-
-local root: { [string]: any } = {}
-local shared: { [string]: any } = { Parent = root }
-root.Shared = shared
-local function loadModule(path: string, parent: { [string]: any }): any
-	return luau.load(fs.readFile(path), {
-		debugName = path,
-		environment = {
-			script = { Parent = parent },
-			require = function(module: any)
-				return module
-			end,
-			Color3 = roblox.Color3,
-			ColorSequence = roblox.ColorSequence,
-			ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
-			NumberSequence = roblox.NumberSequence,
-			NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
-			Enum = roblox.Enum,
-			Instance = roblox.Instance,
-			UDim = roblox.UDim,
-			UDim2 = roblox.UDim2,
-			Vector2 = roblox.Vector2,
-		},
-	})()
-end
-root.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", root)
-shared.Techniques = loadModule("src/ReplicatedStorage/Shared/Techniques.luau", shared)
-shared.RosterImageIds = loadModule("src/ReplicatedStorage/Shared/RosterImageIds.luau", shared)
-root.HeroRoster = loadModule("src/ReplicatedStorage/HeroRoster.luau", root)
-local authoredPath = "src/ReplicatedStorage/Shared/AuthoredHeroSpriteData.luau"
-if fs.isFile(authoredPath) then
-	shared.AuthoredHeroSpriteData = loadModule(authoredPath, shared)
-end
-shared.HeroPixelSprites = loadModule("src/ReplicatedStorage/Shared/HeroPixelSprites.luau", shared)
-local sprites = loadModule("src/ReplicatedStorage/HeroSpriteAssets.luau", root)
-local guide = assert(root.HeroRoster.getHero(config.GUIDE.heroId))
-assert(guide.id == "char_0001" and guide.name == "Gun Park", "the guide is not Gun Park from the roster")
-local label = assert(sprites.CreateSpriteLabel(guide.id, nil, { exact = true }), "the guide needs its uploaded image")
-assert(label.Image == shared.RosterImageIds[guide.artKey], "the guide displayed a different uploaded sprite")
-assert(shared.HeroPixelSprites.has(guide.id), "the guide needs a local fallback figure")
-label:Destroy()
-
-local steps = {
-	{ id = "welcome", kind = "ack", targets = { "self:primary" }, primary = true },
-	{ id = "watch_battle", kind = "battleVictory", targets = { "path:MurimArena/Root/StagePanel" } },
-	{ id = "collect_gold", kind = "goldGained", targets = { "wallet:gold" } },
-	{ id = "upgrade_hero", kind = "heroLevel", targets = { "button:Level +1", "nav:Heroines" }, level = 2 },
-	{
-		id = "clear_stage_1",
-		kind = "stageCleared",
-		targets = { "button:Challenge Boss" },
-		stage = 1,
-		rewardCoins = 100,
-	},
-	{
-		id = "open_story",
-		kind = "panelOpened",
-		targets = { "path:MurimArena/Root/StagePanel/TutorialStages" },
-		panels = { "Story", "Storyline" },
-	},
-	{ id = "first_breakthrough", kind = "realm", targets = { "self:primary" }, realm = 2, primary = true },
-	{
-		id = "first_summon",
-		kind = "panelOpened",
-		targets = { "path:MurimArena/Root/Summon" },
-		panels = { "SummoningHall" },
-	},
-	{ id = "path_is_yours", kind = "ack", targets = { "path:MurimDock/Board", "self:primary" }, primary = true },
+-- PhoneSheet hides each original Close and provides the visible SheetClose in the same ScreenGui.
+local targetStart = assert(ui:find("local function chooseTarget", 1, true))
+local targetEnd = assert(ui:find("local function place", targetStart, true))
+local desktopClose = { Visible = true }
+local sheetClose = { Visible = false }
+local menus = {
+	SummoningHallUI = { Close = desktopClose, SheetClose = sheetClose },
+	HeroesLineupUI = { Close = desktopClose, SheetClose = sheetClose },
 }
-
-assert(config.ATTRIBUTE == "OnboardingStep" and config.PROFILE_KEY == "onboardingStep", "saved step schema changed")
-assert(config.FOLDER_NAME == "OnboardingRemotes" and config.ACTION == "OnboardingAction", "remote endpoints changed")
-assert(config.Actions.Complete == "Complete" and config.Actions.Skip == "Skip", "remote actions changed")
-assert(config.DONE == 999 and #config.Steps == #steps, "saved step indexing changed")
-for index, expected in steps do
-	local step = config.getStep(index - 1)
-	assert(step.id == expected.id and step.kind == expected.kind, `step {index} changed`)
-	assert(table.concat(step.targets, "|") == table.concat(expected.targets, "|"), `{step.id} focus targets changed`)
-	assert(table.concat(step.panels or {}, "|") == table.concat(expected.panels or {}, "|"), `{step.id} panels changed`)
-	assert(
-		step.level == expected.level and step.stage == expected.stage and step.realm == expected.realm,
-		`{step.id} gate changed`
-	)
-	assert(step.rewardCoins == expected.rewardCoins, `{step.id} reward changed`)
-	assert((step.button ~= nil) == (expected.primary == true), `{step.id} primary action changed`)
-
-	local serverChecked = step.kind == "heroLevel" or step.kind == "stageCleared"
-	assert(config.acceptsReport(index - 1, step.id) == not serverChecked, `{step.id} authority changed`)
-	assert(not config.acceptsReport(index - 1, "other_step"), `{step.id} accepts an out-of-order report`)
-	for _, copy in { step.title, step.body, step.hint } do
-		assert(#copy > 0, `{step.id} is missing guide copy`)
-		for _, codepoint in utf8.codes(copy) do
-			assert(codepoint < 0x4E00 or codepoint > 0x9FFF, `{step.id} still uses hanzi copy`)
-		end
-	end
-end
-
-assert(config.sanitize(nil, 0) == 0 and config.sanitize(nil, 1) == config.DONE, "legacy player detection changed")
-assert(config.advance(#steps - 1) == config.DONE, "the last step no longer finishes the guide")
-assert(
-	string.find(config.Steps[4].body, "select a hero you own, then press Level +1", 1, true),
-	"training skips the hero card"
-)
-assert(
-	string.find(config.Steps[9].body, "choose Tower, then select Manhwa Worlds", 1, true),
-	"guide skips the campaign choice"
-)
-has("status.Text = `Progress {qi} / {state.nextRealmQiRequired}`")
-
--- Resolve actual Arena layout math to rendered boxes instead of estimating where the buttons sit.
-local arena = fs.readFile("src/StarterPlayer/StarterPlayerScripts/MurimArenaUI.client.luau")
-local function excerpt(text: string, first: string, last: string): string
-	local start = assert(string.find(text, first, 1, true), first)
-	return string.sub(text, start, assert(string.find(text, last, start + #first, true), last) - 1)
-end
-local arenaLayout = [[
-local viewport = Viewport.size()
-]] .. excerpt(arena, "local scale = math.clamp(viewport.Y", "\nend\n") .. "\n" .. excerpt(
-	arena,
-	"local scale = rootScale.Scale",
-	"local badgeWidth ="
-) .. excerpt(arena, "local rowTwo =", "if compact then") .. excerpt(
-	arena,
-	"local portraitWidth = if compact",
-	"local versusWidth ="
-) .. excerpt(arena, "tutorialStagesNav.button.Position = if compact", "local separation") .. "\nreturn scale, k"
-
-local function arenaTargets(width: number, height: number, side: number, top: number, bottom: number): { [string]: any }
-	local stage, challenge, stageButton = {}, {}, {}
-	local track: any = { Scale = 1 }
-	local scale, chrome = luau.load(arenaLayout, {
-		environment = {
-			Viewport = {
-				size = function()
-					return roblox.Vector2.new(width, height)
-				end,
-				isPhone = function()
-					return math.min(width, height) <= 500
-				end,
-				class = function()
-					return if math.min(width, height) <= 500 then "phone" else "desktop"
-				end,
-				insets = function()
-					return { left = side, right = side, top = top, bottom = bottom }
-				end,
-				topbar = function()
-					return { Height = 36 }
-				end,
-				TOUCH_MIN = 44,
-				SHEET_HEADER = 48,
-				GAP_MIN = 8,
-			},
-			UDim2 = roblox.UDim2,
-			REF_HEIGHT = tonumber(assert(string.match(arena, "local REF_HEIGHT = (%d+)"))),
-			MIN_WIDTH = tonumber(assert(string.match(arena, "local MIN_WIDTH = (%d+)"))),
-			rootScale = track,
-			root = {},
-			chromeScales = {},
-			stagePanel = stage,
-			challengeButton = challenge,
-			tutorialStagesNav = { button = stageButton },
-			waveBar = {},
-			TextSize = { Button = 18 },
+local chooseTarget = luau.load(ui:sub(targetStart, targetEnd - 1) .. "return chooseTarget", {
+	environment = {
+		playerGui = {
+			FindFirstChild = function(_, name: string)
+				return menus[name]
+			end,
 		},
-	})()
-	local scaleChrome = scale * chrome
-	local stageWidth = stage.Size.X.Offset * scaleChrome
-	local stageX = width * stage.Position.X.Scale + stage.Position.X.Offset * scale - stageWidth / 2
-	local stageY = stage.Position.Y.Offset * scale
-	local function target(button: any, size: any): any
-		return {
-			AbsolutePosition = roblox.Vector2.new(
-				stageX + stageWidth * button.Position.X.Scale + button.Position.X.Offset * scaleChrome,
-				stageY + button.Position.Y.Offset * scaleChrome
-			),
-			AbsoluteSize = roblox.Vector2.new(size.X.Offset * scaleChrome, size.Y.Offset * scaleChrome),
-			TextSize = button.TextSize,
-			IsA = function(_, class: string)
-				return class == "GuiButton"
+		find = function(screen, name: string)
+			local control = screen and screen[name]
+			return if control and control.Visible then control else nil
+		end,
+	},
+})()
+for _, route in { "SummoningHall", "Heroes" } do
+	desktopClose.Visible, sheetClose.Visible = true, false
+	assert(chooseTarget(config.Steps[5], route) == desktopClose, route .. " uses the desktop close control")
+	desktopClose.Visible, sheetClose.Visible = false, true
+	assert(chooseTarget(config.Steps[5], route) == sheetClose, route .. " uses the visible handset close control")
+end
+
+local pulls = {
+	{ heroId = "duplicate", isNew = false },
+	{ heroId = "recruit", isNew = true },
+	{ heroId = "later", isNew = true },
+}
+assert(config.getFirstFightRecruit(pulls, 0) == "recruit")
+assert(config.getFirstFightRecruit(pulls, 1) == nil)
+assert(config.getFirstFightRecruit(pulls, nil) == nil)
+assert(config.getFirstFightRecruit(nil, 0) == nil)
+assert(config.getFirstFightRecruit({ pulls[1] }, 0) == nil)
+assert(config.getFirstFightRecruit({ { heroId = "manual" } }, 0) == nil)
+
+local start = assert(ui:find("dismiss.Activated:Connect", 1, true))
+local finish = assert(ui:find("player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE)", start, true))
+local activate: () -> () = function() end
+local dismiss: () -> () = function() end
+local attributes: { [string]: string? } = {}
+local opening: { string } = {}
+local results = false
+local deployed = false
+local available = true
+local panel = "Battle"
+local focus: { string } = {}
+local sent: { string } = {}
+local storyline = {
+	CAMPAIGN_INTENT_ATTRIBUTE = "StorylineCampaignIntent",
+	BOXER_FIRST_FIGHT_INTENT = "boxer_first_fight",
+	PANEL_NAME = "Storyline",
+}
+local env: { [string]: any } = {
+	OnboardingConfig = config,
+	HeroLineupRemotes = { PANEL_NAME = "Heroes" },
+	StorylineRemotes = storyline,
+	PanelRouter = {
+		NONE = "Battle",
+		current = function()
+			return panel
+		end,
+		open = function(name: string)
+			assert(attributes[storyline.CAMPAIGN_INTENT_ATTRIBUTE] == "boxer_first_fight")
+			table.insert(opening, name)
+			panel = name
+		end,
+	},
+	HeroRoster = {
+		getHero = function(id: string)
+			return if id == "recruit" then { id = "recruit" } else nil
+		end,
+	},
+	playerGui = {
+		SetAttribute = function(_, name: string, value: string?)
+			attributes[name] = value
+		end,
+		GetAttribute = function(_, name: string)
+			return attributes[name]
+		end,
+	},
+	firstFight = {
+		Visible = true,
+		Activated = {
+			Connect = function(_, fn: () -> ())
+				activate = fn
 			end,
-			IsDescendantOf = function()
-				return false
+		},
+	},
+	dismiss = {
+		Activated = {
+			Connect = function(_, fn: () -> ())
+				dismiss = fn
 			end,
-		}
-	end
-	return {
-		["button:Challenge Boss"] = target(challenge, challenge.Size),
-		["path:MurimArena/Root/StagePanel/TutorialStages"] = target(stageButton, roblox.UDim2.fromOffset(76, 44)),
-	}
+		},
+	},
+	remote = {
+		FireServer = function(_, action: string)
+			table.insert(sent, action)
+		end,
+	},
+	boxerAvailable = function()
+		return available
+	end,
+	recruitmentResultVisible = function()
+		return results
+	end,
+	revealVisible = function()
+		return results and panel == "SummoningHall"
+	end,
+	recruitLineupState = function(heroId: string)
+		assert(heroId == "recruit")
+		return deployed
+	end,
+	focusRecruit = function(heroId: string)
+		table.insert(focus, heroId)
+	end,
+	refresh = function() end,
+	wake = function() end,
+}
+local receive, setRecruitCue = luau.load(
+	ui:sub(start, finish - 1) .. "\nreturn receiveRecruit, function(active) recruitCue = active end",
+	{ environment = env }
+)()
+local function handoff()
+	attributes[config.FIRST_RECRUIT_HERO_INTENT] = "recruit"
+	receive()
+	assert(attributes[config.FIRST_RECRUIT_HERO_INTENT] == nil, "receipt intent is consumed once")
 end
 
-for _, viewport in { { 320, 568, 0 }, { 320, 568, 12 }, { 390, 720, 12 }, { 844, 390, 0 } } do
-	local targets = arenaTargets(viewport[1], viewport[2], viewport[3], 0, 0)
-	local boss = targets["button:Challenge Boss"]
-	local stages = targets["path:MurimArena/Root/StagePanel/TutorialStages"]
-	assert(boss.AbsoluteSize.X >= 44 and stages.AbsoluteSize.X >= 44, "both tutorial targets must remain tappable")
-	-- Bundled Oswald Bold measures 118px at 18px and 105px at 16px for 'Challenge Boss!'.
-	local captionWidth = if boss.TextSize == 16 then 105 else 118
-	assert(boss.AbsoluteSize.X >= captionWidth + 12, "the ready label needs room inside its target")
-	assert(
-		stages.AbsolutePosition.X - (boss.AbsolutePosition.X + boss.AbsoluteSize.X) >= 7,
-		`Challenge Boss and Stages overlap or lose their gutter at {viewport[1]}px`
-	)
-end
+results = true
+handoff()
+assert(#focus == 0, "fight shortcut waits for result closure even after the Hall closes")
+results = false
+panel = "SummoningHall"
+handoff()
+assert(#focus == 0, "fight shortcut waits for the Hall to close")
+panel = "Battle"
+handoff()
+assert(#focus == 1 and focus[1] == "recruit", "closed receipt focuses the newly recruited fighter")
+activate()
+assert(#focus == 2 and #opening == 0, "the encounter remains unavailable before confirmed deployment")
+deployed = true
+available = false
+activate()
+assert(#opening == 0, "Boxer completion invalidates a stale shortcut")
+available = true
+activate()
+assert(#opening == 1 and opening[1] == "Storyline", "explicit opt-in opens the validated campaign route")
+activate()
+assert(#opening == 1, "the shortcut cannot act from within the campaign panel")
+panel = "Rebirth"
+activate()
+assert(#opening == 1, "the shortcut cannot interrupt unrelated panels")
+panel = "Battle"
+activate()
+assert(#opening == 2, "closing the campaign preview preserves the opt-in")
+panel = "Battle"
+setRecruitCue(true)
+dismiss()
+activate()
+assert(#opening == 2 and #sent == 0, "closing the contextual cue clears only the recruit shortcut")
+setRecruitCue(false)
+dismiss()
+assert(#sent == 1 and sent[1] == config.Actions.Skip, "the original guide dismissal remains independent")
 
-local function guideLayout(
-	step: any,
-	width: number,
-	height: number,
-	side: number,
-	top: number,
-	bottom: number,
-	resolveLater: boolean?
-): (any, any, (boolean?) -> (), any)
-	local safe = roblox.Vector2.new(width - 2 * side, height - top - bottom)
-	local phone = math.min(width, height) <= 500
-	local targets = arenaTargets(width, height, side, top, bottom)
-	local panel = {}
-	local presentation = { title = {}, body = {}, primary = {}, skip = { Visible = true } }
-	local function noop() end
-	targets["self:primary"] = {
-		AbsolutePosition = roblox.Vector2.new(width / 2, top + 280),
-		AbsoluteSize = roblox.Vector2.new(66, 44),
-		IsA = function(_, class: string)
-			return class == "GuiButton"
-		end,
-		IsDescendantOf = function()
-			return true
-		end,
-	}
-	local layout, refresh = luau.load(
-		excerpt(source, "local PANEL_WIDTH", "local function make")
-			.. excerpt(source, "local function setPadding", "-- The summon reveal")
-			.. "\nreturn layoutGuide, refreshTarget",
-		{
-			environment = {
-				Viewport = {
-					isPhone = function()
-						return phone
-					end,
-					safeSize = function()
-						return safe
-					end,
-					TOUCH_MIN = 44,
-					PHONE_BAR = 64,
-					GAP_MIN = 8,
-				},
-				currentStep = function()
-					return step
-				end,
-				resolve = function(key: string)
-					return if resolveLater then nil else targets[key]
-				end,
-				focus = { setTarget = noop },
-				folded = false,
-				portraitCompact = false,
-				gui = { AbsolutePosition = roblox.Vector2.new(side, top) },
-				Enum = roblox.Enum,
-				Vector2 = roblox.Vector2,
-				UDim = roblox.UDim,
-				UDim2 = roblox.UDim2,
-				TextSize = { Heading = 22, Dialogue = 17 },
-				panel = panel,
-				portraitFrame = {},
-				contentPadding = {},
-				speaker = {},
-				counter = {},
-				title = presentation.title,
-				body = presentation.body,
-				status = {},
-				primary = presentation.primary,
-				skipButton = presentation.skip,
-			},
-		}
-	)()
-	layout(step, phone, safe, false)
-	refresh()
-	return panel,
-		targets[step.targets[1]],
-		function(visible: boolean?)
-			resolveLater = visible == false
-			refresh()
-		end,
-		presentation
-end
-
-for _, index in { 4, 5 } do
-	local step = config.getStep(index)
-	local panel, target = guideLayout(step, 320, 568, 0, 0, 0)
-	assert(target.AbsoluteSize.Y >= 44, `{step.id}: Arena touch height`)
-	assert(
-		panel.Position.Y.Offset >= target.AbsolutePosition.Y + target.AbsoluteSize.Y + 8,
-		`{step.id}: guide y={panel.Position.Y.Offset} covers target at y={target.AbsolutePosition.Y}`
-	)
-	assert(panel.Position.Y.Offset + panel.Size.Y.Offset <= 568, `{step.id}: portrait guide leaves the viewport`)
-	local insetPanel, insetTarget = guideLayout(step, 390, 720, 0, 38, 22)
-	assert(
-		insetPanel.Position.Y.Offset + 38 + 0.01 >= insetTarget.AbsolutePosition.Y + insetTarget.AbsoluteSize.Y + 8,
-		`{step.id}: guide y={insetPanel.Position.Y.Offset + 38} must leave target y={insetTarget.AbsolutePosition.Y} clear`
-	)
-	local shortPanel, shortTarget, shortRefresh, shortGuide = guideLayout(step, 320, 480, 0, 24, 21)
-	local shortTop = shortPanel.Position.Y.Offset + 24
-	assert(
-		shortTop >= shortTarget.AbsolutePosition.Y + shortTarget.AbsoluteSize.Y + 8
-			or shortTop + shortPanel.Size.Y.Offset <= shortTarget.AbsolutePosition.Y - 8,
-		`{step.id}: short portrait guide y={shortTop} covers target y={shortTarget.AbsolutePosition.Y}`
-	)
-	assert(shortTop >= 24 and shortTop + shortPanel.Size.Y.Offset <= 459, "compact guide stays inside the safe area")
-	assert(shortGuide.title.Text == step.hint and not shortGuide.body.Visible, "compact guide shows the existing hint")
-	assert(shortGuide.skip.Visible and shortGuide.skip.Size.X.Offset >= 44 and shortGuide.skip.Size.Y.Offset == 44)
-	shortRefresh(false)
-	assert(shortPanel.Size.Y.Offset == 212 and shortGuide.body.Visible, "full copy returns when the target hides")
-	local landscape = guideLayout(step, 844, 390, 47, 0, 21)
-	assert(landscape.Position.Y.Offset == 136 and landscape.Size.Y.Offset == 169, "landscape guide layout changed")
-end
-local latePanel, lateTarget, refresh = guideLayout(config.getStep(5), 320, 568, 0, 0, 0, true)
-assert(latePanel.Position.Y.Offset == 136, "guide starts at its default while Stages is hidden")
-refresh()
-assert(
-	latePanel.Position.Y.Offset >= lateTarget.AbsolutePosition.Y + lateTarget.AbsoluteSize.Y + 8,
-	"the next target scan clears Stages when the Arena shows it"
-)
-local ownAction, _, _, ownGuide = guideLayout(config.getStep(0), 320, 480, 0, 24, 21)
-assert(ownAction.Position.Y.Offset == 136 and ownGuide.primary.Visible, "owned guide action keeps its full card")
-print(
-	`onboarding UI: Gun Park portrait, webtoon chrome, reveal gate, portrait targets and {#steps} step contracts verified`
-)
+print("onboarding guide: save progress, Stage 1 reward, receipt closure, deployment, and Boxer opt-in passed")

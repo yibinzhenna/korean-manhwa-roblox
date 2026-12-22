@@ -124,30 +124,18 @@ local function gradient(target: Instance, rotation: number, colors: ColorSequenc
 	fill.Parent = target
 end
 
-local function stroke(target: Instance, color: Color3, thickness: number, transparency: number)
-	local outline = Instance.new("UIStroke")
-	outline.Color = color
-	outline.Thickness = thickness
-	outline.Transparency = transparency
-	outline.Parent = target
-end
-
 local function buildSkyline(hall: Frame)
 	local sky = frame(hall, UDim2.fromScale(1, 1), UDim2.new(), P.Paper)
 	sky.Name = "BreachSky"
 	sky.ClipsDescendants = true
 	gradient(sky, 90, DEFAULT_THEME.sky)
 
-	local gate = frame(sky, UDim2.fromScale(0.28, 0.85), UDim2.fromScale(0.36, 0.08), rgb(64, 105, 145), 2)
-	gate.Name = "BreachGate"
-	gradient(gate, 30, ColorSequence.new(rgb(77, 127, 171), rgb(34, 71, 110)))
-	stroke(gate, rgb(189, 232, 252), 2, 0.25)
-	local aperture = frame(gate, UDim2.fromScale(0.73, 0.78), UDim2.fromScale(0.135, 0.11), P.Cyan, 2)
-	gradient(aperture, 90, ColorSequence.new(rgb(151, 214, 243), rgb(65, 119, 170)))
-	stroke(aperture, P.Paper, 1.5, 0.5)
-	for _, x in { 0.08, 0.91 } do
-		local lamp = frame(gate, UDim2.new(0, 2, 0.46, 0), UDim2.fromScale(x, 0.29), P.Cyan, 2)
-		lamp.BackgroundTransparency = 0.35
+	-- Let the night skyline read around the HUD. The rift is a thin break in the sky.
+	for _, beam in { { 0.24, 0.9 }, { 0.048, 0.43 }, { 0.012, 0.16 } } do
+		local light = frame(sky, UDim2.fromScale(beam[1], 0.82), UDim2.fromScale(0.5, 1), P.Cyan, 2)
+		light.AnchorPoint = Vector2.new(0.5, 1)
+		light.BackgroundTransparency = beam[2]
+		gradient(light, 90, nil, NumberSequence.new(1, 0))
 	end
 
 	for _, base in { 0, 0.66 } do
@@ -214,12 +202,41 @@ local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
 			prop(floor, 0, 0.84 + index * 0.045, 1, 0.009, rgb(64, 136, 242), 0.22)
 		end
 	elseif theme.kind == "street" then
-		for index = 1, 6 do
-			local x = (index - 1) * 0.18
-			prop(sky, x, 0.52 + (index % 2) * 0.12, 0.16, 0.48, dark, 0.08)
-			local neon = if index % 2 == 0 then P.Cyan else accent
-			prop(sky, x + 0.025, 0.58 + (index % 2) * 0.12, 0.08, 0.035, neon, 0.22)
-			prop(floor, x + 0.025, 0.04, 0.06, 0.18, neon, 0.9)
+		local concrete = rgb(36, 44, 61)
+		local signLight = rgb(194, 235, 255)
+		local warmWindow = rgb(246, 192, 143)
+		local school = prop(sky, 0.045, 0.25, 0.34, 0.74, concrete, 0)
+		school.Name = "JHighFacade"
+		prop(school, 0, 0.04, 1, 0.075, P.Cyan, 0.26)
+		for column = 1, 5 do
+			local pane = prop(school, 0.045 + column * 0.158, 0.28, 0.1, 0.2, warmWindow, 0.34)
+			gradient(pane, 90, nil, NumberSequence.new(0.08, 0.52))
+		end
+		local entry = prop(school, 0.045, 0.56, 0.37, 0.44, dark, 0)
+		prop(entry, 0.14, 0.5, 0.72, 0.5, warmWindow, 0.69)
+		local sign = Instance.new("TextLabel")
+		sign.Name = "JHighSign"
+		sign.BackgroundTransparency = 1
+		sign.Position = UDim2.fromScale(0.06, 0.08)
+		sign.Size = UDim2.fromScale(0.88, 0.36)
+		sign.Font = Enum.Font.GothamBold
+		sign.Text = "J HIGH"
+		sign.TextColor3 = signLight
+		sign.TextScaled = true
+		sign.ZIndex = 3
+		sign.Parent = entry
+
+		for index, height in { 0.48, 0.62, 0.76 } do
+			local x = 0.62 + (index - 1) * 0.13
+			local block = prop(sky, x, 1 - height, 0.12, height, dark, 0.12)
+			local neon = if index == 2 then accent else P.Cyan
+			prop(block, 0.18, 0.22, 0.64, 0.09, neon, 0.38)
+			local reflection = prop(floor, x + 0.025, 0, 0.07, 0.25, neon, 0.84)
+			gradient(reflection, 90, nil, NumberSequence.new(0, 1))
+		end
+		for index = 1, 5 do
+			local stripe = prop(floor, 0.016 + (index - 1) * 0.054, 0.09, 0.033, 0.31, signLight, 0.73, 18)
+			stripe.Name = "CrosswalkStripe"
 		end
 	elseif theme.kind == "campus" then
 		prop(sky, 0.2, 0.43, 0.6, 0.57, dark, 0.14)

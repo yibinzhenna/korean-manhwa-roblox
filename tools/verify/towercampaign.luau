@@ -230,12 +230,14 @@ do
 		local enemies = buildCampaignEnemies("world_boxer_1")
 		local battle = BattleConfig.newBattle(allies, enemies)
 		local actor = battle.byUid[attacker]
+		actor.energy = 0
 		local target = if actor.side == "ally" then enemies[1] else allies[1]
 		-- A second boss-flagged unit still has no modifier.
 		enemies[2].isBoss = true
-		local isSkill = effect == "cast"
+		local isSkill = effect == "cast" or effect == "staggered"
 		if isSkill then
 			actor.charging = 1
+			actor.staggered = effect == "staggered"
 		elseif effect == "shield" then
 			target.shield = 1000
 		end
@@ -259,6 +261,11 @@ do
 		end)
 		local hit = action.hits[1]
 		equal(action.kind, if isSkill then "technique" else "hit", "Ring Tempo uses the regular attack action kind")
+		equal(
+			action.weakened,
+			if effect == "staggered" then true else nil,
+			"only the staggered cast reports reduced power"
+		)
 		equal(hit.hp, target.hp, "Ring Tempo streams actual HP")
 		if effect == "dodge" then
 			equal(adjusted, nil, "dodges skip Ring Tempo's damage path")
@@ -281,6 +288,11 @@ do
 	equal(directHit(2, ruleId, "a1"), allyBasic * 1.15, "even-round allied basic attack applies Ring Tempo")
 	equal(directHit(3, ruleId, "e1", "cast"), bossCast * 1.15, "charged damage uses the odd release round")
 	equal(directHit(2, ruleId, "e1", "cast"), bossCast, "charged damage released on an even round is normal")
+	equal(
+		directHit(2, ruleId, "e1", "staggered"),
+		bossCast * Techniques.STAGGER_POWER,
+		"staggered Body Hook uses the shared reduced power"
+	)
 	equal(directHit(1, ruleId, "e2"), directHit(1, nil, "e2"), "escorts gain no damage")
 	equal(directHit(0, ruleId, "a1"), allyBasic, "fresh battles have no recovery modifier before round one")
 	equal(directHit(1, "unknown", "e1"), bossBasic, "unknown rules are neutral")
@@ -346,13 +358,15 @@ do
 				return amount * 0.75
 			end,
 		}
-		CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
-		return battle, allies[1], enemies[1], enemies[2], state
+		local crewTagIn = CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
+		return battle, allies[1], enemies[1], enemies[2], state, crewTagIn
 	end
 
-	local battle, ally, boss, crew, state = setup(true)
-	local retry, retryAlly, retryBoss, retryCrew, retryState = setup(true)
-	local baseline, _, _, baselineCrew, baselineState = setup(false)
+	local battle, ally, boss, crew, state, crewTagIn = setup(true)
+	local retry, retryAlly, retryBoss, retryCrew, retryState, retryTagIn = setup(true)
+	local baseline, _, _, baselineCrew, baselineState, baselineTagIn = setup(false)
+	equal(baselineTagIn, nil, "fights without Crew Tag-In have no presentation")
+	equal(crewTagIn(), nil, "Crew Tag-In is hidden before the leader falls")
 	local function hitDamage(fight: any, actor: any, observed: any): number
 		local action = BattleConfig.act(fight, actor, function()
 			return 0.5
@@ -368,13 +382,16 @@ do
 	battle.round = 2
 	BattleConfig.wound(battle, boss, 1)
 	equal(state.wounds, 1, "Crew Tag-In preserves the previous wound hook")
+	equal(crewTagIn(), nil, "nonlethal damage has no tag-in warning")
 	equal(hitDamage(battle, crew, state), base, "wounding the leader does not activate Crew Tag-In")
 	battle.round = 3
 	equal(hitDamage(battle, crew, state), base, "nonlethal damage does not schedule Crew Tag-In")
 	BattleConfig.wound(battle, boss, boss.hp + boss.shield)
 	equal(boss.hp, 0, "Crew Tag-In leaves the boss defeated")
+	equal(crewTagIn(), "pending", "defeating the leader warns of next round's tag-in")
 	equal(hitDamage(battle, crew, state), base, "the knockout round has no damage bonus")
 	battle.round = 4
+	equal(crewTagIn(), "active", "the warning becomes active exactly when escorts gain damage")
 	equal(hitDamage(battle, crew, state), base * 1.15, "the surviving crew gains damage in the next round")
 	battle.hooks.modifyDamage(crew, ally, 100, true)
 	equal(state.damage, 100 * 1.15, "Crew Tag-In scales enemy crew technique damage")
@@ -387,16 +404,20 @@ do
 	battle.hooks.modifyDamage(boss, ally, 100, true)
 	equal(state.damage, 100, "the boss gains no bonus")
 	battle.round = 5
+	equal(crewTagIn(), nil, "the tag-in indicator clears with the damage bonus")
 	equal(hitDamage(battle, crew, state), base, "Crew Tag-In lasts one round")
 
 	retry.round = 4
+	equal(retryTagIn(), nil, "an unrelated retry has no inherited tag-in indicator")
 	equal(hitDamage(retry, retryCrew, retryState), base, "a retry has fresh Crew Tag-In state")
 	for _, enemy in retry.units do
 		if enemy.side == "enemy" then
 			BattleConfig.wound(retry, enemy, enemy.hp + enemy.shield)
 		end
 	end
+	equal(retryTagIn(), nil, "a complete enemy wipe never shows a pending tag-in")
 	retry.round = 5
+	equal(retryTagIn(), nil, "a complete enemy wipe never shows an active tag-in")
 	equal(BattleConfig.outcome(retry), "victory", "Crew Tag-In preserves a full enemy wipe")
 	equal(BattleConfig.act(retry, retryCrew, math.random), nil, "a dead crew member gets no action")
 	retry.hooks.modifyDamage(retryCrew, retryAlly, 100, false)
@@ -404,7 +425,7 @@ do
 	equal(retryBoss.hp, 0, "a full wipe leaves the boss defeated")
 
 	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_boxer_6"))
-	CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(CampaignBattleRules.attach(wrongWorld, ruleId), nil, "other worlds have no tag-in indicator")
 	equal(wrongWorld.hooks, nil, "Crew Tag-In requires a Lookism boss")
 end
 
@@ -682,13 +703,24 @@ do
 		})
 	)
 	local HeroPassives = loadModule(`{SHARED}/HeroPassives.luau`, sharedEnv)
+	local lineupEnv = makeBaseEnv({
+		script = { Parent = rootFake },
+		game = sharedEnv.game,
+		require = sharedEnv.require,
+	})
+	local BondConfig = loadModule("src/ReplicatedStorage/BondConfig.luau", lineupEnv)
+	rootFake.BondConfig = BondConfig
+	local LineupBattleSquad = loadModule("src/ServerScriptService/Lineup/LineupBattleSquad.luau", lineupEnv)
+	local CampaignLineupPerks = loadModule("src/ServerScriptService/CampaignLineupPerks.luau", sharedEnv)
+
 	local function simulate(
 		stageId: string,
 		level: number,
 		ruleId: string?,
 		seeds: number,
 		lineup: { any }?,
-		heroLevels: { [string]: number }?
+		heroLevels: { [string]: number }?,
+		onAction: ((action: any, seed: number) -> ())?
 	)
 		local wins, quickWins, intactWins, winningRounds, timeouts = 0, 0, 0, 0, 0
 		local waveWins = 0
@@ -702,6 +734,9 @@ do
 			local allies = BattleConfig.buildSquad(lineup or BattleConfig.StarterSquad, level)
 			local battle = BattleConfig.newBattle(allies, buildCampaignEnemies(stageId))
 			local passives = HeroPassives.applyToSquad(allies, heroLevels or {}, level)
+			if stageId == "world_boxer_1" then
+				CampaignLineupPerks.applyStartingEnergy(allies, stageId, 1)
+			end
 			HeroPassives.attach(battle, passives)
 			CampaignBattleRules.attach(battle, ruleId)
 			local outcome: string? = nil
@@ -726,6 +761,9 @@ do
 								waveHit = true
 							end
 							local extraTurn = HeroPassives.afterAct(battle, passives, actor, action, preHp)
+							if onAction then
+								onAction(action, seed)
+							end
 							for _ = 1, HeroPassives.MAX_EXTRA_ACTIONS_PER_TURN do
 								if not extraTurn or BattleConfig.outcome(battle) or actor.hp <= 0 then
 									break
@@ -803,27 +841,79 @@ do
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
-	for _, fixture in { { act = 1, level = 45 }, { act = 1, level = 46 }, { act = 6, level = 56 }, { act = 6, level = 59 } } do
+	for _, fixture in
+		{ { act = 1, level = 45 }, { act = 1, level = 46 }, { act = 6, level = 56 }, { act = 6, level = 59 } }
+	do
 		local stageId = `world_tbate_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "tbate_aether_lattice", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
-	for _, fixture in { { act = 1, level = 59 }, { act = 1, level = 61 }, { act = 6, level = 70 }, { act = 6, level = 74 } } do
+	for _, fixture in
+		{ { act = 1, level = 59 }, { act = 1, level = 61 }, { act = 6, level = 70 }, { act = 6, level = 74 } }
+	do
 		local stageId = `world_orv_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "orv_scenario_directive", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
-	local lineupEnv = makeBaseEnv({
-		script = { Parent = rootFake },
-		game = sharedEnv.game,
-		require = sharedEnv.require,
-	})
-	local BondConfig = loadModule("src/ReplicatedStorage/BondConfig.luau", lineupEnv)
-	local LineupBattleSquad = loadModule("src/ServerScriptService/Lineup/LineupBattleSquad.luau", lineupEnv)
+	do
+		local roster = HeroRoster.RIFT_STARTERS
+		local entries, heroLevels = {}, {}
+		for _, id in roster do
+			local level = if id == "char_0010" then 2 else 1
+			table.insert(entries, { heroId = id, level = level, stars = 1, gear = HeroRoster.createGear() })
+			heroLevels[id] = level
+		end
+		local lineup = LineupBattleSquad.build(roster, BondConfig.computeTeam(entries).heroStats)
+		local first = TowerCampaign.getStage("world_boxer_1")
+		local rule = TowerCampaign.ruleForStage(first)
+		local seeds = 16
+		for _, arenaLevel in { 1, 2 } do
+			local milestones: { [number]: number } = {}
+			local wins = simulate(first.id, arenaLevel, rule, seeds, lineup, heroLevels, function(action, seed)
+				local step = milestones[seed] or 0
+				if action.actor == "e1" and action.techniqueId == "boxer_rookie" then
+					if action.kind == "charge" and step == 0 then
+						milestones[seed] = 1
+					elseif action.kind == "technique" and step == 2 and action.weakened then
+						if action.hits[1] and action.hits[1].amount > 0 then
+							milestones[seed] = 3
+						end
+					end
+				elseif step == 1 and action.kind == "interrupt" and action.techniqueId == "char_0010" then
+					for _, result in action.results do
+						if result.targetId == "e1" and result.interrupt then
+							milestones[seed] = 2
+						end
+					end
+				end
+			end)
+			equal(wins, seeds, "fresh Rift lineup clears Normal Back-Alley Gym")
+			for seed = 1, seeds do
+				equal(
+					milestones[seed],
+					3,
+					`Rookie charges, Warren staggers, and weakened Body Hook lands (level {arenaLevel}, seed {seed})`
+				)
+			end
+		end
+
+		table.remove(lineup, 2)
+		local fullHooks: { [number]: boolean } = {}
+		local wins = simulate(first.id, 2, rule, seeds, lineup, heroLevels, function(action, seed)
+			if action.actor == "e1" and action.techniqueId == "boxer_rookie" and action.kind == "technique" then
+				check(action.weakened == nil, "Body Hook stays at full power without a stun")
+				fullHooks[seed] = true
+			end
+		end)
+		equal(wins, seeds, "the remaining starters can win without Warren's stun")
+		for seed = 1, seeds do
+			check(fullHooks[seed] == true, `Body Hook lands on the lineup without Warren (seed {seed})`)
+		end
+	end
 	for _, fixture in
 		{
 			{ roster = rootFake.HeroRoster.STARTERS, levels = { 61, 63, 65 } },

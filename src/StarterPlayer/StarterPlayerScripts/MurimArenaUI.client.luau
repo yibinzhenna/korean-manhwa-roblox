@@ -15,12 +15,10 @@ local Workspace = game:GetService("Workspace")
 
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
-local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
-local StarterDraftConfig = require(ReplicatedStorage.Shared.StarterDraftConfig)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
@@ -29,6 +27,7 @@ local Economy = require(ReplicatedStorage.Shared.Economy)
 local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
+local CharacterDialogue = require(ReplicatedStorage.Shared.CharacterDialogue)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local CombatFeel = require(ReplicatedStorage.Shared.CombatFeel)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
@@ -63,7 +62,7 @@ local C = {
 	HpAlly = hex("#5DAE4B"),
 	HpEnemy = hex("#C23B2E"),
 	BarBack = hex("#2A1710"),
-	Coin = hex("#E0B04A"),
+	Won = hex("#91D5F5"),
 	Jade = UITheme.Colors.Jade,
 	Skin = hex("#E9C9A1"),
 	Hair = hex("#231814"),
@@ -305,13 +304,22 @@ local function buildSpriteFigure(
 	flip: boolean,
 	retainedSprite: GuiObject?
 ): CanvasGroup?
+	local heroId = spec.id or spec.name
+	local options: HeroSpriteAssets.SpriteOptions = {
+		flipX = flip,
+		size = UDim2.fromOffset(FIG_H, FIG_H),
+		position = UDim2.new(0.5, 0, 1, -4),
+		zIndex = 3,
+		exact = true,
+	}
 	local sprite = retainedSprite
-		or HeroSpriteAssets.CreateHeroFigure(spec.id or spec.name, spec.faction, {
-			flipX = flip,
-			size = UDim2.fromOffset(FIG_H, FIG_H),
-			position = UDim2.new(0.5, 0, 1, -4),
-			zIndex = 3,
-		})
+	if not sprite and not flip and HeroSpriteAssets.GetArtKey(heroId) then
+		sprite = HeroSpriteAssets.CreateSpriteLabel(heroId, spec.faction, options)
+	end
+	if not sprite then
+		options.exact = false
+		sprite = HeroSpriteAssets.CreateHeroFigure(heroId, spec.faction, options)
+	end
 	if not sprite then
 		return nil
 	end
@@ -681,10 +689,11 @@ local playerBadge = frame(root, UDim2.fromOffset(280, 92), UDim2.fromOffset(BADG
 playerBadge.Name = "PlayerBadge"
 playerBadge.ZIndex = 30
 do
-	local board = frame(playerBadge, UDim2.new(1, 14, 1, 14), UDim2.fromOffset(-8, -6), HUD.Light, 30)
+	local board = frame(playerBadge, UDim2.fromScale(1, 1), UDim2.new(), HUD.Panel, 30)
 	board.Name = "NameBoard"
-	WebtoonPanel.dress(board, { surface = "paper", borderColor = HUD.Border })
-	board.BackgroundColor3 = HUD.Light
+	WebtoonPanel.dress(board, { surface = "dark", borderColor = HUD.Border })
+	board.BackgroundColor3 = HUD.Panel
+	make("UIGradient", { Color = ColorSequence.new(Color3.new(1, 1, 1), hex("#7086B4")), Rotation = 25 }, board)
 end
 
 -- HUD chrome is drawn in arena units; on a phone each piece carries the inverse of the arena scale so its
@@ -695,7 +704,7 @@ local function chrome(piece: GuiObject)
 end
 chrome(playerBadge)
 
-local avatarRing = frame(playerBadge, UDim2.fromOffset(64, 64), UDim2.new(), HUD.Ink, 31)
+local avatarRing = frame(playerBadge, UDim2.fromOffset(50, 50), UDim2.fromOffset(10, 9), HUD.Ink, 31)
 round(avatarRing)
 stroke(avatarRing, HUD.Border, 3)
 do
@@ -724,8 +733,8 @@ local nameLabel = label(
 	player.DisplayName,
 	UDim2.fromOffset(220, 24),
 	UDim2.fromOffset(74, 0),
-	TextSize.PlayerName,
-	HUD.Ink,
+	18,
+	HUD.Paper,
 	UITheme.Webtoon.Faces.Action,
 	31
 )
@@ -742,14 +751,14 @@ label(cpSeal, "CP", UDim2.fromScale(1, 1), UDim2.new(), 15, HUD.Paper, UITheme.W
 local cpValue =
 	label(cpBar, "0", UDim2.new(1, -36, 1, 0), UDim2.fromOffset(32, 0), TextSize.CP, HUD.Paper, NUMBER_FONT, 32)
 
-local ribbon = frame(playerBadge, UDim2.fromOffset(264, 26), UDim2.fromOffset(4, 70), HUD.Paper, 31)
+local ribbon = frame(playerBadge, UDim2.fromOffset(156, 20), UDim2.fromOffset(70, 47), HUD.Ink, 31)
 ribbon.Name = "Ribbon"
 round(ribbon, 4)
 stroke(ribbon, HUD.Border, 1.5)
 local ribbonText =
-	label(ribbon, "Level 1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.LevelLine, HUD.Ink, BOLD_FONT, 32)
+	label(ribbon, "Level 1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.LevelLine, HUD.Paper, BOLD_FONT, 32)
 local xpTrack = frame(ribbon, UDim2.new(1, -8, 0, 2), UDim2.new(0, 4, 1, -3), HUD.Track, 32)
-local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Action, 33)
+local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 33)
 
 -- Currency pills
 
@@ -766,20 +775,19 @@ local walletList: UIListLayout = make("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, wallet)
 
-local function coinIcon(parent: Instance, z: number)
-	local coin = frame(parent, UDim2.fromOffset(30, 30), UDim2.new(0, -12, 0.5, -15), C.Coin, z)
-	round(coin)
-	stroke(coin, C.Espresso, 2)
-	local hole = frame(coin, UDim2.fromOffset(9, 9), UDim2.new(0.5, -4.5, 0.5, -4.5), C.Espresso, z + 1)
-	round(hole, 1)
+local function wonIcon(parent: Instance, z: number)
+	local badge = frame(parent, UDim2.fromOffset(30, 26), UDim2.new(0, -9, 0.5, -13), C.Won, z)
+	round(badge, 8)
+	stroke(badge, HUD.Border, 1.5)
+	label(badge, "₩", UDim2.fromScale(1, 1), UDim2.new(), 18, HUD.Ink, BOLD_FONT, z + 1)
 end
 
-local function jadeIcon(parent: Instance, z: number)
-	local gem = frame(parent, UDim2.fromOffset(22, 22), UDim2.new(0, -8, 0.5, -11), C.Jade, z)
+local function blueGemIcon(parent: Instance, z: number)
+	local gem = frame(parent, UDim2.fromOffset(20, 20), UDim2.new(0, -6, 0.5, -10), hex("#42A9F1"), z)
 	gem.Rotation = 45
 	round(gem, 4)
-	stroke(gem, C.Espresso, 2)
-	frame(gem, UDim2.fromOffset(6, 6), UDim2.fromOffset(4, 4), hex("#BFEBD3"), z + 1)
+	stroke(gem, HUD.Action, 1.5)
+	round(frame(gem, UDim2.fromOffset(7, 4), UDim2.fromOffset(4, 4), hex("#C9F2FF"), z + 1), 2)
 end
 
 -- Spirit Iron: a grey ingot.
@@ -791,22 +799,22 @@ local function ironIcon(parent: Instance, z: number)
 end
 
 local function currencyPill(order: number, icon: (Instance, number) -> ()): TextLabel
-	local pill = frame(wallet, UDim2.fromOffset(132, 36), UDim2.new(), HUD.Paper, 31)
+	local pill = frame(wallet, UDim2.fromOffset(110, 40), UDim2.new(), HUD.Panel, 31)
 	pill.LayoutOrder = order
 	table.insert(walletPills, pill)
-	WebtoonPanel.dress(pill, { surface = "paper", borderColor = HUD.Border })
-	pill.BackgroundColor3 = HUD.Paper
+	WebtoonPanel.dress(pill, { surface = "dark", borderColor = HUD.Border })
+	pill.BackgroundColor3 = HUD.Panel
 	icon(pill, 32)
-	local value = label(pill, "0", UDim2.new(1, -26, 1, 0), UDim2.fromOffset(20, 0), 18, HUD.Ink, NUMBER_FONT, 32)
+	local value = label(pill, "0", UDim2.new(1, -26, 1, 0), UDim2.fromOffset(20, 0), 19, HUD.Paper, NUMBER_FONT, 32)
 	value.Name = "Value"
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	value.TextScaled = true
-	make("UITextSizeConstraint", { MinTextSize = TextSize.Caption, MaxTextSize = 18 }, value)
+	make("UITextSizeConstraint", { MinTextSize = TextSize.Caption, MaxTextSize = 19 }, value)
 	return value
 end
 
-local goldValue = currencyPill(1, coinIcon)
-local gemValue = currencyPill(2, jadeIcon)
+local goldValue = currencyPill(1, wonIcon)
+local gemValue = currencyPill(2, blueGemIcon)
 local ironValue = currencyPill(3, ironIcon)
 
 -- Stage panel (idle) / VS header (story)
@@ -820,8 +828,13 @@ stagePanel.ZIndex = 30
 do
 	local board = frame(stagePanel, UDim2.fromScale(1, 1), UDim2.new(), HUD.Panel, 30)
 	board.Name = "StageBoard"
+	round(board, 18)
 	stroke(board, HUD.Border, 1.5)
-	frame(board, UDim2.new(1, 0, 0, 3), UDim2.new(), HUD.Active, 31)
+	make("UIGradient", {
+		Rotation = 24,
+		Color = ColorSequence.new(hex("#E1F7FF"), hex("#617CAD")),
+	}, board)
+	round(frame(board, UDim2.fromOffset(68, 3), UDim2.fromOffset(18, 2), HUD.Active, 31), 2)
 end
 
 local idleHeader: CanvasGroup = make("CanvasGroup", {
@@ -837,68 +850,40 @@ local vsHeader: CanvasGroup = make("CanvasGroup", {
 	ZIndex = 31,
 }, stagePanel)
 
-local stageCard = frame(idleHeader, UDim2.new(1, -24, 0, 40), UDim2.fromOffset(12, 11), HUD.Light, 2)
+local stageCard = frame(idleHeader, UDim2.new(1, -24, 0, 32), UDim2.fromOffset(18, 9), nil, 2)
 stageCard.Name = "StageCard"
-do
-	local heading =
-		label(stageCard, "ARENA", UDim2.fromOffset(56, 40), UDim2.fromOffset(12, 0), 13, HUD.Action, BOLD_FONT, 3)
-	heading.TextXAlignment = Enum.TextXAlignment.Left
-end
-local stageTitle = label(
-	stageCard,
-	"Stage 1",
-	UDim2.new(1, -82, 1, 0),
-	UDim2.fromOffset(70, 0),
-	TextSize.StageTitle,
-	HUD.Ink,
-	UITheme.Webtoon.Faces.Heading,
-	3
-)
-stageTitle.TextXAlignment = Enum.TextXAlignment.Right
+local stageTitle =
+	label(stageCard, "Stage 1", UDim2.fromScale(1, 1), UDim2.new(), 28, HUD.Paper, UITheme.Webtoon.Faces.Heading, 3)
+stageTitle.TextXAlignment = Enum.TextXAlignment.Left
 
--- Pieces of the idle header a phone drops to keep the banner short.
-local stageExtras: { GuiObject } = {}
-local function stageNode(x: number): TextLabel
-	local node = frame(idleHeader, UDim2.fromOffset(26, 26), UDim2.new(0.5, x - 13, 0, 55), HUD.Light, 3)
-	table.insert(stageExtras, node)
-	round(node)
-	stroke(node, HUD.Border, 1.5)
-	return label(node, "1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, NUMBER_FONT, 4)
-end
-
-local progressTrack = frame(idleHeader, UDim2.fromOffset(250, 8), UDim2.new(0.5, -125, 0, 64), HUD.Action, 2)
-table.insert(stageExtras, progressTrack)
-round(progressTrack)
-stroke(progressTrack, HUD.Border, 1)
+local progressTrack = frame(idleHeader, UDim2.new(1, -36, 0, 5), UDim2.fromOffset(18, 47), HUD.Ink, 2)
+round(progressTrack, 3)
 local progressFill = frame(progressTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 3)
-round(progressFill)
-local stageFrom = stageNode(-140)
-local stageTo = stageNode(140)
+round(progressFill, 3)
 
-local waveBar = frame(idleHeader, UDim2.fromOffset(238, 26), UDim2.new(0.5, -170, 0, 84), HUD.Ink, 2)
-round(waveBar, 13)
+local waveBar = frame(idleHeader, UDim2.new(1, -36, 0, 23), UDim2.fromOffset(18, 62), HUD.Ink, 2)
+round(waveBar, 6)
 local waveFill = frame(waveBar, UDim2.fromScale(1, 1), UDim2.new(), HUD.Action, 3)
-round(waveFill, 13)
-local waveText = label(waveBar, "Wave 1/5", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Paper, BOLD_FONT, 4)
-
-local rewardPill = frame(idleHeader, UDim2.fromOffset(104, 28), UDim2.new(0.5, 80, 0, 83), HUD.Paper, 2)
-table.insert(stageExtras, rewardPill)
-round(rewardPill)
-stroke(rewardPill, HUD.Border, 1.5)
-coinIcon(rewardPill, 3)
-local rewardText =
-	label(rewardPill, "+0", UDim2.new(1, -22, 1, 0), UDim2.fromOffset(20, 0), TextSize.Bar, HUD.Ink, NUMBER_FONT, 4)
-local rewardCaption = label(
-	idleHeader,
-	"Clear reward",
-	UDim2.fromOffset(120, 18),
-	UDim2.new(0.5, 72, 0, 113),
-	TextSize.Caption,
-	HUD.Light,
+round(waveFill, 6)
+local waveText = label(
+	waveBar,
+	`Wave 1/{BattleConfig.WAVES_PER_STAGE}`,
+	UDim2.new(0.5, -9, 1, 0),
+	UDim2.fromOffset(8, 0),
+	16,
+	HUD.Paper,
 	BOLD_FONT,
-	3
+	4
 )
-table.insert(stageExtras, rewardCaption)
+waveText.Name = "WaveProgress"
+waveText.TextXAlignment = Enum.TextXAlignment.Left
+local waveHp = label(waveBar, "", UDim2.new(0.5, -8, 1, 0), UDim2.fromScale(0.5, 0), 16, HUD.Paper, NUMBER_FONT, 4)
+waveHp.Name = "WaveHealth"
+waveHp.TextXAlignment = Enum.TextXAlignment.Right
+
+local rewardPill = frame(idleHeader, UDim2.fromOffset(142, 26), UDim2.new(1, -160, 0, 12), HUD.Ink, 2)
+round(rewardPill, 7)
+local rewardText = label(rewardPill, "Clear +₩0", UDim2.fromScale(1, 1), UDim2.new(), 16, HUD.Light, NUMBER_FONT, 4)
 
 -- VS header
 local function vsBar(x: number, color: Color3, align: Enum.TextXAlignment): (Frame, TextLabel, TextLabel)
@@ -925,10 +910,12 @@ round(vsSeal)
 stroke(vsSeal, HUD.Border, 2)
 label(vsSeal, "VS", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Button, HUD.Paper, UITheme.Webtoon.Faces.Heading, 6)
 local roundPill = frame(vsHeader, UDim2.fromOffset(136, 26), UDim2.new(0.5, -68, 0, 58), HUD.Paper, 2)
+roundPill.Name = "RoundStatus"
 round(roundPill)
 stroke(roundPill, HUD.Border, 1.5)
 local roundText =
 	label(roundPill, "Round 1/15", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, BOLD_FONT, 3)
+roundText.Name = "RoundLabel"
 local vsStageText =
 	label(vsHeader, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 90), TextSize.Body, C.Cream, TITLE_FONT, 3)
 outline(vsStageText)
@@ -949,63 +936,6 @@ local challengeButton: TextButton = make("TextButton", {
 local challengeStroke = WebtoonPanel.dress(challengeButton, { surface = "system", borderColor = HUD.Border })
 challengeButton.BackgroundColor3 = HUD.Action
 WebtoonPanel.bindPress(challengeButton, HUD.Active)
-
-local spotlightUI = (function()
-	local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
-	local rail = frame(root, UDim2.fromScale(1, 1), UDim2.new(), nil, 30)
-	rail.Name = "RosterSpotlights"
-	local function spotlight(heroId: string, surface: Color3, accent: Color3)
-		local hero = assert(RosterPortraits.resolve(heroId))
-		local card = frame(rail, UDim2.new(), UDim2.new(), HUD.Panel, 30)
-		card.Name = heroId
-		card.AnchorPoint = Vector2.new(0.5, 0)
-		chrome(card)
-		stroke(card, HUD.Border, 1)
-		local art = RosterPortraits.create(heroId, surface, accent, 31)
-		art.Position = UDim2.fromOffset(4, 4)
-		art.Parent = card
-		local name = label(card, hero.name, UDim2.new(), UDim2.new(), 18, HUD.Paper, BOLD_FONT, 31)
-		name.Name = "HeroName"
-		name.TextWrapped = true
-		local series = label(card, hero.series or "", UDim2.new(), UDim2.new(), 13, HUD.Light, BOLD_FONT, 31)
-		series.Name = "HeroSeries"
-		series.TextTruncate = Enum.TextTruncate.AtEnd
-		return { card = card, art = art, heroName = name, series = series }
-	end
-	local spotlights = {
-		spotlight("char_0001", hex("#234A66"), hex("#ACF5FF")),
-		spotlight("char_0100", hex("#2C406B"), hex("#BCD3FF")),
-	}
-	return {
-		setVisible = function(visible: boolean)
-			rail.Visible = visible
-		end,
-		layout = function(
-			compact: boolean,
-			k: number,
-			stageCenter: number,
-			stageTop: number,
-			separation: number,
-			width: number
-		)
-			local artHeight = if compact then 50 else 86
-			local cardHeight = if compact then 82 else 145
-			for index, entry in spotlights do
-				local direction = if index == 1 then -1 else 1
-				entry.card.Size = UDim2.fromOffset(width, cardHeight)
-				entry.card.Position =
-					UDim2.new(0.5, stageCenter + direction * separation, 0, stageTop + (if compact then 15 else 30) * k)
-				entry.art.Size = UDim2.new(1, -8, 0, artHeight)
-				entry.heroName.Size = UDim2.new(1, -8, 0, if compact then 23 else 30)
-				entry.heroName.Position = UDim2.fromOffset(4, artHeight + 5)
-				entry.heroName.TextSize = if compact then 13 else 21
-				entry.series.Visible = not compact
-				entry.series.Position = UDim2.fromOffset(6, artHeight + 36)
-				entry.series.Size = UDim2.new(1, -12, 0, 17)
-			end
-		end,
-	}
-end)()
 
 -- Overlays: toasts, damage numbers --------------------------------------------------------------------
 
@@ -1052,7 +982,10 @@ type Current = {
 	id: number,
 	mode: BattleRemotes.Mode,
 	stage: number,
+	round: number,
 	roundCap: number,
+	actionRound: number?,
+	ended: boolean?,
 	bossUid: string?,
 }
 
@@ -1108,6 +1041,36 @@ do
 		end
 	end
 
+	function arenaHud.setRound(
+		active: Current,
+		roundNumber: number,
+		tagIn: BattleRemotes.CrewTagInPhase?,
+		fromAction: boolean?
+	)
+		-- An Action describes the state after a turn. A delayed same-round start cannot supersede it.
+		if
+			roundNumber < active.round or (not active.ended and not fromAction and active.actionRound == roundNumber)
+		then
+			return
+		end
+		active.round = roundNumber
+		if fromAction then
+			active.actionRound = roundNumber
+		end
+		local status = if active.ended then nil else tagIn
+		local width = if status then 248 else 136
+		local title = if status == "pending"
+			then `Round {roundNumber} · Crew Tag-In next`
+			elseif status == "active" then `Round {roundNumber} · Crew +15% damage`
+			else `Round {roundNumber}/{active.roundCap}`
+		if roundText.Text ~= title then
+			roundText.Text = title
+			roundPill.Size = UDim2.fromOffset(width, 26)
+			roundPill.Position = UDim2.new(0.5, -width / 2, 0, 58)
+			roundPill.BackgroundColor3 = if status then HUD.Light else HUD.Paper
+		end
+	end
+
 	local headerMode: BattleRemotes.Mode? = nil
 	local headerFadeIn: Tween? = nil
 	local headerFadeOut: Tween? = nil
@@ -1123,7 +1086,6 @@ do
 		stopHudTween(previousOut)
 
 		local showVs = mode == "story"
-		spotlightUI.setVisible(not showVs)
 		local fadeIn = if showVs then vsHeader else idleHeader
 		local fadeOut = if showVs then idleHeader else vsHeader
 		fadeIn.Visible = true
@@ -1160,8 +1122,10 @@ local function refreshBars()
 	if active.mode == "idle" then
 		arenaHud.setFill(waveFill, if enemyMax > 0 then enemyHp / enemyMax else 0, 0.2)
 		local s = syncState
-		local wave = if s then math.min(s.wavesCleared + 1, BattleConfig.WAVES_PER_STAGE) else 1
-		waveText.Text = `Wave {wave}/{BattleConfig.WAVES_PER_STAGE} · {formatNumber(enemyHp)} HP`
+		local waves = if s then s.wavesPerStage else BattleConfig.WAVES_PER_STAGE
+		local wave = if s then math.min(s.wavesCleared + 1, waves) else 1
+		waveText.Text = `Wave {wave}/{waves}`
+		waveHp.Text = `{formatNumber(enemyHp)} HP`
 	else
 		local allyHp, allyMax = sideTotals("ally")
 		arenaHud.setFill(squadFill, if allyMax > 0 then allyHp / allyMax else 0, 0.2)
@@ -1260,26 +1224,37 @@ local spriteHolder = frame(dialogue, UDim2.fromOffset(FIG_W, FIG_H), UDim2.fromO
 spriteHolder.ZIndex = 52
 make("UIScale", { Scale = 1.35 }, spriteHolder)
 
-local scrollBox = frame(dialogue, UDim2.fromScale(1, 1), UDim2.new(), C.Espresso, 51)
-round(scrollBox, 6)
-local scrollInner = frame(scrollBox, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4), C.Parchment, 52)
-round(scrollInner, 6)
-stroke(scrollInner, C.Trim, 1.5)
+local scrollBox = frame(dialogue, UDim2.fromScale(1, 1), UDim2.new(), nil, 53)
+CharacterDialogue.style(scrollBox)
 
-local speakerPill = frame(dialogue, UDim2.fromOffset(170, 30), UDim2.fromOffset(130, -16), C.Crimson, 55)
-round(speakerPill)
-stroke(speakerPill, C.Trim, 2)
-local speakerText = label(speakerPill, "", UDim2.fromScale(1, 1), UDim2.new(), 16, C.Cream, TITLE_FONT, 56)
-outline(speakerText, C.CrimsonDeep)
+local speakerText = label(
+	scrollBox,
+	"",
+	UDim2.new(1, -32, 0, 28),
+	UDim2.fromOffset(16, 8),
+	20,
+	UITheme.Webtoon.Colors.TextLight,
+	UITheme.Webtoon.Faces.Heading,
+	54
+)
+speakerText.TextXAlignment = Enum.TextXAlignment.Left
 
-local lineText =
-	label(scrollInner, "", UDim2.new(1, -170, 1, -36), UDim2.fromOffset(150, 22), 20, C.Ink, TITLE_FONT, 53)
+local lineText = label(
+	scrollBox,
+	"",
+	UDim2.new(1, -32, 0, 62),
+	UDim2.fromOffset(16, 42),
+	18,
+	UITheme.Webtoon.Colors.TextLight,
+	UITheme.Webtoon.Faces.Dialogue,
+	54
+)
 lineText.TextWrapped = true
 lineText.TextXAlignment = Enum.TextXAlignment.Left
 lineText.TextYAlignment = Enum.TextYAlignment.Top
 
 local advanceMark =
-	label(scrollInner, "▼", UDim2.fromOffset(20, 16), UDim2.new(1, -30, 1, -24), 15, C.Crimson, BODY_FONT, 53)
+	label(scrollBox, "›", UDim2.fromOffset(20, 16), UDim2.new(1, -30, 1, -24), 15, HUD.Active, BODY_FONT, 54)
 
 local dialogueButton: TextButton = make("TextButton", {
 	Size = UDim2.new(1, 0, 1, 0),
@@ -1332,9 +1307,7 @@ local function showLine(state: DialogueState)
 	spriteHolder:ClearAllChildren()
 	make("UIScale", { Scale = 1.35 }, spriteHolder)
 	buildFigure(spriteHolder, spriteFor(entry), not onLeft)
-	spriteHolder.Position = if onLeft then UDim2.fromOffset(10, -88) else UDim2.new(1, -FIG_W - 10, 0, -88)
-	speakerPill.Position = if onLeft then UDim2.fromOffset(150, -16) else UDim2.new(1, -320, 0, -16)
-	lineText.Position = if onLeft then UDim2.fromOffset(150, 24) else UDim2.fromOffset(24, 24)
+	spriteHolder.Position = UDim2.fromOffset(8, -106)
 	speakerText.Text = entry.speaker
 	lineText.Text = entry.line
 	lineText.MaxVisibleGraphemes = 0
@@ -1440,7 +1413,7 @@ end)
 
 -- Bottom navigation ---------------------------------------------------------------------------------
 
-local NAV_BUTTON_HEIGHT = 56
+local NAV_BUTTON_HEIGHT = 69
 local TOWER_HUB_PANEL = "TowerHub"
 
 local nav = frame(root, UDim2.new(), UDim2.new())
@@ -1464,21 +1437,65 @@ local function navButton(parent: Instance, name: string, text: string, surface: 
 	return { button = button }
 end
 
+local function primaryButton(parent: Instance, name: string, accent: Color3)
+	local button = navButton(parent, name, name, "dark").button
+	button.TextTransparency = 1
+	make("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(Color3.new(1, 1, 1), hex("#9DAFE4")),
+	}, button)
+
+	local icon = frame(button, UDim2.fromOffset(30, 30), UDim2.new(), HUD.Ink, 47)
+	icon.Name = "NavIcon"
+	round(icon, 8)
+	stroke(icon, accent, 1.25, 0.2)
+
+	local function mark(x: number, y: number, w: number, h: number, angle: number?): Frame
+		local part = frame(icon, UDim2.fromOffset(w, h), UDim2.fromOffset(x, y), accent, 48)
+		part.Rotation = angle or 0
+		round(part, 2)
+		return part
+	end
+	if name == "Summon" then
+		local card = mark(9, 5, 12, 19, -12)
+		card.BackgroundTransparency = 1
+		stroke(card, accent, 1.5)
+		mark(12, 11, 7, 7, 45)
+		mark(21, 6, 4, 4, 45)
+	elseif name == "Prestige" then
+		for _, y in { 9, 16 } do
+			mark(7, y, 10, 3, -39)
+			mark(14, y, 10, 3, 39)
+		end
+		mark(10, 23, 10, 2)
+	else
+		mark(6, 11, 4, 4)
+		mark(20, 11, 4, 4)
+		mark(12, 7, 6, 6)
+		mark(5, 16, 6, 5)
+		mark(19, 16, 6, 5)
+		mark(10, 15, 10, 8)
+	end
+	local caption = label(button, name, UDim2.new(), UDim2.new(), 22, HUD.Paper, BOLD_FONT, 47)
+	caption.Name = "NavLabel"
+	caption.FontFace = Font.fromEnum(Enum.Font.GothamBold)
+
+	local bar = frame(button, UDim2.new(1, -22, 0, 3), UDim2.new(0, 11, 1, -5), accent, 47)
+	bar.Name = "NavAccent"
+	bar.Visible = false
+	round(bar, 2)
+	WebtoonPanel.bindPress(button, accent)
+	return { button = button, selected = bar, icon = icon, caption = caption }
+end
+
 -- Keep the Summon opener at Root/Summon for the onboarding focus target.
-local summonNav = navButton(root, "Summon", "Summon", "dark")
+local summonNav = primaryButton(root, "Summon", Color3.fromRGB(94, 220, 210))
 local summonButton = summonNav.button
 summonButton.AnchorPoint = Vector2.new(0, 1)
 chrome(summonButton)
-local prestigeNav = navButton(nav, "Prestige", "Prestige", "dark")
-local heroinesNav = navButton(nav, "Heroines", "Heroines", "dark")
+local prestigeNav = primaryButton(nav, "Prestige", UITheme.Webtoon.Colors.SystemCyan)
+local heroinesNav = primaryButton(nav, "Heroines", Color3.fromRGB(179, 165, 255))
 local order = { summonNav, prestigeNav, heroinesNav }
-for index, accent in { Color3.fromRGB(94, 220, 210), UITheme.Webtoon.Colors.SystemCyan, Color3.fromRGB(179, 165, 255) } do
-	local button = order[index].button
-	button.TextColor3 = HUD.Paper
-	local bar = frame(button, UDim2.new(1, -18, 0, 3), UDim2.new(0, 9, 1, -7), accent, 47)
-	bar.Name = "NavAccent"
-	WebtoonPanel.bindPress(button, accent)
-end
 
 local moreNav = navButton(root, "More", "More", "dark")
 chrome(moreNav.button)
@@ -1492,9 +1509,9 @@ local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "關", "Stages"
 local towerButton = MurimFrame.dockButton(gui, playerGui, "Tower", "塔", "Tower")
 local todayButton = MurimFrame.dockButton(gui, playerGui, "Today", "日", "Today")
 local primaryNav = {
-	{ button = summonButton, panel = "SummoningHall" },
-	{ button = prestigeNav.button, panel = "Rebirth" },
-	{ button = heroinesNav.button, panel = "Heroes" },
+	{ control = summonNav, panel = "SummoningHall" },
+	{ control = prestigeNav, panel = "Rebirth" },
+	{ control = heroinesNav, panel = "Heroes" },
 }
 
 local function onboardingStep(): OnboardingConfig.Step?
@@ -1506,7 +1523,9 @@ local function refreshNav()
 	local activePanel = PanelRouter.current()
 	local dockOpen = MurimFrame.isDockOpen()
 	for _, entry in primaryNav do
-		entry.button.BackgroundColor3 = if activePanel == entry.panel then HUD.PanelActive else HUD.Panel
+		local selected = activePanel == entry.panel
+		entry.control.button.BackgroundColor3 = if selected then HUD.PanelActive else HUD.Panel
+		entry.control.selected.Visible = selected
 	end
 	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
 	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
@@ -1536,7 +1555,7 @@ local function layoutChrome()
 	local gap = Viewport.GAP_MIN
 	local usableWidth = (root.Size.X.Offset - left - right) * scale
 	local badgeWidth = math.clamp(math.floor(usableWidth * 0.30), 96, 172)
-	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 4 * gap) / 3), 40, 106)
+	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 6 * gap) / 3), 40, 106)
 
 	-- Name board
 	avatarRing.Visible = not compact
@@ -1552,15 +1571,15 @@ local function layoutChrome()
 		ribbon.Size = UDim2.fromOffset(badgeWidth - 8, 15)
 		ribbon.Position = UDim2.fromOffset(4, playerBadge.Size.Y.Offset - ribbon.Size.Y.Offset)
 	else
-		playerBadge.Size = UDim2.fromOffset(280, 92)
-		nameLabel.Position = UDim2.fromOffset(74, 0)
-		nameLabel.Size = UDim2.fromOffset(220, 24)
-		cpBar.Position = UDim2.fromOffset(74, 28)
-		cpBar.Size = UDim2.fromOffset(190, 30)
-		cpSeal.Size = UDim2.fromOffset(36, 36)
-		cpSeal.Position = UDim2.new(0, -6, 0.5, -18)
-		ribbon.Size = UDim2.fromOffset(264, 26)
-		ribbon.Position = UDim2.fromOffset(4, 70)
+		playerBadge.Size = UDim2.fromOffset(240, 72)
+		nameLabel.Position = UDim2.fromOffset(70, 5)
+		nameLabel.Size = UDim2.fromOffset(158, 23)
+		cpBar.Position = UDim2.fromOffset(74, 29)
+		cpBar.Size = UDim2.fromOffset(154, 20)
+		cpSeal.Size = UDim2.fromOffset(27, 24)
+		cpSeal.Position = UDim2.new(0, -4, 0.5, -12)
+		ribbon.Size = UDim2.fromOffset(158, 17)
+		ribbon.Position = UDim2.fromOffset(70, 51)
 	end
 	-- On compact screens: under Roblox's top bar, name board left and wallet right.
 	local rowTwo = insets.top + math.max(Viewport.SHEET_HEADER, topbar.Height) + gap
@@ -1578,49 +1597,39 @@ local function layoutChrome()
 
 	-- Wallet: three icon + number plaques
 	for _, pill in walletPills do
-		pill.Size = UDim2.fromOffset(if compact then pillWidth else 132, 36)
+		pill.Size = UDim2.fromOffset(if compact then pillWidth else 110, if compact then 36 else 40)
 	end
 	walletList.Padding = UDim.new(0, if compact then gap else 14)
 	if compact then
 		wallet.Size = UDim2.fromOffset(pillWidth * 3 + gap * 2, 40)
 		wallet.Position = UDim2.new(1, -(right + gap * unit), 0, rowTwo * unit)
 	else
-		wallet.Size = UDim2.fromOffset(440, 40)
+		wallet.Size = UDim2.fromOffset(358, 40)
 		wallet.Position = UDim2.new(1, -14 - right, 0, 14 + top)
 	end
 
-	-- Stage banner
-	for _, extra in stageExtras do
-		extra.Visible = not compact
-	end
-	local portraitWidth = if compact then math.clamp(math.floor((usableWidth - 220 - gap * 4) / 2), 56, 116) else 160
-	local stageWidth = if compact then math.clamp(usableWidth - 2 * portraitWidth - 4 * gap, 144, 338) else 400
-	local stagesOffset = math.min(gap, portraitWidth - 76)
-	local stageTop = if compact then (rowTwo + (if phone then 54 else 67)) * unit else top + 8
+	-- The match strip sits below the account/wallet row and keeps its controls inside the panel.
+	local stageWidth = if compact then math.min(usableWidth - 2 * gap, if phone then 300 else 390) else 490
+	local stageTop = if compact then (rowTwo + (if phone then 53 else 70)) * unit else top + 76
 	local stageCenter = (left - right) / 2
 	stagePanel.Position = UDim2.new(0.5, stageCenter, 0, stageTop)
+	stagePanel.Size = UDim2.fromOffset(stageWidth, if compact then 120 else 116)
+	local meters = stageWidth - (if compact then 36 else 194)
+	stageCard.Size = UDim2.fromOffset(meters, if compact then 25 else 32)
+	stageTitle.TextSize = if compact then 22 else 30
+	progressTrack.Size = UDim2.fromOffset(meters, 5)
+	progressTrack.Position = UDim2.fromOffset(18, if compact then 39 else 47)
+	waveBar.Size = UDim2.fromOffset(meters, 23)
+	waveBar.Position = UDim2.fromOffset(18, if compact then 48 else 65)
+	rewardPill.Visible = not compact
 	if compact then
-		stagePanel.Size = UDim2.fromOffset(stageWidth, 136)
-		local waveWidth = math.min(stageWidth - 24, 228)
-		waveBar.Size = UDim2.fromOffset(waveWidth, 24)
-		waveBar.Position = UDim2.new(0.5, -waveWidth / 2, 0, 56)
-		-- Reserve a gutter for the tutorial's Stages button even when it is hidden.
-		local preferredWidth = math.min(stageWidth - 24, 174)
-		local preferredLeft = (stageWidth - preferredWidth) / 2
-		local rightEdge = math.floor(math.min(preferredLeft + preferredWidth, stageWidth + stagesOffset - gap))
-		local leftEdge = math.max(0, rightEdge - preferredWidth)
-		local challengeWidth = rightEdge - leftEdge
-		challengeButton.Size = UDim2.fromOffset(challengeWidth, Viewport.TOUCH_MIN)
-		challengeButton.Position = UDim2.fromOffset(leftEdge, 86)
-		challengeButton.TextSize = if challengeWidth < 132 then 16 else TextSize.Button
+		challengeButton.Size = UDim2.fromOffset(stageWidth - 112, Viewport.TOUCH_MIN)
+		challengeButton.Position = UDim2.fromOffset(12, 74)
 	else
-		stagePanel.Size = UDim2.fromOffset(400, 176)
-		waveBar.Size = UDim2.fromOffset(238, 26)
-		waveBar.Position = UDim2.new(0.5, -170, 0, 84)
-		challengeButton.Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN)
-		challengeButton.Position = UDim2.new(0.5, -95, 0, 124)
-		challengeButton.TextSize = TextSize.Button
+		challengeButton.Size = UDim2.fromOffset(142, math.max(48, math.ceil(Viewport.TOUCH_MIN * unit)))
+		challengeButton.Position = UDim2.new(1, -160, 0, 46)
 	end
+	challengeButton.TextSize = if compact then 17 else 19
 
 	local versusWidth = math.floor((stageWidth - 68) / 2)
 	for index, side in
@@ -1635,10 +1644,7 @@ local function layoutChrome()
 		side.health.Size = UDim2.fromOffset(versusWidth, 24)
 		side.health.Position = UDim2.fromOffset(x, 26)
 	end
-	tutorialStagesNav.button.Position = if compact then UDim2.new(1, stagesOffset, 0, 86) else UDim2.new(1, -84, 0, 124)
-
-	local separation = (stageWidth / 2 + portraitWidth / 2 + gap) * k
-	spotlightUI.layout(compact, k, stageCenter, stageTop, separation, portraitWidth)
+	tutorialStagesNav.button.Position = if compact then UDim2.new(1, -88, 0, 74) else UDim2.new(1, -91, 1, 6)
 
 	-- Center the primary row in the safe space between the arena controls and audio toggles.
 	local audioNode = root:FindFirstChild("AudioToggle")
@@ -1669,7 +1675,7 @@ local function layoutChrome()
 	local width = math.clamp(
 		math.floor(((navTo - navFrom) / k - (navCount - 1) * gap) / navCount),
 		Viewport.TOUCH_MIN,
-		if compact then 122 else 168
+		if compact then 130 else 182
 	)
 	local navWidth = width * navCount + gap * (navCount - 1)
 	local navCenter = (navFrom + navTo) / 2
@@ -1691,6 +1697,11 @@ local function layoutChrome()
 	for index, entry in order do
 		local x = (index - 1) * (width + gap)
 		entry.button.Size = UDim2.fromOffset(width, NAV_BUTTON_HEIGHT)
+		local stacked = width < 138
+		entry.icon.Position = if stacked then UDim2.new(0.5, -15, 0, 6) else UDim2.fromOffset(12, 18)
+		entry.caption.Position = if stacked then UDim2.fromOffset(3, 37) else UDim2.fromOffset(48, 4)
+		entry.caption.Size = if stacked then UDim2.new(1, -6, 0, 25) else UDim2.new(1, -56, 1, -9)
+		entry.caption.TextSize = if stacked then 18 else 22
 		entry.button.Position = if entry == summonNav
 			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom)
 			else UDim2.fromOffset(x, 0)
@@ -1898,7 +1909,7 @@ local function refreshStageList()
 		entry.button.TextColor3 = if enabled then HUD.Paper else HUD.Light
 		entry.border.Color = if isCurrentStage then HUD.Active else HUD.Border
 		entry.number.TextColor3 = if isCurrentStage then HUD.Active else HUD.Light
-		entry.reward.Text = if enabled then `+{formatNumber(reward)} Coins` else ""
+		entry.reward.Text = if enabled then `+{formatNumber(reward)} Won` else ""
 	end
 
 	if shouldRevealStage then
@@ -1965,6 +1976,10 @@ do
 end
 
 local function onSync(payload: BattleRemotes.SyncPayload)
+	local prior = syncState
+	local wasReady = prior ~= nil
+		and prior.currentStage == payload.currentStage
+		and prior.wavesCleared >= prior.wavesPerStage
 	syncState = payload
 	speed = payload.speed
 	CombatVFX.setSpeed(payload.speed)
@@ -1975,11 +1990,15 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 	arenaHud.setFill(xpFill, math.clamp(payload.xp / payload.xpNext, 0, 1), 0.3)
 
 	stageTitle.Text = `Stage {payload.currentStage}`
-	stageFrom.Text = tostring(payload.currentStage)
-	stageTo.Text = tostring(payload.currentStage + 1)
 	arenaHud.setFill(progressFill, payload.wavesCleared / payload.wavesPerStage, 0.3)
 	local ready = payload.wavesCleared >= payload.wavesPerStage
 	challengeButton.Text = if ready then "Challenge Boss!" else "Challenge Boss"
+	if ready and not wasReady and not WebtoonPanel.isReducedMotion() then
+		challengeStroke.Transparency = 0.45
+		tween(challengeStroke, 0.2, { Transparency = 0 })
+	end
+	challengeButton.BackgroundColor3 = if ready then HUD.Light else HUD.Action
+	challengeButton.TextColor3 = if ready then HUD.Ink else HUD.Paper
 	challengeStroke.Color = if ready then HUD.Active else HUD.Border
 	challengeStroke.Thickness = if ready then 3 else 2
 
@@ -1998,7 +2017,7 @@ local function walletFloat(text: string)
 		UDim2.fromOffset(120, 24),
 		UDim2.fromOffset(pill.AbsolutePosition.X / rootScale.Scale, pill.AbsolutePosition.Y / rootScale.Scale + 34),
 		16,
-		C.Coin,
+		C.Won,
 		BOLD_FONT,
 		45
 	)
@@ -2020,9 +2039,11 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		closeDialogue()
 	end
 	battleGeneration += 1
-	local reuse = current
-		and current.id ~= payload.id
-		and current.mode == "idle"
+	local previous = current
+	local resumed = if previous and previous.id == payload.id then previous else nil
+	local reuse = previous
+		and previous.id ~= payload.id
+		and previous.mode == "idle"
 		and payload.mode == "idle"
 		and not payload.storyline
 	local retained = clearField(if reuse then payload.allies else nil)
@@ -2045,17 +2066,22 @@ local function onStart(payload: BattleRemotes.StartPayload)
 	end
 	scenery.setBossWave(bossUid ~= nil)
 	scenery.setWorld(ArenaScenery.worldIdForBattle(payload.mode, payload.storyline, payload.stage, payload.stageName))
-	current = {
+	local active: Current = {
 		id = payload.id,
 		mode = payload.mode,
 		stage = payload.stage,
+		round = if resumed then resumed.round else 1,
 		roundCap = payload.roundCap,
+		ended = if resumed then resumed.ended else nil,
 		bossUid = bossUid,
 	}
+	current = active
 	arenaHud.setHeader(payload.mode)
-	roundText.Text = `Round 1/{payload.roundCap}`
+	if not resumed then
+		arenaHud.setRound(active, 1, nil)
+	end
 	vsStageText.Text = `Stage {payload.stage} · {payload.stageName}`
-	rewardText.Text = if payload.storyline then "" else `+{formatNumber(payload.reward.gold)}`
+	rewardText.Text = if payload.storyline then "" else `Clear +₩{formatNumber(payload.reward.gold)}`
 	refreshBars()
 
 	local intro = payload.intro
@@ -2068,8 +2094,8 @@ end
 
 local function onRound(payload: BattleRemotes.RoundPayload)
 	local active = current
-	if active and active.id == payload.id then
-		roundText.Text = `Round {payload.round}/{active.roundCap}`
+	if active and active.id == payload.id and not active.ended then
+		arenaHud.setRound(active, payload.round, payload.crewTagIn)
 	end
 end
 
@@ -2077,6 +2103,9 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 	local active = current
 	if not active or active.id ~= payload.id then
 		return
+	end
+	if active.mode == "story" and not active.ended then
+		arenaHud.setRound(active, payload.round, payload.crewTagIn, true)
 	end
 	local action = payload.action
 	local actor = views[action.actor]
@@ -2092,6 +2121,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 	)
 	local facing = if actor.snapshot.side == "ally" then 1 else -1
 	local banner: CombatFeel.BannerKind = CombatFeel.bannerKind(actor.snapshot.side, actor.snapshot.isBoss)
+	local boxerHook = active.mode == "story" and actor.snapshot.isBoss and action.techniqueId == "boxer_rookie"
 	-- Inner Energy meters and boss charge state after this action, both display only.
 	local function applyMeters()
 		-- Charge state first: the meter colour set by setEnergy depends on it.
@@ -2112,7 +2142,8 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 	end
 	if action.kind == "charge" then
 		-- A boss gathers force instead of attacking; its second form is announced once, by the server.
-		if action.phase == 2 then
+		-- The persistent charge card already names Body Hook and keeps the arena readable on phones.
+		if action.phase == 2 and not boxerHook then
 			CombatFeelFX.skill("boss", CombatFeel.SECOND_FORM, facing)
 		end
 		applyMeters()
@@ -2153,7 +2184,8 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 			end
 		end
 		if technique then
-			CombatFeelFX.skill(banner, technique.english, facing)
+			local techniqueLabel = if boxerHook and action.weakened then "Body Hook weakened" else technique.english
+			CombatFeelFX.skill(banner, techniqueLabel, facing)
 			signature = CombatVFX.resolveSignature(
 				if fx then fx.heroId else nil,
 				action.techniqueId,
@@ -2272,6 +2304,8 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 	if not active or active.id ~= payload.id then
 		return
 	end
+	active.ended = true
+	arenaHud.setRound(active, active.round, nil)
 	-- A boss that was still gathering force when the fight ended (defeat, round limit) stops warning.
 	for _, view in views do
 		setCharging(view, 0)
@@ -2287,7 +2321,7 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 		if payload.result == "victory" and rewards then
 			AudioConfig.cue("boss_clear")
 			CombatFeelFX.stamp("stage")
-			local coins = if rewards.gold > 0 then `  +{formatNumber(rewards.gold)} Coins` else ""
+			local coins = if rewards.gold > 0 then `  +{formatNumber(rewards.gold)} Won` else ""
 			toast(`{if payload.firstClear then "Stage cleared" else "Victory"}{coins}`)
 		elseif payload.result == "timeout" then
 			toast("Round limit reached", C.Crimson)
@@ -2337,36 +2371,14 @@ PanelRouter.opener(summonButton, "SummoningHall")
 PanelRouter.opener(todayButton, AgendaConfig.PANEL_NAME)
 PanelRouter.opener(tutorialStagesNav.button, "Story")
 
-local openedInitialTower = false
-local function tryOpenInitialTower()
-	if openedInitialTower or PanelRouter.current() ~= PanelRouter.NONE or not IntroGate.isOpen(player) then
-		return
-	end
-	local step = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
-	if type(step) ~= "number" or step < IntroGate.FIRST_PLAY_STEP then
-		return
-	end
-	local status = player:GetAttribute(StarterDraftConfig.ATTRIBUTE)
-	if status ~= "claimed" and status ~= "skipped" then
-		return
-	end
-	openedInitialTower = true
-	PanelRouter.open(TOWER_HUB_PANEL)
-end
-
 PanelRouter.onChanged(function()
 	MurimFrame.setDockOpen(false)
 	refreshNav()
-	tryOpenInitialTower()
 end)
-for _, attribute in { IntroGate.ATTRIBUTE, OnboardingConfig.ATTRIBUTE, StarterDraftConfig.ATTRIBUTE } do
-	player:GetAttributeChangedSignal(attribute):Connect(tryOpenInitialTower)
-end
 refreshNav()
 
 -- Render the courtyard first; BattleRemotes.get waits on the server's remotes folder.
 gui.Parent = playerGui
-tryOpenInitialTower()
 
 -- On a phone the farm stages open in a near-fullscreen sheet under the unscaled ScreenGui.
 measureFarmStages(Viewport.size())

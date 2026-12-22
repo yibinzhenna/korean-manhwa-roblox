@@ -61,6 +61,7 @@ local function facts(player: Player): OnboardingConfig.Facts
 	return {
 		highestStage = if type(stage) == "number" then stage else 0,
 		maxHeroLevel = maxHeroLevel(player),
+		recruited = player:GetAttribute(OnboardingConfig.RECRUITED_ATTRIBUTE) == true,
 	}
 end
 
@@ -81,14 +82,6 @@ local function grantCoins(player: Player, amount: number)
 	end
 end
 
-local function notifyStarterDraft(eventName: string, player: Player)
-	local bridge = ServerStorage:FindFirstChild("StarterDraftBridge")
-	local event = bridge and bridge:FindFirstChild(eventName)
-	if event and event:IsA("BindableEvent") then
-		event:Fire(player)
-	end
-end
-
 local function finish(player: Player, state: State)
 	local step = OnboardingConfig.getStep(state.step)
 	if not step then
@@ -98,9 +91,6 @@ local function finish(player: Player, state: State)
 		grantCoins(player, step.rewardCoins)
 	end
 	state.step = OnboardingConfig.advance(state.step)
-	if step.id == "welcome" then
-		notifyStarterDraft("OfferDraft", player)
-	end
 end
 
 -- Finishes every server-checked step the player has already satisfied, then publishes.
@@ -140,7 +130,6 @@ local function onAction(player: Player, action: unknown, stepId: unknown)
 		player:SetAttribute("OnboardingSkipped", true)
 		state.step = OnboardingConfig.DONE
 		publish(player, state)
-		notifyStarterDraft("SkipDraft", player)
 	elseif action == OnboardingConfig.Actions.Complete then
 		if OnboardingConfig.acceptsReport(state.step, stepId) then
 			finish(player, state)
@@ -161,6 +150,16 @@ local function onPlayerAdded(player: Player)
 		busy = false,
 	}
 	states[player] = state
+	if
+		profile.tutorialDone
+		or profile.summoning.totalPulls > 0
+		or (profile.limitedSummoning and profile.limitedSummoning.totalPulls > 0)
+	then
+		player:SetAttribute(OnboardingConfig.RECRUITED_ATTRIBUTE, true)
+	end
+	player:GetAttributeChangedSignal(OnboardingConfig.RECRUITED_ATTRIBUTE):Connect(function()
+		evaluate(player)
+	end)
 	player:GetAttributeChangedSignal("BattleHighestStage"):Connect(function()
 		evaluate(player)
 	end)
@@ -175,6 +174,7 @@ PlayerData.registerSection(SECTION, function(player: Player, profile: PlayerData
 	local state = states[player]
 	if state then
 		profile.onboardingStep = state.step
+		profile.onboardingGuideVersion = OnboardingConfig.VERSION
 	end
 end)
 

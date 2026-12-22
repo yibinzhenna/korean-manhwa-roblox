@@ -459,11 +459,17 @@ local function runBattle(
 		else BattleConfig.buildIdleWave(stage, state.wave)
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
 	HeroPassives.attach(battle, pstate)
-	if encounter and encounter.ruleId then
-		CampaignBattleRules.attach(battle, encounter.ruleId)
-	end
+	local getCrewTagIn = if encounter and encounter.ruleId
+		then CampaignBattleRules.attach(battle, encounter.ruleId)
+		else nil
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
+
+	local function crewTagIn(): BattleRemotes.CrewTagInPhase?
+		local phase = if getCrewTagIn then getCrewTagIn() else nil
+		-- A knockout on the final round cannot lead to another round.
+		return if phase == "pending" and battle.round >= roundCap then nil else phase
+	end
 
 	nextBattleId += 1
 	local id = nextBattleId
@@ -498,10 +504,14 @@ local function runBattle(
 		}
 	end
 
+	local function roundPayload(): BattleRemotes.RoundPayload
+		return { id = id, round = math.max(1, battle.round), crewTagIn = crewTagIn() }
+	end
+
 	state.inStory = mode == "story"
 	state.resend = function()
 		remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload(false))
-		remotes[BattleRemotes.BattleRound]:FireClient(player, { id = id, round = math.max(1, battle.round) })
+		remotes[BattleRemotes.BattleRound]:FireClient(player, roundPayload())
 	end
 	remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload(true))
 
@@ -517,6 +527,7 @@ local function runBattle(
 			fx = actionFx(actor, action),
 			energy = energyMeters(battle),
 			charging = chargingBosses(battle),
+			crewTagIn = crewTagIn(),
 		}
 		remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
 		return pause(player, state, BattleConfig.ACTION_SECONDS)
@@ -529,7 +540,7 @@ local function runBattle(
 		battle.round = round
 		rounds = round
 		HeroPassives.onRoundStart(battle, pstate)
-		remotes[BattleRemotes.BattleRound]:FireClient(player, { id = id, round = round } :: BattleRemotes.RoundPayload)
+		remotes[BattleRemotes.BattleRound]:FireClient(player, roundPayload())
 		for _, actor in BattleConfig.turnOrder(battle) do
 			if mode == "idle" and (state.pendingStage or state.encounter or state.restage) then
 				result = "interrupted"

@@ -48,11 +48,21 @@ export type Result = {
 	count: number,
 	pulls: { Pull },
 	bannerId: string?,
+	-- The revision and receipt describe this committed summon, independent of later syncs.
+	revision: number?,
+	requestId: number?,
+	receipt: {
+		edictsSpent: number,
+		edictsRemaining: number,
+		pity: number,
+		pityThreshold: number,
+	}?,
 }
 
 export type Notice = {
 	ok: boolean,
 	text: string,
+	requestId: number?,
 }
 
 local SummoningRemotes = {
@@ -62,11 +72,12 @@ local SummoningRemotes = {
 	RESULT = "SummoningResult",
 	PANEL_NAME = "SummoningHall",
 	ACTIVE_PANEL_ATTRIBUTE = "ActivePanel",
+	MAX_REQUEST_ID = 2147483647,
 }
 
 SummoningRemotes.Actions = {
 	Sync = "Sync",
-	Summon = "Summon", -- (count: 1 | 10, bannerId?: string, revision?: number)
+	Summon = "Summon", -- (count: 1 | 10, bannerId?: string, revision?: number, requestId?: number)
 	Wish = "Wish", -- (heroId: a SummoningConfig.wishPool id, or "" for none)
 }
 

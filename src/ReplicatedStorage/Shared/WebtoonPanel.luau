@@ -233,7 +233,7 @@ local function ensureBorderStroke(target: Instance, color: Color3, thickness: nu
 			child.Color = color
 			child.Thickness = thickness
 			child.Transparency = 0
-			child.LineJoinMode = Enum.LineJoinMode.Miter
+			child.LineJoinMode = Enum.LineJoinMode.Round
 			return child
 		end
 	end
@@ -243,7 +243,7 @@ local function ensureBorderStroke(target: Instance, color: Color3, thickness: nu
 	stroke.Color = color
 	stroke.Thickness = thickness
 	stroke.Transparency = 0
-	stroke.LineJoinMode = Enum.LineJoinMode.Miter
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = target
 	return stroke
 end

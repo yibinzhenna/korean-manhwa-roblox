@@ -52,6 +52,8 @@ local StorylineRemotes = {
 	SYNC = "StorylineSync",
 	RESULT = "StorylineResult",
 	PANEL_NAME = "Storyline",
+	CAMPAIGN_INTENT_ATTRIBUTE = "StorylineCampaignIntent",
+	BOXER_FIRST_FIGHT_INTENT = "boxer_first_fight",
 	ACTIVE_PANEL_ATTRIBUTE = "ActivePanel",
 	MAX_TOWER_REQUEST_ID = 2147483647,
 }

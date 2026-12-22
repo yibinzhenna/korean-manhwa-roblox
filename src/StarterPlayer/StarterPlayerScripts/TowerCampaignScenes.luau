@@ -5,6 +5,8 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local CharacterDialogue = require(ReplicatedStorage.Shared.CharacterDialogue)
+local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -40,7 +42,7 @@ end
 local worlds: { [string]: WorldScenes } = {
 	world_boxer = {
 		openings = {
-			"Rain hits the gym roof. Inside, a rookie has the only dry corner of the ring.",
+			"Rain drums on the roof. The rookie waits under the ring lights.",
 			"The qualifier crowd presses against the ropes. Ryu keeps his eyes on your lead hand.",
 			"Jean-Pierre's first jab barely moves the air. Your corner tells you to watch his feet.",
 			"Takeda takes center ring before the bell. The canvas around him is already scuffed.",
@@ -70,7 +72,8 @@ local worlds: { [string]: WorldScenes } = {
 			"Johan studies a fight on a cracked phone. You recognize your own footwork in the replay.",
 			"A Hostel backstreet empties in seconds. Eli is still there when the shutters come down.",
 			"The elevator opens on the First Affiliate. Goo picks a broken umbrella from the lost and found.",
-			"Big Deal's storefronts go dark one by one. Gun is waiting beneath the last lit sign.",
+			"Big Deal's storefronts go dark one by one. Gun is waiting beneath the last lit sign."
+				.. "\n\nCrew Tag-In: Clear Gun's escorts before he falls.",
 		},
 		splash = {
 			motif = "StorefrontSign",
@@ -245,7 +248,20 @@ function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 		return {}
 	end
 	local panels: { Panel } = { { kind = "caption", title = stage.name, text = text } }
-	if stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
+	if stage.id == "world_boxer_1" then
+		table.insert(panels, {
+			kind = "dialogue",
+			speaker = scene.closingSpeaker,
+			text = "Watch for Body Hook. A stun during the windup weakens the punch. Keep Warren in the lineup for Heart Strike.",
+		})
+	elseif stage.id == "world_lookism_1" then
+		table.insert(panels, {
+			kind = "caption",
+			title = "Crew Tag-In",
+			text = "When the boss falls, surviving escorts deal 15% more damage in the next round."
+				.. " Clear escorts first or shield your squad for that round.",
+		})
+	elseif stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
 		table.insert(panels, { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.beforeBoss })
 		table.insert(panels, { kind = "dialogue", speaker = stage.boss.name, text = scene.bossReply })
 		table.insert(panels, {
@@ -277,7 +293,7 @@ local function splashText(
 	size: number,
 	color: Color3,
 	order: number
-)
+): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Name = name
 	label.LayoutOrder = order
@@ -290,6 +306,7 @@ local function splashText(
 	label.TextWrapped = true
 	label.Text = text
 	label.Parent = parent
+	return label
 end
 
 local function renderEntrance(
@@ -357,14 +374,43 @@ end
 
 local function renderPanel(sheet: Frame, panel: Panel, accent: Color3): Frame
 	if panel.kind == "dialogue" then
-		return WebtoonPanel.dialogue(sheet, {
-			name = "StoryDialogue",
-			speaker = panel.speaker,
-			body = panel.text,
-			accentColor = accent,
-			size = UDim2.new(1, 0, 0, 132),
-			layoutOrder = 1,
-		}).root
+		local image = HeroSpriteAssets.GetExactSprite(panel.speaker)
+		local root = Instance.new("Frame")
+		root.Name = "StoryDialogue"
+		root.BackgroundTransparency = 1
+		root.Size = UDim2.new(1, 0, 0, if image then 214 else 122)
+		root.LayoutOrder = 1
+		root.Parent = sheet
+		if image then
+			local portrait = Instance.new("ImageLabel")
+			portrait.Name = "SpeakerPortrait"
+			portrait.Size = UDim2.fromOffset(130, 130)
+			portrait.Image = image
+			portrait.BackgroundTransparency = 1
+			portrait.ScaleType = Enum.ScaleType.Fit
+			portrait.ResampleMode = Enum.ResamplerMode.Pixelated
+			portrait.Parent = root
+		end
+
+		local box = Instance.new("Frame")
+		box.Name = "Panel"
+		box.AnchorPoint = Vector2.new(0, 1)
+		box.Position = UDim2.fromScale(0, 1)
+		box.Size = UDim2.new(1, 0, 0, 122)
+		box.ZIndex = 2
+		CharacterDialogue.style(box)
+		box.Parent = root
+
+		local speaker = splashText(box, "Speaker", panel.speaker, WT.Faces.Heading, 20, WT.Colors.TextLight, 1)
+		speaker.Position = UDim2.fromOffset(16, 8)
+		speaker.Size = UDim2.new(1, -32, 0, 26)
+		speaker.TextXAlignment = Enum.TextXAlignment.Left
+		local body = splashText(box, "Body", panel.text, WT.Faces.Dialogue, 16, WT.Colors.TextLight, 2)
+		body.Position = UDim2.fromOffset(16, 39)
+		body.Size = UDim2.new(1, -32, 1, -51)
+		body.TextXAlignment = Enum.TextXAlignment.Left
+		body.TextYAlignment = Enum.TextYAlignment.Top
+		return root
 	end
 	if panel.kind == "entrance" then
 		return renderEntrance(sheet, panel, accent)

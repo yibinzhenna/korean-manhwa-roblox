@@ -166,6 +166,10 @@ local storyGems: number? = nil
 local isOpen = false
 local view = "lineup"
 local selectedHeroId: string? = nil
+local RecruitFocus = {
+	attribute = require(ReplicatedStorage.Shared.OnboardingConfig).RECRUIT_FOCUS_ATTRIBUTE,
+	pending = nil :: string?,
+}
 local selectedSkill = 0
 local detailTab = "Upgrade"
 local seriesFilter = SeriesUI.all
@@ -188,12 +192,18 @@ local function new(className: string, props: { [string]: any }?, parent: Instanc
 	return instance
 end
 
+local function setCorner(parent: Instance, radius: UDim)
+	local existing = parent:FindFirstChildOfClass("UICorner")
+	local clip = existing or new("UICorner", {}, parent)
+	clip.CornerRadius = radius
+end
+
 local function corner(parent: Instance, radius: number)
-	new("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+	setCorner(parent, UDim.new(0, radius))
 end
 
 local function round(parent: Instance)
-	new("UICorner", { CornerRadius = UDim.new(1, 0) }, parent)
+	setCorner(parent, UDim.new(0.5, 0))
 end
 
 local function stroke(parent: Instance, color: Color3, thickness: number, transparency: number?): UIStroke
@@ -202,6 +212,7 @@ local function stroke(parent: Instance, color: Color3, thickness: number, transp
 		Thickness = thickness,
 		Transparency = transparency or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Round,
 	}, parent)
 end
 
@@ -213,6 +224,9 @@ local function frame(parent: Instance, props: { [string]: any }): any
 	local f = new("Frame", { BorderSizePixel = 0 }, nil)
 	for key, value in props do
 		f[key] = value
+	end
+	if props.BackgroundColor3 and f.BackgroundTransparency < 1 then
+		corner(f, 10)
 	end
 	f.Parent = parent
 	return f
@@ -241,6 +255,10 @@ local function label(
 		for key, value in props do
 			(l :: any)[key] = value
 		end
+	end
+	if l.BackgroundTransparency < 1 then
+		l.BorderSizePixel = 0
+		corner(l, 7)
 	end
 	l.Parent = parent
 	return l
@@ -363,6 +381,12 @@ end
 local function totalGold(): number
 	local reserve = if snapshot then snapshot.reserveGold else 0
 	return (storyCoins or 0) + reserve
+end
+
+local function canTrain(state: HeroLineupRemotes.HeroView?, won: number): boolean
+	return state ~= nil
+		and state.level < HeroRoster.getLevelCap(state.stars, state.ascension)
+		and won >= HeroRoster.getLevelCost(state.level)
 end
 
 local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?, paper: boolean?): Frame
@@ -489,12 +513,18 @@ local function buildFigure(hero: Hero, options: FigureOptions?): Frame
 	end
 
 	-- Retain the battle figure in the formation and as the hidden Archive silhouette.
-	local sprite = HeroSpriteAssets.CreateHeroFigure(hero.id, hero.faction, {
+	local spriteOptions: HeroSpriteAssets.SpriteOptions = {
 		locked = silhouette,
 		size = UDim2.fromScale(0.94, 0.94),
 		position = UDim2.fromScale(0.5, 0.95),
 		zIndex = 2,
-	})
+		exact = true,
+	}
+	local sprite: GuiObject? = HeroSpriteAssets.CreateSpriteLabel(hero.id, hero.faction, spriteOptions)
+	if not sprite then
+		spriteOptions.exact = false
+		sprite = HeroSpriteAssets.CreateHeroFigure(hero.id, hero.faction, spriteOptions)
+	end
 	if sprite then
 		if not silhouette then
 			circle(root, 0.5, 0.5, 0.78, v.aura, 1, 0.84)
@@ -748,7 +778,9 @@ local walletLabel = label(header, "", {
 local function walletText(): string
 	-- The purse's Gems (the ones the arena wallet shows) plus any Archive reserve not yet moved into it.
 	local gems = (storyGems or 0) + (if snapshot then snapshot.reserveGems else 0)
-	return `Coins {goldNumber(formatNumber(totalGold()))}   ·   Gems {goldNumber(formatNumber(gems))}`
+	return `<font color="#C5ECFF">₩ {formatNumber(totalGold())}</font>   ·   <font color="#85D7FF">◆</font> {formatNumber(
+		gems
+	)} Gems`
 end
 
 local body = frame(panel, {
@@ -818,16 +850,19 @@ end
 local backButton = button(header, "‹  Back", C.Rosewood, UDim2.fromOffset(96, 34), UDim2.fromOffset(12, 9), function()
 	setView("lineup")
 end)
+backButton.Name = "DetailBack"
 backButton.ZIndex = 7
 backButton.TextColor3 = UITheme.webtoonTextOn("dark")
 
 local closeButton = button(header, "X", C.Lacquer, UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 8), function() end)
 WebtoonPanel.dress(header, { surface = "system", borderColor = C.JadeDeep })
+closeButton.Name = "Close"
 closeButton.ZIndex = 7
 closeButton.TextSize = TS.Button
 InfoTip.attachBeside(closeButton, "Heroes")
 
 local function openDetail(heroId: string)
+	RecruitFocus.pending = nil
 	hideNotice()
 	selectedHeroId = heroId
 	selectedSkill = 0
@@ -986,7 +1021,7 @@ local rightPanel = frame(lineupView, {
 	Size = UDim2.fromOffset(484, 544),
 	BackgroundColor3 = C.RosterPaper,
 })
-corner(rightPanel, 4)
+corner(rightPanel, 12)
 stroke(rightPanel, C.RosterBorder, 1.5, 0)
 
 local searchStrip = frame(rightPanel, {
@@ -995,7 +1030,7 @@ local searchStrip = frame(rightPanel, {
 	Size = UDim2.fromOffset(144, 34),
 	BackgroundColor3 = C.Paper,
 })
-corner(searchStrip, 4)
+corner(searchStrip, 10)
 stroke(searchStrip, C.ParchmentDim, 1.5, 0)
 inkRule(searchStrip, UDim2.new(0, 8, 1, -6), UDim2.new(1, -16, 0, 2))
 local searchBox = new("TextBox", {
@@ -1018,7 +1053,7 @@ local ownedPill = frame(rightPanel, {
 	Size = UDim2.fromOffset(98, 34),
 	BackgroundColor3 = C.Lacquer,
 })
-corner(ownedPill, 4)
+corner(ownedPill, 10)
 stroke(ownedPill, C.BrassDark, 1.5, 0)
 gradient(ownedPill, C.LacquerSoft, C.Lacquer)
 local ownedLabel = label(ownedPill, `Owned 0 / {#HeroRoster.LaunchHeroes + #HeroRoster.Heroes}`, {
@@ -1073,24 +1108,15 @@ do
 		TextWrapped = false,
 		LayoutOrder = 1,
 	}, "dark")
-	-- Square-holed bronze cash coin.
-	local coin = frame(content, { Size = UDim2.fromOffset(16, 16), BackgroundColor3 = C.Gold, LayoutOrder = 2 })
-	round(coin)
-	stroke(coin, C.BrassDark, 1.5, 0)
-	frame(coin, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(5, 5),
-		BackgroundColor3 = C.JadeButton,
-	})
-	label(content, tostring(HeroRoster.RECRUIT_GOLD_COST), {
+	local price = label(content, `₩{formatNumber(HeroRoster.RECRUIT_GOLD_COST)}`, {
 		Size = UDim2.fromOffset(0, 22),
 		AutomaticSize = Enum.AutomaticSize.X,
 		FontFace = NUMBERS,
 		TextSize = TS.Body,
 		TextWrapped = false,
-		LayoutOrder = 3,
-	}, "dark", "accent")
+		LayoutOrder = 2,
+	}, "dark")
+	price.TextColor3 = rgb(197, 236, 255)
 end
 
 local seriesFilters = frame(rightPanel, {
@@ -1195,6 +1221,7 @@ local function renderSlots()
 		local heroId = team[slot] or EMPTY
 		local hero = if heroId ~= EMPTY then HeroRoster.getHero(heroId) else nil
 		local state = if heroId ~= EMPTY then getHeroState(heroId) else nil
+		local selected = hero ~= nil and state ~= nil and selectedHeroId == heroId
 
 		local platform = frame(holder, {
 			Name = "SlotPlatform",
@@ -1205,7 +1232,12 @@ local function renderSlots()
 			BackgroundTransparency = if hero then 0.53 else 0.82,
 		})
 		corner(platform, 4)
-		stroke(platform, C.Brass, 1, if hero then 0.45 else 0.72)
+		stroke(
+			platform,
+			if selected then C.Gold else C.Brass,
+			if selected then 3 else 1,
+			if selected then 0 elseif hero then 0.45 else 0.72
+		)
 
 		if hero and state then
 			local figure = buildFigure(hero)
@@ -1225,8 +1257,8 @@ local function renderSlots()
 				BackgroundColor3 = C.RosterDark,
 				ZIndex = 4,
 			})
-			corner(plaque, 4)
-			stroke(plaque, C.RosterBorder, 1.5, 0.15)
+			corner(plaque, 9)
+			stroke(plaque, if selected then C.Gold else C.RosterBorder, if selected then 2.5 else 1.5, 0.15)
 			new("UIListLayout", {
 				HorizontalAlignment = Enum.HorizontalAlignment.Center,
 				SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1241,7 +1273,7 @@ local function renderSlots()
 				LayoutOrder = 1,
 				ZIndex = 5,
 			}, "dark")
-			label(plaque, `Lv {fightLevel(state)}`, {
+			label(plaque, if selected then `Selected · Lv {fightLevel(state)}` else `Lv {fightLevel(state)}`, {
 				Size = UDim2.new(1, -8, 0, 17),
 				TextXAlignment = Enum.TextXAlignment.Center,
 				FontFace = NUMBERS,
@@ -1390,22 +1422,22 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		BorderSizePixel = 0,
 		LayoutOrder = order,
 	}, parent)
-	corner(card, 4)
+	corner(card, 12)
 	stroke(card, if inTeam then C.JadeButton else C.RosterBorder, if inTeam then 2.5 else 1, 0)
 
 	local portrait = RosterPortraits.create(
 		shown.id,
 		if state then C.RosterDark:Lerp(SeriesUI.color(shown.series), 0.22) else C.PortraitLocked,
-		if state then C.RosterPaper else C.RosterDark,
 		2
 	)
 	portrait.Name = "Portrait"
 	portrait.Position = UDim2.fromOffset(5, 5)
 	portrait.Size = UDim2.new(1, -10, 0, PORTRAIT_HEIGHT)
+	portrait.ClipsDescendants = true
 	portrait.Parent = card
-	corner(portrait, 3)
+	corner(portrait, 9)
 
-	local rarityTag = pill(portrait, rarity.label, C.RosterDark:Lerp(accent, 0.20), 76, 19)
+	local rarityTag = pill(portrait, rarity.label, C.RosterDark, 72, 18)
 	rarityTag.Name = "Rarity"
 	rarityTag.AnchorPoint = Vector2.new(1, 0)
 	rarityTag.Position = UDim2.new(1, -4, 0, 4)
@@ -1423,10 +1455,11 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		if state then (if inTeam then "In team" else "Owned") else `Locked · {have}/{rarity.unlockShards} shards`,
 		{
 			Name = if state then (if inTeam then "InTeam" else "Owned") else "Locked",
-			Position = UDim2.new(0, 0, 1, -22),
-			Size = UDim2.new(1, if state then -touch(30) else 0, 0, 22),
+			Position = UDim2.new(0, 4, 1, -22),
+			Size = UDim2.new(1, if state then -touch(30) - 8 else -8, 0, 18),
 			BackgroundColor3 = if inTeam then C.JadeButton else C.RosterDark,
 			BackgroundTransparency = 0,
+			FontFace = SANS_BOLD,
 			TextSize = TS.Badge,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextWrapped = false,
@@ -1435,6 +1468,21 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		"dark"
 	)
 	status.TextColor3 = C.RosterPaper
+	if state then
+		label(portrait, "Train ready", {
+			Name = "TrainReady",
+			Position = UDim2.new(0, 4, 1, -42),
+			Size = UDim2.new(1, -touch(30) - 8, 0, 17),
+			BackgroundColor3 = C.RosterDark,
+			BackgroundTransparency = 0,
+			FontFace = SANS_BOLD,
+			TextSize = TS.Badge,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextWrapped = false,
+			Visible = canTrain(state, totalGold()),
+			ZIndex = 6,
+		}, "dark", "accent")
+	end
 
 	local plate = frame(card, {
 		Name = "NamePlate",
@@ -1499,6 +1547,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 				end
 			end
 		)
+		action.Name = if inTeam then "RemoveFromTeam" else "DeployToTeam"
 		action.ZIndex = 8
 		action.TextSize = TS.Heading
 		rim(action, C.Brass, UITheme.Webtoon.Sizes.Border)
@@ -1858,7 +1907,7 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 		BackgroundColor3 = C.RosterDark,
 		ClipsDescendants = true,
 	})
-	corner(stage, 4)
+	corner(stage, 10)
 	stroke(stage, C.RosterBorder, 1.5)
 	frame(stage, { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = C.Brass })
 
@@ -1881,13 +1930,12 @@ local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: n
 	local portrait = RosterPortraits.create(
 		hero.id,
 		if owned then C.RosterDark:Lerp(SeriesUI.color(hero.series), 0.32) else C.PortraitLocked,
-		if owned then C.RosterPaper else C.RosterDark,
 		2
 	)
 	portrait.Position = UDim2.fromOffset(14, 111)
 	portrait.Size = UDim2.new(1, -28, 0, 346 - lift)
 	portrait.Parent = stage
-	corner(portrait, 3)
+	corner(portrait, 9)
 	stroke(portrait, C.RosterBorder, 1)
 	label(stage, hero.title, {
 		Position = UDim2.fromOffset(16, 466 - lift),
@@ -2040,7 +2088,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		content,
 		(
 			if headroom > 0
-				then `Lv {state.level} → {state.level + 1} costs {formatNumber(nextCost)} Coins. Coins on hand: {formatNumber(
+				then `Lv {state.level} → {state.level + 1} costs {formatNumber(nextCost)} Won. Won on hand: {formatNumber(
 					totalGold()
 				)}.`
 				else `{hero.name} is at the Lv {cap} cap. Ascend to raise it.`
@@ -2058,7 +2106,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 	)
 	button(
 		content,
-		`Level +1\n{formatNumber(nextCost)} Coins`,
+		`Level +1\n{formatNumber(nextCost)} Won`,
 		C.JadeButton,
 		UDim2.fromOffset(124, 52),
 		UDim2.fromOffset(14, 60),
@@ -2069,7 +2117,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		TS.Caption
 	button(
 		content,
-		`Level +10\n{formatNumber(tenCost)} Coins`,
+		`Level +10\n{formatNumber(tenCost)} Won`,
 		C.JadeButton,
 		UDim2.fromOffset(124, 52),
 		UDim2.fromOffset(146, 60),
@@ -2080,7 +2128,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		TS.Caption
 	button(
 		content,
-		`Level Max\n{formatNumber(maxCost)} Coins`,
+		`Level Max\n{formatNumber(maxCost)} Won`,
 		C.JadeDeep,
 		UDim2.fromOffset(124, 52),
 		UDim2.fromOffset(278, 60),
@@ -2091,7 +2139,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		TS.Caption
 	-- 散功 Reset: back to Lv 1 for every Coin the levels cost. A second tap confirms.
 	local refund = HeroRoster.getResetRefund(state.level)
-	label(content, "Level Max buys as many levels as your Coins allow. Passives unlock at Lv 25, 100 and 200.", {
+	label(content, "Level Max buys as many levels as your Won allow. Passives unlock at Lv 25, 100 and 200.", {
 		Position = UDim2.fromOffset(14, 116),
 		Size = if refund > 0 then UDim2.fromOffset(250, 52) else UDim2.new(1, -28, 0, 44),
 		TextSize = 15,
@@ -2102,7 +2150,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		local reset: TextButton
 		reset = button(
 			content,
-			`Reset to Lv 1\n+{formatNumber(refund)} Coins`,
+			`Reset to Lv 1\n+{formatNumber(refund)} Won`,
 			C.Rosewood,
 			UDim2.fromOffset(130, 48),
 			UDim2.fromOffset(272, 118),
@@ -2225,7 +2273,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 		if not path then
 			label(
 				content,
-				`Needs {shardCost} {hero.name} shards and {formatNumber(goldCost)} Coins. Recruit or claim Archive chests for shards.`,
+				`Needs {shardCost} {hero.name} shards and {formatNumber(goldCost)} Won. Recruit or claim Archive chests for shards.`,
 				{
 					Position = UDim2.fromOffset(14, 78),
 					Size = UDim2.new(1, -28, 0, 36),
@@ -2370,7 +2418,7 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 	local requirement = if not atCap
 		then `Reach Lv {cap} first (now Lv {state.level}).`
 		elseif not hasStars then `Needs {needStars}★. Star Up first.`
-		else `Ready. Coins on hand: {formatNumber(totalGold())}.`
+		else `Ready. Won on hand: {formatNumber(totalGold())}.`
 	label(content, requirement, {
 		Position = UDim2.fromOffset(14, 104),
 		Size = UDim2.fromOffset(250, 36),
@@ -2379,7 +2427,7 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 	})
 	button(
 		content,
-		`Ascend\n{formatNumber(cost)} Coins`,
+		`Ascend\n{formatNumber(cost)} Won`,
 		if atCap and hasStars then C.Cinnabar else C.LacquerSoft,
 		UDim2.fromOffset(130, 52),
 		UDim2.fromOffset(276, 104),
@@ -2452,7 +2500,7 @@ local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemote
 	label(
 		content,
 		if ready
-			then `Next rank: +{percent(rank + 1)}% power. Coins on hand: {formatNumber(totalGold())}.`
+			then `Next rank: +{percent(rank + 1)}% power. Won on hand: {formatNumber(totalGold())}.`
 			else `Train to Lv {needLevel} first (now Lv {state.level}).`,
 		{
 			Position = UDim2.fromOffset(14, 104),
@@ -2463,7 +2511,7 @@ local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemote
 	)
 	button(
 		content,
-		`Study\n{formatNumber(cost)} Coins`,
+		`Study\n{formatNumber(cost)} Won`,
 		if ready then C.Cinnabar else C.LacquerSoft,
 		UDim2.fromOffset(130, 52),
 		UDim2.fromOffset(276, 104),
@@ -2532,9 +2580,9 @@ local function renderAscendPanel(
 	label(
 		ascend,
 		if goldCost
-			then `{formatNumber(goldCost)} Coins`
+			then `{formatNumber(goldCost)} Won`
 			elseif state and not need then (if sellable > 0
-				then `Max stars · +{formatNumber(HeroRoster.getShardExchange(hero.id, sellable))} Coins`
+				then `Max stars · +{formatNumber(HeroRoster.getShardExchange(hero.id, sellable))} Won`
 				elseif reserve > 0 then `Max stars · {reserve} for Awakening`
 				else "Max stars")
 			else "",
@@ -2572,7 +2620,7 @@ local function renderAscendPanel(
 		end)
 		button(
 			ascend,
-			`Recruit · {HeroRoster.RECRUIT_GOLD_COST} Coins`,
+			`Recruit · {HeroRoster.RECRUIT_GOLD_COST} Won`,
 			C.Rosewood,
 			if phone then UDim2.new(1, -28, 0, Viewport.TOUCH_MIN) else UDim2.new(1, -28, 0, 26),
 			UDim2.fromOffset(14, if phone then 178 else 164),
@@ -2635,6 +2683,7 @@ local function renderDetail()
 	if not hero then
 		return
 	end
+	detailView:SetAttribute("HeroId", hero.id)
 	local state = getHeroState(hero.id)
 	local shown = AwakenUI.displayHero(hero)
 	local rarity = HeroRoster.Rarities[shown.rarity]
@@ -2694,7 +2743,7 @@ local function renderDetail()
 	)
 	if state then
 		local inTeam = isInTeam(hero.id)
-		button(
+		local teamAction = button(
 			info,
 			if inTeam then "Remove from team" else "Deploy",
 			if inTeam then C.Crimson else C.JadeButton,
@@ -2711,6 +2760,7 @@ local function renderDetail()
 				end
 			end
 		)
+		teamAction.Name = if inTeam then "RemoveFromTeam" else "Deploy"
 	end
 
 	for index, stat in HeroRoster.STAT_ORDER do
@@ -2952,7 +3002,7 @@ local function renderMeridians()
 	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
 		meridianButton.Text = `Opens after stage {needed}`
 	else
-		meridianButton.Text = `Open · {formatNumber(cost)} Coins`
+		meridianButton.Text = `Open · {formatNumber(cost)} Won`
 	end
 end
 
@@ -3022,7 +3072,7 @@ local function renderBeast()
 	elseif needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
 		beastFeedButton.Text = `Opens after stage {needed}`
 	else
-		beastFeedButton.Text = `Feed · {formatNumber(cost)} Coins`
+		beastFeedButton.Text = `Feed · {formatNumber(cost)} Won`
 	end
 end
 
@@ -3070,7 +3120,7 @@ function Narrow.renderArchiveFooter(
 	local reward = CollectionConfig.describe(owned)
 		.. (
 			if nextMilestone
-				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Coins, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
+				then ` Next chest at {nextMilestone.owned}: {formatNumber(nextMilestone.gold)} Won, {nextMilestone.gems} Gems, {nextMilestone.shards} shards`
 				else " Every Archive chest claimed."
 		)
 	local compact = Narrow.width > 0
@@ -3135,7 +3185,7 @@ local function renderArchive()
 				BorderSizePixel = 0,
 				LayoutOrder = order,
 			}, archiveGrid)
-			corner(cell, 6)
+			corner(cell, 10)
 			stroke(cell, if state then C.Gold else C.Gold:Lerp(C.Lacquer, 0.6), 1.5, 0)
 			local stage = frame(cell, {
 				Position = UDim2.fromOffset(4, 4),
@@ -3143,9 +3193,9 @@ local function renderArchive()
 				BackgroundColor3 = if state then C.RosterDark else C.PortraitLocked,
 				ClipsDescendants = true,
 			})
-			corner(stage, 6)
+			corner(stage, 10)
 			if state then
-				local portrait = RosterPortraits.create(shown.id, C.RosterDark, C.RosterPaper, 2)
+				local portrait = RosterPortraits.create(shown.id, C.RosterDark, 2)
 				portrait.Size = UDim2.fromScale(1, 1)
 				portrait.Parent = stage
 			else
@@ -3523,6 +3573,29 @@ render = function()
 	end
 end
 
+function RecruitFocus.apply(): boolean
+	local heroId = RecruitFocus.pending
+	if not isOpen or not heroId or not getHeroState(heroId) then
+		return false
+	end
+	openDetail(heroId)
+	return true
+end
+
+function RecruitFocus.read(): boolean
+	local attribute = RecruitFocus.attribute
+	local heroId = playerGui:GetAttribute(attribute)
+	if type(heroId) ~= "string" then
+		return false
+	end
+	playerGui:SetAttribute(attribute, nil)
+	if not HeroRoster.getHero(heroId) then
+		return false
+	end
+	RecruitFocus.pending = heroId
+	return RecruitFocus.apply()
+end
+
 setOpen = function(open: boolean)
 	if open == isOpen then
 		return
@@ -3531,17 +3604,29 @@ setOpen = function(open: boolean)
 	if open then
 		updateScale()
 		view = "lineup"
+		selectedHeroId = nil
 		send(Actions.Sync)
-		render()
+		if not RecruitFocus.read() then
+			render()
+		end
 	else
+		RecruitFocus.pending = nil
 		bondsOverlay.Visible = false
 		Narrow.bonds = false
 	end
 end
 
-local camera = Workspace.CurrentCamera
-if camera then
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+playerGui:GetAttributeChangedSignal(RecruitFocus.attribute):Connect(function()
+	if isOpen then
+		RecruitFocus.read()
+	end
+end)
+
+do
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+	end
 end
 
 Viewport.onChanged(function()
@@ -3555,7 +3640,9 @@ local function onSync(nextSnapshot: Snapshot, notice: Notice?)
 	if selectedHeroId and view == "detail" and not HeroRoster.getHero(selectedHeroId) then
 		view = "lineup"
 	end
-	render()
+	if not RecruitFocus.apply() then
+		render()
+	end
 	if notice and isOpen then
 		showNotice(notice)
 	end
@@ -3594,10 +3681,22 @@ task.spawn(function()
 		return
 	end
 	economySync.OnClientEvent:Connect(function(economy: StoryEconomyNet.Snapshot)
+		local coinsChanged = storyCoins ~= economy.coins
 		storyCoins = economy.coins
 		storyGems = economy.gems
 		if isOpen then
 			walletLabel.Text = walletText()
+			if coinsChanged and view == "lineup" then
+				local visibleGrid = if grid.Visible then grid else rosterFlow
+				local won = totalGold()
+				for _, card in visibleGrid:GetChildren() do
+					local portrait = card:FindFirstChild("Portrait")
+					local badge = if portrait then portrait:FindFirstChild("TrainReady") else nil
+					if badge and badge:IsA("TextLabel") then
+						badge.Visible = canTrain(getHeroState(card.Name), won)
+					end
+				end
+			end
 		end
 	end)
 	task.wait(2)

@@ -111,7 +111,6 @@ has(ui, "[Economy.GEMS_ATTRIBUTE] = gemValue", "the wallet's jade pill is not th
 has(ui, "[EconomyConfig.BALANCE_ATTRIBUTE] = ironValue", "the wallet has no Spirit Iron pill")
 has(ui, "player:GetAttributeChangedSignal(attribute):Connect(show)", "the wallet does not follow its balances")
 lacks(ui, "scrollValue", "the wallet still shows scrolls nothing can spend")
-has(guide, "player:GetAttributeChangedSignal(Economy.COINS_ATTRIBUTE)", "the guide does not watch the purse")
 
 -- The Archive reserve is moved into the purse ----------------------------------------------------------
 

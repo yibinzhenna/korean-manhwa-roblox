@@ -32,7 +32,14 @@ function CampaignLineupPerks.applyStartingEnergy(allies: { BattleConfig.Unit }, 
 	end
 	for _, unit in allies do
 		local hero = HeroRoster.getHero(unit.id)
-		if unit.side == "ally" and hero and hero.series == series and Techniques.get(unit.id, unit.isBoss) then
+		local technique = Techniques.get(unit.id, unit.isBoss)
+		if unit.side ~= "ally" or not hero or not technique then
+			continue
+		end
+		if stage.id == "world_boxer_1" and unit.id == "char_0010" then
+			-- The default squad can answer the Rookie's opening Body Hook with Heart Strike.
+			unit.energy = math.max(unit.energy, technique.energyCost)
+		elseif hero.series == series then
 			unit.energy = Techniques.gain(unit.energy, BondConfig.CAMPAIGN_STARTING_ENERGY)
 		end
 	end
