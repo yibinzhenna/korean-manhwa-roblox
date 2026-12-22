@@ -65,7 +65,6 @@ assert(not seriesUI.matches(lookism, seriesUI.legacy) and not seriesUI.matches(s
 assert(seriesUI.matches(lookism, "Lookism") and seriesUI.color("Lookism") == light and seriesUI.color(nil) == dark)
 assert(source:find('"FrontLane" else "BackLane"', 1, true))
 assert(not source:find('"Lantern"', 1, true) and not source:find('"Eave"', 1, true))
-assert(source:find('bond.kind == "Series"', 1, true) and source:find('bond.kind ~= "Series"', 1, true))
 local owned, equipped = false, false
 local sent, selected, portraitId
 local hero = { id = "char_0001", name = "Gun Park", series = "Lookism", rarity = "Mythic", faction = "Wudang" }
@@ -449,6 +448,8 @@ local narrowLayout = assert(source:match("(function Narrow.layout%b().-)local fu
 local archiveFooterSource =
 	assert(source:match("(function Narrow.archiveRewardBounds%b().-)local function renderArchive"))
 local compactDetailSource = assert(source:match("(function Narrow.stackDetail%b().-)-- View 3: Archive"))
+local activeBondsSource = assert(source:match("(local function renderActiveBonds%b().-)local AwakenUI"))
+local popupBondsSource = assert(source:match("(local function renderBondsPopup%b().-)local bondsButton"))
 local controls = guiNodes({
 	"panel",
 	"walletLabel",
@@ -487,6 +488,7 @@ local detail = node(nil, {})
 detail.FindFirstChild = find
 controls.detailView = detail
 controls.bondsList = node(nil, {})
+controls.bondPills = node(nil, {})
 controls.archiveFooter = node(nil, {})
 local setup = table.clone(controls) :: any
 setup.UDim2, setup.Vector2, setup.Enum = roblox.UDim2, roblox.Vector2, roblox.Enum
@@ -508,6 +510,37 @@ setup.BondConfig = { SeriesBonds = table.create(7) }
 for i = 1, 7 do
 	setup.BondConfig.SeriesBonds[i] = { key = "Series " .. tostring(i), color = dark }
 end
+local bondFixture = {
+	{ id = "series_solo_leveling", name = "Solo Leveling", kind = "Series", tierCount = 2, bonus = {}, color = dark },
+	{ id = "series_the_boxer", name = "The Boxer", kind = "Series", tierCount = 2, bonus = {}, color = dark },
+	{ id = "rift_alliance", name = "Rift Alliance", kind = "Alliance", tierCount = 3, bonus = {}, color = dark },
+	{ id = "swift_pursuit", name = "Swift Pursuit", kind = "Trait", tierCount = 3, bonus = {}, color = dark },
+}
+local allianceTiers = { { count = 3, bonus = { DEF = 0.10 } }, { count = 5, bonus = { ATK = 0.12, DEF = 0.10 } } }
+setup.BondConfig.evaluate = function()
+	return bondFixture
+end
+setup.BondConfig.getProgress = function()
+	local progress = {}
+	for _, bond in bondFixture do
+		local tiers = if bond.kind == "Alliance" then allianceTiers else { { count = 2, bonus = {} } }
+		table.insert(progress, {
+			bond = { id = bond.id, name = bond.name, color = bond.color, kind = bond.kind, tiers = tiers },
+			count = bond.tierCount,
+			activeTier = tiers[1],
+		})
+	end
+	return progress
+end
+setup.BondConfig.describeBonus = function(bonus)
+	return if bonus.ATK then "+12% ATK, +10% DEF" elseif bonus.DEF then "+10% DEF" else "+5% ATK"
+end
+setup.BondConfig.CAMPAIGN_STARTING_ENERGY = 15
+setup.getActiveTeam = function()
+	return { "char_0100", "char_0101", "char_0600", "char_0601", "char_0201" }
+end
+setup.FormationConfig = { Formations = {} }
+setup.renderFormations, setup.inkRule = function() end, function() end
 setup.SeriesUI = seriesUI
 setup.CollectionConfig = {
 	describe = function()
@@ -621,6 +654,8 @@ local measureNarrow = luau.load(
 		.. narrowLayout
 		.. compactDetailSource
 		.. archiveFooterSource
+		.. activeBondsSource
+		.. popupBondsSource
 		.. [[
 	for _, name in { "bondTitle", "bondRule", "bondGrid", "rosterGrid", "archiveTitle", "bondsHeading" } do
 		Narrow[name] = {}
@@ -643,6 +678,10 @@ local measureNarrow = luau.load(
 		archiveResultCount = results
 		if view == "detail" then
 			renderDetail()
+		elseif view == "lineup" then
+			renderActiveBonds()
+		elseif view == "bonds" then
+			renderBondsPopup()
 		end
 		return Narrow.layout(Narrow.width), Narrow
 	end
@@ -670,6 +709,15 @@ for _, fixture in { { 320, 0 }, { 390, 30 }, { 366, 18 } } do
 	assert(size.X == safeWidth - 16)
 	local formationWidth = insideX(controls.leftPanel, size.X)
 	local rosterWidth = insideX(controls.rightPanel, size.X)
+	local allianceBadge = find(controls.bondPills, "rift_alliance")
+	assert(#controls.bondPills.children == 3 and allianceBadge.LayoutOrder == 3)
+	local bondGrid, bondPills = narrow.bondGrid, controls.bondPills
+	local bondHeight = bondGrid.CellSize.Y.Offset * 3 + 2 * 6
+	assert(bondHeight <= bondPills.Size.Y.Offset, "all three active series/alliance badges fit")
+	assert(bondPills.Position.Y.Offset + bondHeight <= controls.bondsBox.Size.Y.Offset)
+	assert(
+		controls.leftPanel.Position.Y.Offset + controls.leftPanel.Size.Y.Offset < controls.rightPanel.Position.Y.Offset
+	)
 	assert(narrow.rosterGrid.CellSize.X.Offset * 2 + setup.CARD_GAP.X <= rosterWidth - 16)
 	for _, item in narrow.controls do
 		insideX(item, formationWidth, true)
@@ -741,6 +789,16 @@ for _, fixture in { { 320, 0 }, { 390, 30 }, { 366, 18 } } do
 	size = measureNarrow("bonds", 0)
 	insideX(controls.bondsClose, insideX(controls.bondsModal, size.X), true)
 	assert(not controls.bondsList.ScrollingEnabled)
+	local allianceRow = find(controls.bondsList, "rift_alliance")
+	assert(not pcall(find, controls.bondsList, "swift_pursuit"), "Bonds popup stays focused on series")
+	local copy = {}
+	for _, child in allianceRow.children do
+		if child.Text then
+			copy[child.Text] = true
+		end
+	end
+	assert(copy["3 / 5 different series"] and copy["(3) +10% DEF"] and copy["(5) +12% ATK, +10% DEF"])
+	assert(find(controls.bondsList, "CampaignSeriesPerk").Text:find("+15 Energy", 1, true))
 end
 setup.safeWidth = 750
 assert(measureNarrow("archive", 0) == nil, "844-wide landscape keeps the original 648px panel")

@@ -123,6 +123,7 @@ local Narrow = {
 	bonds = false,
 	returnScroll = 0,
 	detailHeight = 0,
+	activeBondCount = 0,
 }
 
 function Narrow.room(): number?
@@ -1302,25 +1303,25 @@ local function renderActiveBonds()
 	end
 	local active: { BondConfig.ActiveBond } = {}
 	for _, bond in BondConfig.evaluate(ids) do
-		if bond.kind == "Series" then
+		if bond.kind == "Series" or bond.kind == "Alliance" then
 			table.insert(active, bond)
 		end
 	end
+	Narrow.activeBondCount = #active
 	if #active == 0 then
-		label(bondPills, "Deploy 2 heroes from the same series to unlock a bond.", {
+		label(bondPills, "Deploy heroes from the same series or build a Rift Alliance.", {
 			FontFace = SANS,
 			TextSize = TS.Caption,
 		}, "paper", "soft")
 		return
 	end
 	for order, bond in active do
-		local slip = frame(bondPills, { BackgroundColor3 = C.Paper, LayoutOrder = order })
+		local slip = frame(bondPills, { Name = bond.id, BackgroundColor3 = C.Paper, LayoutOrder = order })
 		corner(slip, 3)
 		stroke(slip, C.ParchmentDim, 1.5, 0)
 		local seal = frame(slip, {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 4, 0.5, 0),
-			Size = UDim2.fromOffset(36, 36),
+			Position = UDim2.fromOffset(6, 3),
+			Size = UDim2.fromOffset(22, 18),
 			BackgroundColor3 = bond.color:Lerp(C.Lacquer, 0.2),
 		})
 		corner(seal, 3)
@@ -1328,22 +1329,21 @@ local function renderActiveBonds()
 		label(seal, tostring(bond.tierCount), {
 			TextXAlignment = Enum.TextXAlignment.Center,
 			FontFace = NUMBERS,
-			TextSize = TS.Body,
+			TextSize = TS.Caption,
 		}, "dark")
-		inkRule(slip, UDim2.fromOffset(45, 5), UDim2.new(0, 2, 1, -10), true)
 		label(slip, bond.name, {
-			Position = UDim2.fromOffset(52, 2),
-			Size = UDim2.new(1, -56, 0, 20),
+			Position = UDim2.fromOffset(34, 2),
+			Size = UDim2.new(1, -40, 0, 20),
 			FontFace = SERIF_BOLD,
 			TextSize = TS.Caption,
 			TextWrapped = false,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		}, "paper")
 		label(slip, BondConfig.describeBonus(bond.bonus), {
-			Position = UDim2.fromOffset(52, 21),
-			Size = UDim2.new(1, -56, 0, 20),
+			Position = UDim2.fromOffset(6, 21),
+			Size = UDim2.new(1, -12, 0, 20),
 			FontFace = NUMBERS,
-			TextSize = TS.Small,
+			TextSize = TS.Caption,
 			TextWrapped = false,
 		}, "paper", "accent")
 	end
@@ -1750,11 +1750,12 @@ local function renderBondsPopup()
 	end
 	for order, entry in BondConfig.getProgress(ids) do
 		local bond = entry.bond
-		if bond.kind ~= "Series" then
+		if bond.kind ~= "Series" and bond.kind ~= "Alliance" then
 			continue
 		end
 		local maxCount = bond.tiers[#bond.tiers].count
 		local row = frame(bondsList, {
+			Name = bond.id,
 			Size = UDim2.new(1, -8, 0, if compact then 54 + 36 * #bond.tiers else 22 * math.max(2, #bond.tiers) + 10),
 			BackgroundColor3 = if entry.activeTier then C.Paper else C.Tan,
 			LayoutOrder = order,
@@ -1788,7 +1789,8 @@ local function renderBondsPopup()
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 34,
 		}, "paper")
-		label(row, `{entry.count} / {maxCount} in lineup`, {
+		local unit = if bond.kind == "Alliance" then "different series" else "heroes in lineup"
+		label(row, `{entry.count} / {maxCount} {unit}`, {
 			Position = UDim2.fromOffset(64, 26),
 			Size = if compact then UDim2.new(1, -72, 0, 20) else UDim2.fromOffset(236, 20),
 			FontFace = NUMBERS,
@@ -3295,7 +3297,8 @@ function Narrow.layout(width: number): Vector2
 			{ Position = UDim2.fromOffset(14, footerTop), Size = UDim2.new(1, -28, 0, footerHeight) }
 		)
 	else
-		local boardHeight = 602
+		local extraBondHeight = math.max(0, Narrow.activeBondCount - 2) * (row + 6)
+		local boardHeight = 602 + extraBondHeight
 		local boardTop = SECTION_GAP + PHONE_TAB_LIFT
 		local rosterTop = boardTop + boardHeight + SECTION_GAP
 		local filterColumns = math.max(1, math.floor((inner - 14) / 92))
@@ -3318,10 +3321,16 @@ function Narrow.layout(width: number): Vector2
 				Size = UDim2.new(1 / 3, -4, 0, row),
 			})
 		end
-		Narrow.set(bondsBox, { Position = UDim2.fromOffset(0, 444), Size = UDim2.new(1, 0, 0, 152) })
+		Narrow.set(bondsBox, {
+			Position = UDim2.fromOffset(0, 444),
+			Size = UDim2.new(1, 0, 0, 152 + extraBondHeight),
+		})
 		Narrow.set(Narrow.bondTitle, { Size = UDim2.new(1, -118, 0, row) })
 		Narrow.set(Narrow.bondRule, { Position = UDim2.fromOffset(10, 48) })
-		Narrow.set(bondPills, { Position = UDim2.fromOffset(10, 54), Size = UDim2.new(1, -20, 0, 94) })
+		Narrow.set(bondPills, {
+			Position = UDim2.fromOffset(10, 54),
+			Size = UDim2.new(1, -20, 0, 94 + extraBondHeight),
+		})
 		Narrow.set(Narrow.bondGrid, { CellSize = UDim2.new(1, 0, 0, row), FillDirectionMaxCells = 1 })
 		Narrow.set(
 			rightPanel,
