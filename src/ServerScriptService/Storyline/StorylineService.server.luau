@@ -217,7 +217,8 @@ local function fightSquad(
 	stageName: string,
 	enemies: { Unit },
 	analyticsStage: number?,
-	ruleId: CampaignBattleRules.RuleId?
+	ruleId: CampaignBattleRules.RuleId?,
+	campaignStageId: string?
 ): (StorylineRemotes.Outcome?, number, boolean?)
 	local bridge = ServerStorage:FindFirstChild("ArenaBattleBridge")
 	local run = if bridge then bridge:FindFirstChild("RunStoryline") else nil
@@ -229,7 +230,7 @@ local function fightSquad(
 		if analyticsStage ~= nil then
 			AnalyticsHook.record(player, "FirstStorylineAttempt", analyticsStage)
 		end
-		return run:Invoke(player, stageNumber, stageName, enemies, nil, ruleId)
+		return run:Invoke(player, stageNumber, stageName, enemies, nil, ruleId, campaignStageId)
 	end)
 	if ok and (outcome == "victory" or outcome == "defeat" or outcome == "timeout") and type(rounds) == "number" then
 		return outcome :: StorylineRemotes.Outcome,
@@ -465,7 +466,7 @@ local function runTowerChallenge(
 		elseif stage.id == "world_sololeveling_6" then "solo_shadow_wave"
 		else nil
 	local outcome, rounds, allAlliesAlive =
-		fightSquad(player, stage.globalOrder, stageName, buildTowerEnemies(stage.id, difficulty), nil, ruleId)
+		fightSquad(player, stage.globalOrder, stageName, buildTowerEnemies(stage.id, difficulty), nil, ruleId, stage.id)
 	if not outcome or player.Parent ~= Players or towerStates[player] ~= towerState then
 		return
 	end

@@ -65,6 +65,8 @@ local Factions = HeroRoster.Factions
 
 local BondConfig = {}
 
+BondConfig.CAMPAIGN_STARTING_ENERGY = 15
+
 BondConfig.Bonds = {
 	{
 		id = "mount_hua_sword_pact",
