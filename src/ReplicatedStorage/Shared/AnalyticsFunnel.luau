@@ -107,6 +107,8 @@ AnalyticsFunnel.Events = {
 	BountyClaimAll = "BountyClaimAll",
 	-- A destined hero was named in the Summoning Hall.
 	DestinedHero = "DestinedHero",
+	-- Value: Gems granted by a Gem pack bought for Robux.
+	GemPack = "GemPack",
 	-- Value: Gems claimed from the Demon Raid's Joint Subjugation goals.
 	RaidJointClaim = "RaidJointClaim",
 	-- Value: held challenges paid for.

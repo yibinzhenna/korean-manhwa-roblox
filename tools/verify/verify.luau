@@ -572,6 +572,8 @@ tool("analytics funnel", "lune", { "run", "tools/verify/analytics.luau" }, lastL
 tool("leaderboards", "lune", { "run", "tools/verify/leaderboards.luau" }, lastLines(2))
 -- Gift codes: the code list, once-per-player redemption, expiry and save sanitising.
 tool("redeem", "lune", { "run", "tools/verify/redeem.luau" }, lastLines(2))
+-- Gem packs: the pack list, the receipt save, and ProcessReceipt against fakes.
+tool("gem packs", "lune", { "run", "tools/verify/gempacks.luau" }, lastLines(2))
 tool("boss rush", "lune", { "run", "tools/verify/bossrush.luau" }, lastLines(2))
 tool("hard mode", "lune", { "run", "tools/verify/hardmode.luau" }, lastLines(2))
 tool("tower campaign", "lune", { "run", "tools/verify/towercampaign.luau" }, lastLines(2))

@@ -32,6 +32,7 @@ local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
+local GemPackConfig = require(ReplicatedStorage.Shared.GemPackConfig)
 local RedeemConfig = require(ReplicatedStorage.Shared.RedeemConfig)
 local SectConfig = require(ReplicatedStorage.Shared.SectConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
@@ -89,6 +90,8 @@ export type Profile = {
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
 	redeem: RedeemConfig.SaveData,
+	-- 寶匣 Gem packs: receipts already paid (GemPackConfig).
+	purchases: GemPackConfig.SaveData,
 	-- 榜賞: the last week whose ranking prizes were paid.
 	rankPrizes: LeaderboardConfig.PrizeSave,
 	bossRush: BossRushConfig.SaveData,
@@ -164,6 +167,7 @@ function ProfileSchema.createDefault(): Profile
 		rebirth = RebirthConfig.createDefault(),
 		archive = ArchiveConfig.createDefault(),
 		redeem = RedeemConfig.createDefault(),
+		purchases = GemPackConfig.createDefault(),
 		rankPrizes = LeaderboardConfig.defaultPrizeSave(),
 		bossRush = BossRushConfig.defaultSave(),
 		secretRealm = RealmConfig.defaultSave(),
@@ -338,6 +342,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		archive = ArchiveConfig.sanitize(data.archive),
 		-- Optional Gift codes key added without a version bump; missing data starts with no code used.
 		redeem = RedeemConfig.sanitize(data.redeem),
+		purchases = GemPackConfig.sanitize(data.purchases),
 		rankPrizes = LeaderboardConfig.sanitizePrizeSave(data.rankPrizes, os.time()),
 		bossRush = BossRushConfig.sanitize(data.bossRush, os.time()),
 		-- Optional Secret Realm key added without a version bump; missing data starts with no run.

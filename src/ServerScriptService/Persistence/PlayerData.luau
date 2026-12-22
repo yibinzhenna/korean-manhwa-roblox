@@ -274,6 +274,35 @@ function PlayerData.waitForProfile(player: Player): Profile?
 	return session.profile
 end
 
+-- Exports every section and writes the profile now. Yields. True only when this write reached the store
+-- while the player was still in this server; false tells the caller nothing about whether it was saved.
+function PlayerData.saveNow(player: Player): boolean
+	local session = sessions[player]
+	if not session or not session.loaded or not session.canSave then
+		return false
+	end
+	while session.saving do
+		task.wait()
+	end
+	if session.leaving or session.finished or sessions[player] ~= session then
+		return false
+	end
+	runWriters(player, session, false)
+	session.saving = true
+	activeSaves += 1
+	local snapshot = ProfileSchema.clone(session.profile)
+	snapshot.version = ProfileSchema.VERSION
+	snapshot.lastSeen = os.time()
+	local saved = ProfileStore.save(session.userId, snapshot)
+	activeSaves -= 1
+	session.saving = false
+	if session.saveQueued then
+		task.spawn(saveSession, session)
+	end
+	-- A player who left during the write may already be loading the older profile in another server.
+	return saved and not session.leaving and not session.finished
+end
+
 function PlayerData.releaseSection(player: Player, name: string)
 	local session = sessions[player]
 	if not session or session.finished then

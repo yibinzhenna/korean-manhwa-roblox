@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
+local GemPackConfig = require(ReplicatedStorage.Shared.GemPackConfig)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
@@ -498,10 +499,15 @@ local shopPage = pages.Shop
 -- The intro line wraps to two lines beside the Gift Code button.
 local SHOP_INTRO_HEIGHT = 44
 local SHOP_GIFT_WIDTH = 140
+-- 寶匣 Gem packs are listed only once a developer product id is set (GemPackConfig); the intro line is
+-- shortened to leave room for their button.
+local gemPacksOnSale = #GemPackConfig.enabled() > 0
 label(
 	shopPage,
-	"Gems are earned from story clears and act milestones. Exchange them for Coins, Recruitment Edicts, or scrolls.",
-	UDim2.new(1, -SHOP_GIFT_WIDTH - 12, 0, SHOP_INTRO_HEIGHT),
+	if gemPacksOnSale
+		then "Exchange Gems for Coins, Recruitment Edicts, or scrolls."
+		else "Gems are earned from story clears and act milestones. Exchange them for Coins, Recruitment Edicts, or scrolls.",
+	UDim2.new(1, -(SHOP_GIFT_WIDTH + 12) * (if gemPacksOnSale then 2 else 1), 0, SHOP_INTRO_HEIGHT),
 	{ textSize = 15, color = Palette.PaperDim }
 )
 -- Opens the 禮券 Gift Code panel (RedeemUI).
@@ -516,6 +522,14 @@ giftButton.Name = "GiftCode"
 giftButton.AnchorPoint = Vector2.new(1, 0)
 giftButton.Position = UDim2.fromScale(1, 0)
 PanelRouter.opener(giftButton, "Redeem")
+if gemPacksOnSale then
+	-- Opens the 寶匣 Gem Packs panel (GemPackUI).
+	local packsButton = button(shopPage, "Gem Packs", giftButton.Size, "ghost", function() end)
+	packsButton.Name = "GemPacks"
+	packsButton.AnchorPoint = Vector2.new(1, 0)
+	packsButton.Position = UDim2.new(1, -(SHOP_GIFT_WIDTH + 8), 0, 0)
+	PanelRouter.opener(packsButton, GemPackConfig.PANEL_NAME)
+end
 local shopColumns =
 	frame(shopPage, UDim2.new(1, 0, 1, -(SHOP_INTRO_HEIGHT + 8)), UDim2.fromOffset(0, SHOP_INTRO_HEIGHT + 8))
 

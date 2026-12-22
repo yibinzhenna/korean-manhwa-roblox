@@ -551,6 +551,18 @@ define("Redeem", function(): Entry
 	}
 end)
 
+define("GemPacks", function(): Entry
+	return {
+		title = "Gem Packs",
+		what = "Gems bought with Robux. They are the same Gems earned by playing.",
+		how = {
+			"Press Buy and confirm in the Roblox window. The Gems arrive at once.",
+			"Every pack can be bought as often as you like.",
+		},
+		tip = "Everything Gems buy can also be earned by playing.",
+	}
+end)
+
 define("BossRush", function(): Entry
 	return {
 		title = "Boss Rush",
