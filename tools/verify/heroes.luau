@@ -537,7 +537,7 @@ do
 	for _, bond in old.activeBonds do
 		check(bond.kind ~= "Sworn", "the starter lineup woke a sworn bond")
 	end
-	equal(#BondConfig.getProgress({}), #BondConfig.Bonds, "bond progress rows")
+	equal(#BondConfig.getProgress({}), #BondConfig.Bonds + #BondConfig.SeriesBonds, "bond progress rows")
 end
 
 -- Favoured hero -----------------------------------------------------------------------------------

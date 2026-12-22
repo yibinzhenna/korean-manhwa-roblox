@@ -1,7 +1,6 @@
 --!strict
 
--- Synergy Bonds: faction bonds (2/4), trait bonds by fighting style (2/3) and sworn bonds between named
--- heroes (2/3), plus team totals.
+-- Synergy Bonds: faction, fighting style, sworn and manhwa series bonds, plus team totals.
 -- Only the highest reached tier of each bond applies; bonuses add together per stat and multiply
 -- the summed team stats.
 
@@ -18,8 +17,8 @@ export type Bond = {
 	id: string,
 	name: string,
 	hanzi: string,
-	kind: "Faction" | "Trait" | "Sworn",
-	key: string, -- faction id, style id, or the bond's own id for a sworn bond
+	kind: "Faction" | "Trait" | "Sworn" | "Series",
+	key: string, -- faction id, style id, series name, or the bond's own id for a sworn bond
 	-- Sworn bonds only: the heroes it counts.
 	heroes: { string }?,
 	color: Color3,
@@ -30,7 +29,7 @@ export type ActiveBond = {
 	id: string,
 	name: string,
 	hanzi: string,
-	kind: "Faction" | "Trait" | "Sworn",
+	kind: "Faction" | "Trait" | "Sworn" | "Series",
 	color: Color3,
 	count: number,
 	tierCount: number,
@@ -179,35 +178,134 @@ BondConfig.Bonds = {
 	},
 } :: { Bond }
 
-local function countKeys(heroIds: { string }): ({ [string]: number }, { [string]: number })
+-- The legacy catalog still supplies the Heroes guide's faction, trait and sworn examples.
+BondConfig.SeriesBonds = {
+	{
+		id = "series_lookism",
+		name = "Lookism",
+		hanzi = "拳",
+		kind = "Series",
+		key = "Lookism",
+		color = rgb(118, 148, 187),
+		tiers = {
+			{ count = 2, bonus = { ATK = 0.05 } },
+			{ count = 4, bonus = { ATK = 0.08, HP = 0.05 } },
+		},
+	},
+	{
+		id = "series_solo_leveling",
+		name = "Solo Leveling",
+		hanzi = "影",
+		kind = "Series",
+		key = "Solo Leveling",
+		color = rgb(146, 112, 191),
+		tiers = {
+			{ count = 2, bonus = { ATK = 0.05 } },
+			{ count = 4, bonus = { ATK = 0.08, DEF = 0.05 } },
+		},
+	},
+	{
+		id = "series_unordinary",
+		name = "unOrdinary",
+		hanzi = "能",
+		kind = "Series",
+		key = "unOrdinary",
+		color = rgb(179, 119, 152),
+		tiers = {
+			{ count = 2, bonus = { DEF = 0.05 } },
+			{ count = 4, bonus = { HP = 0.05, DEF = 0.08 } },
+		},
+	},
+	{
+		id = "series_orv",
+		name = "Omniscient Reader's Viewpoint",
+		hanzi = "書",
+		kind = "Series",
+		key = "Omniscient Reader's Viewpoint",
+		color = rgb(103, 150, 159),
+		tiers = {
+			{ count = 2, bonus = { HP = 0.05 } },
+			{ count = 4, bonus = { HP = 0.08, DEF = 0.05 } },
+		},
+	},
+	{
+		id = "series_eleceed",
+		name = "Eleceed",
+		hanzi = "雷",
+		kind = "Series",
+		key = "Eleceed",
+		color = rgb(191, 151, 73),
+		tiers = {
+			{ count = 2, bonus = { SPD = 0.03 } },
+			{ count = 4, bonus = { ATK = 0.05, SPD = 0.05 } },
+		},
+	},
+	{
+		id = "series_tbate",
+		name = "The Beginning After the End",
+		hanzi = "氣",
+		kind = "Series",
+		key = "The Beginning After the End",
+		color = rgb(115, 158, 131),
+		tiers = {
+			{ count = 2, bonus = { HP = 0.05 } },
+			{ count = 4, bonus = { ATK = 0.05, HP = 0.08 } },
+		},
+	},
+	{
+		id = "series_the_boxer",
+		name = "The Boxer",
+		hanzi = "鬥",
+		kind = "Series",
+		key = "The Boxer",
+		color = rgb(178, 133, 112),
+		tiers = {
+			{ count = 2, bonus = { ATK = 0.05 } },
+		},
+	},
+} :: { Bond }
+
+local function countKeys(heroIds: { string }): ({ [string]: number }, { [string]: number }, { [string]: number })
 	local factionCounts: { [string]: number } = {}
 	local styleCounts: { [string]: number } = {}
+	local seriesCounts: { [string]: number } = {}
 	local seen: { [string]: boolean } = {}
+	local seriesMembers: { [string]: boolean } = {}
 	for _, heroId in heroIds do
 		local hero = HeroRoster.getHero(heroId)
 		if hero and not seen[heroId] then
 			seen[heroId] = true
 			factionCounts[hero.faction] = (factionCounts[hero.faction] or 0) + 1
 			styleCounts[hero.style] = (styleCounts[hero.style] or 0) + 1
+			local series = hero.series
+			local memberId = hero.awakensFrom or heroId
+			if series and not seriesMembers[memberId] then
+				seriesMembers[memberId] = true
+				seriesCounts[series] = (seriesCounts[series] or 0) + 1
+			end
 		end
 	end
-	return factionCounts, styleCounts
+	return factionCounts, styleCounts, seriesCounts
 end
 
 -- Every bond with the lineup's current count, active or not (for the Bonds popup).
 function BondConfig.getProgress(heroIds: { string }): { BondProgress }
-	local factionCounts, styleCounts = countKeys(heroIds)
+	local factionCounts, styleCounts, seriesCounts = countKeys(heroIds)
 	local fielded: { [string]: boolean } = {}
 	for _, heroId in heroIds do
 		fielded[heroId] = true
 	end
 	local progress: { BondProgress } = {}
-	for _, bond in BondConfig.Bonds do
+	local bonds = table.clone(BondConfig.Bonds)
+	table.move(BondConfig.SeriesBonds, 1, #BondConfig.SeriesBonds, #bonds + 1, bonds)
+	for _, bond in bonds do
 		local count = 0
 		if bond.kind == "Faction" then
 			count = factionCounts[bond.key] or 0
 		elseif bond.kind == "Trait" then
 			count = styleCounts[bond.key] or 0
+		elseif bond.kind == "Series" then
+			count = seriesCounts[bond.key] or 0
 		else
 			local sworn: { string } = bond.heroes or {}
 			for _, heroId in sworn do
