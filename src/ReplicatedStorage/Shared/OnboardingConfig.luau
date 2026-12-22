@@ -125,7 +125,7 @@ OnboardingConfig.Steps = {
 		realm = 2,
 		title = "First Breakthrough",
 		body = "Your breakthrough meter fills over time. When it's full, press Break Through to boost your gains.",
-		hint = "Press Break Through when the meter is full.",
+		hint = "Meter full? Break Through.",
 		targets = { "self:primary" },
 		button = "Break Through",
 	},
