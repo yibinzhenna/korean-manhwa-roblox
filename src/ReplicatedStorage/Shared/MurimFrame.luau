@@ -617,6 +617,7 @@ local DOCK_SLOTS = {
 	Codex = 9,
 	Deeds = 10,
 	Rebirth = 11,
+	Today = 12,
 }
 
 local dockBoard: Frame? = nil

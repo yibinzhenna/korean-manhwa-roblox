@@ -44,13 +44,14 @@
 		"StarterDraft"
 	],
 	"panelButtons": [
-		"MurimArena/Root/BottomNav/Tower",
-		"MurimArena/Root/BottomNav/Heroes",
-		"MurimArena/Root/BottomNav/Story"
+		"MurimArena/Root/Summon",
+		"MurimArena/Root/BottomNav/Prestige",
+		"MurimArena/Root/BottomNav/Heroines"
 	],
 	"buttonOpens": {
-		"MurimArena/Root/BottomNav/Tower": "TowerHub",
-		"MurimArena/Root/BottomNav/Heroes": "Heroes"
+		"MurimArena/Root/Summon": "SummoningHall",
+		"MurimArena/Root/BottomNav/Prestige": "Rebirth",
+		"MurimArena/Root/BottomNav/Heroines": "Heroes"
 	},
 	"hubButtonOpens": {
 		"Storyline": "Storyline",

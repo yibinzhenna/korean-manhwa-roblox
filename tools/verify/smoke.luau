@@ -2202,14 +2202,19 @@ checkPanels("after panel buttons", nil)
 phase("tower hub handoff and routes")
 do
 	local where = "tower hub"
-	local entry = childPath(playerGui, "MurimArena/Root/BottomNav/Tower")
+	local more = childPath(playerGui, "MurimArena/Root/More")
+	local dock = findGui("MurimDock")
+	local entry = dock and childPath(dock, "Board/TowerButton")
 	local hub = childPath(playerGui, "TowerUI/HubShade/Hub")
 	local climb = childPath(playerGui, "TowerUI/ClimbShade/Climb")
 	local hubBack = hub and childPath(hub, "Back")
 	local climbBack = climb and childPath(climb, "Back")
-	if not (entry and hub and climb and hubBack and climbBack) then
+	if not (more and entry and hub and climb and hubBack and climbBack) then
 		fail(where, "the Tower entry, hub, climb or Battle buttons are missing")
 	else
+		if not childPath(entry, "AgendaDot") then
+			fail(where, "Today's activity marker did not follow the relocated Tower entry")
+		end
 		local before = {
 			storyDone = player:GetAttribute("MurimStoryIntroDone"),
 			aborted = player:GetAttribute("MurimIntroAborted"),
@@ -2251,6 +2256,7 @@ do
 		checkPanels("tower dismisses to Battle without reopening", nil)
 
 		for name, destination in expect.hubButtonOpens do
+			press(more)
 			press(entry)
 			checkPanels(where, "TowerHub")
 			local route = childPath(hub, "Scroll/" .. name)
@@ -2336,15 +2342,15 @@ do
 	local where = "arena navigation"
 	local arena = childPath(playerGui, "MurimArena/Root")
 	local nav = arena and childPath(arena, "BottomNav")
-	local more = nav and childPath(nav, "More")
-	local tutorialStages = nav and childPath(nav, "Story")
-	local nextStep = nav and childPath(nav, "Tower/NextStep")
+	local more = arena and childPath(arena, "More")
+	local tutorialStages = arena and childPath(arena, "StagePanel/TutorialStages")
 	local dock = findGui("MurimDock")
 	local board = dock and childPath(dock, "Board")
 	local stages = board and childPath(board, "StagesButton")
+	local today = board and childPath(board, "TodayButton")
 	local dismiss = dock and childPath(dock, "Backdrop")
-	if not (more and tutorialStages and nextStep and board and stages and dismiss) then
-		fail(where, "missing the primary rail, next step, tutorial shortcut, or More menu")
+	if not (nav and more and tutorialStages and board and stages and today and dismiss) then
+		fail(where, "missing the primary rail, contextual tutorial shortcut, or More menu")
 	else
 		local previousStep = player:GetAttribute("OnboardingStep")
 		local function setStep(step: number?)
@@ -2381,13 +2387,19 @@ do
 		end
 
 		setStep(999)
-		if not isShown(nextStep) or isShown(board) or isShown(tutorialStages) then
-			fail(
-				where,
-				"returning players should see only the Tower recommendation, not the tutorial shortcut or dock"
-			)
+		if not isShown(more) or isShown(board) or isShown(tutorialStages) then
+			fail(where, "returning players should see More with the dock closed and the tutorial shortcut hidden")
 		end
-		local buttons = { more }
+		local buttons = {}
+		local railCount = 0
+		for _, child in METHODS.GetChildren(nav) do
+			if classIsA(S[child].class, "GuiButton") and isShown(child) then
+				railCount += 1
+			end
+		end
+		if railCount ~= 2 then -- Summon is the third primary entry and retains its Root/Summon path.
+			fail(where, `expected two BottomNav children beside Root/Summon, found {railCount}`)
+		end
 		local function checkWebtoonButton(button: any, text: string)
 			if button.Text ~= text or button:GetAttribute("WebtoonPanel") ~= true then
 				fail(where, `{button.Name} must show the English label {text} as a Webtoon button`)
@@ -2397,10 +2409,9 @@ do
 		checkWebtoonButton(tutorialStages, "Stages")
 		for _, route in
 			{
-				{ "BottomNav/Tower", "TowerHub", "Tower" },
-				{ "BottomNav/Heroes", "Heroes", "Heroes" },
-				{ "Summon", "SummoningHall", "Hall" },
-				{ "BottomNav/Today", "Agenda", "Today" },
+				{ "Summon", "SummoningHall", "Summon" },
+				{ "BottomNav/Prestige", "Rebirth", "Prestige" },
+				{ "BottomNav/Heroines", "Heroes", "Heroines" },
 			}
 		do
 			local button = childPath(arena, route[1])
@@ -2412,11 +2423,32 @@ do
 			checkWebtoonButton(button, route[3])
 			press(button)
 			checkPanels(where, route[2])
-			if isShown(nextStep) then
-				fail(where, "recommendation remains visible under a panel")
-			end
 			press(button)
 			checkPanels(where, nil)
+		end
+		if #buttons == 3 then
+			if buttons[1].NextSelectionUp ~= more or more.NextSelectionDown ~= buttons[1] then
+				fail(where, "gamepad cannot move between the primary row and More")
+			end
+			local colors = {}
+			for index, button in buttons do
+				if
+					button.NextSelectionLeft ~= buttons[index - 1]
+					or button.NextSelectionRight ~= buttons[index + 1]
+				then
+					fail(where, `{button.Name} has incorrect directional focus`)
+				end
+				local accent = childPath(button, "NavAccent")
+				local feedback = childPath(button, "WebtoonPress")
+				if not accent or colors[accent.BackgroundColor3] then
+					fail(where, `{button.Name} has no distinct accent`)
+				else
+					colors[accent.BackgroundColor3] = true
+					if not feedback or feedback.BackgroundColor3 ~= accent.BackgroundColor3 then
+						fail(where, `{button.Name} has no matching press accent`)
+					end
+				end
+			end
 		end
 
 		local guiService = game:GetService("GuiService")
@@ -2424,7 +2456,7 @@ do
 			guiService.SelectedObject = more
 		end)
 		press(more)
-		if not isShown(board) or not isShown(stages) or isShown(nextStep) or guiService.SelectedObject ~= stages then
+		if not isShown(board) or not isShown(stages) or not isShown(today) or guiService.SelectedObject ~= stages then
 			fail(where, "opening More did not reveal its routes and move focus off the primary rail")
 		end
 		checkPanels(where, nil)
@@ -2432,6 +2464,13 @@ do
 		if isShown(board) or guiService.SelectedObject ~= more then
 			fail(where, "closing More did not restore focus")
 		end
+		press(more)
+		press(today)
+		checkPanels(where, "Agenda")
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
 		press(more)
 		press(stages)
 		checkPanels(where, "Story")
@@ -2446,18 +2485,32 @@ do
 		checkPanels(where, nil)
 
 		setStep(5) -- open_story
-		if isShown(nextStep) or not isShown(tutorialStages) then
-			fail(where, "the stage tutorial should replace the Tower recommendation with its existing focus target")
+		if not isShown(tutorialStages) then
+			fail(where, "the Stages tutorial shortcut should be visible beside the boss challenge")
 		end
 		if LAYOUT then
+			table.insert(buttons, more)
 			table.insert(buttons, tutorialStages)
 			table.insert(buttons, childPath(arena, "Controls"))
 			table.insert(buttons, childPath(arena, "AudioToggle"))
 			checkRail(buttons)
+			local moreBox = layoutOf(more)
+			for _, path in { "PlayerBadge", "Wallet", "IdleSpoilsButton" } do
+				local control = childPath(arena, path)
+				if control and overlaps(moreBox, layoutOf(control)) then
+					fail(where, `More overlaps {path}`)
+				end
+			end
+			if moreBox.y < TOPBAR then
+				fail(where, "More overlaps the Roblox topbar")
+			end
 		end
 		press(tutorialStages)
 		checkPanels(where, "Story")
-		press(tutorialStages)
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
 		checkPanels(where, nil)
 		setStep(previousStep)
 
@@ -4924,7 +4977,7 @@ do
 				fail(where, "the brush pointer is shown for a button inside the guide, where it would cover text")
 			end
 		end
-		local more = childPath(playerGui, "MurimArena/Root/BottomNav/More")
+		local more = childPath(playerGui, "MurimArena/Root/More")
 		local dock = findGui("MurimDock")
 		local board = dock and childPath(dock, "Board")
 		local dockClose = board and childPath(board, "Close")
