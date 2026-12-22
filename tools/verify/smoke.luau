@@ -2399,7 +2399,7 @@ do
 			{
 				{ "BottomNav/Tower", "TowerHub", "Tower" },
 				{ "BottomNav/Heroes", "Heroes", "Heroes" },
-				{ "Summon", "SummoningHall", "Summon" },
+				{ "Summon", "SummoningHall", "Hall" },
 				{ "BottomNav/Today", "Agenda", "Today" },
 			}
 		do
