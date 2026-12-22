@@ -1,0 +1,231 @@
+-- Run with: lune run tools/verify/rostertowerhub.luau
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
+local source = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+
+local start = assert(string.find(source, "local function route(", 1, true))
+local finish = assert(string.find(source, "local agendaDot", start, true))
+local children = {}
+local function register(parent, control)
+	children[control.Name or control.name] = control
+	control.Parent = parent
+	return control
+end
+
+local hub = { Name = "Scroll" }
+local opened = {}
+local attributes = {}
+local campaignIntent = "StorylineCampaignIntent"
+local playerGui = {
+	SetAttribute = function(_, name, value)
+		attributes[name] = value
+	end,
+	GetAttribute = function(_, name)
+		return attributes[name]
+	end,
+}
+local openStoryline
+local colors = { muted = "muted" }
+luau.load(string.sub(source, start, finish - 1), {
+	debugName = "Tower hub actions",
+	environment = {
+		hub = hub,
+		GUTTER = 12,
+		SURFACE = "slate",
+		BORDER = "border",
+		ICE = "ice",
+		DIM = colors.muted,
+		Faces = { Heading = "heading" },
+		Viewport = { GAP_MIN = 8 },
+		UDim2 = roblox.UDim2,
+		TowerCampaignConfig = { WORLD_COUNT = 7 },
+		PANEL_NAME = "Tower",
+		STORYLINE_CAMPAIGN_INTENT = campaignIntent,
+		playerGui = playerGui,
+		AgendaConfig = { PANEL_NAME = "Agenda" },
+		page = function(name, title, _, contentHeight)
+			assert(name == "Hub" and title == "Tower Hub")
+			hub.CanvasHeight = contentHeight
+			return {}, {}, hub, {}
+		end,
+		button = function(parent, name, text, position, size, surface)
+			local control = { Name = name, Text = text, Position = position, Size = size, Surface = surface }
+			control.Activated = {
+				Connect = function(_, callback)
+					control.activate = callback
+				end,
+			}
+			return register(parent, control)
+		end,
+		label = function(parent, text, properties)
+			properties.Text = text
+			return register(parent, properties)
+		end,
+		WebtoonPanel = {
+			frame = function(parent, properties)
+				properties.Position, properties.Size = properties.position, properties.size
+				return register(parent, properties)
+			end,
+		},
+		PanelRouter = {
+			open = function(routeName)
+				table.insert(opened, routeName)
+				assert(attributes[campaignIntent] == "tower", "the hub must set the intent before opening Storyline")
+				if openStoryline then
+					openStoryline(true)
+				end
+			end,
+			opener = function(control, routeName)
+				control.activate = function()
+					table.insert(opened, routeName)
+				end
+			end,
+		},
+	},
+})()
+
+local story = children.Storyline
+assert(story.Text == "Manhwa Worlds", "the campaign entry should name Manhwa Worlds")
+assert(story.Parent == children.Campaign and story.Surface == "system", "the campaign is the primary action")
+assert(children.CampaignDescription.Text == "Challenge bosses across 7 worlds.")
+assert(children.Campaign.Position.Y.Offset < children.Challenges.Position.Y.Offset)
+assert(children.Challenges.Position.Y.Offset < children.Roster.Position.Y.Offset)
+assert(children.Roster.Position.Y.Offset < children.SideModes.Position.Y.Offset)
+assert(children.WeeklyClimb.Position.Y.Offset == children.Raid.Position.Y.Offset, "weekly and Raid are grouped")
+
+local routes = {
+	Storyline = "Storyline",
+	WeeklyClimb = "Tower",
+	Raid = "Raid",
+	SummoningHall = "SummoningHall",
+	Heroes = "Heroes",
+	Rankings = "Rankings",
+	BossRush = "BossRush",
+	Duels = "Duels",
+	Feats = "Feats",
+	Realm = "Realm",
+	Alliance = "Alliance",
+	SectTrials = "SectTrials",
+	Agenda = "Agenda",
+}
+
+for name, routeName in routes do
+	local control = assert(children[name], "missing hub action " .. name)
+	control.activate()
+	assert(opened[#opened] == routeName, name .. " must use its original route")
+	assert(control.Size.Y.Offset >= 44, name .. " has a short touch target")
+	for _, available in { 284, 512 } do
+		local parentWidth = if control.Parent == hub then available else available + control.Parent.Size.X.Offset
+		local w = control.Size.X.Scale * parentWidth + control.Size.X.Offset
+		local x = control.Position.X.Scale * parentWidth + control.Position.X.Offset
+		assert(w >= 44 and x >= 0 and x + w <= parentWidth, name .. " does not fit")
+	end
+	local y = control.Position.Y.Offset
+	if control.Parent ~= hub then
+		y += control.Parent.Position.Y.Offset
+	end
+	assert(y + control.Size.Y.Offset <= hub.CanvasHeight, name .. " is outside the scroll canvas")
+end
+
+local function storylineFixture()
+	local file = fs.readFile("src/StarterPlayer/StarterPlayerScripts/StorylineUI.client.luau")
+	local function section(first, last)
+		local from = assert(string.find(file, first, 1, true))
+		local to = assert(string.find(file, last, from, true))
+		return string.sub(file, from, to - 1)
+	end
+	local sync
+	local dispatches = 0
+	local fixture = luau.load([[
+			local selectedCampaign, userPickedCampaign = "legacy", false
+			local selectedWorld, selectedAct = 1, 1
+			local isOpen, snapshot
+		]] .. section("local function chooseDefaultCampaign", "-- Layout") .. section(
+		"local function setOpen(",
+		"-- Scene flow"
+	) .. section("syncRemote.OnClientEvent:Connect", "resultRemote.OnClientEvent:Connect") .. [[
+				return {
+					open = setOpen,
+					mode = function() return selectedCampaign end,
+					pickLegacy = function()
+						selectedCampaign = "legacy"
+						userPickedCampaign = true
+					end,
+				}
+			]], {
+		debugName = "Storyline campaign intent",
+		environment = {
+			playerGui = playerGui,
+			STORYLINE_CAMPAIGN_INTENT = campaignIntent,
+			TowerCampaignConfig = {
+				Stages = { { worldOrder = 1 } },
+				TOTAL_ACTS = 42,
+				totalCleared = function()
+					return 0
+				end,
+			},
+			StorylineConfig = {
+				STAGE_COUNT = 180,
+				getActForStage = function()
+					return { number = 1 }
+				end,
+			},
+			render = function() end,
+			rescale = function() end,
+			Actions = { Sync = "Sync" },
+			send = function(action)
+				assert(action == "Sync")
+				dispatches += 1
+			end,
+			shade = {},
+			panel = {},
+			TweenService = {
+				Create = function()
+					return { Play = function() end }
+				end,
+			},
+			syncRemote = { OnClientEvent = {
+				Connect = function(_, callback)
+					sync = callback
+				end,
+			} },
+		},
+	})()
+	fixture.sync = function()
+		sync({ highestStage = 15, towerCampaign = { clearedStages = {}, awakeningMaterials = {} } })
+	end
+	fixture.dispatches = function()
+		return dispatches
+	end
+	return fixture
+end
+
+local returning = storylineFixture()
+attributes[campaignIntent] = nil
+returning.sync()
+returning.open(true)
+returning.pickLegacy()
+returning.open(false)
+openStoryline = returning.open
+story.activate()
+assert(returning.mode() == "tower", "the Tower Hub overrides a returning player's last Legacy tab")
+assert(attributes[campaignIntent] == nil, "the intent must be consumed once")
+returning.sync()
+assert(returning.mode() == "tower", "a later sync must not restore the Legacy default")
+returning.pickLegacy()
+returning.open(false)
+returning.open(true)
+assert(returning.mode() == "legacy", "an unrelated Storyline entry respects the remembered tab")
+returning.open(false)
+story.activate()
+assert(returning.mode() == "tower", "the Tower Hub selects Manhwa Worlds again")
+assert(returning.dispatches() == 4, "Storyline still requests only a sync on each open")
+
+local beforeSync = storylineFixture()
+openStoryline = beforeSync.open
+story.activate()
+beforeSync.sync()
+assert(beforeSync.mode() == "tower", "the campaign intent works before the first snapshot")
+
+print("rostertowerhub: all 13 routes, touch layout, and returning-player campaign selection OK")
