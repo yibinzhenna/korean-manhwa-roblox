@@ -1,12 +1,7 @@
 --!strict
 
--- 伏魔 Demon Raid: a dark lacquer board with the raid boss, this week's damage, the raids left today and
--- the time left until the weekly ranking starts over. Opened from the Tower board. Display only: the client
--- sends an action name and renders whatever the server syncs back; the boss, the damage and the rewards are
--- all decided by the Raid service.
--- Opens when LocalPlayer.ActivePanel == "Raid".
+-- Demon Raid renders the current boss, personal damage, and shared goals from the Raid service snapshot.
 
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,7 +10,6 @@ local Workspace = game:GetService("Workspace")
 
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
@@ -32,10 +26,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = RaidRemotes.getRemote(RaidRemotes.ACTION)
 local syncRemote = RaidRemotes.getRemote(RaidRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
-local TextSize = UITheme.TextSize
-local Webtoon = UITheme.Webtoon
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local TextSize = UITheme.Webtoon.TextSize
 local Actions = RaidRemotes.Actions
 
 local PANEL_NAME = RaidRemotes.PANEL_NAME
@@ -43,15 +36,12 @@ local PANEL_TITLE = "Demon Raid"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
-local BOARD_SIZE = Vector2.new(460, 564)
-local ROW_HEIGHT = 44
-local ROW_GAP = 6
-local ROWS_TOP = 112
-local BOSS_HEIGHT = 72
-
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local BOARD_SIZE = Vector2.new(504, 624)
+local SLATE = Color3.fromRGB(15, 29, 48)
+local TILE = Color3.fromRGB(23, 44, 67)
+local BORDER = Color3.fromRGB(65, 99, 132)
+local LIGHT = Colors.TextLight
+local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -59,31 +49,6 @@ local noticeToken = 0
 local lastResync = 0
 -- True while the board is closed because this client started a raid fight.
 local steppedAside = false
-
-local function reducedMotion(): boolean
-	if player:GetAttribute(CombatVFXConfig.REDUCE_MOTION_ATTRIBUTE) == true then
-		return true
-	end
-	local ok, enabled = pcall(function(): boolean
-		return GuiService.ReducedMotionEnabled
-	end)
-	return ok and enabled == true
-end
-
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?)
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Transparency = transparency
-	s.Thickness = thickness or 1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
-end
 
 local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?): Frame
 	local f = Instance.new("Frame")
@@ -103,9 +68,9 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
-	l.TextSize = TextSize.Body
+	l.FontFace = Faces.Caption
+	l.TextColor3 = LIGHT
+	l.TextSize = TextSize.Caption
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
 	for key, value in props do
@@ -135,164 +100,184 @@ screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 6
 
-local shade = Instance.new("TextButton")
+local shade = PanelRouter.backdrop(screenGui, 1)
 shade.Name = "RaidShade"
-shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
-shade.BackgroundTransparency = 1
-shade.AutoButtonColor = false
-shade.Text = ""
+shade.BackgroundColor3 = SLATE
 PanelRouter.hide(shade)
-shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), SLATE)
 board.Name = "RaidBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
-local boardScale = Instance.new("UIScale")
-boardScale.Parent = board
+WebtoonPanel.dress(board, { surface = "dark", borderColor = BORDER, radius = 8 })
+board.BackgroundColor3 = SLATE
 
-local function fitScale(): number
-	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
-		return 1
-	end
-	local viewport = Viewport.size()
-	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
-end
-
-local bossStage = label(board, "", {
-	Name = "BossStage",
-	Position = UDim2.fromOffset(70, 20),
-	Size = UDim2.new(1, -140, 0, 20),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = Webtoon.Faces.Caption,
-	TextSize = Webtoon.TextSize.Tag,
-})
-label(board, PANEL_TITLE, {
+local title = label(board, PANEL_TITLE, {
 	Name = "Title",
-	Position = UDim2.fromOffset(48, 44),
-	Size = UDim2.new(1, -96, 0, 32),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = Webtoon.Faces.Heading,
-	TextSize = Webtoon.TextSize.ChapterTitle,
+	Position = UDim2.fromOffset(14, 10),
+	Size = UDim2.new(1, -130, 0, Viewport.TOUCH_MIN),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.ChapterTitle,
 })
 local subtitle = label(board, "", {
 	Name = "Subtitle",
-	Position = UDim2.fromOffset(20, 78),
-	Size = UDim2.new(1, -40, 0, 20),
-	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
+	TextWrapped = true,
+	TextTruncate = Enum.TextTruncate.None,
+	TextYAlignment = Enum.TextYAlignment.Center,
 })
 
 local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
-closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
+closeButton.Name = "Close"
+closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
+closeButton.Position = UDim2.new(1, -56, 0, 10)
 closeButton.Parent = board
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.button(closeButton, { text = UITheme.Glyphs.Close, surface = "dark", minTouch = false, radius = 4 })
 InfoTip.attachBeside(closeButton, "Raid")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 2), UDim2.fromOffset(16, 104), Webtoon.Colors.CaptionAccent)
+local content = Instance.new("ScrollingFrame")
+content.Name = "RaidDetails"
+content.Active = true
+content.BackgroundTransparency = 1
+content.BorderSizePixel = 0
+content.ScrollBarThickness = 4
+content.ScrollBarImageColor3 = Colors.SystemCyan
+content.ScrollingDirection = Enum.ScrollingDirection.Y
+content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+content.CanvasSize = UDim2.new()
+content.Parent = board
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, Viewport.GAP_MIN)
+list.SortOrder = Enum.SortOrder.LayoutOrder
+list.Parent = content
 
--- The boss: its name, its life and what a raid pays.
-local bossStrip = frame(board, UDim2.new(1, -32, 0, BOSS_HEIGHT), UDim2.fromOffset(16, ROWS_TOP))
-bossStrip.Name = "Boss"
-local bossBorder = WebtoonPanel.dress(bossStrip, {
-	surface = "dark" :: WebtoonPanel.Surface,
-	borderColor = Webtoon.Colors.CaptionAccent,
+local function measureRaid(room: Vector2): Vector2
+	local phone = Viewport.isPhone()
+	local available = if phone then room else Viewport.safeSize() - Vector2.new(24, 24)
+	local size = Vector2.new(math.min(available.X, BOARD_SIZE.X), math.min(available.Y, BOARD_SIZE.Y))
+	local header = if phone then 64 else 106
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	title.Visible = not phone
+	subtitle.Position = UDim2.fromOffset(14, if phone then 6 else 55)
+	subtitle.Size = UDim2.new(1, if phone then -124 else -28, 0, if phone then 48 else 44)
+	content.Position = UDim2.fromOffset(12, header)
+	content.Size = UDim2.new(1, -18, 1, -header - 10)
+	return size
+end
+
+local function card(name: string, order: number, height: number): (Frame, UIStroke)
+	local strip = frame(content, UDim2.new(1, -6, 0, height), UDim2.new(), TILE)
+	strip.Name = name
+	strip.LayoutOrder = order
+	local border = WebtoonPanel.dress(strip, { surface = "dark", borderColor = BORDER, radius = 6 })
+	strip.BackgroundColor3 = TILE
+	return strip, border
+end
+
+local function action(parent: Instance, name: string, caption: string, y: number): TextButton
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Position = UDim2.fromOffset(12, y)
+	button.Size = UDim2.new(1, -24, 0, Viewport.TOUCH_MIN)
+	button.Parent = parent
+	WebtoonPanel.button(button, { text = caption, surface = "system", minTouch = false, radius = 4 })
+	button.TextWrapped = true
+	return button
+end
+
+local bossStrip, bossBorder = card("Boss", 1, 218)
+local bossStage = label(bossStrip, "", {
+	Name = "BossStage",
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 18),
+	TextColor3 = Colors.SystemCyan,
 })
-bossStrip.BackgroundColor3 = Webtoon.Colors.PanelDarkElevated
 local bossName = label(bossStrip, "", {
 	Name = "Name",
-	Position = UDim2.fromOffset(12, 6),
-	Size = UDim2.new(1, -24, 0, 22),
-	FontFace = Webtoon.Faces.Heading,
-	TextSize = Webtoon.TextSize.Speaker,
+	Position = UDim2.fromOffset(12, 28),
+	Size = UDim2.new(1, -24, 0, 34),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.Heading,
+	TextWrapped = true,
 })
 local bossDetail = label(bossStrip, "", {
 	Name = "Detail",
-	Position = UDim2.fromOffset(12, 30),
-	Size = UDim2.new(1, -24, 0, 38),
+	Position = UDim2.fromOffset(12, 65),
+	Size = UDim2.new(1, -24, 0, 34),
 	TextColor3 = DIM,
-	TextSize = TextSize.Caption,
 	TextWrapped = true,
-	TextYAlignment = Enum.TextYAlignment.Top,
+})
+local bossReward = label(bossStrip, "", {
+	Name = "Reward",
+	Position = UDim2.fromOffset(12, 103),
+	Size = UDim2.new(1, -24, 0, 34),
+	TextColor3 = Colors.SystemCyan,
+	TextWrapped = true,
+})
+local attemptsValue = label(bossStrip, "", {
+	Name = "Attempts",
+	Position = UDim2.fromOffset(12, 138),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = DIM,
+})
+local attemptButton = action(bossStrip, "Attempt", "Raid", 162)
+
+local personal = card("PersonalDamage", 2, 123)
+label(personal, "Weekly damage", {
+	Name = "Title",
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 20),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.Speaker,
 })
 
-local INFO_TOP = ROWS_TOP + BOSS_HEIGHT + ROW_GAP
--- One "caption ........ value" line on a slightly lighter lacquer strip.
-local function row(index: number, caption: string): TextLabel
-	local strip = frame(
-		board,
-		UDim2.new(1, -32, 0, ROW_HEIGHT),
-		UDim2.fromOffset(16, INFO_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
-	)
-	strip.Name = `Row{index}`
-	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
-	label(strip, caption, {
-		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(0, 152, 1, 0),
+local function metric(name: string, caption: string, column: number): TextLabel
+	local x = UDim2.new(column * 0.5, 12, 0, 33)
+	label(personal, caption, {
+		Position = x,
+		Size = UDim2.new(0.5, -24, 0, 20),
 		TextColor3 = DIM,
-		TextSize = TextSize.Small,
 	})
-	return label(strip, "", {
-		Name = "Value",
-		Position = UDim2.fromOffset(168, 0),
-		Size = UDim2.new(1, -180, 1, 0),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = CREAM,
-		TextSize = TextSize.Body,
-		TextWrapped = true,
+	return label(personal, "...", {
+		Name = name,
+		Position = x + UDim2.fromOffset(0, 23),
+		Size = UDim2.new(0.5, -24, 0, 28),
+		FontFace = Faces.Heading,
+		TextSize = TextSize.Heading,
 	})
 end
+local damageValue = metric("TotalDamage", "Total damage", 0)
+local bestValue = metric("BestDamage", "Best attempt", 1)
+local resetValue = label(personal, "", {
+	Name = "Reset",
+	Position = UDim2.fromOffset(12, 93),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextColor3 = DIM,
+})
 
-local damageValue = row(1, "Damage this week")
-local bestValue = row(2, "Best raid this week")
-local attemptsValue = row(3, "Raids left today")
-local resetValue = row(4, "Ranking starts over in")
--- 群英 Joint Subjugation: the week's raids by every player, against the next shared goal.
-local jointValue = row(5, "All players' raids")
-local ROW_COUNT = 5
-
-local attemptButton = Instance.new("TextButton")
-attemptButton.Name = "Attempt"
-attemptButton.AutoButtonColor = false
-attemptButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
-attemptButton.Position = UDim2.fromOffset(16, INFO_TOP + ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 8)
-attemptButton.BackgroundColor3 = Colors.Cinnabar
-attemptButton.FontFace = Faces.Button
-attemptButton.TextSize = TextSize.Button
-attemptButton.TextColor3 = CREAM
-attemptButton.Text = "Raid"
-attemptButton.Parent = board
-corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
-MurimFrame.button(attemptButton, { textStroke = true })
-
-local claimButton = Instance.new("TextButton")
-claimButton.Name = "JointClaim"
-claimButton.AutoButtonColor = false
-claimButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
-claimButton.Position =
-	UDim2.fromOffset(16, INFO_TOP + ROW_COUNT * (ROW_HEIGHT + ROW_GAP) + 8 + Viewport.TOUCH_MIN + ROW_GAP)
-claimButton.BackgroundColor3 = Colors.LacquerHover
-claimButton.FontFace = Faces.Button
-claimButton.TextSize = TextSize.Button
-claimButton.TextColor3 = DIM
-claimButton.Text = "Joint reward"
-claimButton.Parent = board
-corner(claimButton, UITheme.Sizes.CornerRadiusSmall)
-MurimFrame.button(claimButton, { textStroke = true })
+local community = card("Community", 3, 167)
+label(community, "Community rewards", {
+	Name = "Title",
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 22),
+	FontFace = Faces.Heading,
+	TextSize = TextSize.Speaker,
+})
+local jointValue = label(community, "", {
+	Name = "CompletedRaids",
+	Position = UDim2.fromOffset(12, 37),
+	Size = UDim2.new(1, -24, 0, 22),
+})
+local jointReward = label(community, "", {
+	Name = "NextGoal",
+	Position = UDim2.fromOffset(12, 61),
+	Size = UDim2.new(1, -24, 0, 22),
+	TextColor3 = DIM,
+})
+local goalTrack = frame(community, UDim2.new(1, -24, 0, 6), UDim2.fromOffset(12, 91), Colors.Gutter)
+goalTrack.Name = "GoalTrack"
+local goalFill = frame(goalTrack, UDim2.fromScale(0, 1), UDim2.new(), Colors.SystemCyan)
+local claimButton = action(community, "JointClaim", "Community reward", 111)
 
 -- Rendering --------------------------------------------------------------------------------------------
 
@@ -304,10 +289,13 @@ local function attemptsLeft(s: Snapshot): number
 	return math.max(RaidConfig.ATTEMPTS_PER_DAY - s.used, 0)
 end
 
-local function setAttempt(text: string, ready: boolean)
-	attemptButton.Text = text
-	attemptButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-	attemptButton.TextColor3 = if ready then CREAM else DIM
+local function styleAction(button: TextButton, text: string, ready: boolean)
+	button.Text = text
+	button.Active = ready
+	button.Selectable = ready
+	button.AutoButtonColor = ready
+	button.BackgroundColor3 = if ready then Colors.SystemCyanDeep else Colors.PanelDark
+	button.TextColor3 = if ready then LIGHT else DIM
 end
 
 local function renderClock()
@@ -315,27 +303,27 @@ local function renderClock()
 	if not s then
 		attemptsValue.Text = "..."
 		resetValue.Text = "..."
-		setAttempt("Raid", false)
+		styleAction(attemptButton, "Raid", false)
 		return
 	end
 	local now = Workspace:GetServerTimeNow()
 	local wait = cooldownLeft(s)
 	local left = attemptsLeft(s)
-	resetValue.Text = formatDuration(s.weekResetsAt - now)
+	resetValue.Text = `Ranking resets in {formatDuration(s.weekResetsAt - now)}`
 	attemptsValue.Text = if left > 0
-		then `{left} of {RaidConfig.ATTEMPTS_PER_DAY}`
-		else `0 · back in {formatDuration(s.resetsAt - now)}`
+		then `{left} of {RaidConfig.ATTEMPTS_PER_DAY} raids left today`
+		else `Attempts reset in {formatDuration(s.resetsAt - now)}`
 	if not RaidConfig.isUnlocked(s.highestStage) then
-		attemptsValue.Text = "Locked"
-		setAttempt(`Clear story stage {RaidConfig.UNLOCK_STAGE}`, false)
+		attemptsValue.Text = ""
+		styleAction(attemptButton, "Raid locked", false)
 	elseif left <= 0 then
-		setAttempt("No raids left today", false)
+		styleAction(attemptButton, "No raids left today", false)
 	elseif s.fighting then
-		setAttempt("Fighting...", false)
+		styleAction(attemptButton, "Raid in progress", false)
 	elseif wait > 0 then
-		setAttempt(`Rest {wait}s`, false)
+		styleAction(attemptButton, `Next raid in {wait}s`, false)
 	else
-		setAttempt("Raid", true)
+		styleAction(attemptButton, "Start raid", true)
 	end
 end
 
@@ -349,33 +337,37 @@ end
 
 local function renderJoint()
 	local s = snapshot
-	if not s or not RaidConfig.isUnlocked(s.highestStage) then
-		jointValue.Text = if s then "Locked" else "..."
-		claimButton.Text = "Joint reward"
-		claimButton.BackgroundColor3 = Colors.LacquerHover
-		claimButton.TextColor3 = DIM
+	if not s then
+		jointValue.Text = "..."
+		jointReward.Text = ""
+		goalFill.Size = UDim2.fromScale(0, 1)
+		styleAction(claimButton, "Community reward", false)
 		return
 	end
 	local goal = RaidConfig.nextWorldGoal(s.worldTotal)
 	jointValue.Text = if goal
-		then `{s.worldTotal} / {goal.raids} · {goal.gems} Gems`
-		else `{s.worldTotal} · all goals reached`
+		then `Raids completed this week: {s.worldTotal} / {goal.raids}`
+		else `Raids completed this week: {s.worldTotal}`
+	jointReward.Text = if goal then `Next goal pays {goal.gems} Gems` else "All community goals reached"
+	local previousGoal = RaidConfig.WORLD_GOALS[RaidConfig.worldReached(s.worldTotal)]
+	local previousCount = if previousGoal then previousGoal.raids else 0
+	local progress = if goal then math.clamp((s.worldTotal - previousCount) / (goal.raids - previousCount), 0, 1) else 1
+	goalFill.Size = UDim2.fromScale(progress, 1)
 	local gems = jointGems(s)
 	local ready = gems > 0
-	claimButton.Text = if ready
-		then `Claim joint reward: {gems} Gems`
-		elseif s.fights <= 0 then "Raid this week to share the joint reward"
-		elseif goal then `Joint reward at {goal.raids} raids`
-		else "Joint rewards claimed"
-	claimButton.BackgroundColor3 = if ready then Colors.Jade else Colors.LacquerHover
-	claimButton.TextColor3 = if ready then CREAM else DIM
+	local caption = if ready
+		then `Claim {gems} Gems`
+		elseif s.fights <= 0 then "Raid this week to qualify"
+		elseif goal then "Waiting for the next goal"
+		else "Community rewards claimed"
+	styleAction(claimButton, caption, ready and not s.fighting)
 end
 
 local function render()
 	renderJoint()
 	local s = snapshot
 	local boss = if s and RaidConfig.isUnlocked(s.highestStage) then RaidConfig.getBoss(s.highestStage) else nil
-	local accent = Webtoon.Colors.CaptionAccent
+	local accent = Colors.SystemCyan
 	bossStage.Text = ""
 	if boss then
 		local template = boss.templates[1]
@@ -383,24 +375,28 @@ local function render()
 		bossStage.Text = `Story stage {boss.stage}`
 	end
 	bossStage.TextColor3 = accent
-	rule.BackgroundColor3 = accent
 	bossBorder.Color = accent
 	if not s then
-		bossName.Text = "..."
-		bossDetail.Text = "..."
+		bossName.Text = "Loading boss…"
+		bossName.TextColor3 = DIM
+		bossDetail.Text = ""
+		bossReward.Text = ""
 		damageValue.Text = "..."
 		bestValue.Text = "..."
 	elseif not boss then
 		bossName.Text = "Locked"
 		bossName.TextColor3 = DIM
-		bossDetail.Text = `Clear story stage {RaidConfig.UNLOCK_STAGE} to open the Demon Raid.`
+		bossDetail.Text = `Clear Murim Chronicles Stage {RaidConfig.UNLOCK_STAGE} to unlock raids.`
+		bossReward.Text = ""
 		damageValue.Text = "0"
 		bestValue.Text = "0"
 	else
-		bossName.Text = if boss.weakness then `{boss.bossName} · {boss.weakness}` else boss.bossName
-		bossName.TextColor3 = CREAM
-		bossDetail.Text =
-			`Life {RaidConfig.formatDamage(boss.hp)} · no Defense\nEach raid: {RaidConfig.formatReward(boss.reward)}`
+		bossName.Text = boss.bossName
+		bossName.TextColor3 = LIGHT
+		bossDetail.Text = `{RaidConfig.formatDamage(boss.hp)} HP per attempt · No Defense{if boss.weakness
+			then "\n" .. boss.weakness
+			else ""}`
+		bossReward.Text = `Per raid: {RaidConfig.formatReward(boss.reward)}`
 		damageValue.Text = RaidConfig.formatDamage(s.damage)
 		bestValue.Text = RaidConfig.formatDamage(s.best)
 	end
@@ -408,7 +404,7 @@ local function render()
 end
 
 local function showSubtitle()
-	subtitle.Text = "Damage counts toward this week's ranking."
+	subtitle.Text = "Your damage counts toward the weekly Raid rankings."
 	subtitle.TextColor3 = DIM
 end
 
@@ -416,7 +412,7 @@ local function showNotice(notice: RaidRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	subtitle.Text = notice.message
-	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else Colors.CaptionAccent
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			showSubtitle()
@@ -429,15 +425,12 @@ local function setOpen(open: boolean)
 		return
 	end
 	isOpen = open
-	local still = reducedMotion()
+	local still = WebtoonPanel.isReducedMotion()
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
-			boardScale.Scale = fitScale()
 		else
-			boardScale.Scale = fitScale() * 0.96
 			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
-			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		lastResync = os.clock()
 		actionRemote:FireServer(Actions.Refresh)
@@ -451,7 +444,7 @@ end
 
 claimButton.Activated:Connect(function()
 	local s = snapshot
-	if s and jointGems(s) > 0 then
+	if s and PanelRouter.isOpen(PANEL_NAME) and not s.fighting and jointGems(s) > 0 then
 		actionRemote:FireServer(Actions.Claim)
 	end
 end)
@@ -460,6 +453,7 @@ attemptButton.Activated:Connect(function()
 	local s = snapshot
 	if
 		s
+		and PanelRouter.isOpen(PANEL_NAME)
 		and RaidConfig.isUnlocked(s.highestStage)
 		and attemptsLeft(s) > 0
 		and not s.fighting
@@ -508,35 +502,25 @@ RunService.Heartbeat:Connect(function(dt: number)
 	renderClock()
 end)
 
-local function onViewportChanged()
-	if isOpen then
-		boardScale.Scale = fitScale()
-	end
-end
-Viewport.onChanged(onViewportChanged)
-
-local function watchViewport()
-	onViewportChanged()
-	local camera = Workspace.CurrentCamera
-	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(onViewportChanged)
-	end
-end
-watchViewport()
-Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
-
 screenGui.Parent = playerGui
+measureRaid(if Viewport.isPhone() then PhoneSheet.room() else Viewport.safeSize())
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
-	scale = boardScale,
-	title = PANEL_TITLE,
+	measure = measureRaid,
+	title = "Raid",
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
 	end,
 })
+Viewport.onChanged(function()
+	if not Viewport.isPhone() then
+		measureRaid(Viewport.safeSize())
+	end
+end)
 showSubtitle()
 render()
 PanelRouter.register(PANEL_NAME, {

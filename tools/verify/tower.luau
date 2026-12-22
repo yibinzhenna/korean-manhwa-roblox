@@ -1,5 +1,5 @@
 --[[
-	Headless test of 萬劍塔 Tower of Ten Thousand Swords (run with Lune from the repo root):
+	Headless test of Weekly Climb (run with Lune from the repo root):
 
 	  lune run tools/verify/tower.luau
 
@@ -26,6 +26,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local failures: { string } = {}
 local checks = 0
@@ -583,9 +584,9 @@ do
 	end
 	check(
 		string.find(panel, "TRIAL_ACCENTS[trial.id] or Colors.SystemCyan", 1, true) ~= nil
-			and string.find(panel, "climbTag.TextColor3 = accent", 1, true) ~= nil
+			and string.find(panel, "fill.BackgroundColor3 = accent", 1, true) ~= nil
 			and string.find(panel, "trialBorder.Color = accent", 1, true) ~= nil,
-		"the active trial's accent does not reach the Weekly Climb header and trial card"
+		"the active trial's accent does not reach the Weekly Climb progress meter and trial card"
 	)
 	check(
 		string.find(panel, "TowerConfig.weekEnemy(nextFloor, s.weekId)", 1, true) ~= nil,
@@ -914,6 +915,7 @@ do
 		clock += COOLDOWN
 	end
 	equal(last(same).highestFloorThisWeek, 13, "seven wins from floor 6")
+	equal(fights[#fights].name, "Weekly Climb", "arena uses the Weekly Climb presentation name")
 
 	-- Rewards: exactly the capped floor rewards, granted by the server.
 	do
@@ -1152,6 +1154,148 @@ do
 		send(old, Remotes.Actions.Attempt)
 		equal(#fights, fought, "a player who left can still fight")
 	end
+end
+
+do
+	local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.client.luau")
+	local from = assert(string.find(ui, "local shade, climb, board, closeButton = page", 1, true))
+	local to = assert(string.find(ui, "local function showSubtitle", from, true))
+	local festival = load(ReplicatedStorage.Shared.FestivalConfig)
+	local nodes: { [string]: any } = {}
+	local progressFrames: { any } = {}
+	local board: any = {}
+	local function add(parent: any, props: any): any
+		local name = props.Name or props.name
+		if name then
+			nodes[name] = props
+		end
+		props.Parent = parent
+		return props
+	end
+	local now = NOW
+	local render, updateClock = luau.load(string.sub(ui, from, to - 1) .. [[
+		return function(state)
+			snapshot = state
+			render()
+		end, renderClock
+	]], {
+		debugName = "Weekly Climb presentation",
+		environment = {
+			UDim2 = roblox.UDim2,
+			Enum = roblox.Enum,
+			Instance = {
+				new = function()
+					local frame = {}
+					table.insert(progressFrames, frame)
+					return frame
+				end,
+			},
+			page = function(name, title, _, contentHeight)
+				equal(name, "Climb", "Weekly Climb route root")
+				equal(title, "Weekly Climb", "Weekly Climb title")
+				board.height = contentHeight
+				return {}, {}, board, {}
+			end,
+			label = function(parent, text, props)
+				props.Text = text
+				return add(parent, props)
+			end,
+			button = function(parent, name, text, position, size)
+				return add(parent, { Name = name, Text = text, Size = size, Position = position })
+			end,
+			WebtoonPanel = {
+				frame = function(parent, props)
+					props.Size, props.Position = props.size, props.position
+					props.FindFirstChildWhichIsA = function()
+						return nil
+					end
+					return add(parent, props)
+				end,
+			},
+			InfoTip = { attach = function() end },
+			Colors = {},
+			Faces = {},
+			TextSize = {},
+			Viewport = { TOUCH_MIN = 44 },
+			TowerConfig = Tower,
+			FestivalConfig = festival,
+			Workspace = {
+				GetServerTimeNow = function()
+					return now
+				end,
+			},
+			formatDuration = tostring,
+			formatNumber = tostring,
+		},
+	})()
+	render(nil)
+	equal(nodes.NextFloor.Text, "Loading progress…", "before sync the board does not invent a floor")
+	check(not nodes.Sweep.Visible and not nodes.Attempt.AutoButtonColor, "before sync there is no ready action")
+
+	while festival.ofWeek(now).mode ~= "tower" do
+		now += Tower.SECONDS_PER_WEEK
+	end
+	now = festival.startTime(now) - 1
+	local week = Tower.getWeekId(now)
+	local state = {
+		highestFloorThisWeek = 12,
+		nextFloor = 13,
+		weekId = week,
+		resetsAt = Tower.getResetTime(now),
+		cooldownEndsAt = 0,
+		sweepFloor = 20,
+	}
+	render(state)
+	equal(nodes.NextFloor.Text, "Floor 13", "next floor follows the server snapshot")
+	equal(nodes.FloorsCleared.Text, "12 / 100 floors cleared", "progress uses the actual climb length")
+	equal(
+		progressFrames[2].Size,
+		roblox.UDim2.fromScale(0.12, 1),
+		"the progress bar uses the same cleared-floor fraction"
+	)
+	equal(
+		nodes.EnemyPower.Text,
+		`Enemy power · {Tower.weekEnemy(13, week).power}`,
+		"next enemy power includes the real trial"
+	)
+	equal(nodes.TrialText.Text, Tower.weekTrial(week).text, "the current trial description comes from its definition")
+	equal(
+		nodes.NextReward.Text,
+		Tower.formatReward(Tower.floorReward(13)),
+		"weekday reward is the real next floor payout"
+	)
+	check(nodes.Sweep.Visible and nodes.Sweep.Text == "Swift Ascent to 20", "server Swift Ascent target is visible")
+	check(nodes.Attempt.AutoButtonColor and nodes.Attempt.Text == "Climb to Floor 13", "ready floor is actionable")
+	now += 1
+	updateClock()
+	equal(
+		nodes.NextReward.Text,
+		Tower.formatReward(festival.scale(now, "tower", Tower.floorReward(13))),
+		"the reward preview changes when the festival starts without a new snapshot"
+	)
+
+	for _, width in { 284, 512 } do
+		for _, name in { "Attempt", "Sweep" } do
+			local action = nodes[name]
+			local left = action.Position.X.Scale * width + action.Position.X.Offset
+			local actionWidth = action.Size.X.Scale * width + action.Size.X.Offset
+			check(left >= 0 and left + actionWidth <= width, name .. " fits the scroll width")
+			check(action.Size.Y.Offset >= 44 and actionWidth >= 44, name .. " meets the touch target floor")
+			check(action.Position.Y.Offset + action.Size.Y.Offset <= 185, name .. " stays near the progress card")
+		end
+	end
+	for _, name in { "Progress", "Encounter", "Trial", "Schedule", "Festival" } do
+		local card = nodes[name]
+		check(card.Position.Y.Offset + card.Size.Y.Offset <= board.height, name .. " is reachable in the canvas")
+	end
+
+	state.cooldownEndsAt = now + 10
+	render(state)
+	check(nodes.Attempt.Text == "Rest 10s" and not nodes.Attempt.AutoButtonColor, "cooldown still controls the attempt")
+	state.highestFloorThisWeek, state.nextFloor, state.sweepFloor = 100, nil, nil
+	render(state)
+	equal(nodes.NextFloor.Text, "Summit reached", "the 100th clear marks the summit")
+	check(not nodes.Sweep.Visible and not nodes.Attempt.AutoButtonColor, "the summit exposes no ready climb")
 end
 
 if #failures > 0 then

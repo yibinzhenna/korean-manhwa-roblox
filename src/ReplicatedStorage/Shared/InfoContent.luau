@@ -527,8 +527,8 @@ end)
 
 define("Tower", function(): Entry
 	return {
-		title = "Tower of Ten Thousand Swords",
-		what = "A weekly climb: beat one floor of swordsmen at a time and see how high you get.",
+		title = "Weekly Climb",
+		what = "See how high your squad can climb before the weekly reset.",
 		how = {
 			`There are {num(TowerConfig.FLOOR_COUNT)} floors. You always fight the floor above your highest one.`,
 			`A win pays that floor once, such as {TowerConfig.formatReward(TowerConfig.floorReward(1))} for Floor 1.`,
@@ -685,14 +685,14 @@ end
 define("Raid", function(): Entry
 	return {
 		title = "Demon Raid",
-		what = "A damage race: strike a boss with endless life as hard as you can before your team falls.",
+		what = "Deal as much damage as you can to a fresh boss in each attempt.",
 		how = {
-			`It opens after story stage {num(RaidConfig.UNLOCK_STAGE)}, from the Tower board. The boss is the last story boss you beat, with {num(
+			`Clear Murim Chronicles Stage {num(RaidConfig.UNLOCK_STAGE)} to unlock Raid from Today or Tower. The boss is the last story boss you beat, with {num(
 				RaidConfig.HP_SCALE
 			)} times its life and no Defense.`,
 			`You have {num(RaidConfig.ATTEMPTS_PER_DAY)} raids a day. Every raid pays, whatever the damage.`,
 			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
-			`Joint Subjugation: all players' raids count toward shared goals ({raidWorldGoals()} a week). Each goal pays Gems to everyone who raided that week.`,
+			`Community rewards count completed raids across all players ({raidWorldGoals()} a week). Each reached goal pays Gems to players who raided that week.`,
 		},
 		tip = "Damage is all that counts here: bring your hardest hitters and keep them alive.",
 	}
