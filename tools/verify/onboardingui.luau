@@ -21,8 +21,8 @@ has("WebtoonPanel.button(skipButton")
 has("WebtoonPanel.button(primary")
 has("active = false")
 has("Viewport.TOUCH_MIN")
-has("if folded then step.hint else step.title")
-has("primary.Visible = step.button ~= nil and not folded")
+has("if compact then step.hint else step.title")
+has("primary.Visible = step.button ~= nil and not compact")
 has("state.prologueCompleted == true and state.tutorialSummonClaimed == true")
 has('local REVEAL_GUI = "SummonReveal"')
 has("playerGui:FindFirstChild(REVEAL_GUI)")
@@ -40,7 +40,7 @@ has("Image = guidePortrait.image")
 has('portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)')
 has("rosterFigure.Visible = not portrait.IsLoaded")
 has("if phone then PHONE_PORTRAIT else PORTRAIT")
-has("portraitFrame.Visible = not (phone and folded)")
+has("portraitFrame.Visible = not (phone and compact)")
 assert(not string.find(source, "MurimFrame", 1, true), "the arena guide still uses scroll chrome")
 assert(not string.find(source, ":SetAttribute(", 1, true), "the arena guide writes player or panel state")
 assert(not string.find(string.lower(configSource .. source), "shen", 1, true), "the former guide is still referenced")
@@ -233,11 +233,12 @@ local function guideLayout(
 	top: number,
 	bottom: number,
 	resolveLater: boolean?
-): (any, any, () -> ())
+): (any, any, (boolean?) -> (), any)
 	local safe = roblox.Vector2.new(width - 2 * side, height - top - bottom)
 	local phone = math.min(width, height) <= 500
 	local targets = arenaTargets(width, height, side, top, bottom)
 	local panel = {}
+	local presentation = { title = {}, body = {}, primary = {}, skip = { Visible = true } }
 	local function noop() end
 	targets["self:primary"] = {
 		AbsolutePosition = roblox.Vector2.new(width / 2, top + 280),
@@ -252,8 +253,7 @@ local function guideLayout(
 	local layout, refresh = luau.load(
 		excerpt(source, "local PANEL_WIDTH", "local function make")
 			.. excerpt(source, "local function setPadding", "-- The summon reveal")
-			.. excerpt(source, "local function positionPortraitGuide", "local function updateStatus")
-			.. "\nreturn layoutExpanded, refreshTarget",
+			.. "\nreturn layoutGuide, refreshTarget",
 		{
 			environment = {
 				Viewport = {
@@ -275,31 +275,35 @@ local function guideLayout(
 				end,
 				focus = { setTarget = noop },
 				folded = false,
+				portraitCompact = false,
 				gui = { AbsolutePosition = roblox.Vector2.new(side, top) },
 				Enum = roblox.Enum,
 				Vector2 = roblox.Vector2,
 				UDim = roblox.UDim,
 				UDim2 = roblox.UDim2,
-				TextSize = { Heading = 22 },
+				TextSize = { Heading = 22, Dialogue = 17 },
 				panel = panel,
 				portraitFrame = {},
 				contentPadding = {},
 				speaker = {},
 				counter = {},
-				title = {},
-				body = {},
+				title = presentation.title,
+				body = presentation.body,
 				status = {},
-				primary = {},
-				skipButton = {},
+				primary = presentation.primary,
+				skipButton = presentation.skip,
 			},
 		}
 	)()
-	layout(phone, safe, step.button ~= nil)
+	layout(step, phone, safe, false)
 	refresh()
-	return panel, targets[step.targets[1]], function()
-		resolveLater = false
-		refresh()
-	end
+	return panel,
+		targets[step.targets[1]],
+		function(visible: boolean?)
+			resolveLater = visible == false
+			refresh()
+		end,
+		presentation
 end
 
 for _, index in { 4, 5 } do
@@ -316,6 +320,18 @@ for _, index in { 4, 5 } do
 		insetPanel.Position.Y.Offset + 38 + 0.01 >= insetTarget.AbsolutePosition.Y + insetTarget.AbsoluteSize.Y + 8,
 		`{step.id}: guide y={insetPanel.Position.Y.Offset + 38} must leave target y={insetTarget.AbsolutePosition.Y} clear`
 	)
+	local shortPanel, shortTarget, shortRefresh, shortGuide = guideLayout(step, 320, 480, 0, 24, 21)
+	local shortTop = shortPanel.Position.Y.Offset + 24
+	assert(
+		shortTop >= shortTarget.AbsolutePosition.Y + shortTarget.AbsoluteSize.Y + 8
+			or shortTop + shortPanel.Size.Y.Offset <= shortTarget.AbsolutePosition.Y - 8,
+		`{step.id}: short portrait guide y={shortTop} covers target y={shortTarget.AbsolutePosition.Y}`
+	)
+	assert(shortTop >= 24 and shortTop + shortPanel.Size.Y.Offset <= 459, "compact guide stays inside the safe area")
+	assert(shortGuide.title.Text == step.hint and not shortGuide.body.Visible, "compact guide shows the existing hint")
+	assert(shortGuide.skip.Visible and shortGuide.skip.Size.X.Offset >= 44 and shortGuide.skip.Size.Y.Offset == 44)
+	shortRefresh(false)
+	assert(shortPanel.Size.Y.Offset == 212 and shortGuide.body.Visible, "full copy returns when the target hides")
 	local landscape = guideLayout(step, 844, 390, 47, 0, 21)
 	assert(landscape.Position.Y.Offset == 136 and landscape.Size.Y.Offset == 169, "landscape guide layout changed")
 end
@@ -326,8 +342,8 @@ assert(
 	latePanel.Position.Y.Offset >= lateTarget.AbsolutePosition.Y + lateTarget.AbsoluteSize.Y + 8,
 	"the next target scan clears Stages when the Arena shows it"
 )
-local ownAction = guideLayout(config.getStep(0), 320, 568, 0, 0, 0)
-assert(ownAction.Position.Y.Offset == 136, "owned guide action should keep its original position")
+local ownAction, _, _, ownGuide = guideLayout(config.getStep(0), 320, 480, 0, 24, 21)
+assert(ownAction.Position.Y.Offset == 136 and ownGuide.primary.Visible, "owned guide action keeps its full card")
 print(
 	`onboarding UI: Gun Park portrait, webtoon chrome, reveal gate, portrait targets and {#steps} step contracts verified`
 )
