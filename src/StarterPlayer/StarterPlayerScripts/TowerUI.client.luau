@@ -211,8 +211,12 @@ agendaDot.BackgroundColor3 = Colors.CaptionAccent
 agendaDot.BorderSizePixel = 0
 agendaDot.ZIndex = 47
 task.spawn(function()
-	agendaDot.Parent =
-		playerGui:WaitForChild("MurimArena"):WaitForChild("Root"):WaitForChild("BottomNav"):WaitForChild("Tower")
+	local dock = playerGui:WaitForChild("MurimDock", 5)
+	local board = dock and dock:WaitForChild("Board", 5)
+	local towerButton = board and board:WaitForChild("TowerButton", 5)
+	if towerButton then
+		agendaDot.Parent = towerButton
+	end
 end)
 
 local function renderAgenda()

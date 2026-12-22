@@ -1269,40 +1269,37 @@ local function navButton(parent: Instance, name: string, text: string, surface: 
 	return { button = button }
 end
 
-local towerNav = navButton(nav, "Tower", "Tower", "system")
-local towerButton = towerNav.button
-local heroesNav = navButton(nav, "Heroes", "Heroes", "dark")
--- The onboarding focus resolves the existing Summon and Story instance names.
-local hallNav = navButton(root, "Summon", "Hall", "dark")
-local summonButton = hallNav.button
+-- Keep the Summon opener at Root/Summon for the onboarding focus target.
+local summonNav = navButton(root, "Summon", "Summon", "dark")
+local summonButton = summonNav.button
 summonButton.AnchorPoint = Vector2.new(0, 1)
 chrome(summonButton)
-local todayNav = navButton(nav, "Today", "Today", "dark")
-local tutorialStagesNav = navButton(nav, "Story", "Stages", "dark")
-local moreNav = navButton(nav, "More", "More", "dark")
+local prestigeNav = navButton(nav, "Prestige", "Prestige", "dark")
+local heroinesNav = navButton(nav, "Heroines", "Heroines", "dark")
+local order = { summonNav, prestigeNav, heroinesNav }
+for index, accent in { Color3.fromRGB(94, 220, 210), navColors.SystemCyan, Color3.fromRGB(179, 165, 255) } do
+	local button = order[index].button
+	local bar = frame(button, UDim2.fromOffset(24, 3), UDim2.new(0.5, -12, 1, -7), accent, 47)
+	bar.Name = "NavAccent"
+	WebtoonPanel.bindPress(button, accent)
+end
+
+local moreNav = navButton(root, "More", "More", "dark")
+chrome(moreNav.button)
+summonButton.NextSelectionUp = moreNav.button
+moreNav.button.NextSelectionDown = summonButton
+local tutorialStagesNav = navButton(stagePanel, "TutorialStages", "Stages", "dark")
+tutorialStagesNav.button.Size = UDim2.fromOffset(76, Viewport.TOUCH_MIN)
+tutorialStagesNav.button.NextSelectionLeft = challengeButton
 
 local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "關", "Stages")
+local towerButton = MurimFrame.dockButton(gui, playerGui, "Tower", "塔", "Tower")
+local todayButton = MurimFrame.dockButton(gui, playerGui, "Today", "日", "Today")
 local primaryNav = {
-	{ button = heroesNav.button, panel = "Heroes" },
 	{ button = summonButton, panel = "SummoningHall" },
-	{ button = todayNav.button, panel = AgendaConfig.PANEL_NAME },
-	{ button = tutorialStagesNav.button, panel = "Story" },
+	{ button = prestigeNav.button, panel = "Rebirth" },
+	{ button = heroinesNav.button, panel = "Heroes" },
 }
-
-local nextStep = label(
-	towerButton,
-	"NEXT STEP",
-	UDim2.new(1, 0, 0, 18),
-	UDim2.fromOffset(0, -22),
-	UITheme.Webtoon.TextSize.Caption,
-	UITheme.Webtoon.Colors.Ink,
-	UITheme.Webtoon.Faces.Caption,
-	49
-)
-nextStep.Name = "NextStep"
-nextStep.BackgroundColor3 = UITheme.Webtoon.Colors.SystemCyan
-nextStep.BackgroundTransparency = 0
-round(nextStep, 4)
 
 local function onboardingStep(): OnboardingConfig.Step?
 	local index = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
@@ -1317,11 +1314,11 @@ local function refreshNav()
 			then navColors.SystemCyanDeep
 			else navColors.PanelDark
 	end
-	towerButton.BackgroundColor3 = if activePanel == TOWER_HUB_PANEL or activePanel == "Tower"
-		then navColors.PanelDarkElevated
-		else navColors.SystemCyanDeep
+	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
+	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
 	moreNav.button.BackgroundColor3 = if dockOpen then navColors.SystemCyanDeep else navColors.PanelDark
-	nextStep.Visible = activePanel == PanelRouter.NONE and not dockOpen and onboardingStep() == nil
+	local step = onboardingStep()
+	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story" and activePanel == PanelRouter.NONE
 end
 
 -- Responsive HUD layout -------------------------------------------------------------------------------
@@ -1371,6 +1368,8 @@ local function layoutChrome()
 		-- Keep the badge right of Roblox's top-left menu buttons (TopbarInset is in screen pixels).
 		playerBadge.Position = UDim2.fromOffset(math.max(BADGE_MIN_X + left, topbar.Min.X * unit + 12), 12 + top)
 	end
+	moreNav.button.Size = UDim2.fromOffset(72, if compact then Viewport.TOUCH_MIN else 34)
+	moreNav.button.Position = playerBadge.Position + UDim2.fromOffset(0, (playerBadge.Size.Y.Offset + 22) * k)
 
 	-- Wallet: three icon + number plaques
 	for _, pill in walletPills do
@@ -1403,15 +1402,9 @@ local function layoutChrome()
 		challengeButton.Position = UDim2.new(0.5, -95, 0, 138)
 	end
 
-	-- Center the primary row in the safe space between the arena controls and audio toggles.
-	local step = onboardingStep()
-	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story"
-	local order = { towerNav, heroesNav, hallNav, todayNav }
-	if tutorialStagesNav.button.Visible then
-		table.insert(order, tutorialStagesNav)
-	end
-	table.insert(order, moreNav)
+	tutorialStagesNav.button.Position = UDim2.new(1, -84, 0, if compact then 82 else 131)
 
+	-- Center the primary row in the safe space between the arena controls and audio toggles.
 	local audioNode = root:FindFirstChild("AudioToggle")
 	local audio: Frame? = if audioNode and audioNode:IsA("Frame") then audioNode else nil
 	if audio then
@@ -1456,7 +1449,7 @@ local function layoutChrome()
 	for index, entry in order do
 		local x = (index - 1) * (width + gap)
 		entry.button.Size = UDim2.fromOffset(width, NAV_BUTTON_HEIGHT)
-		entry.button.Position = if entry == hallNav
+		entry.button.Position = if entry == summonNav
 			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom)
 			else UDim2.fromOffset(x, 0)
 		if index > 1 then
@@ -1489,7 +1482,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject)
 end)
 MurimFrame.onDockChanged(refreshNav)
 player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE):Connect(function()
-	layoutChrome()
 	refreshNav()
 end)
 root.ChildAdded:Connect(function(child: Instance)
@@ -2121,9 +2113,10 @@ challengeButton.Activated:Connect(function()
 end)
 
 PanelRouter.opener(towerButton, TOWER_HUB_PANEL)
-PanelRouter.opener(heroesNav.button, "Heroes")
+PanelRouter.opener(heroinesNav.button, "Heroes")
+PanelRouter.opener(prestigeNav.button, "Rebirth")
 PanelRouter.opener(summonButton, "SummoningHall")
-PanelRouter.opener(todayNav.button, AgendaConfig.PANEL_NAME)
+PanelRouter.opener(todayButton, AgendaConfig.PANEL_NAME)
 PanelRouter.opener(tutorialStagesNav.button, "Story")
 
 local openedInitialTower = false

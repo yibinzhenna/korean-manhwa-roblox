@@ -38,7 +38,7 @@ local steps = {
 	{ id = "welcome", kind = "ack", targets = { "self:primary" }, primary = true },
 	{ id = "watch_battle", kind = "battleVictory", targets = { "path:MurimArena/Root/StagePanel" } },
 	{ id = "collect_gold", kind = "goldGained", targets = { "wallet:gold" } },
-	{ id = "upgrade_hero", kind = "heroLevel", targets = { "button:Level +1", "nav:Heroes" }, level = 2 },
+	{ id = "upgrade_hero", kind = "heroLevel", targets = { "button:Level +1", "nav:Heroines" }, level = 2 },
 	{
 		id = "clear_stage_1",
 		kind = "stageCleared",
@@ -46,7 +46,12 @@ local steps = {
 		stage = 1,
 		rewardCoins = 100,
 	},
-	{ id = "open_story", kind = "panelOpened", targets = { "nav:Story" }, panels = { "Story", "Storyline" } },
+	{
+		id = "open_story",
+		kind = "panelOpened",
+		targets = { "path:MurimArena/Root/StagePanel/TutorialStages" },
+		panels = { "Story", "Storyline" },
+	},
 	{ id = "first_breakthrough", kind = "realm", targets = { "self:primary" }, realm = 2, primary = true },
 	{
 		id = "first_summon",
