@@ -1504,7 +1504,9 @@ local function layoutChrome()
 		side.health.Size = UDim2.fromOffset(versusWidth, 24)
 		side.health.Position = UDim2.fromOffset(x, 26)
 	end
-	tutorialStagesNav.button.Position = UDim2.new(1, -84, 0, if compact then 141 else 124)
+	tutorialStagesNav.button.Position = if compact
+		then UDim2.new(1, math.min(gap, portraitWidth - 76), 0, 86)
+		else UDim2.new(1, -84, 0, 124)
 
 	local separation = (stageWidth / 2 + portraitWidth / 2 + gap) * k
 	spotlightUI.layout(compact, k, stageCenter, stageTop, separation, portraitWidth)
