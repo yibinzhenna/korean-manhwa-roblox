@@ -39,7 +39,7 @@ local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 local RebirthPreview = require(ReplicatedStorage.RebirthPreview)
 local SectConfig = require(script.Parent.SectConfig)
-local StorylineConfig = require(script.Parent.StorylineConfig)
+local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local StarterDraftConfig = require(script.Parent.StarterDraftConfig)
 local SummoningConfig = require(script.Parent.SummoningConfig)
@@ -232,43 +232,16 @@ define("Ladder", function(): Entry
 end)
 
 define("Storyline", function(): Entry
-	local acts = {}
-	for _, act in StorylineConfig.Acts do
-		table.insert(acts, act.title)
-	end
-	local function pay(stage: StorylineConfig.Stage): string
-		local rewards = stage.rewards
-		local parts = {}
-		if rewards.edicts > 0 then
-			table.insert(parts, `{num(rewards.edicts)} Edicts`)
-		end
-		if rewards.coins then
-			table.insert(parts, `{num(rewards.coins)} Coins`)
-		end
-		if rewards.gems then
-			table.insert(parts, `{num(rewards.gems)} Gems`)
-		end
-		if rewards.spiritIron then
-			table.insert(parts, `{num(rewards.spiritIron)} Spirit Iron`)
-		end
-		if rewards.shards then
-			table.insert(parts, `{num(rewards.shards.amount)} hero shards`)
-		end
-		return listing(parts)
-	end
-	local count = StorylineConfig.STAGE_COUNT
 	return {
-		title = "Storyline",
-		what = "The tale of your sect, told one battle at a time.",
+		title = "Manhwa Worlds",
+		what = `Play {TowerCampaignConfig.TOTAL_ACTS} story acts across {TowerCampaignConfig.WORLD_COUNT} manhwa worlds.`,
 		how = {
-			`{num(count)} stages in {num(#acts)} acts, from {acts[1]} to {acts[#acts]}.`,
-			"Stages are fought in order by your Heroes team. Clear a whole act to open the next.",
-			`The first win on a stage pays a reward, once. Stage 1 pays {pay(StorylineConfig.Stages[1])}; Stage {num(
-				count
-			)} pays {pay(StorylineConfig.Stages[count])}.`,
-			`After stage {num(StorylineConfig.HARD_UNLOCK_STAGE)}, the Normal button switches to Hard: cleared stages return in order with stronger foes and pay a second, smaller reward, once.`,
+			"Choose a world, then select Challenge on an unlocked act. New worlds open as you clear their preceding acts.",
+			"Clear an act on Normal to unlock Hard. Clear it on Hard to unlock Nightmare.",
+			`Win for one star. Finish within {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds and keep every fighter alive for two more.`,
+			"Use the Murim Chronicles tab to continue the legacy campaign.",
 		},
-		tip = "Stuck on a boss? Field heroes of the sect its row names as its weakness, or level up your team.",
+		tip = "Read the encounter rule on each act card before picking your lineup.",
 	}
 end)
 

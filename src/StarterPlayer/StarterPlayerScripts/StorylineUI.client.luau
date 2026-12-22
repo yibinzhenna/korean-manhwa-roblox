@@ -1479,6 +1479,7 @@ PhoneSheet.attach({
 	measure = measureStoryline,
 	scale = panelScale,
 	title = "Storyline",
+	style = "webtoon",
 	hide = closeButton,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
