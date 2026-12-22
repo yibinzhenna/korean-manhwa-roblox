@@ -33,6 +33,7 @@ local C = {
 	Equipped = Color3.fromRGB(24, 52, 80),
 	Item = Color3.fromRGB(18, 43, 67),
 	Border = Color3.fromRGB(77, 124, 157),
+	Warning = Color3.fromRGB(147, 37, 62),
 	Accent = Theme.Colors.SystemCyan,
 	Text = Theme.Colors.TextLight,
 	Muted = Theme.Colors.TextLightMuted,
@@ -100,6 +101,10 @@ local function button(
 		radius = 4,
 		borderThickness = 1,
 	})
+	if surface == "impact" then
+		b.BackgroundColor3 = C.Warning
+		b.AutoButtonColor = false
+	end
 	b.Activated:Connect(onClick)
 end
 
