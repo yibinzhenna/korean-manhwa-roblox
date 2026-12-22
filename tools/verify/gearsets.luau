@@ -9,6 +9,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local ROOT = "src/ReplicatedStorage"
 
@@ -297,6 +298,206 @@ do
 	local body = string.match(service, "local function upgradeAll%(.-\nend\n") or ""
 	check(has(body, "isHeroOwned(player, heroId)"), "Refine all must check the hero is owned")
 	check(not has(body, "slotId: unknown"), "Refine all takes no slot from the client")
+end
+
+-- Exercise the production layout and action callbacks as opened from the Gear tab.
+do
+	local function gui(parent: any?, props: { [string]: any }): any
+		local object: any = table.clone(props)
+		object.children = {}
+		object.Activated = {
+			Connect = function(_, callback)
+				object.activate = callback
+			end,
+		}
+		object.GetChildren = function()
+			return table.clone(object.children)
+		end
+		object.Destroy = function()
+			local host = object.Parent
+			table.remove(host.children, assert(table.find(host.children, object)))
+		end
+		setmetatable(object, {
+			__newindex = function(_, key, value)
+				if key == "Parent" and value then
+					table.insert(value.children, object)
+				end
+				rawset(object, key, value)
+			end,
+		})
+		object.Parent = parent
+		return object
+	end
+	local armory = gui(nil, {})
+	local header = gui(armory, { Position = roblox.UDim2.new() })
+	local body = gui(armory, {})
+	local title = gui(header, { Position = roblox.UDim2.fromOffset(16, 0) })
+	local wallet = gui(header, {})
+	local heroId, slotId = "char_0001", SLOTS[1]
+	local oldItem, ownedItem = itemAt[slotId][1], itemAt[slotId][2]
+	local emitted, refreshes = {}, 0
+	local scroll = { CanvasPosition = roblox.Vector2.new(0, 260) }
+	local colors = {
+		Ink = true,
+		InkSoft = true,
+		White = true,
+		GoldPale = true,
+		Tan = true,
+		TanDeep = true,
+		Lacquer = true,
+		LacquerSoft = true,
+		JadeButton = true,
+		JadeDeep = true,
+		Crimson = true,
+	}
+	local viewport = { safeWidth = 320, phone = true }
+	armory.FindFirstAncestorWhichIsA = function()
+		return if viewport.phone then scroll else nil
+	end
+	local env: any = {
+		new = function(className, props, parent)
+			props.className = className
+			return gui(parent, props)
+		end,
+		sheet = {
+			refresh = function()
+				refreshes += 1
+			end,
+		},
+		panel = armory,
+		titleLabel = title,
+		walletLabel = wallet,
+		header = header,
+		body = body,
+		screenGui = { Enabled = false },
+		PANEL_SIZE = roblox.Vector2.new(500, 422),
+		ROW_HEIGHT = 56,
+		Viewport = {
+			isPhone = function()
+				return viewport.phone
+			end,
+			TOUCH_MIN = 44,
+		},
+		PhoneSheet = {
+			room = function()
+				return roblox.Vector2.new(viewport.safeWidth - 16, 680)
+			end,
+		},
+		UDim = roblox.UDim,
+		UDim2 = roblox.UDim2,
+		Vector2 = roblox.Vector2,
+		Enum = roblox.Enum,
+		C = colors,
+		MurimFrame = { carve = function() end, button = function() end },
+		decorate = function() end,
+		slotName = function()
+			return "Weapon"
+		end,
+		formatStats = function()
+			return "ATK +12"
+		end,
+		GearPanel = {
+			describeSlot = function()
+				return "Equipped item stats"
+			end,
+			describeSet = function()
+				return "Set bonus"
+			end,
+		},
+		HeroRoster = {
+			getHero = function(id)
+				return if id == heroId then { name = "Gun Park" } else nil
+			end,
+		},
+		EconomyConfig = { CURRENCY_HANZI = "", CURRENCY_NAME = "Spirit Iron" },
+		GearConfig = GearConfig,
+		Actions = {
+			Upgrade = "Upgrade",
+			Unequip = "Unequip",
+			Forge = "Forge",
+			Equip = "Equip",
+			UpgradeAll = "UpgradeAll",
+		},
+		send = function(...)
+			table.insert(emitted, { ... })
+		end,
+		snapshot = { spiritIron = 2000, inventory = { [ownedItem] = 1 }, heroes = { [heroId] = build({ 1, 0, 0 }, 0) } },
+	}
+	env.getSlotState = function(id, slot)
+		return env.snapshot.heroes[id][slot] or { item = "", refine = 0 }
+	end
+	local builders = assert(panel:match("(local function label%b().-)local function formatStats"))
+	local layout = assert(panel:match("(local function render%b().-)local function updateScale"))
+	local open, redraw = luau.load(builders .. layout .. "\nreturn GearPanel.open, render", {
+		debugName = "Armory panel layout",
+		environment = env,
+	})()
+
+	local buttons: { [string]: any } = {}
+	local function readBounds(parent: any, width: number, height: number, verifyTouch: boolean)
+		for _, child in parent.children do
+			local x = width * child.Position.X.Scale + child.Position.X.Offset
+			local y = height * child.Position.Y.Scale + child.Position.Y.Offset
+			local w = width * child.Size.X.Scale + child.Size.X.Offset
+			local h = height * child.Size.Y.Scale + child.Size.Y.Offset
+			check(x >= 0 and x + w <= width + 0.001 and y >= 0 and y + h <= height, "Armory child exceeds its row")
+			if child.className == "TextButton" then
+				check(not verifyTouch or (w >= 44 and h >= 44), `{child.Text}: the phone tap area is too small`)
+				buttons[child.Text] = child
+			end
+			readBounds(child, w, h, verifyTouch)
+		end
+	end
+	local function verifyRequest(text: string, expected: { any })
+		local button = assert(buttons[text], `missing Armory action {text}`)
+		button.activate()
+		local args = emitted[#emitted]
+		check(#args == #expected and table.concat(args, ":") == table.concat(expected, ":"), `{text}: request changed`)
+	end
+
+	-- At 320px the previous centered panel exposed only 28px of Equip and 18px of Refine all.
+	local oldPanelLeft = (320 - 500) / 2
+	check(320 - (oldPanelLeft + 12 + 370) == 28, "old Equip clip was not reproduced")
+	check(320 - (oldPanelLeft + 392) == 18, "old Refine all clip was not reproduced")
+	for _, safeWidth in { 320, 366, 390, 844, 1024 } do
+		viewport.safeWidth = safeWidth
+		viewport.phone = safeWidth < 1024
+		open(heroId, slotId)
+		table.clear(buttons)
+		local size = armory.Size
+		check(
+			size.X.Offset == math.min(500, if viewport.phone then safeWidth - 16 else safeWidth),
+			"Armory fits safe width"
+		)
+		readBounds(armory, size.X.Offset, size.Y.Offset, viewport.phone)
+		if viewport.phone then
+			check(scroll.CanvasPosition == roblox.Vector2.zero, "opening another gear slot resets scroll")
+			scroll.CanvasPosition = roblox.Vector2.new(0, 200)
+			redraw()
+			check(scroll.CanvasPosition.Y == 200, "sync preserves the current Armory scroll")
+		end
+		verifyRequest(`Refine {GearConfig.getRefineCost(0, 1)}`, { "Upgrade", heroId, slotId })
+		verifyRequest("Unequip", { "Unequip", heroId, slotId })
+		verifyRequest(`Forge {GearConfig.getItem(oldItem).forgeCost}`, { "Forge", oldItem })
+		verifyRequest("Equip", { "Equip", heroId, ownedItem })
+		verifyRequest("Refine all", { "UpgradeAll", heroId })
+		if not viewport.phone then
+			check(size == roblox.UDim2.fromOffset(500, 422), "desktop Armory uses its original panel")
+			check(buttons.Equip.Position == roblox.UDim2.fromOffset(370, 8), "desktop Equip placement changed")
+		end
+	end
+	table.clear(env.snapshot.heroes[heroId])
+	table.clear(env.snapshot.inventory)
+	viewport.phone = true
+	viewport.safeWidth = 320
+	open(heroId, slotId)
+	table.clear(buttons)
+	readBounds(armory, armory.Size.X.Offset, armory.Size.Y.Offset, true)
+	check(
+		not buttons.Equip and not buttons.Unequip and not buttons["Refine all"],
+		"empty Armory adds equipment actions"
+	)
+	check(refreshes == 10, "Armory resizes its phone sheet after each rebuild")
 end
 
 local shares = {}
