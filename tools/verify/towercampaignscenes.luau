@@ -225,5 +225,100 @@ check(elapsed == 1, "external removal does not wait for timeout")
 playAndCheck(opening, function() end, "timeout")
 check(elapsed == 24, "the overlay cannot indefinitely block the challenge")
 
+-- Replay display reads the synced best separately from the result of the matching attempt.
+local ui = fs.readFile(`{CLIENT}/StorylineUI.client.luau`)
+local function section(start: string, finish: string): string
+	local from = assert(string.find(ui, start, 1, true))
+	local to = assert(string.find(ui, finish, from, true))
+	return string.sub(ui, from, to - 1)
+end
+
+local formatNotice = luau.load(
+	section("local function towerVictoryNotice", "onChallengeTower = function") .. "return towerVictoryNotice",
+	{ debugName = "Tower replay notice" }
+)()
+check(formatNotice({}, "Victory!") == "Victory!", "an older result keeps its notice")
+check(
+	formatNotice({ towerAttemptStars = 2 }, "Replay!") == "2/3 stars · Replay!",
+	"notice shows the server attempt score"
+)
+check(
+	formatNotice({ towerAttemptStars = 3 }, "Lookism is open.") == "3/3 stars · Lookism is open.",
+	"a first boss clear shows both the attempt score and the world unlock"
+)
+
+local actCard = section("local card = WebtoonPanel.frame(towerList", "towerRows[stage.id] = {")
+local width = 390
+for _, phone in { true, false } do
+	local new = function(_: string, props: any): any
+		props.Activated = { Connect = function() end }
+		return props
+	end
+	local style: any = setmetatable({}, {
+		__index = function()
+			return true
+		end,
+	})
+	local card, challenge, best = luau.load(actCard .. "return card, button, best", {
+		debugName = "Tower replay card",
+		environment = {
+			UDim2 = roblox.UDim2,
+			Vector2 = roblox.Vector2,
+			Enum = roblox.Enum,
+			new = new,
+			text = function(_: any, props: any): any
+				return props
+			end,
+			corner = function() end,
+			stroke = function() end,
+			WebtoonPanel = {
+				frame = function(_: any, props: any): any
+					return props
+				end,
+			},
+			WT = { Colors = style, Faces = style, Sizes = style },
+			UITheme = {
+				webtoonTextOn = function()
+					return true
+				end,
+			},
+			stage = campaign.Stages[1],
+			world = campaign.Worlds[1],
+			TowerCampaignConfig = {
+				recommendedPower = function()
+					return 100
+				end,
+			},
+			formatNumber = tostring,
+			Viewport = {
+				isPhone = function()
+					return phone
+				end,
+				TOUCH_MIN = 44,
+			},
+		},
+	})()
+	check(best.Name == "BestStars", "the Act card has a dedicated best-score label")
+	check(not phone or challenge.Size.Y.Offset >= 44, "phone challenge still has a 44px touch target")
+	local bottom = challenge.Position.Y.Offset + challenge.Size.Y.Offset * (1 - challenge.AnchorPoint.Y)
+	check(bottom < best.Position.Y.Offset, "best score sits below the challenge touch target")
+	check(best.Position.Y.Offset + best.Size.Y.Offset <= card.size.Y.Offset, "best score stays inside the Act card")
+	local left = width * best.Position.X.Scale + best.Position.X.Offset
+	check(left >= 0 and left + best.Size.X.Offset <= width, "best score stays inside the Act card width")
+end
+
+local renderTower = section("local function renderTower", "render = function()")
+check(
+	string.find(renderTower, "s.towerCampaignBestStars or emptyBestStars", 1, true) ~= nil,
+	"old sync uses the empty-score fallback"
+)
+check(
+	string.find(renderTower, "TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)", 1, true) ~= nil,
+	"Act cards read the shared server score interpretation"
+)
+local oldProgress = campaign.sanitize({ clearedStages = { world_boxer_1 = true } })
+check(campaign.getBestStars(oldProgress, {}, "world_boxer_1") == 1, "old cleared acts show one star")
+check(campaign.getBestStars(oldProgress, {}, "world_boxer_2") == 0, "uncleared acts show zero stars")
+
 print(`towercampaignscenes: {checks} checks across the 42 openings, 7 entrances, 7 endings, and player controls`)
 print("towercampaignscenes: OK")

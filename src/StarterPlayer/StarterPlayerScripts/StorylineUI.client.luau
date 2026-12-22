@@ -541,9 +541,11 @@ type TowerStageRow = {
 	button: TextButton,
 	status: TextLabel,
 	power: TextLabel,
+	best: TextLabel,
 	stage: TowerStage,
 }
 local towerRows: { [string]: TowerStageRow } = {}
+local emptyBestStars: TowerCampaignConfig.BestStars = {}
 local worldTabs: { [number]: TextButton } = {}
 local onChallengeTower: (worldId: string, stageId: string) -> ()
 
@@ -600,6 +602,14 @@ do
 		textSize = 15,
 	})
 	worldHeader.root.LayoutOrder = 0
+	text(towerList, {
+		Name = "StarObjectives",
+		LayoutOrder = 1,
+		Size = UDim2.new(1, 0, 0, 36),
+		Text = `Win for one star\n+1 in {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds or fewer · +1 if all allies survive`,
+		TextWrapped = true,
+		TextColor3 = C.InkSoft,
+	})
 
 	for _, world in TowerCampaignConfig.Worlds do
 		for _, stage in world.stages do
@@ -610,7 +620,7 @@ do
 				size = UDim2.new(1, 0, 0, 78),
 				padding = 0,
 			})
-			card.LayoutOrder = stage.globalOrder
+			card.LayoutOrder = stage.globalOrder + 1
 			card.Visible = false
 
 			local badge = new("Frame", {
@@ -661,7 +671,7 @@ do
 				Name = "Challenge",
 				Size = UDim2.fromOffset(108, if Viewport.isPhone() then Viewport.TOUCH_MIN else 38),
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(1, -120, 0.5, 0),
+				Position = UDim2.new(1, -120, 0, 31),
 				BackgroundColor3 = WT.Colors.Impact,
 				FontFace = WT.Faces.Heading,
 				TextSize = 15,
@@ -673,12 +683,21 @@ do
 			button.Activated:Connect(function()
 				onChallengeTower(world.id, stage.id)
 			end)
+			local best = text(card, {
+				Name = "BestStars",
+				Size = UDim2.fromOffset(108, 18),
+				Position = UDim2.new(1, -120, 0, 55),
+				FontFace = WT.Faces.Caption,
+				TextColor3 = WT.Colors.CaptionAccent,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			})
 
 			towerRows[stage.id] = {
 				frame = card,
 				button = button,
 				status = status,
 				power = power,
+				best = best,
 				stage = stage,
 			}
 		end
@@ -692,6 +711,7 @@ local function renderTower(s: Snapshot?)
 	local towerState: TowerProgress = if s and s.towerCampaign
 		then s.towerCampaign
 		else TowerCampaignConfig.createDefault()
+	local bestStars = if s then s.towerCampaignBestStars or emptyBestStars else emptyBestStars
 	local teamPower = if s then s.teamPower else 0
 	local world = TowerCampaignConfig.Worlds[selectedWorld] :: TowerWorld
 	local worldOpen = s ~= nil and TowerCampaignConfig.isWorldUnlocked(towerState, world.id)
@@ -731,6 +751,8 @@ local function renderTower(s: Snapshot?)
 		local isCleared = TowerCampaignConfig.isStageCleared(towerState, stage.id)
 		local stageOpen = s ~= nil and TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
 		local needed = TowerCampaignConfig.recommendedPower(stage.id)
+		local best = TowerCampaignConfig.getBestStars(towerState, bestStars, stage.id)
+		row.best.Text = `Best {best}/3 stars`
 		row.button.Text = if isCleared then "Replay" elseif stageOpen then "Challenge" else "Locked"
 		row.button.BackgroundColor3 = if isCleared
 			then WT.Colors.PanelDarkElevated
@@ -924,6 +946,11 @@ local function playScene(scene: StorylineDialogue.Scene)
 	gui.Enabled = true
 end
 
+local function towerVictoryNotice(result: Result, message: string): string
+	local stars = result.towerAttemptStars
+	return if stars then `{stars}/3 stars · {message}` else message
+end
+
 onChallengeTower = function(worldId: string, stageId: string)
 	local s = snapshot
 	local world = TowerCampaignConfig.getWorld(worldId)
@@ -958,12 +985,13 @@ onChallengeTower = function(worldId: string, stageId: string)
 	elseif result.outcome == "victory" then
 		local rewards = result.towerRewards
 		local label = if result.firstClear then "First clear" else "Replay"
-		showNotice(if rewards then `{label}! {towerRewardText(rewards)}` else "Victory!", UNLOCK_NOTICE_SECONDS)
+		local message = if rewards then `{label}! {towerRewardText(rewards)}` else "Victory!"
 		local nextWorld = TowerCampaignConfig.Worlds[world.order + 1]
 		if result.firstClear and stage.isWorldBoss and nextWorld then
 			selectedWorld = nextWorld.order
-			showNotice(`{world.name} cleared! {nextWorld.name} is open.`, UNLOCK_NOTICE_SECONDS)
+			message = `{world.name} cleared! {nextWorld.name} is open.`
 		end
+		showNotice(towerVictoryNotice(result, message), UNLOCK_NOTICE_SECONDS)
 	else
 		local needed = TowerCampaignConfig.recommendedPower(stage.id)
 		showNotice(TowerCampaignConfig.defeatAdvice(result.teamPower or s.teamPower, needed, formatNumber), 6)
