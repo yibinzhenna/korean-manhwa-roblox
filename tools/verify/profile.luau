@@ -506,6 +506,36 @@ do
 	equal(malformed.towerCampaign.clearedStages.world_boxer_1, true, "sequential W1 Act 1 kept")
 	equal(malformed.towerCampaign.clearedStages.world_boxer_3, nil, "skipped W1 Act 3 stripped")
 	equal(malformed.towerCampaign.awakeningMaterials.boxer_tape, 1e6, "awakening material clamped to ceiling")
+
+	local oldMaterials = {
+		boxer_tape = 8,
+		eleceed_spark = 3,
+		tbate_aether_shard = 2.9,
+		tbate_aether = 6,
+		orv_fable_page = 5,
+		orv_fable = 999998,
+		solo_shadow_essence = 9,
+		sololeveling_essence = -1,
+		unordinary_crystal = 0 / 0,
+		unknown_material = 40,
+	}
+	local migrated = Schema.migrate({ towerCampaign = { awakeningMaterials = oldMaterials } })
+	local resaved = Schema.migrate(Schema.clone(migrated))
+	local expected = {
+		boxer_tape = 8,
+		eleceed_core = 3,
+		tbate_aether = 8,
+		orv_fable = 1e6,
+		sololeveling_essence = 9,
+	}
+	for id, count in expected do
+		equal(migrated.towerCampaign.awakeningMaterials[id], count, `migrate material {id}`)
+		equal(resaved.towerCampaign.awakeningMaterials[id], count, `save and reload material {id} once`)
+	end
+	for id, count in resaved.towerCampaign.awakeningMaterials do
+		equal(count, expected[id], `save only expected canonical material {id}`)
+	end
+	equal(oldMaterials.eleceed_spark, 3, "material migration does not modify the input")
 end
 
 -- 6* S+ Awakening evolutions: optional sanitized key defaulting to empty, keeping only valid Awakening paths.
