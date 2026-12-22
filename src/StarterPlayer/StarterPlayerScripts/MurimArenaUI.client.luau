@@ -287,7 +287,7 @@ field.ZIndex = 5
 -- Warrior figures -----------------------------------------------------------------------------------
 
 local FIG_W, FIG_H = 110, 150
-CombatVFX.mount(field, FIG_H, root)
+CombatVFX.mount(field, FIG_H, field)
 CombatFeelFX.mount(field, FIG_H, rootScale)
 
 local function shade(color: Color3, amount: number): Color3
