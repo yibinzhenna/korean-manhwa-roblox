@@ -242,4 +242,57 @@ assert(
 )
 assert(archiveNodes.archiveGrid.ScrollingEnabled and archiveNodes.archiveGrid.ScrollBarThickness == 6)
 
-print("rosterheroinesui: series and Legacy filters, portraits, team actions and Archive sizing OK")
+local viewRender = assert(source:match("(local renderedView = view.-)\nsetOpen = function"))
+local viewEnv: any = guiNodes({ "titleLabel", "backButton", "lineupView", "detailView", "archiveView", "walletLabel" })
+local phoneCanvas = { CanvasPosition = roblox.Vector2.new(0, 620) }
+local desktopCanvas = { CanvasPosition = roblox.Vector2.new(0, 90) }
+local hosted = true
+viewEnv.Vector2 = roblox.Vector2
+viewEnv.TITLES = { lineup = "Heroines", archive = "Archive", detail = "Hero Detail" }
+viewEnv.walletText = function()
+	return ""
+end
+viewEnv.renderLineup = function() end
+viewEnv.renderArchive = function() end
+viewEnv.renderDetail = function() end
+viewEnv.renderBondsPopup = function() end
+viewEnv.resizePanel = function() end
+viewEnv.bondsOverlay = { Visible = false }
+viewEnv.sheet = {
+	hosted = function()
+		return hosted
+	end,
+}
+viewEnv.panel = {
+	FindFirstAncestorWhichIsA = function(_, className: string)
+		assert(className == "ScrollingFrame")
+		return if hosted then phoneCanvas else desktopCanvas
+	end,
+}
+local renderView = luau.load("local view, isOpen, render = 'lineup', true, nil\n" .. viewRender .. [[
+	return function(nextView, open)
+		view, isOpen = nextView, open
+		render()
+	end
+]], { debugName = "Heroines view scroll", environment = viewEnv })()
+
+renderView("archive", true)
+assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "entering Archive lands at its header")
+phoneCanvas.CanvasPosition = roblox.Vector2.new(0, 185)
+renderView("archive", true)
+assert(phoneCanvas.CanvasPosition.Y == 185, "an Archive snapshot preserves scroll")
+viewEnv.bondsOverlay.Visible = true
+renderView("archive", true)
+assert(phoneCanvas.CanvasPosition.Y == 185, "the Bonds overlay does not change the underlying view")
+renderView("detail", true)
+assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "entering detail lands at the top")
+phoneCanvas.CanvasPosition = roblox.Vector2.new(0, 81)
+renderView("lineup", false)
+assert(phoneCanvas.CanvasPosition.Y == 81, "a closed panel does not move the phone sheet")
+renderView("lineup", true)
+assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "returning to the lineup lands at the top")
+hosted = false
+renderView("archive", true)
+assert(desktopCanvas.CanvasPosition.Y == 90, "desktop view changes leave scroll unchanged")
+
+print("rosterheroinesui: series and Legacy filters, portraits, team actions, Archive sizing and view scroll OK")

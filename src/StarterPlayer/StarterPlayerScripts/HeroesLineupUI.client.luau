@@ -3147,6 +3147,7 @@ resizePanel = function()
 	sheet.refresh()
 end
 
+local renderedView = view
 render = function()
 	if not isOpen then
 		return
@@ -3169,6 +3170,15 @@ render = function()
 	end
 	-- The view (and so the panel's phone size) may have changed, and renderDetail rebuilt its pieces.
 	resizePanel()
+	if view ~= renderedView then
+		renderedView = view
+		if sheet.hosted() then
+			local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+			if window then
+				window.CanvasPosition = Vector2.zero
+			end
+		end
+	end
 end
 
 setOpen = function(open: boolean)
