@@ -4337,23 +4337,17 @@ do
 		-- The Heroes panel draws named portrait slots for all three and counts the full roster.
 		METHODS.SetAttribute(player, "ActivePanel", "Heroes")
 		ltask.wait(0.3)
-		-- An earlier phase may have left a sect filter on: press "All" so every card is on the grid.
-		for _, inst in METHODS.GetDescendants(playerGui) do
-			if S[inst].class == "TextLabel" and inst.Text == "All" then
-				local pill = inst.Parent
-				if pill and (S[pill].class == "TextButton" or S[pill].class == "ImageButton") then
-					asClient(function()
-						fireIfExists(pill, "Activated", nil, 1)
-						fireIfExists(pill, "MouseButton1Click")
-					end)
-					break
-				end
-			end
+		-- The new default roster is series-only; older heroes remain available through Legacy.
+		local rosterGui = findGui("HeroesLineupUI")
+		local legacy = rosterGui and METHODS.FindFirstChild(rosterGui, "LegacyFilter", true)
+		if legacy and isShown(legacy) then
+			press(legacy)
+		else
+			fail(where, "missing the Legacy roster filter")
 		end
 		ltask.wait(0.2)
 		local shown: { [string]: boolean } = {}
 		local ownedOfAll = false
-		local rosterGui = findGui("HeroesLineupUI")
 		for _, inst in (if rosterGui then METHODS.GetDescendants(rosterGui) else {}) do
 			local key = S[inst].name
 			if arcNames[key] and S[inst].class == "TextButton" and isShown(inst) then
@@ -4391,6 +4385,10 @@ do
 		end
 		if not ownedOfAll then
 			fail(where, `the Heroes panel does not count the roster as {rosterSize}`)
+		end
+		local allSeries = rosterGui and METHODS.FindFirstChild(rosterGui, "AllSeriesFilter", true)
+		if allSeries then
+			press(allSeries)
 		end
 		METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		ltask.wait(0.1)

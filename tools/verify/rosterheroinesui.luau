@@ -41,6 +41,24 @@ end
 local dark = roblox.Color3.fromRGB(17, 42, 65)
 local lockedSurface = roblox.Color3.fromRGB(217, 232, 244)
 local light = roblox.Color3.fromRGB(244, 251, 255)
+local seriesSource = assert(source:match("(local SeriesUI = {.-)local PANEL_SIZE"))
+local seriesUI = luau.load(seriesSource .. "\nreturn SeriesUI", {
+	debugName = "Heroines series filters",
+	environment = {
+		C = { RosterBorder = dark },
+		BondConfig = { SeriesBonds = { { key = "Lookism", color = light } } },
+	},
+})()
+
+local lookism, solo, legacy = { series = "Lookism" }, { series = "Solo Leveling" }, {}
+assert(source:find("local seriesFilter = SeriesUI.all", 1, true))
+assert(seriesUI.matches(lookism, seriesUI.all) and seriesUI.matches(solo, seriesUI.all))
+assert(not seriesUI.matches(legacy, seriesUI.all) and seriesUI.matches(legacy, seriesUI.legacy))
+assert(not seriesUI.matches(lookism, seriesUI.legacy) and not seriesUI.matches(solo, "Lookism"))
+assert(seriesUI.matches(lookism, "Lookism") and seriesUI.color("Lookism") == light and seriesUI.color(nil) == dark)
+assert(source:find('"FrontLane" else "BackLane"', 1, true))
+assert(not source:find('"Lantern"', 1, true) and not source:find('"Eave"', 1, true))
+assert(source:find('bond.kind == "Series"', 1, true) and source:find('bond.kind ~= "Series"', 1, true))
 local owned, equipped = false, false
 local sent, selected, portraitId
 local hero = { id = "char_0001", name = "Gun Park", series = "Lookism", rarity = "Mythic", faction = "Wudang" }
@@ -78,6 +96,7 @@ local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
 			end,
 		},
 		HeroRoster = { Rarities = { Mythic = { label = "Mythic", color = light, unlockShards = 50 } } },
+		SeriesUI = seriesUI,
 		RosterPortraits = {
 			create = function(id, surface, ink)
 				portraitId = id
@@ -119,9 +138,6 @@ local build = luau.load(cardSource .. "\nreturn buildHeroCard", {
 		corner = function() end,
 		stroke = function() end,
 		rim = function() end,
-		sectColor = function()
-			return dark
-		end,
 		touch = function()
 			return 44
 		end,
@@ -162,6 +178,121 @@ find(activeCard, "TeamAction").click()
 assert(sent[1] == "RemoveSlot" and sent[2] == 2)
 assert(source:match("render = function%b()%s+if not isOpen then%s+return"), "closed roster still rebuilds")
 
-print(
-	"rosterheroinesui: named portraits, locked/owned/deployed states, detail and team actions, and hidden render guard OK"
+local archiveRender =
+	assert(source:match("(local function renderArchive%b().-)archiveSearchBox:GetPropertyChangedSignal"))
+assert(archiveRender:match("archiveResultCount = 0"), "Archive rebuild must reset the visible card count")
+assert(archiveRender:match("if visible then%s+archiveResultCount %+= 1"), "only rendered cards occupy Archive rows")
+local archiveSearch =
+	assert(source:match('(archiveSearchBox:GetPropertyChangedSignal%("Text"%).-)-- Rendering and open/close'))
+assert(archiveSearch:match("renderArchive%b()%s+if Viewport.isPhone%b() then%s+resizePanel%b()"))
+
+local archiveConstants = assert(source:match("(local ARCHIVE_COLUMNS =.-)local archiveFrame"))
+local archiveHeight = assert(source:match("(local function archiveGridHeight%b().-)local function layoutPanel"))
+local archiveLayout = assert(source:match("(%-%- Archive: on a phone.-)\n\tif stacked then\n\t\tlocal height"))
+local function guiNodes(names: { string }): { [string]: any }
+	local result = {}
+	for _, name in names do
+		result[name] = {}
+	end
+	return result
+end
+local archiveNodes = guiNodes({
+	"archiveFrame",
+	"archiveGrid",
+	"archiveTrack",
+	"chestButton",
+	"meridianRow",
+	"beastRow",
+	"archiveFooter",
+})
+local archiveEnv = table.clone(archiveNodes)
+archiveEnv.PHONE_WIDTH = 648
+archiveEnv.UDim2 = roblox.UDim2
+archiveEnv.Vector2 = roblox.Vector2
+archiveEnv.Viewport = { TOUCH_MIN = 44 }
+local measureArchive = luau.load(archiveConstants .. archiveHeight .. [[
+	return function(resultCount, stacked)
+		archiveResultCount = resultCount
+]] .. archiveLayout .. "\nend", {
+	debugName = "Heroines Archive layout",
+	environment = archiveEnv,
+})()
+
+for _, fixture in { { count = 0, height = 0 }, { count = 1, height = 184 }, { count = 6, height = 378 } } do
+	measureArchive(fixture.count, true)
+	local frameHeight = archiveNodes.archiveFrame.Size.Y.Offset
+	local previousBottom = archiveNodes.archiveGrid.Position.Y.Offset + archiveNodes.archiveGrid.Size.Y.Offset
+	assert(archiveNodes.archiveGrid.Size.Y.Offset == fixture.height, "phone Archive height must follow visible results")
+	for _, name in { "beastRow", "meridianRow", "archiveFooter" } do
+		local item = archiveNodes[name]
+		local top = item.Position.Y.Scale * frameHeight + item.Position.Y.Offset
+		assert(
+			top >= previousBottom and top + item.Size.Y.Offset <= frameHeight,
+			name .. " overlaps the phone Archive layout"
+		)
+		previousBottom = top + item.Size.Y.Offset
+	end
+end
+measureArchive(0, false)
+local desktopHeight = archiveNodes.archiveGrid.Size.Y.Offset
+measureArchive(6, false)
+assert(
+	desktopHeight == 268 and archiveNodes.archiveGrid.Size.Y.Offset == desktopHeight,
+	"desktop Archive height is fixed"
 )
+assert(archiveNodes.archiveGrid.ScrollingEnabled and archiveNodes.archiveGrid.ScrollBarThickness == 6)
+
+local viewRender = assert(source:match("(local renderedView = view.-)\nsetOpen = function"))
+local viewEnv: any = guiNodes({ "titleLabel", "backButton", "lineupView", "detailView", "archiveView", "walletLabel" })
+local phoneCanvas = { CanvasPosition = roblox.Vector2.new(0, 620) }
+local desktopCanvas = { CanvasPosition = roblox.Vector2.new(0, 90) }
+local hosted = true
+viewEnv.Vector2 = roblox.Vector2
+viewEnv.TITLES = { lineup = "Heroines", archive = "Archive", detail = "Hero Detail" }
+viewEnv.walletText = function()
+	return ""
+end
+viewEnv.renderLineup = function() end
+viewEnv.renderArchive = function() end
+viewEnv.renderDetail = function() end
+viewEnv.renderBondsPopup = function() end
+viewEnv.resizePanel = function() end
+viewEnv.bondsOverlay = { Visible = false }
+viewEnv.sheet = {
+	hosted = function()
+		return hosted
+	end,
+}
+viewEnv.panel = {
+	FindFirstAncestorWhichIsA = function(_, className: string)
+		assert(className == "ScrollingFrame")
+		return if hosted then phoneCanvas else desktopCanvas
+	end,
+}
+local renderView = luau.load("local view, isOpen, render = 'lineup', true, nil\n" .. viewRender .. [[
+	return function(nextView, open)
+		view, isOpen = nextView, open
+		render()
+	end
+]], { debugName = "Heroines view scroll", environment = viewEnv })()
+
+renderView("archive", true)
+assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "entering Archive lands at its header")
+phoneCanvas.CanvasPosition = roblox.Vector2.new(0, 185)
+renderView("archive", true)
+assert(phoneCanvas.CanvasPosition.Y == 185, "an Archive snapshot preserves scroll")
+viewEnv.bondsOverlay.Visible = true
+renderView("archive", true)
+assert(phoneCanvas.CanvasPosition.Y == 185, "the Bonds overlay does not change the underlying view")
+renderView("detail", true)
+assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "entering detail lands at the top")
+phoneCanvas.CanvasPosition = roblox.Vector2.new(0, 81)
+renderView("lineup", false)
+assert(phoneCanvas.CanvasPosition.Y == 81, "a closed panel does not move the phone sheet")
+renderView("lineup", true)
+assert(phoneCanvas.CanvasPosition == roblox.Vector2.zero, "returning to the lineup lands at the top")
+hosted = false
+renderView("archive", true)
+assert(desktopCanvas.CanvasPosition.Y == 90, "desktop view changes leave scroll unchanged")
+
+print("rosterheroinesui: series and Legacy filters, portraits, team actions, Archive sizing and view scroll OK")
