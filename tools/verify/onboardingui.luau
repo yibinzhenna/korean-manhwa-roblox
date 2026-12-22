@@ -207,6 +207,7 @@ local function arenaTargets(width: number, height: number, side: number, top: nu
 			challengeButton = challenge,
 			tutorialStagesNav = { button = stageButton },
 			waveBar = {},
+			TextSize = { Button = 18 },
 		},
 	})()
 	local scaleChrome = scale * chrome
@@ -220,6 +221,7 @@ local function arenaTargets(width: number, height: number, side: number, top: nu
 				stageY + button.Position.Y.Offset * scaleChrome
 			),
 			AbsoluteSize = roblox.Vector2.new(size.X.Offset * scaleChrome, size.Y.Offset * scaleChrome),
+			TextSize = button.TextSize,
 			IsA = function(_, class: string)
 				return class == "GuiButton"
 			end,
@@ -232,6 +234,20 @@ local function arenaTargets(width: number, height: number, side: number, top: nu
 		["button:Challenge Boss"] = target(challenge, challenge.Size),
 		["path:MurimArena/Root/StagePanel/TutorialStages"] = target(stageButton, roblox.UDim2.fromOffset(76, 44)),
 	}
+end
+
+for _, viewport in { { 320, 568, 0 }, { 320, 568, 12 }, { 390, 720, 12 }, { 844, 390, 0 } } do
+	local targets = arenaTargets(viewport[1], viewport[2], viewport[3], 0, 0)
+	local boss = targets["button:Challenge Boss"]
+	local stages = targets["path:MurimArena/Root/StagePanel/TutorialStages"]
+	assert(boss.AbsoluteSize.X >= 44 and stages.AbsoluteSize.X >= 44, "both tutorial targets must remain tappable")
+	-- Bundled Oswald Bold measures 118px at 18px and 105px at 16px for 'Challenge Boss!'.
+	local captionWidth = if boss.TextSize == 16 then 105 else 118
+	assert(boss.AbsoluteSize.X >= captionWidth + 12, "the ready label needs room inside its target")
+	assert(
+		stages.AbsolutePosition.X - (boss.AbsolutePosition.X + boss.AbsoluteSize.X) >= 7,
+		`Challenge Boss and Stages overlap or lose their gutter at {viewport[1]}px`
+	)
 end
 
 local function guideLayout(

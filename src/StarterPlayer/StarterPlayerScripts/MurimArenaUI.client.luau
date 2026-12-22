@@ -1595,6 +1595,7 @@ local function layoutChrome()
 	end
 	local portraitWidth = if compact then math.clamp(math.floor((usableWidth - 220 - gap * 4) / 2), 56, 116) else 160
 	local stageWidth = if compact then math.clamp(usableWidth - 2 * portraitWidth - 4 * gap, 144, 338) else 400
+	local stagesOffset = math.min(gap, portraitWidth - 76)
 	local stageTop = if compact then (rowTwo + (if phone then 54 else 67)) * unit else top + 8
 	local stageCenter = (left - right) / 2
 	stagePanel.Position = UDim2.new(0.5, stageCenter, 0, stageTop)
@@ -1603,15 +1604,22 @@ local function layoutChrome()
 		local waveWidth = math.min(stageWidth - 24, 228)
 		waveBar.Size = UDim2.fromOffset(waveWidth, 24)
 		waveBar.Position = UDim2.new(0.5, -waveWidth / 2, 0, 56)
-		local challengeWidth = math.min(stageWidth - 24, 174)
+		-- Reserve a gutter for the tutorial's Stages button even when it is hidden.
+		local preferredWidth = math.min(stageWidth - 24, 174)
+		local preferredLeft = (stageWidth - preferredWidth) / 2
+		local rightEdge = math.floor(math.min(preferredLeft + preferredWidth, stageWidth + stagesOffset - gap))
+		local leftEdge = math.max(0, rightEdge - preferredWidth)
+		local challengeWidth = rightEdge - leftEdge
 		challengeButton.Size = UDim2.fromOffset(challengeWidth, Viewport.TOUCH_MIN)
-		challengeButton.Position = UDim2.new(0.5, -challengeWidth / 2, 0, 86)
+		challengeButton.Position = UDim2.fromOffset(leftEdge, 86)
+		challengeButton.TextSize = if challengeWidth < 132 then 16 else TextSize.Button
 	else
 		stagePanel.Size = UDim2.fromOffset(400, 176)
 		waveBar.Size = UDim2.fromOffset(238, 26)
 		waveBar.Position = UDim2.new(0.5, -170, 0, 84)
 		challengeButton.Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN)
 		challengeButton.Position = UDim2.new(0.5, -95, 0, 124)
+		challengeButton.TextSize = TextSize.Button
 	end
 
 	local versusWidth = math.floor((stageWidth - 68) / 2)
@@ -1627,9 +1635,7 @@ local function layoutChrome()
 		side.health.Size = UDim2.fromOffset(versusWidth, 24)
 		side.health.Position = UDim2.fromOffset(x, 26)
 	end
-	tutorialStagesNav.button.Position = if compact
-		then UDim2.new(1, math.min(gap, portraitWidth - 76), 0, 86)
-		else UDim2.new(1, -84, 0, 124)
+	tutorialStagesNav.button.Position = if compact then UDim2.new(1, stagesOffset, 0, 86) else UDim2.new(1, -84, 0, 124)
 
 	local separation = (stageWidth / 2 + portraitWidth / 2 + gap) * k
 	spotlightUI.layout(compact, k, stageCenter, stageTop, separation, portraitWidth)
