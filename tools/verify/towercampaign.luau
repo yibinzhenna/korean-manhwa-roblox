@@ -331,6 +331,84 @@ do
 end
 
 do
+	local ruleId = "lookism_crew_tag_in"
+	local function setup(withRule: boolean)
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
+		local enemies = buildCampaignEnemies("world_lookism_6")
+		local battle = BattleConfig.newBattle(allies, enemies)
+		local state = { damage = 0, wounds = 0 }
+		battle.hooks = {
+			onWound = function()
+				state.wounds += 1
+			end,
+			modifyDamage = function(_actor: any, _target: any, amount: number)
+				state.damage = amount
+				return amount * 0.75
+			end,
+		}
+		CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
+		return battle, allies[1], enemies[1], enemies[2], state
+	end
+
+	local battle, ally, boss, crew, state = setup(true)
+	local retry, retryAlly, retryBoss, retryCrew, retryState = setup(true)
+	local baseline, _, _, baselineCrew, baselineState = setup(false)
+	local function hitDamage(fight: any, actor: any, observed: any): number
+		local action = BattleConfig.act(fight, actor, function()
+			return 0.5
+		end)
+		equal(action.kind, "hit", "Crew Tag-In uses the regular hit event")
+		local hit = action.hits[1]
+		equal(hit.hp, fight.byUid[hit.target].hp, "Crew Tag-In reports actual HP")
+		equal(hit.amount, math.max(1, math.floor(observed.damage * 0.75)), "Crew Tag-In preserves passive composition")
+		return observed.damage
+	end
+
+	local base = hitDamage(baseline, baselineCrew, baselineState)
+	battle.round = 2
+	BattleConfig.wound(battle, boss, 1)
+	equal(state.wounds, 1, "Crew Tag-In preserves the previous wound hook")
+	equal(hitDamage(battle, crew, state), base, "wounding the leader does not activate Crew Tag-In")
+	battle.round = 3
+	equal(hitDamage(battle, crew, state), base, "nonlethal damage does not schedule Crew Tag-In")
+	BattleConfig.wound(battle, boss, boss.hp + boss.shield)
+	equal(boss.hp, 0, "Crew Tag-In leaves the boss defeated")
+	equal(hitDamage(battle, crew, state), base, "the knockout round has no damage bonus")
+	battle.round = 4
+	equal(hitDamage(battle, crew, state), base * 1.15, "the surviving crew gains damage in the next round")
+	battle.hooks.modifyDamage(crew, ally, 100, true)
+	equal(state.damage, 100 * 1.15, "Crew Tag-In scales enemy crew technique damage")
+	battle.hooks.modifyDamage(battle.byUid.e5, ally, 100, false)
+	equal(state.damage, 100 * 1.15, "Crew Tag-In covers every surviving escort")
+	battle.hooks.modifyDamage(ally, crew, 100, true)
+	equal(state.damage, 100, "allied techniques gain no bonus")
+	battle.hooks.modifyDamage(crew, boss, 100, false)
+	equal(state.damage, 100, "crew damage against its own side gains no bonus")
+	battle.hooks.modifyDamage(boss, ally, 100, true)
+	equal(state.damage, 100, "the boss gains no bonus")
+	battle.round = 5
+	equal(hitDamage(battle, crew, state), base, "Crew Tag-In lasts one round")
+
+	retry.round = 4
+	equal(hitDamage(retry, retryCrew, retryState), base, "a retry has fresh Crew Tag-In state")
+	for _, enemy in retry.units do
+		if enemy.side == "enemy" then
+			BattleConfig.wound(retry, enemy, enemy.hp + enemy.shield)
+		end
+	end
+	retry.round = 5
+	equal(BattleConfig.outcome(retry), "victory", "Crew Tag-In preserves a full enemy wipe")
+	equal(BattleConfig.act(retry, retryCrew, math.random), nil, "a dead crew member gets no action")
+	retry.hooks.modifyDamage(retryCrew, retryAlly, 100, false)
+	equal(retryState.damage, 100, "a defeated crew member gets no boost")
+	equal(retryBoss.hp, 0, "a full wipe leaves the boss defeated")
+
+	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_boxer_6"))
+	CampaignBattleRules.attach(wrongWorld, ruleId)
+	equal(wrongWorld.hooks, nil, "Crew Tag-In requires a Lookism boss")
+end
+
+do
 	rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", sharedEnv)
 	rootFake.HeroRoster = loadModule(
 		"src/ReplicatedStorage/HeroRoster.luau",
@@ -439,6 +517,13 @@ do
 		local stageId = `world_boxer_{fixture.act}`
 		local baseline = simulate(stageId, fixture.level, nil, 24)
 		local withRule = simulate(stageId, fixture.level, "boxer_ring_tempo", 24)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in { { act = 1, level = 4 }, { act = 6, level = 14 }, { act = 6, level = 16 } } do
+		local stageId = `world_lookism_{fixture.act}`
+		local baseline = simulate(stageId, fixture.level, nil, 24)
+		local withRule = simulate(stageId, fixture.level, "lookism_crew_tag_in", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
@@ -866,11 +951,35 @@ do
 	equal(fights[#fights].ruleId, "boxer_ring_tempo", "Act 6 replay selects Ring Tempo")
 	equal(granted.gems, gemsAfterW1, "Act 6 re-clear grants 0 Gems")
 
-	-- World 2 Act 1 is now unlocked.
+	-- Crew Tag-In is server-selected on a defeat, retry, and replay.
 	local fightsBeforeW2 = #fights
+	nextOutcome = "defeat"
 	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_1")
 	equal(#fights, fightsBeforeW2 + 1, "World 2 Act 1 unlocked after World 1 Act 6")
-	equal(fights[#fights].ruleId, nil, "another World does not select Ring Tempo")
+	equal(fights[#fights].ruleId, "lookism_crew_tag_in", "Lookism defeat uses Crew Tag-In")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, nil, "Lookism defeat awards no stars")
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerRewards, nil, "Lookism defeat grants no rewards")
+	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_2")
+	equal(#fights, fightsBeforeW2 + 1, "Lookism defeat leaves the next act locked")
+
+	nextOutcome, nextRounds, nextAlliesAlive = "victory", 8, true
+	for act = 1, 6 do
+		local count = #fights
+		send(plr, Actions.ChallengeTower, "world_lookism", `world_lookism_{act}`)
+		equal(#fights, count + 1, `Lookism Act {act} reaches the arena`)
+		equal(fights[#fights].ruleId, "lookism_crew_tag_in", `Lookism Act {act} selects Crew Tag-In`)
+	end
+	equal(resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars, 3, "Lookism clear awards the earned stars")
+	nextRounds, nextAlliesAlive = 9, false
+	local gemsBeforeW2Replay = granted.gems
+	send(plr, Actions.ChallengeTower, "world_lookism", "world_lookism_6")
+	equal(fights[#fights].ruleId, "lookism_crew_tag_in", "Lookism replay selects Crew Tag-In")
+	equal(
+		resultRemote._sent[#resultRemote._sent].payload.towerAttemptStars,
+		1,
+		"Lookism replay tracks the actual result"
+	)
+	equal(granted.gems, gemsBeforeW2Replay, "Lookism replay grants no Gems")
 
 	local saved: any = {
 		storyline = StorylineConfig.createDefault(),
@@ -880,6 +989,7 @@ do
 	equal(saved.storyline.highestStage, 0, "writeProfile keeps legacy storyline at 0")
 	equal(saved.towerCampaign.clearedStages.world_boxer_6, true, "writeProfile saves W1 Act 6 clear")
 	equal(saved.towerCampaign.clearedStages.world_lookism_1, true, "writeProfile saves W2 Act 1 clear")
+	equal(saved.towerCampaignBestStars.world_lookism_6, 3, "weaker Lookism replay preserves the best score")
 	equal(
 		saved.towerCampaign.awakeningMaterials.boxer_tape,
 		4,
