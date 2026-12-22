@@ -295,7 +295,7 @@ local function createTeam(): { string }
 	return team
 end
 
-local function createState(): PlayerState
+local function createState(starters: { string }): PlayerState
 	local state: PlayerState = {
 		heroes = {},
 		shards = {},
@@ -316,7 +316,7 @@ local function createState(): PlayerState
 	for index = 1, #HeroRoster.ArchiveMilestones do
 		state.archiveClaimed[index] = false
 	end
-	for slot, heroId in HeroRoster.STARTERS do
+	for slot, heroId in starters do
 		state.heroes[heroId] = { level = 1, stars = 1, gear = HeroRoster.createGear(), ascension = 0 }
 		if slot <= TEAM_SIZE then
 			state.teams[1][slot] = heroId
@@ -1254,7 +1254,12 @@ local function onPlayerAdded(player: Player)
 	if not profile or player.Parent ~= Players or states[player] then
 		return
 	end
-	local state = createState()
+	-- A partial onboarding save can set lastSeen before a lineup has been saved.
+	local starters = if profile.heroes
+		then {}
+		elseif profile.starterDraft.status == "pending" then HeroRoster.RIFT_STARTERS
+		else HeroRoster.STARTERS
+	local state = createState(starters)
 	if profile.heroes then
 		applySave(state, profile.heroes)
 	end
