@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
+local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
@@ -42,14 +43,19 @@ local WColors = UITheme.Webtoon.Colors
 local WFaces = UITheme.Webtoon.Faces
 local WSizes = UITheme.Webtoon.Sizes
 local WText = UITheme.Webtoon.TextSize
-local SUMMON_TITLE = "Summon"
-local SHELL_BLUE = WColors.PanelPaper:Lerp(WColors.SystemCyan, 0.16)
+local SUMMON_TITLE = "Recruitment Hall"
+local SHELL_BLUE = Color3.fromRGB(13, 27, 48)
+local GUIDE_HERO_ID = "char_0001"
+local GUIDE_PORTRAIT_ASSET: string? = nil -- An uploaded rbxassetid:// URI can replace the roster figure.
 
 local PANEL_SIZE = Vector2.new(920, 600)
 local HEADER_HEIGHT = 54
 local LEFT_WIDTH = 344
 local RIGHT_X = LEFT_WIDTH + 34
+local FEATURE_HEIGHT = 170
+local BANNER_HEIGHT = 336
 local PHONE_MAX_WIDTH = 580
+local PHONE_FEATURE_HEIGHT = 136
 local PHONE_COLUMN_HEIGHT = 510
 local PHONE_GAP = 12
 local FADE = TweenInfo.new(UITheme.Webtoon.Motion.FadeDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -231,26 +237,113 @@ local body = frame(panel, {
 	BackgroundTransparency = 1,
 })
 
--- Left column: banner intel, rotation expiry, transparent rates, and guarantees ------------------
+-- Featured roster and the guide ------------------------------------------------------------------
+
+local featuredPanel = WebtoonPanel.frame(body, {
+	name = "FeaturedRoster",
+	surface = "dark" :: WebtoonPanel.Surface,
+	borderColor = WColors.SystemCyan,
+	position = UDim2.fromOffset(18, 14),
+	size = UDim2.fromOffset(LEFT_WIDTH, FEATURE_HEIGHT),
+	clipsDescendants = true,
+})
+featuredPanel.BackgroundColor3 = Color3.fromRGB(19, 43, 73)
+new("UIGradient", {
+	Rotation = 30,
+	Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(105, 158, 231)),
+}, featuredPanel)
+
+local featureTag = label(featuredPanel, "STANDARD FEATURE", {
+	Name = "FeatureTag",
+	Position = UDim2.fromOffset(14, 10),
+	Size = UDim2.new(0.56, -16, 0, 20),
+	FontFace = WFaces.Caption,
+	TextColor3 = WColors.SystemCyan,
+})
+local featureName = label(featuredPanel, "Loading banner…", {
+	Name = "FeaturedHeroName",
+	Position = UDim2.fromOffset(14, 33),
+	Size = UDim2.new(0.56, -16, 0, 52),
+	FontFace = WFaces.Heading,
+	TextSize = 24,
+	TextColor3 = WColors.TextLight,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+local featureDetail = label(featuredPanel, "", {
+	Name = "FeaturedHeroDetail",
+	Position = UDim2.fromOffset(14, 86),
+	Size = UDim2.new(0.56, -16, 0, 46),
+	FontFace = WFaces.Caption,
+	TextColor3 = WColors.TextLightMuted,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+local featureSeries = label(featuredPanel, "", {
+	Name = "FeaturedHeroSeries",
+	Position = UDim2.fromOffset(14, 132),
+	Size = UDim2.new(0.56, -16, 0, 30),
+	FontFace = WFaces.Caption,
+	TextColor3 = WColors.TextLightMuted,
+})
+
+local portraitSlot = frame(featuredPanel, {
+	Name = "GuidePortraitSlot",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 10),
+	Size = UDim2.new(0.44, -12, 1, -20),
+	BackgroundColor3 = WColors.SystemCyan,
+	BackgroundTransparency = 0.86,
+	ClipsDescendants = true,
+})
+local portraitArea = frame(portraitSlot, {
+	Size = UDim2.new(1, 0, 1, -24),
+	BackgroundTransparency = 1,
+})
+local guide = assert(HeroRoster.getHero(GUIDE_HERO_ID), "Recruitment Hall guide must be in the roster")
+local guideFigure = HeroSpriteAssets.CreateHeroFigure(guide.id, nil, {
+	name = "GuideFigure",
+	exact = true,
+	size = UDim2.fromScale(0.94, 0.94),
+	position = UDim2.fromScale(0.5, 1),
+})
+if guideFigure then
+	guideFigure.Parent = portraitArea
+end
+if GUIDE_PORTRAIT_ASSET then
+	local portrait: ImageLabel = new("ImageLabel", {
+		Name = "GuidePortrait",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Image = GUIDE_PORTRAIT_ASSET,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 2,
+	}, portraitArea)
+	if guideFigure then
+		local function refreshPortrait()
+			guideFigure.Visible = not portrait.IsLoaded
+		end
+		portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)
+		refreshPortrait()
+	end
+end
+label(portraitSlot, guide.name, {
+	Name = "GuideName",
+	Position = UDim2.new(0, 0, 1, -24),
+	Size = UDim2.new(1, 0, 0, 24),
+	BackgroundColor3 = WColors.CaptionBg,
+	BackgroundTransparency = 0,
+	FontFace = WFaces.Caption,
+	TextColor3 = WColors.TextLight,
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+
+-- Banner terms, rates and guarantees ---------------------------------------------------------------
 
 local bannerPanel = WebtoonPanel.frame(body, {
 	name = "BannerPanel",
 	surface = "paper" :: WebtoonPanel.Surface,
 	borderThickness = WSizes.BorderHeavy,
-	position = UDim2.fromOffset(18, 14),
-	size = UDim2.fromOffset(LEFT_WIDTH, 518),
-})
-
-local DEFAULT_BANNER_TEXT = "Summon heroes with earned Recruitment Edicts. No paid currency required."
-local bannerCaption = WebtoonPanel.caption(bannerPanel, {
-	name = "BannerCaption",
-	tag = "STANDARD POOL",
-	text = DEFAULT_BANNER_TEXT,
-	surface = "caption",
-	accentColor = WColors.SystemCyan,
-	position = UDim2.fromOffset(12, 12),
-	size = UDim2.new(1, -24, 0, 108),
-	textSize = WText.Caption,
+	position = UDim2.fromOffset(18, 14 + FEATURE_HEIGHT + PHONE_GAP),
+	size = UDim2.fromOffset(LEFT_WIDTH, BANNER_HEIGHT),
 })
 
 local rotationBox = WebtoonPanel.frame(bannerPanel, {
@@ -258,7 +351,7 @@ local rotationBox = WebtoonPanel.frame(bannerPanel, {
 	surface = "dark" :: WebtoonPanel.Surface,
 	borderThickness = 2,
 	borderColor = WColors.Border,
-	position = UDim2.fromOffset(12, 128),
+	position = UDim2.fromOffset(12, 12),
 	size = UDim2.new(1, -24, 0, 48),
 })
 local rotationStatus = label(rotationBox, "Always open · Standard hero pool", {
@@ -275,12 +368,12 @@ local rateDivider = WebtoonPanel.gutterDivider(bannerPanel, {
 	thickness = 2,
 	color = WColors.Border,
 })
-rateDivider.Position = UDim2.fromOffset(12, 184)
+rateDivider.Position = UDim2.fromOffset(12, 68)
 rateDivider.Size = UDim2.new(1, -24, 0, 2)
 
 label(bannerPanel, "RATES · BASE / 10× FLOOR / PITY", {
 	Name = "RatesHeader",
-	Position = UDim2.fromOffset(12, 192),
+	Position = UDim2.fromOffset(12, 76),
 	Size = UDim2.new(1, -24, 0, 22),
 	FontFace = WFaces.Caption,
 	TextSize = WText.Caption,
@@ -291,7 +384,7 @@ local rateLabels: { [string]: TextLabel } = {}
 for index = #HeroRoster.RarityOrder, 1, -1 do
 	local rarityId = HeroRoster.RarityOrder[index]
 	local rarity = HeroRoster.Rarities[rarityId]
-	local y = 218 + (#HeroRoster.RarityOrder - index) * 32
+	local y = 102 + (#HeroRoster.RarityOrder - index) * 25
 	local pip = frame(bannerPanel, {
 		Position = UDim2.fromOffset(14, y + 6),
 		Size = UDim2.fromOffset(14, 14),
@@ -325,7 +418,7 @@ local guaranteeDivider = WebtoonPanel.gutterDivider(bannerPanel, {
 	thickness = 2,
 	color = WColors.Border,
 })
-guaranteeDivider.Position = UDim2.fromOffset(12, 352)
+guaranteeDivider.Position = UDim2.fromOffset(12, 207)
 guaranteeDivider.Size = UDim2.new(1, -24, 0, 2)
 
 local guaranteeBox = WebtoonPanel.caption(bannerPanel, {
@@ -334,8 +427,8 @@ local guaranteeBox = WebtoonPanel.caption(bannerPanel, {
 	text = "",
 	surface = "caption",
 	accentColor = WColors.SystemCyan,
-	position = UDim2.fromOffset(12, 362),
-	size = UDim2.new(1, -24, 0, 144),
+	position = UDim2.fromOffset(12, 216),
+	size = UDim2.new(1, -24, 0, 108),
 	textSize = WText.Caption,
 })
 
@@ -764,21 +857,17 @@ render = function()
 	styleTab(limitedTab, showLimited, idle)
 
 	if state and banner then
-		local featuredId = if showLimited then banner.featuredHeroId else state.featuredHeroId
+		local featuredId = banner.featuredHeroId or (if not showLimited then state.featuredHeroId else nil)
 		local featured = if featuredId then HeroRoster.getHero(featuredId) else nil
 		local share = math.floor(banner.odds.featuredShare * 100 + 0.5)
-		if bannerCaption.tag then
-			bannerCaption.tag.Text = if not showLimited
-				then "STANDARD POOL"
-				elseif bannerOpen then "LIMITED ROTATION · ACTIVE"
-				else "LIMITED ROTATION · ENDED"
-			local tagAccent = if bannerOpen then WColors.SystemCyan else WColors.ImpactBright
-			bannerCaption.tag.TextColor3 = tagAccent
-			bannerCaption.accent.BackgroundColor3 = tagAccent
-		end
-		bannerCaption.text.Text = if featured
-			then `{featured.name} · {share}% of {featured.rarity} rolls*\nEarn Edicts over time or through play.`
-			else DEFAULT_BANNER_TEXT
+		featureTag.Text = if not showLimited
+			then "STANDARD FEATURE"
+			elseif bannerOpen then "LIMITED FEATURE"
+			else "LIMITED · ENDED"
+		featureTag.TextColor3 = if bannerOpen then WColors.SystemCyan else WColors.ImpactBright
+		featureName.Text = if featured then featured.name elseif showLimited then "Limited roster" else "Standard roster"
+		featureDetail.Text = if featured then `{share}% of {featured.rarity} rolls*` else "Recruit with earned Edicts."
+		featureSeries.Text = if featured then featured.series or "" else ""
 
 		for rarityId, rateLabel in rateLabels do
 			rateLabel.Text = string.format(
@@ -840,12 +929,11 @@ render = function()
 				else `{multiCost} Edicts · {banner.multiFloorRarity}+ assured`
 		end
 	elseif state then
-		if bannerCaption.tag then
-			bannerCaption.tag.Text = "LIMITED ROTATION · UNAVAILABLE"
-			bannerCaption.tag.TextColor3 = WColors.ImpactBright
-			bannerCaption.accent.BackgroundColor3 = WColors.ImpactBright
-		end
-		bannerCaption.text.Text = "No limited rotation is active. Switch to Standard Banner to recruit."
+		featureTag.Text = "LIMITED BANNER"
+		featureTag.TextColor3 = WColors.ImpactBright
+		featureName.Text = "Rotation unavailable"
+		featureDetail.Text = "Switch to Standard to recruit."
+		featureSeries.Text = ""
 		if guaranteeBox.tag then
 			guaranteeBox.tag.Text = "LIMITED PITY"
 		end
@@ -1017,22 +1105,36 @@ task.spawn(function()
 	end
 end)
 
--- On phones the recruit controls sit above the rates/guarantees panel, and the reveal fits the sheet width.
+-- On phones the featured card and recruit controls come before the fine print.
 local function layoutPanel(room: Vector2): Vector2
 	local phone = Viewport.isPhone()
 	local size = PANEL_SIZE
 	local phoneWidth = math.min(PHONE_MAX_WIDTH, math.max(320, math.floor(room.X)))
 	local pad = 14
-	column.Position = UDim2.fromOffset(if phone then pad else RIGHT_X, 14)
+	local controlsY = if phone then 14 + PHONE_FEATURE_HEIGHT + PHONE_GAP else 14
+	featuredPanel.Position = UDim2.fromOffset(if phone then pad else 18, 14)
+	featuredPanel.Size = if phone
+		then UDim2.new(1, -pad * 2, 0, PHONE_FEATURE_HEIGHT)
+		else UDim2.fromOffset(LEFT_WIDTH, FEATURE_HEIGHT)
+	featureName.TextSize = if phone then 22 else 24
+	featureSeries.Visible = not phone
+	column.Position = UDim2.fromOffset(if phone then pad else RIGHT_X, controlsY)
 	column.Size = if phone then UDim2.new(1, -pad * 2, 0, PHONE_COLUMN_HEIGHT) else UDim2.new(1, -RIGHT_X - 18, 1, -28)
-	bannerPanel.Position = if phone
-		then UDim2.fromOffset(pad, 14 + PHONE_COLUMN_HEIGHT + PHONE_GAP)
-		else UDim2.fromOffset(18, 14)
-	bannerPanel.Size = if phone then UDim2.new(1, -pad * 2, 0, 518) else UDim2.fromOffset(LEFT_WIDTH, 518)
+	singleButton.Position = UDim2.fromOffset(0, if phone then 56 else 306)
+	multiButton.Position = UDim2.new(0.5, 6, 0, if phone then 56 else 306)
+	skipRow.Position = UDim2.fromOffset(0, if phone then 152 else 402)
+	wishButton.Position = UDim2.fromOffset(186, if phone then 152 else 402)
+	treasury.Position = UDim2.fromOffset(0, if phone then 208 else 56)
+	fate.Position = UDim2.fromOffset(0, if phone then 324 else 172)
+	local bannerY = if phone then controlsY + PHONE_COLUMN_HEIGHT + PHONE_GAP else 14 + FEATURE_HEIGHT + PHONE_GAP
+	bannerPanel.Position = if phone then UDim2.fromOffset(pad, bannerY) else UDim2.fromOffset(18, bannerY)
+	bannerPanel.Size = if phone
+		then UDim2.new(1, -pad * 2, 0, BANNER_HEIGHT)
+		else UDim2.fromOffset(LEFT_WIDTH, BANNER_HEIGHT)
 	local resultWidth = if phone then phoneWidth else PANEL_SIZE.X
 	local resultHeight = reveal.layout(resultWidth, phone)
 	if phone then
-		local height = 14 + PHONE_COLUMN_HEIGHT + PHONE_GAP + bannerPanel.Size.Y.Offset + 16
+		local height = bannerY + BANNER_HEIGHT + 16
 		if reveal.view.Visible then
 			height = resultHeight
 		end
@@ -1046,6 +1148,7 @@ local sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
 	title = SUMMON_TITLE,
+	style = "webtoon",
 	scale = panelScale,
 	hide = closeButton,
 	measure = layoutPanel,
@@ -1057,6 +1160,7 @@ local sheet = PhoneSheet.attach({
 refreshResults = function()
 	column.Visible = not reveal.view.Visible
 	bannerPanel.Visible = not reveal.view.Visible
+	featuredPanel.Visible = not reveal.view.Visible
 	if sheet.hosted() then
 		sheet.refresh()
 	else
