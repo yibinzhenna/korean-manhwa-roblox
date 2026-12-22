@@ -2,23 +2,58 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local Techniques = require(ReplicatedStorage.Shared.Techniques)
 
-export type RuleId = "boxer_ring_tempo" | "lookism_crew_tag_in" | "solo_shadow_wave"
+export type RuleId = "boxer_ring_tempo" | "lookism_crew_tag_in" | "unordinary_ability_surge" | "solo_shadow_wave"
 
 local CampaignBattleRules = {}
 local BOXER_PRESSURE_DAMAGE_MULTIPLIER = 1.15
 local BOXER_RECOVERY_DAMAGE_MULTIPLIER = 1.15
 local CREW_TAG_IN_DAMAGE_MULTIPLIER = 1.15
+local ABILITY_SURGE_HP_THRESHOLD = 0.75
+local ABILITY_SURGE_ENERGY = 25
 local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 function CampaignBattleRules.attach(battle: BattleConfig.Battle, ruleId: RuleId?)
-	if ruleId ~= "boxer_ring_tempo" and ruleId ~= "lookism_crew_tag_in" and ruleId ~= "solo_shadow_wave" then
+	if
+		ruleId ~= "boxer_ring_tempo"
+		and ruleId ~= "lookism_crew_tag_in"
+		and ruleId ~= "unordinary_ability_surge"
+		and ruleId ~= "solo_shadow_wave"
+	then
 		return
 	end
 
 	-- Campaign enemy construction puts the act boss in slot one, including Acts 1–5.
 	local boss = battle.byUid.e1
 	if not boss or boss.side ~= "enemy" or not boss.isBoss then
+		return
+	end
+	if ruleId == "unordinary_ability_surge" then
+		if string.sub(boss.id, 1, 6) ~= "unord_" then
+			return
+		end
+		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
+		local onWound = hooks.onWound
+		local surged = false
+		local threshold = boss.maxHp * ABILITY_SURGE_HP_THRESHOLD
+		hooks.onWound = function(target, lost)
+			if onWound then
+				onWound(target, lost)
+			end
+			if
+				not surged
+				and battle.round > 0
+				and target == boss
+				and target.hp > 0
+				and target.hp <= threshold
+				and target.hp + lost > threshold
+			then
+				surged = true
+				target.energy = Techniques.gain(target.energy, ABILITY_SURGE_ENERGY)
+			end
+		end
+		battle.hooks = hooks
 		return
 	end
 	if ruleId == "lookism_crew_tag_in" and string.sub(boss.id, 1, 8) ~= "lookism_" then
