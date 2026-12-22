@@ -66,127 +66,61 @@ export type PlayerFacts = {
 PrologueTimeline.HOLD_SECONDS = 1
 
 PrologueTimeline.TITLE_MAIN = "MANHWA"
-PrologueTimeline.TITLE_SERIES = "WORLDS"
-PrologueTimeline.TITLE_TAGLINE = "Enter the Tower"
+PrologueTimeline.TITLE_SERIES = "RIFT TOWER"
+PrologueTimeline.SUBTITLE_FADE = 0.25
+PrologueTimeline.TITLE_FADE = 0.4
+PrologueTimeline.SHOT_FADE = 0.26
 
--- Every piece of text has its own window: a subtitle is on screen from its cue for `hold` seconds, then
--- fades for SUBTITLE_FADE. The window must close before the next subtitle starts and before the beat ends;
--- the title card (titleSlam, titleLatin, titleTagline) leaves on "titleOut" and is gone TITLE_FADE later,
--- inside the title beat. tools/verify/prologue.luau checks all of it.
-PrologueTimeline.SUBTITLE_FADE = 0.3
-PrologueTimeline.TITLE_FADE = 0.6
-
--- Sound hooks. Every name is an AudioConfig cue; the prologue ones ship with id "0" (silent) until a
--- real asset id is pasted in AudioConfig or a Sound of that name is authored in SoundService.MurimAudio.
+-- Existing ungated intro cues. One quiet hit marks each reveal.
 PrologueTimeline.Sfx = {
-	InkDrop = "prologue_ink_drop",
-	CupShatter = "prologue_cup_shatter",
-	Blade = "prologue_blade",
-	PaperTear = "prologue_paper_tear",
-	Heartbeat = "prologue_heartbeat",
+	Fracture = "prologue_paper_tear",
+	Threshold = "prologue_heartbeat",
 	TitleSlam = "prologue_title_slam",
 }
 
 local function fx(at: number, name: string): Cue
 	return { at = at, kind = "fx", name = name }
 end
+
 local function sfx(at: number, name: string): Cue
 	return { at = at, kind = "sfx", name = name }
 end
-local function shake(at: number, pixels: number): Cue
-	return { at = at, kind = "shake", pixels = pixels }
-end
-local function say(at: number, hold: number, speaker: string?, text: string, shout: boolean?): Cue
-	return { at = at, kind = "subtitle", speaker = speaker, text = text, hold = hold, shout = shout }
+
+local function say(at: number, hold: number, speaker: string, text: string): Cue
+	return { at = at, kind = "subtitle", speaker = speaker, text = text, hold = hold }
 end
 
 local Sfx = PrologueTimeline.Sfx
 
--- Four painted panels (Shared/PrologueArt), then the title. Passive time is kept short: about 23s from the
--- first ink drop to Elder Shen, every line on screen long enough to read.
 PrologueTimeline.Beats = {
 	{
-		-- Panel 1: ink drops bloom into the palace at night.
-		id = "ink",
-		duration = 4.4,
+		id = "last_train",
+		duration = 3.4,
+		cues = { say(0.28, 2.45, "Gun Park", "Last train's gone. If you can stand, keep up.") },
+	},
+	{
+		id = "fracture",
+		duration = 3.4,
 		cues = {
-			fx(0.2, "inkDrop"),
-			sfx(0.2, Sfx.InkDrop),
-			fx(0.6, "inkDrop"),
-			fx(0.9, "inkDrop"),
-			fx(1.2, "palace"),
-			say(1.4, 2.7, nil, "The palace lights burned late for Prince Tianyu's coming of age."),
-			fx(1.6, "lanterns"),
+			sfx(0.18, Sfx.Fracture),
+			say(0.28, 2.45, "Gun Park", "You saw the rift. Good. Keep your eyes on it."),
 		},
 	},
 	{
-		-- Panel 2: the uncle's toast, a crimson flash, a shattered cup, a slow fall.
-		id = "betrayal",
-		duration = 7.2,
-		cues = {
-			fx(0, "throne"),
-			say(0.3, 2.2, "Regent Long Zhenhai", "A toast, nephew. I'll take the crown from here."),
-			fx(2.9, "cup"),
-			sfx(2.9, Sfx.CupShatter),
-			fx(3.2, "flash"),
-			sfx(3.2, Sfx.Blade),
-			shake(3.2, 6),
-			fx(3.4, "fall"),
-			say(3.4, 1, "Mei Lan", "TIANYU!", true),
-			say(4.7, 2.2, "Mei Lan", "Get behind me, Tianyu. That's an order."),
-		},
-	},
-	{
-		-- Panel 3: the painting tears like paper; the sky behind it is crimson.
-		id = "tear",
-		duration = 2.6,
-		cues = {
-			fx(0, "tear"),
-			sfx(0, Sfx.PaperTear),
-			shake(0, 8),
-			fx(0.4, "crimsonSky"),
-			say(0.6, 1.7, nil, "Tianyu died with a debt to repay."),
-		},
-	},
-	{
-		-- Panel 4: jade light descends; a small heartbeat starts.
-		id = "rebirth",
-		duration = 4.6,
-		cues = {
-			fx(0, "jadeLight"),
-			fx(0.4, "heartbeat"),
-			sfx(0.4, Sfx.Heartbeat),
-			say(0.4, 1.4, nil, "Then his heart beat again."),
-			fx(1.2, "heartbeat"),
-			sfx(1.2, Sfx.Heartbeat),
-			fx(2, "heartbeat"),
-			sfx(2, Sfx.Heartbeat),
-			say(2.1, 2.2, nil, "Sixteen years later, a servant wakes with the prince's memories."),
-			fx(2.8, "heartbeat"),
-			sfx(2.8, Sfx.Heartbeat),
-		},
-	},
-	{
-		-- The main title slams in, the second line and tagline follow, then the card fades before handoff.
 		id = "title",
-		duration = 3.6,
+		duration = 6,
 		cues = {
-			fx(0.2, "titleSlam"),
-			sfx(0.2, Sfx.TitleSlam),
-			shake(0.2, 12),
-			fx(0.3, "embers"),
-			fx(0.6, "titleLatin"),
-			fx(1, "titleTagline"),
-			fx(3, "titleOut"),
+			sfx(0.18, Sfx.Threshold),
+			say(0.3, 2.25, "Gun Park", "That's your first test. Show me what you've got."),
+			fx(2.9, "titleIn"),
+			sfx(2.9, Sfx.TitleSlam),
+			fx(5.46, "titleOut"),
 		},
 	},
 	{
-		-- Fade into Elder Shen.
 		id = "handoff",
-		duration = 1,
-		cues = {
-			fx(0, "handoff"),
-		},
+		duration = 0.45,
+		cues = {},
 	},
 } :: { Beat }
 

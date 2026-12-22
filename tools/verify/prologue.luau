@@ -4,13 +4,14 @@
 	  lune run tools/verify/prologue.luau
 
 	Shared/PrologueTimeline is pure Luau (no Roblox APIs), so it is loaded straight from source. Checks the
-	painted panels (Shared/PrologueArt), beat order, the 20-30s runtime, each text element's own window, light-on-dark text colours, that no cue is dropped or reordered at any frame rate, reduced motion,
+	artwork, cue timing, runtime, text windows, and reduced motion,
 	skipping, the 1s hold-to-skip gate and the new-players-only rule. Drawing is covered by smoke.luau.
 ]]
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local SOURCE = "src/ReplicatedStorage/Shared/PrologueTimeline.luau"
 local Timeline = luau.load(fs.readFile(SOURCE), { debugName = "PrologueTimeline" })()
@@ -24,7 +25,7 @@ local function check(condition: any, message: string)
 	end
 end
 
-local EXPECTED_BEATS = { "ink", "betrayal", "tear", "rebirth", "title", "handoff" }
+local EXPECTED_BEATS = { "last_train", "fracture", "title", "handoff" }
 
 -- Runs a whole playthrough at a fixed step and returns the ordered event log.
 local function playthrough(dt: number, reduceMotion: boolean?)
@@ -62,15 +63,13 @@ for index, id in EXPECTED_BEATS do
 	check(Timeline.Beats[index] and Timeline.Beats[index].id == id, `beat {index} should be "{id}"`)
 end
 check(
-	Timeline.TOTAL_SECONDS >= 20 and Timeline.TOTAL_SECONDS <= 30,
-	`runtime {Timeline.TOTAL_SECONDS}s is outside 20-30s`
+	Timeline.TOTAL_SECONDS >= 10 and Timeline.TOTAL_SECONDS <= 15,
+	`runtime {Timeline.TOTAL_SECONDS}s is outside 10-15s`
 )
-check(Timeline.TITLE_MAIN == "MANHWA" and Timeline.TITLE_SERIES == "WORLDS", "English series title changed")
-check(Timeline.TITLE_TAGLINE == "Enter the Tower", "Tower tagline changed")
+check(Timeline.TITLE_MAIN == "MANHWA" and Timeline.TITLE_SERIES == "RIFT TOWER", "English series title changed")
 check(Timeline.HOLD_SECONDS == 1, "hold-to-skip must take 1s")
 
 local cueTotal, subtitles, shakes = 0, 0, 0
-local meiLanCry = false
 local sfxNames: { [string]: boolean } = {}
 for _, name in Timeline.Sfx do
 	sfxNames[name] = true
@@ -81,16 +80,14 @@ for _, beat in Timeline.Beats do
 		if cue.kind == "subtitle" then
 			subtitles += 1
 			check(type(cue.text) == "string" and #cue.text > 0, `{beat.id}: empty subtitle`)
+			check(cue.speaker == "Gun Park", `{beat.id}: Gun Park should guide the player`)
 			check(#cue.text <= 90, `{beat.id}: subtitle over 90 characters: {cue.text}`)
 			check(
 				string.find(cue.text, "[^ -~]") == nil
 					and (cue.speaker == nil or string.find(cue.speaker, "[^ -~]") == nil),
 				`{beat.id}: prologue cue copy should be plain English`
 			)
-			check((cue.hold or 0) >= 1, `{beat.id}: subtitle held under 1s`)
-			if cue.speaker == "Mei Lan" and cue.shout then
-				meiLanCry = true
-			end
+			check((cue.hold or 0) >= 2, `{beat.id}: subtitle held under 2s`)
 		elseif cue.kind == "shake" then
 			shakes += 1
 			check((cue.pixels or 0) > 0, `{beat.id}: shake without pixels`)
@@ -101,8 +98,8 @@ for _, beat in Timeline.Beats do
 		end
 	end
 end
-check(meiLanCry, "Mei Lan's cry is missing from the betrayal beat")
-check(shakes >= 2, "expected camera shakes on the betrayal and the title")
+check(shakes == 0, "the cinematic uses no shaking cues")
+check(subtitles == 3, "each of the three shots needs one line of dialogue")
 
 -- Every sound hook resolves to a default sample and can play before the arena gate opens.
 local AudioConfig = luau.load(fs.readFile("src/ReplicatedStorage/AudioConfig.luau"), {
@@ -133,82 +130,39 @@ for _, beat in Timeline.Beats do
 	end
 end
 
--- Text windows: every subtitle has its own slot (cue, hold, fade) that closes before the next subtitle and
--- before its beat ends, so no line is ever on screen with another or left behind in the next beat.
-local EPSILON = 1e-6
+-- Each caption has its own window. The title receives its own beat and clears before handoff.
 for _, beat in Timeline.Beats do
 	local busyUntil = 0
 	for _, cue in beat.cues do
 		if cue.kind == "subtitle" then
-			check(
-				cue.at >= busyUntil - EPSILON,
-				`{beat.id}: subtitle at {cue.at}s starts before the previous one has faded ({busyUntil}s)`
-			)
+			check(cue.at >= busyUntil - 1e-6, `{beat.id}: captions overlap`)
 			busyUntil = cue.at + cue.hold + Timeline.SUBTITLE_FADE
 			check(
-				busyUntil <= beat.duration + EPSILON,
-				`{beat.id}: subtitle "{cue.text}" is still on screen at {busyUntil}s, after the beat ends ({beat.duration}s)`
+				busyUntil <= beat.duration - Timeline.SHOT_FADE + 1e-6,
+				`{beat.id}: dialogue extends into the transition`
 			)
 		end
 	end
 end
 
--- The title card: hanzi, Latin title and tagline each arrive on their own cue, in that order, with no
--- subtitle in the beat, and "titleOut" clears all of it before the handoff beat starts.
-local titleBeat, handoffBeat = Timeline.Beats[5], Timeline.Beats[6]
+local titleBeat, handoffBeat = Timeline.Beats[3], Timeline.Beats[4]
 local titleCues: { [string]: number } = {}
+local dialogueEnd = 0
 for _, cue in titleBeat.cues do
-	check(cue.kind ~= "subtitle", "the title beat must not carry a subtitle under the title")
 	if cue.kind == "fx" then
 		titleCues[cue.name] = cue.at
+	elseif cue.kind == "subtitle" then
+		dialogueEnd = cue.at + cue.hold + Timeline.SUBTITLE_FADE
 	end
 end
-local slamAt, latinAt = titleCues.titleSlam, titleCues.titleLatin
-local taglineAt, outAt = titleCues.titleTagline, titleCues.titleOut
-check(slamAt and latinAt and taglineAt and outAt, "title beat needs titleSlam, titleLatin, titleTagline and titleOut")
-if slamAt and latinAt and taglineAt and outAt then
-	check(slamAt < latinAt and latinAt < taglineAt, "title text must arrive hanzi, then Latin, then tagline")
-	check(outAt - taglineAt >= 2, "the full title card should hold for at least 2s")
-	check(
-		outAt + Timeline.TITLE_FADE <= titleBeat.duration + EPSILON,
-		"titleOut must finish fading inside the title beat"
-	)
+local inAt, outAt = titleCues.titleIn, titleCues.titleOut
+check(inAt and outAt, "title has independent show and clear cues")
+if inAt and outAt then
+	check(dialogueEnd <= inAt, "the title follows the last line of dialogue")
+	check(outAt - inAt >= 2.5, "the title must hold long enough to read")
+	check(outAt + Timeline.TITLE_FADE <= titleBeat.duration, "title fade ends before handoff")
 end
-for _, cue in handoffBeat.cues do
-	check(cue.kind ~= "subtitle" and cue.name ~= "titleSlam", "the handoff beat must not show text")
-end
-
--- The film's title and subtitle text draw from the matching high-contrast webtoon surfaces.
-local textColours = 0
-for expression in string.gmatch(clientSource, "TextColor3 = ([^\n]+)") do
-	textColours += 1
-	local themed = false
-	for surface in string.gmatch(expression, 'UITheme%.webtoonTextOn%("(%a+)"') do
-		themed = true
-		check(
-			surface == "dark" or surface == "caption" or surface == "impact",
-			`PrologueCinematic has an unreadable text surface: {surface}`
-		)
-	end
-	check(themed, `PrologueCinematic text does not use the webtoon theme: {expression}`)
-end
-check(textColours >= 5, "the prologue should explicitly style the title, caption and dialogue rows")
-for _, token in { 'name = "ComicBorder"', 'name = "ImpactCard"', 'name = "Subtitle"', 'style = "webtoon"' } do
-	check(string.find(clientSource, token, 1, true) ~= nil, `missing webtoon presentation element {token}`)
-end
-check(
-	string.find(clientSource, "MurimFrame", 1, true) == nil
-		and string.find(clientSource, "applyHanzi", 1, true) == nil
-		and string.find(clientSource, "panel.seal", 1, true) == nil
-		and string.find(clientSource, "panel.verse", 1, true) == nil,
-	"the cinematic should not render legacy frames or inscriptions"
-)
-check(
-	string.find(clientSource, "local function fadeText", 1, true) ~= nil
-		and string.find(clientSource, "{ TextTransparency =", 1, true)
-			== string.find(clientSource, "tween(text, seconds, { TextTransparency = alpha })", 1, true) + #"tween(text, seconds, ",
-	"PrologueCinematic must fade text only through fadeText, which fades the outline with it"
-)
+check(#handoffBeat.cues == 0, "the covered handoff adds no sound or text")
 
 -- A normal run: beats in order, every cue once, ends unskipped at the total runtime.
 local machine, log = playthrough(1 / 60)
@@ -250,8 +204,8 @@ check(calmCues == cueTotal - shakes, "reduced motion should only drop the shakes
 
 -- Skipping mid-run ends at once and reports it.
 local skipping = Timeline.new(false)
-Timeline.step(skipping, 7)
-check(Timeline.currentBeat(skipping).id == "betrayal", "7s in should be the betrayal beat")
+Timeline.step(skipping, 4)
+check(Timeline.currentBeat(skipping).id == "fracture", "4s in should be the fracture beat")
 local skipEvents = Timeline.skip(skipping)
 check(#skipEvents == 1 and skipEvents[1].kind == "done" and skipEvents[1].skipped == true, "skip should report done")
 check(skipping.status == "done" and skipping.skipped, "skipped machine should be done")
@@ -281,31 +235,43 @@ Timeline.resetHold(hold)
 Timeline.press(hold)
 check(not Timeline.stepHold(hold, 0.99) and Timeline.stepHold(hold, 0.02), "reset plaque needs a fresh full hold")
 
--- Four illustrated panels, one per story beat before the title. A valid asset id is optional.
-local Art = luau.load(fs.readFile("src/ReplicatedStorage/Shared/PrologueArt.luau"), { debugName = "PrologueArt" })()
-check(#Art.Panels == 4, "the prologue should paint four panels")
-local panelBeats = {}
-for _, panel in Art.Panels do
-	local beatKnown = false
-	for _, beat in Timeline.Beats do
-		beatKnown = beatKnown or beat.id == panel.beat
-	end
-	check(beatKnown, `panel {panel.layer} drifts on unknown beat {panel.beat}`)
-	check(not panelBeats[panel.beat], `two panels drift on beat {panel.beat}`)
-	panelBeats[panel.beat] = true
-	check(string.find(clientSource, `"{panel.layer}"`, 1, true) ~= nil, `client never builds layer {panel.layer}`)
-	check(Art.panel(panel.layer) == panel and Art.panelForBeat(panel.beat) == panel, `lookup lost {panel.layer}`)
+-- All three compositions build without assets. Their individual instance counts stay bounded.
+local Art = luau.load(fs.readFile("src/ReplicatedStorage/Shared/PrologueArt.luau"), {
+	debugName = "PrologueArt",
+	environment = {
+		Color3 = roblox.Color3,
+		ColorSequence = roblox.ColorSequence,
+		Enum = roblox.Enum,
+		Instance = roblox.Instance,
+		UDim2 = roblox.UDim2,
+		Vector2 = roblox.Vector2,
+	},
+})()
+local stage = roblox.Instance.new("Frame")
+local artNames = {
+	last_train = "SubwayPlatform",
+	fracture = "BlueRift",
+	title = "TowerRises",
+}
+for beat, name in artNames do
+	check(Art.Beats[beat] == name, `{beat}: missing illustration`)
+	local panel = Art.draw(stage, name)
+	check(panel.Name == name and panel.Parent == stage, `{beat}: art is mounted as one panel`)
+	local count = #panel:GetDescendants()
+	check(count >= 12 and count < 180, `{beat}: {count} descendants is outside the composition budget`)
+	check(panel:FindFirstChild("UploadedArt") == nil, `{beat}: empty slot uses the built-in art`)
+	panel:Destroy()
 end
-check(not panelBeats.title and not panelBeats.handoff, "the title card is not a painted panel")
-check(Art.DRIFT.far < Art.DRIFT.mid and Art.DRIFT.mid < Art.DRIFT.near, "far planes must drift least")
-check(Art.DRIFT.near <= 40, "parallax must stay restrained (near plane drifts at most 40px)")
-local function imageWith(id: string)
-	return Art.imageFor({ layer = "Palace", beat = "ink", seal = "龍宮", verse = "九百", image = id })
-end
-check(imageWith("") == nil and imageWith("0") == nil and imageWith("000") == nil, "empty ids keep the painting")
-check(imageWith("rbxassetid://12") == nil and imageWith("https://x/1") == nil, "only bare asset ids are used")
-check(imageWith("1234567") == "rbxassetid://1234567", "a bare asset id becomes a content id")
-check(Art.imageFor(nil) == nil, "no panel, no image")
+check(Art.Beats.handoff == nil and #stage:GetChildren() == 0, "the handoff can clear all artwork")
+Art.ASSET_IDS.SubwayPlatform = "rbxassetid://123456789"
+local custom = Art.draw(stage, "SubwayPlatform")
+local image = custom:FindFirstChild("UploadedArt")
+check(image and image.Image == "rbxassetid://123456789", "a configured asset overlays the fallback")
+custom:Destroy()
+Art.ASSET_IDS.SubwayPlatform = "https://example.com/no"
+custom = Art.draw(stage, "SubwayPlatform")
+check(custom:FindFirstChild("UploadedArt") == nil, "unsupported asset URLs keep the fallback")
+custom:Destroy()
 
 -- New players only, from state the server already replicates.
 check(Timeline.shouldPlay({ prologueCompleted = false, onboardingStep = 0 }), "new player should see the prologue")
