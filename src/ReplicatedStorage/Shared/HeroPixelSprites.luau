@@ -111,7 +111,7 @@ function HeroPixelSprites.renderAuthored(key: string, parent: Instance, options:
 	ratio.AspectRatio = 1
 	ratio.Parent = figure
 
-	for _, strip in assert(strips) do
+	for _, strip in assert(strips, "Authored sprite strips did not compile") do
 		local row = Instance.new("Frame")
 		local x = if flip then size - strip.x - strip.width else strip.x
 		row.Position = UDim2.fromScale(x / size, strip.y / size)
