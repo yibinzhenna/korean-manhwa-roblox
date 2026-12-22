@@ -105,11 +105,13 @@ end
 
 local artKeys: { [string]: string } = {}
 local artPaths: { [string]: string } = {}
+local artHeroIds: { [string]: string } = {}
 local function addArtKey(hero: HeroRoster.Hero)
 	local key = hero.artKey
 	if key then
 		artKeys[normalize(hero.id)] = key
 		artKeys[normalize(hero.name)] = key
+		artHeroIds[key] = hero.id
 		local baseId = hero.awakensFrom
 		artPaths[key] = if baseId then `art/characters/{baseId}/evolved.png` else `art/characters/{hero.id}/idle.png`
 	end
@@ -214,12 +216,16 @@ function HeroSpriteAssets.CreateSpriteLabel(heroIdOrName: string?, faction: stri
 	return sprite
 end
 
--- A roster hero's figure: its uploaded sprite if it has one, else its code-drawn pixel sprite
--- (Shared/HeroPixelSprites, by hero id), else the faction's representative sprite. Takes the same options
--- as CreateSpriteLabel and is positioned the same way, so hero views treat both alike.
+-- Figures prefer an uploaded portrait, then authored or procedural art for that hero,
+-- then the faction portrait. The layout options are shared with CreateSpriteLabel.
 function HeroSpriteAssets.CreateHeroFigure(heroId: string?, faction: string?, opts: SpriteOptions?): GuiObject?
 	local options: SpriteOptions = opts or {}
-	if heroId == nil or HeroSpriteAssets.GetExactKey(heroId) ~= nil or not HeroPixelSprites.has(heroId) then
+	if heroId == nil or HeroSpriteAssets.GetExactKey(heroId) ~= nil then
+		return HeroSpriteAssets.CreateSpriteLabel(heroId, faction, options)
+	end
+	local artKey = HeroSpriteAssets.GetArtKey(heroId)
+	local renderId = if artKey then artHeroIds[artKey] else heroId
+	if not HeroPixelSprites.has(renderId) then
 		return HeroSpriteAssets.CreateSpriteLabel(heroId, faction, options)
 	end
 
@@ -233,13 +239,16 @@ function HeroSpriteAssets.CreateHeroFigure(heroId: string?, faction: string?, op
 	if options.zIndex then
 		holder.ZIndex = options.zIndex
 	end
-	HeroPixelSprites.render(heroId, holder, {
+	local renderOptions = {
 		flipX = options.flipX,
 		zIndex = options.zIndex,
 		tint = if options.locked then HeroSpriteAssets.LOCKED_TINT else nil,
 		transparency = options.imageTransparency,
-	})
-	holder:SetAttribute("SpriteKey", heroId)
+	}
+	if not artKey or not HeroPixelSprites.renderAuthored(artKey, holder, renderOptions) then
+		HeroPixelSprites.render(renderId, holder, renderOptions)
+	end
+	holder:SetAttribute("SpriteKey", renderId)
 	if options.parent then
 		holder.Parent = options.parent
 	end
