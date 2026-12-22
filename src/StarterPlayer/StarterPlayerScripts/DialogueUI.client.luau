@@ -4,7 +4,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local CharacterArt = require(ReplicatedStorage.Shared.CharacterArt)
 local IntroGate = require(ReplicatedStorage.Shared.IntroGate)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PrologueTimeline = require(ReplicatedStorage.Shared.PrologueTimeline)
@@ -13,6 +12,7 @@ local StoryPrologue = require(ReplicatedStorage.Shared.StoryPrologue)
 local Summons = require(ReplicatedStorage.Shared.Summons)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 script.Parent:WaitForChild("SummonUI") -- sibling modules may be cloned after this script starts
 local SummonUI = require(script.Parent.SummonUI)
 script.Parent:WaitForChild("PrologueCinematic")
@@ -33,39 +33,28 @@ type Refs = {
 	advanceButton: TextButton,
 	skip: SkipPlaque.Plaque,
 	actionButton: TextButton,
-	portraitStroke: UIStroke,
-	portraitArt: CanvasGroup,
-	seal: Frame,
-	sealStroke: UIStroke,
-	emblemLabel: TextLabel,
-	rarityLabel: TextLabel,
 	nameLabel: TextLabel,
-	tag: Frame,
-	tagStroke: UIStroke,
-	tagLabel: TextLabel,
+	channelLabel: TextLabel,
+	accentBar: Frame,
 	bodyLabel: TextLabel,
 	continueHint: TextLabel,
 }
 
 local TYPE_SPEED = 42
 local FADE_TIME = 0.6
-local SPEAKER_FADE_TIME = 0.2
 local CHAPTER_HOLD_TIME = 2.6
 -- The film has just set the scene, so the chapter card after it is a short beat, not a second intro.
 local CHAPTER_HOLD_AFTER_FILM = 1.2
 local TUTORIAL_RESPONSE_TIMEOUT = 5
--- 2:3 hanging scroll inset in the 156x216 portrait panel, leaving room for the card's shadow.
-local PORTRAIT_CARD_SIZE = UDim2.fromOffset(136, 204)
-
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local DARK: WebtoonPanel.Surface = "dark"
 
 local phase: Phase = "idle"
 local refs: Refs? = nil
 local skipRequested = false
 local isTyping = false
 local typingToken = 0
-local beatToken = 0
 local latestPrologueCompleted = false
 local currentSpeakerId: string? = nil
 local advanceSignal = Instance.new("BindableEvent")
@@ -77,32 +66,14 @@ local function tween(instance: Instance, time: number, props: { [string]: any })
 	return t
 end
 
-local function addCorner(parent: GuiObject, radius: number)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
-	corner.Parent = parent
-end
-
-local function addStroke(parent: GuiObject, color: Color3, transparency: number, thickness: number): UIStroke
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = color
-	stroke.Transparency = transparency
-	stroke.Thickness = thickness
-	stroke.Parent = parent
-	return stroke
-end
-
-local function addPadding(parent: GuiObject, vertical: number, horizontal: number)
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, vertical)
-	padding.PaddingBottom = UDim.new(0, vertical)
-	padding.PaddingLeft = UDim.new(0, horizontal)
-	padding.PaddingRight = UDim.new(0, horizontal)
-	padding.Parent = parent
-end
-
-local function createLabel(name: string, text: string, font: Font, size: number, color: Color3): TextLabel
+local function createLabel(
+	parent: Instance,
+	name: string,
+	text: string,
+	font: Font,
+	size: number,
+	color: Color3
+): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Name = name
 	label.BackgroundTransparency = 1
@@ -110,96 +81,46 @@ local function createLabel(name: string, text: string, font: Font, size: number,
 	label.FontFace = font
 	label.TextSize = size
 	label.TextColor3 = color
+	label.Parent = parent
 	return label
-end
-
-local function createCircle(name: string, size: number, color: Color3, transparency: number): Frame
-	local circle = Instance.new("Frame")
-	circle.Name = name
-	circle.AnchorPoint = Vector2.new(0.5, 0.5)
-	circle.Size = UDim2.fromOffset(size, size)
-	circle.BackgroundColor3 = color
-	circle.BackgroundTransparency = transparency
-	circle.BorderSizePixel = 0
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = circle
-	return circle
-end
-
-local function createPeak(name: string, size: number, x: number, sink: number, color: Color3, transparency: number)
-	local peak = Instance.new("Frame")
-	peak.Name = name
-	peak.AnchorPoint = Vector2.new(0.5, 0.5)
-	peak.Size = UDim2.fromOffset(size, size)
-	peak.Position = UDim2.new(x, 0, 1, sink)
-	peak.Rotation = 45
-	peak.BackgroundColor3 = color
-	peak.BackgroundTransparency = transparency
-	peak.BorderSizePixel = 0
-	return peak
 end
 
 local function buildScene(parent: Instance): CanvasGroup
 	local scene = Instance.new("CanvasGroup")
 	scene.Name = "Scene"
 	scene.Size = UDim2.fromScale(1, 1)
-	scene.BackgroundColor3 = Colors.Lacquer
+	scene.BackgroundColor3 = Color3.fromRGB(15, 29, 50)
 	scene.BorderSizePixel = 0
 	scene.GroupTransparency = 1
-	scene.ZIndex = 0
 	scene.Parent = parent
 
 	local wash = Instance.new("UIGradient")
 	wash.Rotation = 90
-	wash.Color = ColorSequence.new(Colors.LacquerLight, Colors.Ink)
+	wash.Color = ColorSequence.new(Color3.fromRGB(34, 62, 95), Colors.Page)
 	wash.Parent = scene
 
-	local halo = createCircle("MoonHalo", 460, Colors.Cinnabar, 0.92)
-	halo.Position = UDim2.fromScale(0.76, 0.24)
-	halo.Parent = scene
+	-- A small, static skyline behind the transmission panel.
+	for index, height in { 0.32, 0.48, 0.39, 0.63, 0.56, 0.32, 0.50, 0.40, 0.25 } do
+		local building = Instance.new("Frame")
+		building.Name = "Skyline"
+		building.AnchorPoint = Vector2.new(0, 1)
+		building.Position = UDim2.fromScale((index - 1) / 9, 1)
+		building.Size = UDim2.new(1 / 9, -3, height, 0)
+		building.BackgroundColor3 = Color3.fromRGB(16, 26, 43)
+		building.BorderSizePixel = 0
+		building.Parent = scene
 
-	local moon = createCircle("BloodMoon", 210, Colors.Cinnabar, 0.45)
-	moon.Position = UDim2.fromScale(0.76, 0.24)
-	moon.Parent = scene
-
-	local moonShade = Instance.new("UIGradient")
-	moonShade.Rotation = 120
-	moonShade.Transparency = NumberSequence.new(0, 0.55)
-	moonShade.Parent = moon
-
-	TweenService:Create(
-		halo,
-		TweenInfo.new(4.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ BackgroundTransparency = 0.84, Size = UDim2.fromOffset(500, 500) }
-	):Play()
-
-	createPeak("FarPeakA", 520, 0.18, 40, Colors.LacquerLight, 0.35).Parent = scene
-	createPeak("FarPeakB", 640, 0.62, 120, Colors.LacquerLight, 0.45).Parent = scene
-	createPeak("NearPeak", 760, 0.92, 220, Colors.Ink, 0.1).Parent = scene
-
-	local mist = Instance.new("Frame")
-	mist.Name = "Mist"
-	mist.AnchorPoint = Vector2.new(0, 1)
-	mist.Position = UDim2.fromScale(0, 1)
-	mist.Size = UDim2.fromScale(1, 0.45)
-	mist.BackgroundColor3 = Colors.Ink
-	mist.BorderSizePixel = 0
-	mist.Parent = scene
-
-	local mistFade = Instance.new("UIGradient")
-	mistFade.Rotation = 90
-	mistFade.Transparency = NumberSequence.new(1, 0.05)
-	mistFade.Parent = mist
-
-	local calligraphy = createLabel("Calligraphy", "血\n月\n當\n空", Faces.Serif, 38, Colors.GoldMuted)
-	calligraphy.AnchorPoint = Vector2.new(0, 0)
-	calligraphy.Position = UDim2.fromOffset(48, 56)
-	calligraphy.Size = UDim2.fromOffset(48, 200)
-	calligraphy.TextTransparency = 0.82
-	calligraphy.TextYAlignment = Enum.TextYAlignment.Top
-	calligraphy.Parent = scene
-
+		for floor = 1, 3 do
+			local window = Instance.new("Frame")
+			window.AnchorPoint = Vector2.new(0.5, 0)
+			window.Position = UDim2.fromScale(0.5, floor / 5)
+			window.Size = UDim2.new(0.58, 0, 0, 2)
+			window.BackgroundColor3 = Colors.SystemCyan
+			window.BackgroundTransparency = 0.68
+			window.BorderSizePixel = 0
+			window.Parent = building
+		end
+	end
 	return scene
 end
 
@@ -208,106 +129,27 @@ local function buildChapterCard(parent: Instance): CanvasGroup
 	card.Name = "ChapterCard"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.42)
-	card.Size = UDim2.fromOffset(560, 240)
+	card.Size = UDim2.new(1, -24, 0, 120)
 	card.BackgroundTransparency = 1
 	card.GroupTransparency = 1
 	card.ZIndex = 2
 	card.Parent = parent
 
-	local glyph = createLabel("Glyph", StoryPrologue.CHAPTER_GLYPH, Faces.Serif, 72, Colors.GoldMuted)
-	glyph.Size = UDim2.new(1, 0, 0, 90)
-	glyph.Parent = card
-
-	local chapter = createLabel("Chapter", "P R O L O G U E", Faces.Body, 15, Colors.ParchmentDim)
-	chapter.Position = UDim2.fromOffset(0, 100)
-	chapter.Size = UDim2.new(1, 0, 0, 20)
-	chapter.Parent = card
-
-	local rule = Instance.new("Frame")
-	rule.Name = "Rule"
-	rule.AnchorPoint = Vector2.new(0.5, 0)
-	rule.Position = UDim2.new(0.5, 0, 0, 132)
-	rule.Size = UDim2.fromOffset(220, 1)
-	rule.BackgroundColor3 = Colors.GoldMuted
-	rule.BorderSizePixel = 0
-	rule.Parent = card
-
-	local ruleFade = Instance.new("UIGradient")
-	ruleFade.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0.2),
-		NumberSequenceKeypoint.new(1, 1),
+	local constraint = Instance.new("UISizeConstraint")
+	constraint.MaxSize = Vector2.new(460, 120)
+	constraint.Parent = card
+	local surface = WebtoonPanel.frame(card, {
+		surface = DARK,
+		size = UDim2.fromScale(1, 1),
+		borderColor = Colors.SystemCyan,
 	})
-	ruleFade.Parent = rule
-
-	local subtitle = createLabel("Subtitle", StoryPrologue.CHAPTER_SUBTITLE, Faces.Serif, 30, Colors.Parchment)
-	subtitle.Position = UDim2.fromOffset(0, 146)
-	subtitle.Size = UDim2.new(1, 0, 0, 40)
-	subtitle.Parent = card
-
+	local chapter = createLabel(surface, "Chapter", StoryPrologue.CHAPTER_TITLE, Faces.Caption, 16, Colors.SystemCyan)
+	chapter.Position = UDim2.fromOffset(12, 22)
+	chapter.Size = UDim2.new(1, -24, 0, 24)
+	local title = createLabel(surface, "Subtitle", StoryPrologue.CHAPTER_SUBTITLE, Faces.Heading, 34, Colors.TextLight)
+	title.Position = UDim2.fromOffset(12, 51)
+	title.Size = UDim2.new(1, -24, 0, 42)
 	return card
-end
-
-type PortraitRefs = {
-	portraitStroke: UIStroke,
-	portraitArt: CanvasGroup,
-	seal: Frame,
-	sealStroke: UIStroke,
-	emblemLabel: TextLabel,
-	rarityLabel: TextLabel,
-}
-
-local function buildPortrait(parent: Instance): PortraitRefs
-	local portrait = Instance.new("Frame")
-	portrait.Name = "Portrait"
-	portrait.Size = UDim2.new(0, 156, 1, 0)
-	portrait.BackgroundColor3 = Colors.Lacquer
-	portrait.BorderSizePixel = 0
-	portrait.Parent = parent
-	addCorner(portrait, 4)
-	local portraitStroke = addStroke(portrait, Colors.GoldMuted, 0.45, 1)
-
-	local portraitWash = Instance.new("UIGradient")
-	portraitWash.Rotation = 90
-	portraitWash.Color = ColorSequence.new(Colors.LacquerLight, Colors.Lacquer)
-	portraitWash.Parent = portrait
-
-	local seal = createCircle("Seal", 108, Colors.Ink, 0)
-	seal.Position = UDim2.new(0.5, 0, 0, 86)
-	seal.Parent = portrait
-	local sealStroke = addStroke(seal, Colors.GoldMuted, 0.15, 1.5)
-
-	local innerRing = createCircle("InnerRing", 92, Colors.Ink, 1)
-	innerRing.Position = UDim2.fromScale(0.5, 0.5)
-	innerRing.Parent = seal
-	addStroke(innerRing, Colors.GoldMuted, 0.75, 1)
-
-	local emblem = createLabel("Emblem", "", Faces.Serif, 54, Colors.GoldMuted)
-	emblem.Size = UDim2.fromScale(1, 1)
-	emblem.Parent = seal
-
-	local rarity = createLabel("Rarity", "", Faces.Body, 15, Colors.ParchmentDim)
-	rarity.AnchorPoint = Vector2.new(0.5, 0)
-	rarity.Position = UDim2.new(0.5, 0, 0, 160)
-	rarity.Size = UDim2.new(1, -16, 0, 16)
-	rarity.Parent = portrait
-
-	local art = Instance.new("CanvasGroup")
-	art.Name = "PortraitArt"
-	art.Size = UDim2.fromScale(1, 1)
-	art.BackgroundTransparency = 1
-	art.GroupTransparency = 1
-	art.ZIndex = 2
-	art.Parent = portrait
-
-	return {
-		portraitStroke = portraitStroke,
-		portraitArt = art,
-		seal = seal,
-		sealStroke = sealStroke,
-		emblemLabel = emblem,
-		rarityLabel = rarity,
-	}
 end
 
 local function buildGui(): Refs
@@ -320,6 +162,7 @@ local function buildGui(): Refs
 	screenGui.Enabled = false
 
 	local scene = buildScene(screenGui)
+	local chapterCard = buildChapterCard(screenGui)
 
 	local advanceButton = Instance.new("TextButton")
 	advanceButton.Name = "AdvanceCatcher"
@@ -330,137 +173,67 @@ local function buildGui(): Refs
 	advanceButton.ZIndex = 1
 	advanceButton.Parent = screenGui
 
-	local chapterCard = buildChapterCard(screenGui)
-
 	local dialogue = Instance.new("CanvasGroup")
 	dialogue.Name = "Dialogue"
 	dialogue.AnchorPoint = Vector2.new(0.5, 1)
-	dialogue.Position = UDim2.new(0.5, 0, 1, -40)
-	dialogue.Size = UDim2.new(0.72, 0, 0, 216)
+	dialogue.Position = UDim2.new(0.5, 0, 1, -20)
+	dialogue.Size = UDim2.new(1, -24, 0, 200)
 	dialogue.BackgroundTransparency = 1
 	dialogue.GroupTransparency = 1
 	dialogue.ZIndex = 3
 	dialogue.Parent = screenGui
 
-	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(620, 216)
-	sizeConstraint.MaxSize = Vector2.new(980, 216)
-	sizeConstraint.Parent = dialogue
+	local constraint = Instance.new("UISizeConstraint")
+	constraint.MaxSize = Vector2.new(780, 200)
+	constraint.Parent = dialogue
 
-	local portrait = buildPortrait(dialogue)
+	local panel = WebtoonPanel.frame(dialogue, {
+		name = "Panel",
+		surface = DARK,
+		size = UDim2.fromScale(1, 1),
+		borderColor = Colors.BorderLight,
+	})
+	local accentBar = Instance.new("Frame")
+	accentBar.Name = "ChannelAccent"
+	accentBar.BackgroundColor3 = Colors.SystemCyan
+	accentBar.BorderSizePixel = 0
+	accentBar.Size = UDim2.new(0, 4, 1, 0)
+	accentBar.Parent = panel
 
-	local panel = Instance.new("Frame")
-	panel.Name = "Panel"
-	panel.Position = UDim2.fromOffset(168, 0)
-	panel.Size = UDim2.new(1, -168, 1, 0)
-	panel.BackgroundColor3 = Colors.Lacquer
-	panel.BorderSizePixel = 0
-	panel.Parent = dialogue
-	addCorner(panel, 4)
-	addStroke(panel, Colors.GoldMuted, 0.55, 1)
-	addPadding(panel, 16, 24)
+	local nameLabel = createLabel(panel, "SpeakerName", "", Faces.Heading, 24, Colors.TextLight)
+	nameLabel.Position = UDim2.fromOffset(16, 12)
+	nameLabel.Size = UDim2.new(1, -32, 0, 30)
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 
-	local panelWash = Instance.new("UIGradient")
-	panelWash.Rotation = 90
-	panelWash.Color = ColorSequence.new(Colors.LacquerLight, Colors.Lacquer)
-	panelWash.Parent = panel
+	local channelLabel = createLabel(panel, "Channel", "", Faces.Caption, 15, Colors.SystemCyan)
+	channelLabel.Position = UDim2.fromOffset(16, 42)
+	channelLabel.Size = UDim2.new(1, -32, 0, 20)
+	channelLabel.TextXAlignment = Enum.TextXAlignment.Left
 
-	local header = Instance.new("Frame")
-	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 32)
-	header.BackgroundTransparency = 1
-	header.Parent = panel
-
-	local headerLayout = Instance.new("UIListLayout")
-	headerLayout.FillDirection = Enum.FillDirection.Horizontal
-	headerLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	headerLayout.Padding = UDim.new(0, 14)
-	headerLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	headerLayout.Parent = header
-
-	local nameLabel = createLabel("SpeakerName", "", Faces.Serif, 28, Colors.Parchment)
-	nameLabel.AutomaticSize = Enum.AutomaticSize.X
-	nameLabel.Size = UDim2.fromScale(0, 1)
-	nameLabel.LayoutOrder = 1
-	nameLabel.Parent = header
-
-	local tag = Instance.new("Frame")
-	tag.Name = "FactionTag"
-	tag.AutomaticSize = Enum.AutomaticSize.X
-	tag.Size = UDim2.fromOffset(0, 22)
-	tag.BackgroundColor3 = Colors.Ink
-	tag.BackgroundTransparency = 0.3
-	tag.LayoutOrder = 2
-	tag.Parent = header
-	addCorner(tag, 6)
-	local tagStroke = addStroke(tag, Colors.GoldMuted, 0.4, 1)
-	addPadding(tag, 0, 10)
-
-	local tagLabel = createLabel("TagText", "", Faces.Body, 15, Colors.ParchmentDim)
-	tagLabel.AutomaticSize = Enum.AutomaticSize.X
-	tagLabel.Size = UDim2.fromScale(0, 1)
-	tagLabel.Parent = tag
-
-	local divider = Instance.new("Frame")
-	divider.Name = "Divider"
-	divider.Position = UDim2.fromOffset(0, 42)
-	divider.Size = UDim2.new(1, 0, 0, 1)
-	divider.BackgroundColor3 = Colors.GoldMuted
-	divider.BorderSizePixel = 0
-	divider.Parent = panel
-
-	local dividerFade = Instance.new("UIGradient")
-	dividerFade.Transparency = NumberSequence.new(0.35, 1)
-	dividerFade.Parent = divider
-
-	local bodyLabel = createLabel("Body", "", Faces.Body, 18, Colors.Parchment)
-	bodyLabel.Position = UDim2.fromOffset(0, 56)
-	bodyLabel.Size = UDim2.new(1, 0, 1, -100)
+	local bodyLabel = createLabel(panel, "Body", "", Faces.Dialogue, 18, Colors.TextLight)
+	bodyLabel.Position = UDim2.fromOffset(16, 70)
+	bodyLabel.Size = UDim2.new(1, -32, 0, 65)
 	bodyLabel.TextWrapped = true
 	bodyLabel.TextXAlignment = Enum.TextXAlignment.Left
 	bodyLabel.TextYAlignment = Enum.TextYAlignment.Top
-	bodyLabel.LineHeight = 1.15
-	bodyLabel.Parent = panel
 
-	local continueHint = createLabel("ContinueHint", "click to continue", Faces.Body, 15, Colors.GoldMuted)
+	local continueHint = createLabel(panel, "ContinueHint", "Continue", Faces.Action, 17, Colors.SystemCyan)
 	continueHint.AnchorPoint = Vector2.new(1, 1)
-	continueHint.Position = UDim2.fromScale(1, 1)
-	continueHint.Size = UDim2.fromOffset(140, 18)
+	continueHint.Position = UDim2.new(1, -16, 1, -14)
+	continueHint.Size = UDim2.fromOffset(120, 22)
 	continueHint.TextXAlignment = Enum.TextXAlignment.Right
 	continueHint.TextTransparency = 1
-	continueHint.Parent = panel
+	continueHint.Visible = false
 
 	local actionButton = Instance.new("TextButton")
 	actionButton.Name = "TutorialSummonButton"
 	actionButton.AnchorPoint = Vector2.new(1, 1)
-	actionButton.Position = UDim2.fromScale(1, 1)
-	-- This overlay is not scaled, so its 18px body and 28px speaker are already full size on a phone; only
-	-- the touch target and the hint's wording change there.
-	Viewport.adapt(
-		actionButton,
-		{ Size = UDim2.fromOffset(320, 38) },
-		{ Size = UDim2.fromOffset(320, Viewport.TOUCH_MIN) }
-	)
-	Viewport.adapt(continueHint, { Text = "click to continue" }, { Text = "tap to continue" })
-	actionButton.BackgroundColor3 = Colors.GoldMuted
-	actionButton.Text = StoryPrologue.TUTORIAL_ACTION_TEXT
-	actionButton.TextColor3 = Colors.Lacquer
-	actionButton.FontFace = Faces.Serif
-	actionButton.TextSize = 19
-	actionButton.AutoButtonColor = false
+	actionButton.Position = UDim2.new(1, -16, 1, -14)
+	actionButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
 	actionButton.Visible = false
 	actionButton.Parent = panel
-	addCorner(actionButton, 3)
-	addStroke(actionButton, Colors.Parchment, 0.6, 1)
+	WebtoonPanel.button(actionButton, { text = StoryPrologue.TUTORIAL_ACTION_TEXT, surface = "system" })
 
-	actionButton.MouseEnter:Connect(function()
-		tween(actionButton, 0.2, { BackgroundColor3 = Colors.Gold })
-	end)
-	actionButton.MouseLeave:Connect(function()
-		tween(actionButton, 0.2, { BackgroundColor3 = Colors.GoldMuted })
-	end)
-
-	-- The dialogue beats share the cinematic's hold-to-skip plaque (its own safe-area ScreenGui).
 	local skip = SkipPlaque.create({
 		name = "DialogueSkip",
 		displayOrder = screenGui.DisplayOrder + 1,
@@ -470,7 +243,6 @@ local function buildGui(): Refs
 	})
 
 	screenGui.Parent = playerGui
-
 	return {
 		screenGui = screenGui,
 		scene = scene,
@@ -479,16 +251,9 @@ local function buildGui(): Refs
 		advanceButton = advanceButton,
 		skip = skip,
 		actionButton = actionButton,
-		portraitStroke = portrait.portraitStroke,
-		portraitArt = portrait.portraitArt,
-		seal = portrait.seal,
-		sealStroke = portrait.sealStroke,
-		emblemLabel = portrait.emblemLabel,
-		rarityLabel = portrait.rarityLabel,
 		nameLabel = nameLabel,
-		tag = tag,
-		tagStroke = tagStroke,
-		tagLabel = tagLabel,
+		channelLabel = channelLabel,
+		accentBar = accentBar,
 		bodyLabel = bodyLabel,
 		continueHint = continueHint,
 	}
@@ -526,7 +291,8 @@ local function finishTyping(ui: Refs)
 	if ui.actionButton.Visible then
 		return
 	end
-	tween(ui.continueHint, 0.4, { TextTransparency = 0.35 })
+	ui.continueHint.Visible = true
+	tween(ui.continueHint, 0.2, { TextTransparency = 0 })
 end
 
 local function typeText(ui: Refs, text: string)
@@ -535,7 +301,7 @@ local function typeText(ui: Refs, text: string)
 	isTyping = true
 	ui.bodyLabel.Text = text
 	ui.bodyLabel.MaxVisibleGraphemes = 0
-	ui.continueHint.TextTransparency = 1
+	ui.continueHint.Visible = false
 
 	local total = utf8.len(text) or #text
 	local start = os.clock()
@@ -550,89 +316,16 @@ local function typeText(ui: Refs, text: string)
 	end
 end
 
--- Shows the speaker's CharacterArt scroll; returns false (art cleared) for narration or unknown ids.
-local function setPortraitArt(ui: Refs, speakerId: string): boolean
-	ui.portraitArt:ClearAllChildren()
-	if not CharacterArt.GetProfile(speakerId) then
-		return false
-	end
-
-	local card = CharacterArt.BuildPortraitCard(speakerId, PORTRAIT_CARD_SIZE)
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, 0.5)
-	-- Display only: clicks fall through to the advance catcher.
-	card.Interactable = false
-	card.Parent = ui.portraitArt
-	return true
-end
-
-local function setSpeaker(ui: Refs, speakerId: string, token: number)
+local function setSpeaker(ui: Refs, speakerId: string)
 	if currentSpeakerId == speakerId then
 		return
 	end
-	local isFirst = currentSpeakerId == nil
-	local speaker = StoryPrologue.getSpeaker(speakerId)
-	local fadingLabels = { ui.emblemLabel, ui.nameLabel, ui.tagLabel, ui.rarityLabel }
-
-	if not isFirst then
-		for _, label in fadingLabels do
-			tween(label, SPEAKER_FADE_TIME, { TextTransparency = 1 })
-		end
-		tween(ui.portraitArt, SPEAKER_FADE_TIME, { GroupTransparency = 1 })
-		task.wait(SPEAKER_FADE_TIME)
-		if token ~= beatToken then
-			return
-		end
-	end
-
 	currentSpeakerId = speakerId
-	local isNarrator = speaker.title == nil
-	ui.emblemLabel.Text = speaker.emblem
+	local speaker = StoryPrologue.getSpeaker(speakerId)
 	ui.nameLabel.Text = speaker.name
-	ui.tag.Visible = not isNarrator
-	ui.tagLabel.Text = if speaker.title and speaker.faction then `{speaker.title}  ·  {speaker.faction}` else ""
-	ui.bodyLabel.FontFace = if isNarrator then Faces.Serif else Faces.Body
-	ui.bodyLabel.TextSize = if isNarrator then 21 else 18
-	ui.bodyLabel.TextColor3 = if isNarrator then Colors.ParchmentDim else Colors.Parchment
-
-	local tier = if speaker.rarity then Summons.getRarityTier(speaker.rarity) else nil
-	ui.rarityLabel.Text = if tier then string.upper(tier.name) else "NARRATION"
-	ui.rarityLabel.TextColor3 = if tier then tier.color:Lerp(Colors.Parchment, 0.3) else Colors.ParchmentDim
-
-	local hasArt = setPortraitArt(ui, speakerId)
-	ui.seal.Visible = not hasArt
-	ui.rarityLabel.Visible = not hasArt
-	if hasArt then
-		if isFirst then
-			ui.portraitArt.GroupTransparency = 0
-		else
-			tween(ui.portraitArt, SPEAKER_FADE_TIME + 0.1, { GroupTransparency = 0 })
-		end
-	end
-
-	local accent = speaker.accentColor
-	tween(ui.emblemLabel, SPEAKER_FADE_TIME, { TextColor3 = accent })
-	tween(ui.sealStroke, SPEAKER_FADE_TIME, { Color = accent })
-	tween(ui.portraitStroke, SPEAKER_FADE_TIME, { Color = accent:Lerp(Colors.GoldMuted, 0.5) })
-	tween(ui.tagStroke, SPEAKER_FADE_TIME, { Color = accent })
-
-	for _, label in fadingLabels do
-		if isFirst then
-			label.TextTransparency = 0
-		else
-			tween(label, SPEAKER_FADE_TIME + 0.1, { TextTransparency = 0 })
-		end
-	end
-end
-
-local function showBeat(ui: Refs, beat: StoryPrologue.Beat)
-	beatToken += 1
-	local token = beatToken
-	isTyping = true
-	setSpeaker(ui, beat.speakerId, token)
-	if token == beatToken then
-		typeText(ui, beat.text)
-	end
+	ui.channelLabel.Text = speaker.channel
+	ui.channelLabel.TextColor3 = speaker.accentColor
+	ui.accentBar.BackgroundColor3 = speaker.accentColor
 end
 
 local function playBeats(ui: Refs, beats: { StoryPrologue.Beat }, skippable: boolean)
@@ -640,7 +333,8 @@ local function playBeats(ui: Refs, beats: { StoryPrologue.Beat }, skippable: boo
 		if skippable and skipRequested then
 			return
 		end
-		task.spawn(showBeat, ui, beat)
+		setSpeaker(ui, beat.speakerId)
+		task.spawn(typeText, ui, beat.text)
 		waitForAdvance()
 	end
 end
@@ -669,17 +363,19 @@ end
 
 local function setActionButtonEnabled(ui: Refs, enabled: boolean)
 	ui.actionButton.Active = enabled
-	ui.actionButton.Text = if enabled then StoryPrologue.TUTORIAL_ACTION_TEXT else "Channeling Qi…"
+	ui.actionButton.Text = if enabled then StoryPrologue.TUTORIAL_ACTION_TEXT else "Connecting…"
 	ui.actionButton.BackgroundTransparency = if enabled then 0 else 0.35
 end
 
 local function runTutorialPrompt(ui: Refs)
 	phase = "tutorial"
 	ui.skip.setVisible(false)
-	ui.continueHint.TextTransparency = 1
+	ui.continueHint.Visible = false
 	setActionButtonEnabled(ui, true)
 	ui.actionButton.Visible = true
-	task.spawn(showBeat, ui, StoryPrologue.TutorialPrompt)
+	local prompt = StoryPrologue.TutorialPrompt
+	setSpeaker(ui, prompt.speakerId)
+	task.spawn(typeText, ui, prompt.text)
 end
 
 local function runPrologue(ui: Refs)
@@ -785,7 +481,12 @@ local function onSummonResult(result: Summons.SummonResult)
 		return
 	end
 	phase = "revealing"
-	task.spawn(hideAll, ui)
+	-- The recruitment overlay covers this screen. Hide synchronously so a quick Continue
+	-- cannot reopen the dialogue before a deferred hide finishes.
+	ui.skip.setVisible(false)
+	ui.dialogue.GroupTransparency = 1
+	ui.scene.GroupTransparency = 1
+	ui.screenGui.Enabled = false
 end
 
 -- The opening scene covers the whole screen, so a fault in it must not strand the player behind it: the

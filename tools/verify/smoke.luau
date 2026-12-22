@@ -10231,6 +10231,7 @@ do
 	local sync = remoteNamed("StateSync")
 	local dialogueScript = starterScripts and METHODS.FindFirstChild(starterScripts, "DialogueUI")
 	local cinematicModule = METHODS.FindFirstChild(playerScripts, "PrologueCinematic")
+	local storyModule = findPath(game, "ReplicatedStorage/Shared/StoryPrologue")
 	local shared = METHODS.FindFirstChild(METHODS.GetService(game, "ReplicatedStorage"), "Shared")
 	local artModule = shared and METHODS.FindFirstChild(shared, "PrologueArt")
 	local base: any = nil
@@ -10246,7 +10247,7 @@ do
 			return base
 		end)
 	end
-	if not (sync and dialogueScript and cinematicModule and artModule and base) then
+	if not (sync and dialogueScript and cinematicModule and artModule and storyModule and base) then
 		fail("intro faults", "no StateSync, DialogueUI, PrologueCinematic or PrologueArt to drive")
 	else
 		local function known(): { [any]: boolean }
@@ -10355,10 +10356,10 @@ do
 			METHODS.Destroy(screen)
 		end
 
-		-- 2. The opening scene itself throws: everything of the intro goes, the HUD is playable, the gate opens.
+		-- 2. The opening conversation fails after mounting: close the overlays and let the player proceed.
 		where = "intro fault: opening scene"
-		restore = breakMember(cinematicModule, "play", "injected fault")
-		before = join(false, false, 0)
+		restore = breakMember(storyModule, "getSpeaker", "injected dialogue fault")
+		before = join(true, false, 0)
 		local cleared = waitUntil(3, function()
 			return #introScreens(before) == 0 and S[player].attrs[INTRO_FINISHED] == true
 		end)
