@@ -395,16 +395,16 @@ end)
 define("Rebirth", function(): Entry
 	return {
 		title = "Prestige",
-		what = "Reset your Arena run to earn permanent Dao Seals.",
+		what = "Reset your Arena run to earn permanent Prestige Seals.",
 		how = {
 			`Unlock Prestige by clearing Arena Stage {num(RebirthConfig.REQUIRED_STAGE)}.`,
 			`Prestige resets stage progress, squad level and XP, uncollected idle spoils, and any Coins above {num(
 				Economy.STARTING_COINS
 			)}. You keep your heroes, gear and Gems.`,
-			`Each Dao Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle spoils, by +{percent(
+			`Each Prestige Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle spoils, by +{percent(
 				RebirthConfig.BONUS_PER_SEAL
 			)}, for good. Seals stack on each other, so they keep growing.`,
-			`Clear more stages to earn more Dao Seals: {num(RebirthConfig.stageSeals(30))} at Stage 30, {num(
+			`Clear more stages to earn more Prestige Seals: {num(RebirthConfig.stageSeals(30))} at Stage 30, {num(
 				RebirthConfig.stageSeals(60)
 			)} at Stage 60, {num(RebirthConfig.stageSeals(90))} at Stage 90. Record bonus: each stage past your best ever adds {num(
 				RebirthConfig.RECORD_SEALS_PER_STAGE
@@ -517,9 +517,9 @@ define("IdleSpoils", function(): Entry
 			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
 			`Every {num(StageConfig.IRON_CYCLES_PER_CACHE)}th time also adds a cache of Spirit Iron.`,
 			`The chest stops filling after {hours(StageConfig.IDLE_CAP_SECONDS)}.`,
-			`Dao Seals from Rebirth make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
+			`Prestige Seals make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
 		},
-		tip = `Empty the chest before it is full or a Rebirth. A day's first chest of {num(
+		tip = `Claim the chest before it fills or you reset. A day's first chest of {num(
 			StageConfig.ENCOUNTER_MIN_SECONDS / 60
 		)}+ minutes brings a chance encounter.`,
 	}
@@ -656,7 +656,7 @@ define("Feats", function(): Entry
 			)} tiers in all.`,
 			`A season lasts {num(FeatConfig.SEASON_WEEKS)} weeks. Claim its rewards before it ends.`,
 		},
-		tip = "What you did before Feats arrived already counts for Story, Hard and Dao Seals.",
+		tip = "What you did before Feats arrived already counts for Story, Hard and Prestige Seals.",
 	}
 end)
 

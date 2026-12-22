@@ -405,7 +405,7 @@ do
 	if prestige then
 		local body = prestige.what .. " " .. table.concat(prestige.how, " ") .. " " .. prestige.tip
 		check(not UITheme.isHanzi(body), "Prestige help uses English copy")
-		check(string.find(body, "Dao Seals", 1, true) ~= nil, "Prestige help must name the earned currency")
+		check(string.find(body, "Prestige Seals", 1, true) ~= nil, "Prestige help must name the earned currency")
 		check(string.find(body, "squad level and XP", 1, true) ~= nil, "Prestige help must explain reset costs")
 		check(
 			string.find(body, "heroes, gear and Gems", 1, true) ~= nil,
@@ -413,6 +413,15 @@ do
 		)
 	end
 end
+
+check(
+	string.find(table.concat(InfoContent.Entries.IdleSpoils.how, " "), "Prestige Seals", 1, true) ~= nil,
+	"Idle Spoils help must use the current currency"
+)
+check(
+	string.find(InfoContent.Entries.Feats.tip, "Prestige Seals", 1, true) ~= nil,
+	"Feats help must use the current currency"
+)
 
 -- Report ------------------------------------------------------------------------------------------------
 

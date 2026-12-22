@@ -329,8 +329,11 @@ do
 	equal(Feat.get("hard").thresholds[1], Storyline.HARD_UNLOCK_STAGE, "the first Hard feat")
 	local top = Feat.get("tower").thresholds
 	check(top[#top] <= Tower.FLOOR_COUNT, "the last Tower feat is above the Tower")
-	local seals = Feat.get("seals").thresholds
-	check(seals[#seals] <= Rebirth.MAX_DAO_SEALS, "the last Dao Seal feat is above the seal cap")
+	local sealTrack = Feat.get("seals")
+	local seals = sealTrack.thresholds
+	check(seals[#seals] <= Rebirth.MAX_DAO_SEALS, "the last Prestige Seal feat is above the seal cap")
+	equal(Feat.goalText(sealTrack, 1), "Earn 1 Prestige Seal", "singular Prestige Seal goal")
+	equal(Feat.goalText(sealTrack, 2), "Earn 25 Prestige Seals", "plural Prestige Seal goal")
 end
 
 -- Weekly rules ----------------------------------------------------------------------------------------------

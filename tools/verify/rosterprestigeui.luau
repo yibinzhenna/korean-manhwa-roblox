@@ -117,11 +117,13 @@ local saved = {
 }
 
 harness.setSnapshot(nil)
+assert(refs.sealsLabel.Text == "Prestige Seals", "the empty ledger uses the current currency")
 assert(button.Text == "Loading…" and not button.Selectable, "loading is not actionable")
 button.Activated.press()
 assert(#actions == 0, "a loading panel cannot request Prestige")
 
 harness.setSnapshot(saved)
+assert(refs.sealsLabel.Text == "30 Prestige Seals", "the ledger uses the existing saved balance")
 assert(button.Text == "Clear Stage 10" and not button.Selectable, "the unlock goal is visible")
 assert(math.abs(refs.trackFill.Size.X.Scale - 0.8) < 0.001, "the stage track shows partial progress")
 button.Activated.press()
@@ -141,6 +143,8 @@ local preview = modules.RebirthPreview.build({
 for _, row in preview.rows do
 	assert(rowValues[row.id].Text == row.value, `{row.id} must use the authoritative preview math`)
 end
+assert(string.find(rowValues.now.Text, "Prestige Seals", 1, true))
+assert(string.find(rowValues.next.Text, "Prestige Seals", 1, true))
 assert(refs.treeButton.Text == "Dao Tree · 2 Insight", "the upgrade route shows available Insight")
 
 button.Activated.press()
@@ -157,7 +161,9 @@ assert(#actions == 1 and actions[1] == "Rebirth", "one confirmed press sends the
 harness.showNotice({ ok = true, text = "Rebirth complete" })
 assert(refs.subtitle.Text == "Prestige complete", "server feedback uses visible Prestige terminology")
 harness.showNotice({ ok = true, text = "Reborn. +35 Dao Seals (20 record bonus)." })
-assert(refs.subtitle.Text == "Prestige complete. +35 Dao Seals (20 record bonus).")
+assert(refs.subtitle.Text == "Prestige complete. +35 Prestige Seals (20 record bonus).")
+harness.showNotice({ ok = true, text = "Prestige complete. +1 Prestige Seal." })
+assert(refs.subtitle.Text == "Prestige complete. +1 Prestige Seal.")
 delays[#delays].callback()
 assert(refs.subtitle.Text == "", "feedback clears after its allotted time")
 

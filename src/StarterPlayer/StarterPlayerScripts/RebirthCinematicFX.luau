@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	Prestige ceremony. The dark-blue rift ring rotates while the Dao Seal count rises.
+	Prestige ceremony. The dark-blue rift ring rotates while the Prestige Seal count rises.
 	The title and final results fade in over the ring. Reduced motion uses a still ring
 	and the final numbers.
 
@@ -221,7 +221,7 @@ local function build(playerGui: Instance): Scene
 
 	local countCaption = text(content, "CountCaption", Faces.Caption, Colors.TextLightMuted, 6)
 	countCaption.AnchorPoint = Vector2.new(0.5, 0)
-	countCaption.Text = "Dao Seals"
+	countCaption.Text = "Prestige Seals"
 	local count = text(content, "SealCount", Faces.Action, Colors.TextLight, 6)
 	count.AnchorPoint = Vector2.new(0.5, 0)
 

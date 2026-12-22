@@ -384,7 +384,7 @@ local function renderSummary(s: Snapshot?)
 	if not s then
 		summaryLabel.Text = ""
 	elseif activeKind == "stage" then
-		summaryLabel.Text = `Best stage ever cleared: {s.bestStage}   ·   kept through Sect Rebirth`
+		summaryLabel.Text = `Best stage ever cleared: {s.bestStage}   ·   kept through Prestige`
 	else
 		local top: { string } = {}
 		for index = 1, math.min(5, #s.heroLevels) do
