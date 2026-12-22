@@ -115,7 +115,7 @@ for id, technique in Techniques.ByHero do
 		`{id}: {technique.kind} power {technique.power} outside {low}..{high}`
 	)
 end
-check(crossoverCount == 56 + 10 and awakenedCount == 10, "all crossover fighters have techniques")
+check(crossoverCount == 56 + 14 and awakenedCount == 14, "all crossover fighters have techniques")
 for kind in KINDS do
 	check(kindsUsed[kind], `no hero uses the {kind} kind`)
 end

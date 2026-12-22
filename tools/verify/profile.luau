@@ -574,6 +574,10 @@ do
 	local evolved = Schema.migrate({
 		awakenedHeroes = {
 			char_0003 = true,
+			char_0100 = true,
+			char_0300 = true,
+			char_0400 = true,
+			char_0500 = true,
 			char_0600 = true,
 			char_0001 = true,
 			char_0002 = false,
@@ -582,6 +586,9 @@ do
 	})
 	local roundTrip = Schema.migrate(Schema.clone(evolved))
 	equal(roundTrip.awakenedHeroes.char_0003, true, "valid awakened hero Goo Kim survives round trip")
+	for _, id in { "char_0100", "char_0300", "char_0400", "char_0500" } do
+		equal(roundTrip.awakenedHeroes[id], true, `new awakened hero {id} survives round trip`)
+	end
 	equal(roundTrip.awakenedHeroes.char_0600, true, "valid awakened hero Yu survives round trip")
 	equal(roundTrip.awakenedHeroes.char_0001, nil, "hero without awakening path is stripped")
 	equal(roundTrip.awakenedHeroes.char_0002, nil, "false awakening flag is stripped")

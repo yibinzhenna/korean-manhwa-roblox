@@ -204,6 +204,10 @@ Techniques.ByHero = {
 	char_0010_awakened = define("", "CQC Heart Strike", "stun", 1.25, 100),
 	char_0600_awakened = define("", "Perfect Counter", "strike", 2.3, 100),
 	char_0004_awakened = define("", "Refined Copy", "strike", 2.3, 100),
+	char_0100_awakened = define("", "Shadow Legion", "sweep", 0.81, 100),
+	char_0300_awakened = define("", "Final Scenario", "stun", 1.3, 100),
+	char_0400_awakened = define("", "Thunderfall", "sweep", 0.81, 100),
+	char_0500_awakened = define("", "Aether Edge", "strike", 2.3, 100),
 } :: { [string]: Technique }
 
 -- Heroes who cannot be stunned at all: BattleConfig starts them steadfast (抗) for the whole battle.
