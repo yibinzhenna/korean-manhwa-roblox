@@ -2367,12 +2367,19 @@ do
 			)
 		end
 		local buttons = { more }
+		local function checkWebtoonButton(button: any, text: string)
+			if button.Text ~= text or button:GetAttribute("WebtoonPanel") ~= true then
+				fail(where, `{button.Name} must show the English label {text} as a Webtoon button`)
+			end
+		end
+		checkWebtoonButton(more, "More")
+		checkWebtoonButton(tutorialStages, "Stages")
 		for _, route in
 			{
-				{ "BottomNav/Tower", "TowerHub" },
-				{ "BottomNav/Heroes", "Heroes" },
-				{ "Summon", "SummoningHall" },
-				{ "BottomNav/Today", "Agenda" },
+				{ "BottomNav/Tower", "TowerHub", "Tower" },
+				{ "BottomNav/Heroes", "Heroes", "Heroes" },
+				{ "Summon", "SummoningHall", "Summon" },
+				{ "BottomNav/Today", "Agenda", "Today" },
 			}
 		do
 			local button = childPath(arena, route[1])
@@ -2381,6 +2388,7 @@ do
 				continue
 			end
 			table.insert(buttons, button)
+			checkWebtoonButton(button, route[3])
 			press(button)
 			checkPanels(where, route[2])
 			if isShown(nextStep) then

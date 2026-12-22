@@ -1328,9 +1328,9 @@ end)
 
 -- Bottom navigation ---------------------------------------------------------------------------------
 
-local NAV_PLAQUE_HEIGHT = 52
+local NAV_BUTTON_HEIGHT = 52
 local TOWER_HUB_PANEL = "TowerHub"
-local PLAQUE_REST, PLAQUE_LIT = UITheme.Colors.LacquerHover, UITheme.Colors.Cinnabar
+local navColors = UITheme.Webtoon.Colors
 
 local nav = frame(root, UDim2.new(), UDim2.new())
 chrome(nav)
@@ -1338,47 +1338,39 @@ nav.AnchorPoint = Vector2.new(0.5, 1)
 nav.Name = "BottomNav"
 nav.ZIndex = 45
 
-type NavPlaque = { button: TextButton, face: GuiObject }
-local function navPlaque(parent: Instance, props: { [string]: any }, glyph: string, caption: string): NavPlaque
-	props.BackgroundTransparency = 1
-	props.Text = ""
-	props.ZIndex = 46
-	local button: TextButton = make("TextButton", props, parent)
-	local face = frame(button, UDim2.fromScale(1, 1), UDim2.new(), PLAQUE_REST, 47)
-	MurimFrame.plaque(face, PLAQUE_REST)
-	local seal = label(face, glyph, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 1), TextSize.HanziMin, C.Cream, nil, 48)
-	UITheme.applyHanzi(seal, TextSize.HanziMin)
-	local captionLabel =
-		label(face, caption, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -22), TextSize.Caption, C.Cream, BOLD_FONT, 48)
-	captionLabel.Name = "Caption"
-	MurimFrame.inkStroke(captionLabel)
-	return { button = button, face = face }
+type NavControl = { button: TextButton }
+local function navButton(parent: Instance, name: string, text: string, surface: WebtoonPanel.Surface): NavControl
+	local button: TextButton = make("TextButton", {
+		Name = name,
+		TextScaled = true,
+		ZIndex = 46,
+	}, parent)
+	WebtoonPanel.button(button, { text = text, surface = surface, minTouch = false })
+	make("UITextSizeConstraint", {
+		MinTextSize = UITheme.Webtoon.TextSize.Min,
+		MaxTextSize = UITheme.Webtoon.TextSize.Button,
+	}, button)
+	return { button = button }
 end
 
-local towerButton: TextButton = make("TextButton", {
-	Name = "Tower",
-	Text = "Tower",
-	ZIndex = 46,
-}, nav)
-WebtoonPanel.button(towerButton, { surface = "system", minTouch = false })
-local towerNav: NavPlaque = { button = towerButton, face = towerButton }
-local heroesNav = navPlaque(nav, { Name = "Heroes" }, "將", "Heroes")
+local towerNav = navButton(nav, "Tower", "Tower", "system")
+local towerButton = towerNav.button
+local heroesNav = navButton(nav, "Heroes", "Heroes", "dark")
 -- The onboarding focus resolves the existing Summon and Story instance names.
-local hallNav = navPlaque(root, {
-	Name = "Summon",
-	AnchorPoint = Vector2.new(0, 1),
-}, "召", "Hall")
+local hallNav = navButton(root, "Summon", "Summon", "dark")
 local summonButton = hallNav.button
+summonButton.AnchorPoint = Vector2.new(0, 1)
 chrome(summonButton)
-local todayNav = navPlaque(nav, { Name = "Today" }, "曆", "Today")
-local tutorialStagesNav = navPlaque(nav, { Name = "Story" }, "關", "Stages")
-local moreNav = navPlaque(nav, { Name = "More" }, "…", "More")
+local todayNav = navButton(nav, "Today", "Today", "dark")
+local tutorialStagesNav = navButton(nav, "Story", "Stages", "dark")
+local moreNav = navButton(nav, "More", "More", "dark")
 
 local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "關", "Stages")
 local primaryNav = {
-	{ plaque = heroesNav, panel = "Heroes" },
-	{ plaque = hallNav, panel = "SummoningHall" },
-	{ plaque = todayNav, panel = AgendaConfig.PANEL_NAME },
+	{ button = heroesNav.button, panel = "Heroes" },
+	{ button = summonButton, panel = "SummoningHall" },
+	{ button = todayNav.button, panel = AgendaConfig.PANEL_NAME },
+	{ button = tutorialStagesNav.button, panel = "Story" },
 }
 
 local nextStep = label(
@@ -1405,13 +1397,14 @@ local function refreshNav()
 	local activePanel = PanelRouter.current()
 	local dockOpen = MurimFrame.isDockOpen()
 	for _, entry in primaryNav do
-		entry.plaque.face.BackgroundColor3 = if activePanel == entry.panel then PLAQUE_LIT else PLAQUE_REST
+		entry.button.BackgroundColor3 = if activePanel == entry.panel
+			then navColors.SystemCyanDeep
+			else navColors.PanelDark
 	end
 	towerButton.BackgroundColor3 = if activePanel == TOWER_HUB_PANEL or activePanel == "Tower"
-		then UITheme.Webtoon.Colors.PanelDarkElevated
-		else UITheme.Webtoon.Colors.SystemCyanDeep
-	tutorialStagesNav.face.BackgroundColor3 = if activePanel == "Story" then PLAQUE_LIT else PLAQUE_REST
-	moreNav.face.BackgroundColor3 = if dockOpen then PLAQUE_LIT else PLAQUE_REST
+		then navColors.PanelDarkElevated
+		else navColors.SystemCyanDeep
+	moreNav.button.BackgroundColor3 = if dockOpen then navColors.SystemCyanDeep else navColors.PanelDark
 	nextStep.Visible = activePanel == PanelRouter.NONE and not dockOpen and onboardingStep() == nil
 end
 
@@ -1533,7 +1526,7 @@ local function layoutChrome()
 	local navWidth = width * navCount + gap * (navCount - 1)
 	local navCenter = (navFrom + navTo) / 2
 	local barBottom = bottom + 6 * unit
-	local controlBottom = barBottom + (if split then (NAV_PLAQUE_HEIGHT + gap) * k else 4 * unit)
+	local controlBottom = barBottom + (if split then (NAV_BUTTON_HEIGHT + gap) * k else 4 * unit)
 	controls.Size = UDim2.fromOffset(controlWidth * 2 + gap, controlHeight)
 	controls.Position = UDim2.new(0, from, 1, -controlBottom)
 	if audio then
@@ -1542,11 +1535,11 @@ local function layoutChrome()
 		audio.Position = UDim2.new(1, -right - gap * unit, 1, -controlBottom)
 	end
 
-	nav.Size = UDim2.fromOffset(navWidth, NAV_PLAQUE_HEIGHT)
+	nav.Size = UDim2.fromOffset(navWidth, NAV_BUTTON_HEIGHT)
 	nav.Position = UDim2.new(0, navCenter, 1, -barBottom)
 	for index, entry in order do
 		local x = (index - 1) * (width + gap)
-		entry.button.Size = UDim2.fromOffset(width, NAV_PLAQUE_HEIGHT)
+		entry.button.Size = UDim2.fromOffset(width, NAV_BUTTON_HEIGHT)
 		entry.button.Position = if entry == hallNav
 			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom)
 			else UDim2.fromOffset(x, 0)
@@ -1560,7 +1553,7 @@ local function layoutChrome()
 
 	if phone then
 		dialogueScale.Scale = k * math.min(1, available * scale / 760)
-		local clearance = if split then NAV_PLAQUE_HEIGHT + controlHeight + gap * 2 else NAV_PLAQUE_HEIGHT + gap
+		local clearance = if split then NAV_BUTTON_HEIGHT + controlHeight + gap * 2 else NAV_BUTTON_HEIGHT + gap
 		dialogue.Position = UDim2.new(0.5, 0, 1, -barBottom - clearance * unit)
 	else
 		dialogueScale.Scale = 1
