@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local FocusHighlight = require(ReplicatedStorage.Shared.FocusHighlight)
+local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
@@ -26,10 +27,13 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local Theme = UITheme.Webtoon
 local TextSize = Theme.TextSize
 local Faces = Theme.Faces
+local guide = OnboardingConfig.GUIDE
+local guidePortrait = assert(RosterPortraits.resolve(guide.heroId), "The arena guide must be a roster hero")
 
 local PANEL_WIDTH = 640
 local FOLDED_WIDTH = 420
 local PORTRAIT = 116
+local PHONE_PORTRAIT = 32
 local SCAN_INTERVAL = 0.25
 local HEADER_HEIGHT = 26
 local SPEAKER_WIDTH = 156
@@ -99,14 +103,33 @@ local portraitFrame = WebtoonPanel.frame(panel, {
 	active = false,
 	zIndex = 3,
 })
-make("ImageLabel", {
-	Name = "GuidePortrait",
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	Image = HeroSpriteAssets.GetExactSprite(OnboardingConfig.GUIDE.spriteKey) or OnboardingConfig.GUIDE.image,
-	ScaleType = Enum.ScaleType.Crop,
-	ZIndex = 4,
-}, portraitFrame)
+local rosterFigure = HeroSpriteAssets.CreateHeroFigure(guide.heroId, nil, {
+	name = "GuideFigure",
+	exact = true,
+	size = UDim2.fromScale(0.92, 0.92),
+	position = UDim2.fromScale(0.5, 0.98),
+	zIndex = 4,
+})
+if rosterFigure then
+	rosterFigure.Parent = portraitFrame
+end
+if guidePortrait.image then
+	local portrait: ImageLabel = make("ImageLabel", {
+		Name = "GuidePortrait",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Image = guidePortrait.image,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 5,
+	}, portraitFrame)
+	if rosterFigure then
+		local function refreshPortrait()
+			rosterFigure.Visible = not portrait.IsLoaded
+		end
+		portrait:GetPropertyChangedSignal("IsLoaded"):Connect(refreshPortrait)
+		refreshPortrait()
+	end
+end
 
 local content: Frame = make("Frame", {
 	Name = "Content",
@@ -121,7 +144,7 @@ local speaker: TextLabel = make("TextLabel", {
 	Size = UDim2.fromOffset(SPEAKER_WIDTH, HEADER_HEIGHT),
 	FontFace = Faces.Caption,
 	TextSize = TextSize.Caption,
-	Text = `{OnboardingConfig.GUIDE.name} · {OnboardingConfig.GUIDE.title}`,
+	Text = `{guidePortrait.name} · {guide.title}`,
 	TextColor3 = UITheme.webtoonTextOn("caption"),
 	ZIndex = 3,
 }, content)
@@ -332,9 +355,11 @@ local function layoutExpanded(phone: boolean, safe: Vector2, hasPrimary: boolean
 	end
 	panel.Size = UDim2.fromOffset(width, height)
 	panel.Position = UDim2.new(0.5, 0, 0, top)
-	portraitFrame.Size = UDim2.fromOffset(PORTRAIT, PORTRAIT)
-	portraitFrame.Position = UDim2.new(0, 14, 0.5, 0)
+	local portraitSize = if phone then PHONE_PORTRAIT else PORTRAIT
+	portraitFrame.Size = UDim2.fromOffset(portraitSize, portraitSize)
+	portraitFrame.Position = if phone then UDim2.fromOffset(12, 10 + HEADER_HEIGHT / 2) else UDim2.new(0, 14, 0.5, 0)
 	setPadding(if phone then 10 else 14, if phone then 12 else PORTRAIT + 28, if phone then 12 else 14)
+	speaker.Position = UDim2.fromOffset(if phone then PHONE_PORTRAIT + 6 else 0, 0)
 
 	local actionColumn = if sideActions then PHONE_COLUMN + BUTTON_GAP else 0
 	local actionRow = if sideActions then 0 else buttonHeight + 8
@@ -382,7 +407,7 @@ local function render()
 	else
 		layoutExpanded(phone, safe, step.button ~= nil)
 	end
-	portraitFrame.Visible = not phone
+	portraitFrame.Visible = not (phone and folded)
 	speaker.Visible = not folded
 	counter.Visible = not folded
 	body.Visible = not folded

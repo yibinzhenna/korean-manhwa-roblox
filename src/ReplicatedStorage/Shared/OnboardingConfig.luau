@@ -56,10 +56,8 @@ OnboardingConfig.Actions = {
 }
 
 OnboardingConfig.GUIDE = {
-	name = "Shen",
+	heroId = "char_0001",
 	title = "Arena Guide",
-	spriteKey = "elder_shen",
-	image = "rbxassetid://128223295948391",
 }
 
 OnboardingConfig.SERVER_KINDS = {
@@ -72,7 +70,7 @@ OnboardingConfig.Steps = {
 		id = "welcome",
 		kind = "ack",
 		title = "Your First Fight",
-		body = "You have a lineup. Let's see how your heroes handle their first fight.",
+		body = "You're here to fight. Start by watching your lineup.",
 		hint = "Meet your arena guide.",
 		targets = { "self:primary" },
 		button = "I'm Ready",
@@ -81,7 +79,7 @@ OnboardingConfig.Steps = {
 		id = "watch_battle",
 		kind = "battleVictory",
 		title = "Watch Your Heroes Fight",
-		body = "Your heroes fight automatically. Watch them clear the next wave.",
+		body = "Your heroes fight automatically. Watch the next wave. Pay attention to who goes down first.",
 		hint = "Wait for a wave clear.",
 		targets = { "path:MurimArena/Root/StagePanel" },
 	},
