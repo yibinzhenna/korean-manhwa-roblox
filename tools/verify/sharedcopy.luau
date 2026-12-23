@@ -150,12 +150,34 @@ local configs = {
 	"Shared/LeaderboardConfig",
 	"Shared/AgendaConfig",
 	"Shared/RedeemConfig",
+	"Shared/InfoContent",
+	"BondConfig",
+	"Shared/FestivalConfig",
+	"Shared/BadgeConfig",
 }
 
 -- Exact values of non-rendered glyph and hanzi fields.
 local allowedCjk: { [string]: { [string]: boolean } } = {
 	BountyConfig = { ["波"] = true, ["魁"] = true, ["召"] = true, ["寶"] = true },
 	["Shared/SectTrialConfig"] = { ["華"] = true, ["武"] = true, ["唐"] = true, ["血"] = true },
+	BondConfig = {
+		["華"] = true,
+		["武"] = true,
+		["唐"] = true,
+		["血"] = true,
+		["義"] = true,
+		["鐵"] = true,
+		["追"] = true,
+		["玄"] = true,
+		["證"] = true,
+		["拳"] = true,
+		["影"] = true,
+		["能"] = true,
+		["書"] = true,
+		["雷"] = true,
+		["氣"] = true,
+		["鬥"] = true,
+	},
 }
 
 local internalIds: { [string]: { [string]: boolean } } = {
@@ -177,6 +199,7 @@ local retiredTerms = {
 	"spoils",
 	"squad%s+level",
 	"jade%s+emperor",
+	"martial%s+world",
 }
 
 local problems: { string } = {}
@@ -186,6 +209,15 @@ local function audit(config: string)
 	local source = fs.readFile(path)
 	local cjkExceptions = allowedCjk[config]
 	local idExceptions = internalIds[config]
+	local shopGrantStart, shopGrantEnd
+	if config == "Shared/InfoContent" then
+		-- Economy labels the grant at runtime, so check the interpolation as well as the literal copy.
+		shopGrantStart, shopGrantEnd =
+			source:find('{string.gsub(Economy.describeGrant(item.grant), "%f[%a]Coins%f[%A]", "Won")}', 1, true)
+		if not shopGrantStart then
+			table.insert(problems, `{path}: Shop help must convert the grant description to Won`)
+		end
+	end
 
 	scanStrings(source, function(literal, position, delimiter)
 		local value = if delimiter == "[" then literal else decodeEscapes(literal)
@@ -209,6 +241,12 @@ local function audit(config: string)
 
 		if delimiter ~= "`" and idExceptions and idExceptions[value] then
 			return
+		end
+		if shopGrantStart and shopGrantEnd and position > shopGrantStart and position < shopGrantEnd then
+			-- The replacement pattern names the retired word so it can remove it from display copy.
+			if value == "%f[%a]Coins%f[%A]" then
+				return
+			end
 		end
 
 		local lower = value:lower()

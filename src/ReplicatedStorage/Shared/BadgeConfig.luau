@@ -32,8 +32,8 @@ local badges: { Badge } = {
 	{
 		key = "welcome",
 		badgeId = 0,
-		name = "Entered the Jianghu",
-		description = "You set foot in the martial world.",
+		name = "Entered the Rift",
+		description = "You stepped into the world of Manhwa Rift Tower.",
 		join = true,
 	},
 	{
