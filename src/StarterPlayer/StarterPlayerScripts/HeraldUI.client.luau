@@ -1,6 +1,6 @@
 --!strict
 
--- 江湖傳聞 Jianghu Herald banner: shows the server's news lines one at a time at the top of the screen.
+-- Herald banner: shows the server's news lines one at a time at the top of the screen.
 -- Display only: it cannot be clicked, sends nothing, and drops anything malformed.
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local Viewport = require(ReplicatedStorage.Shared.Viewport)
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local Colors = UITheme.Colors
+local Colors = UITheme.Webtoon.Colors
 local BANNER_SIZE = Vector2.new(440, 30)
 local FADE = TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
@@ -32,7 +32,7 @@ banner.Name = "Banner"
 banner.AnchorPoint = Vector2.new(0.5, 0)
 banner.Position = UDim2.new(0.5, 0, 0, 6)
 banner.Size = UDim2.fromOffset(BANNER_SIZE.X, BANNER_SIZE.Y)
-banner.BackgroundColor3 = Colors.Lacquer
+banner.BackgroundColor3 = Colors.PanelDark
 banner.BackgroundTransparency = 1
 banner.BorderSizePixel = 0
 banner.Active = false
@@ -43,7 +43,7 @@ bannerCorner.CornerRadius = UDim.new(0, 4)
 bannerCorner.Parent = banner
 
 local bannerStroke = Instance.new("UIStroke")
-bannerStroke.Color = Colors.Gold
+bannerStroke.Color = Colors.SystemCyan
 bannerStroke.Thickness = 1
 bannerStroke.Transparency = 1
 bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -56,9 +56,9 @@ local text = Instance.new("TextLabel")
 text.BackgroundTransparency = 1
 text.Position = UDim2.fromOffset(10, 0)
 text.Size = UDim2.new(1, -20, 1, 0)
-text.FontFace = UITheme.Faces.Serif
+text.FontFace = UITheme.Webtoon.Faces.Caption
 text.TextSize = UITheme.Sizes.BodyText
-text.TextColor3 = Colors.GoldPale
+text.TextColor3 = Colors.TextLight
 text.TextTransparency = 1
 text.TextTruncate = Enum.TextTruncate.AtEnd
 text.Text = ""
