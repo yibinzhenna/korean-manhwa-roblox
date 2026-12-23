@@ -131,7 +131,7 @@ local function createSummonPanel(): ScreenGui
 	titleLabel.Size = UDim2.new(1, 0, 0, 40)
 	titleLabel.Position = UDim2.new(0, 0, 0, 0)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Text = "Martial Summon"
+	titleLabel.Text = "Recruitment"
 	titleLabel.TextColor3 = UITheme.Colors.Gold
 	titleLabel.FontFace = UITheme.Faces.Title
 	titleLabel.TextSize = UITheme.Sizes.TitleText
@@ -142,8 +142,7 @@ local function createSummonPanel(): ScreenGui
 	infoLabel.Size = UDim2.new(1, 0, 0, 80)
 	infoLabel.Position = UDim2.new(0, 0, 0, 50)
 	infoLabel.BackgroundTransparency = 1
-	infoLabel.Text =
-		"Summon ancient martial manuals to boost your Qi cultivation.\n\n10x Summon guarantees at least one Rare+ manual!"
+	infoLabel.Text = "Spend Edicts to recruit companions and unlock power bonuses."
 	infoLabel.TextColor3 = UITheme.Colors.Text
 	infoLabel.FontFace = UITheme.Faces.Body
 	infoLabel.TextSize = UITheme.Sizes.SmallText
@@ -156,7 +155,7 @@ local function createSummonPanel(): ScreenGui
 	singleButton.Size = UDim2.new(1, 0, 0, 60)
 	singleButton.Position = UDim2.new(0, 0, 0, 150)
 	singleButton.BackgroundColor3 = UITheme.Colors.Jade
-	singleButton.Text = string.format("Summon 1x\n%d Spirit Stones", Summons.SINGLE_COST)
+	singleButton.Text = string.format("Summon 1x\n%d Edicts", Summons.SINGLE_COST)
 	singleButton.TextColor3 = UITheme.Colors.Ink
 	singleButton.FontFace = UITheme.Faces.Body
 	singleButton.TextSize = UITheme.Sizes.BodyText
@@ -172,7 +171,7 @@ local function createSummonPanel(): ScreenGui
 	multiButton.Size = UDim2.new(1, 0, 0, 60)
 	multiButton.Position = UDim2.new(0, 0, 0, 220)
 	multiButton.BackgroundColor3 = UITheme.Colors.Gold
-	multiButton.Text = string.format("Summon 10x\n%d Spirit Stones", Summons.MULTI_COST)
+	multiButton.Text = string.format("Summon 10x\n%d Edicts", Summons.MULTI_COST)
 	multiButton.TextColor3 = UITheme.Colors.Ink
 	multiButton.FontFace = UITheme.Faces.Body
 	multiButton.TextSize = UITheme.Sizes.BodyText
@@ -215,8 +214,8 @@ local function resolvePull(pull: Summons.SummonPull): DisplayEntry?
 			name = character.name,
 			subtitle = `{character.title} · {character.faction}`,
 			rarity = character.rarity,
-			bonusText = string.format("Companion · Qi +%d%%", bonusPercent),
-			shortBonusText = string.format("Qi +%d%%", bonusPercent),
+			bonusText = string.format("Companion · Power +%d%%", bonusPercent),
+			shortBonusText = string.format("Power +%d%%", bonusPercent),
 			lore = character.lore,
 		}
 	end
@@ -232,7 +231,7 @@ local function resolvePull(pull: Summons.SummonPull): DisplayEntry?
 		name = rarity.titlePrefix .. manual.name,
 		subtitle = nil,
 		rarity = manual.rarity,
-		bonusText = string.format("Qi Bonus: ×%.2f", manual.qiMultiplier),
+		bonusText = string.format("Power ×%.2f", manual.qiMultiplier),
 		shortBonusText = string.format("×%.2f", manual.qiMultiplier),
 		lore = manual.lore,
 	}
@@ -395,11 +394,13 @@ local function buildManualContent(cell: CanvasGroup, entry: DisplayEntry, isSing
 		})
 		dividerFade.Parent = divider
 
-		local loreLabel = createLabel("LoreLabel", body, entry.lore, UITheme.Faces.Body, 15, Colors.ParchmentDim)
-		loreLabel.Position = UDim2.fromOffset(inset, top + nameHeight + 44)
-		loreLabel.Size = UDim2.new(1, -inset * 2, 0, 110)
-		loreLabel.TextYAlignment = Enum.TextYAlignment.Top
-		loreLabel.LineHeight = 1.15
+		if entry.isCharacter then
+			local loreLabel = createLabel("LoreLabel", body, entry.lore, UITheme.Faces.Body, 15, Colors.ParchmentDim)
+			loreLabel.Position = UDim2.fromOffset(inset, top + nameHeight + 44)
+			loreLabel.Size = UDim2.new(1, -inset * 2, 0, 110)
+			loreLabel.TextYAlignment = Enum.TextYAlignment.Top
+			loreLabel.LineHeight = 1.15
+		end
 	end
 
 	local bonusLabel = createLabel(

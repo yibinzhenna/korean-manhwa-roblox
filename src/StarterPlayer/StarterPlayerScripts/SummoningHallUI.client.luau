@@ -5,6 +5,7 @@
 -- Display only: every summon is a SummoningAction request; SummoningSync / SummoningResult are the truth.
 -- Opens when LocalPlayer.ActivePanel == "SummoningHall".
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -156,6 +157,103 @@ local function setButtonEnabled(b: TextButton, enabled: boolean)
 	b.Active = enabled
 	b.AutoButtonColor = enabled
 	b.BackgroundTransparency = if enabled then 0 else 0.42
+end
+
+local function bindSpring(button: TextButton, tab: boolean)
+	if
+		not (button.MouseEnter and button.MouseLeave and button.InputBegan and button.InputEnded and button.Destroying)
+	then
+		return
+	end
+	if WebtoonPanel.bindPress then
+		WebtoonPanel.bindPress(button)
+	end
+	local scale: UIScale = new("UIScale", { Name = "PressScale" }, button)
+	local hovering = false
+	local held: InputObject? = nil
+	local motion: Tween? = nil
+
+	local function cancel()
+		if motion then
+			motion:Cancel()
+			motion:Destroy()
+			motion = nil
+		end
+	end
+
+	local function refresh()
+		cancel()
+		if WebtoonPanel.isReducedMotion() then
+			held = nil
+			scale.Scale = 1
+			return
+		end
+		if not button.Active then
+			held = nil
+		end
+		-- Banner tabs are 44px tall, so their pressed scale stays at or above 1.
+		local rest = if tab then 1.004 else 1
+		local target = if held then (if tab then 1 else 0.976) elseif button.Active and hovering then 1.024 else rest
+		if scale.Scale == target then
+			return
+		end
+		local info = if held
+			then TweenInfo.new(0.065, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			else TweenInfo.new(0.19, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		local tween = TweenService:Create(scale, info, { Scale = target })
+		motion = tween
+		tween:Play()
+	end
+
+	button.MouseEnter:Connect(function()
+		hovering = true
+		refresh()
+	end)
+	button.MouseLeave:Connect(function()
+		hovering = false
+		if held and held.UserInputType == Enum.UserInputType.MouseButton1 then
+			held = nil
+		end
+		refresh()
+	end)
+	button.InputBegan:Connect(function(input)
+		if
+			button.Active
+			and (
+				input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch
+			)
+		then
+			held = input
+			refresh()
+		end
+	end)
+	button.InputEnded:Connect(function(input)
+		if held == input then
+			held = nil
+			refresh()
+		end
+	end)
+	button:GetPropertyChangedSignal("Active"):Connect(function()
+		if not button.Active then
+			refresh()
+		end
+	end)
+	local preference = player.GetAttributeChangedSignal and player:GetAttributeChangedSignal("ReduceMotion")
+	local preferenceConnection = if preference and preference.Connect then preference:Connect(refresh) else nil
+	local setting = GuiService
+		and GuiService.GetPropertyChangedSignal
+		and GuiService:GetPropertyChangedSignal("ReducedMotionEnabled")
+	local settingConnection = if setting and setting.Connect then setting:Connect(refresh) else nil
+	button.Destroying:Connect(function()
+		cancel()
+		if preferenceConnection then
+			preferenceConnection:Disconnect()
+		end
+		if settingConnection then
+			settingConnection:Disconnect()
+		end
+	end)
 end
 
 -- Root layout ------------------------------------------------------------------------------------
@@ -651,6 +749,10 @@ local singleButton, singleCaption =
 	summonButton("SingleSummon", UDim.new(0, 0), SummoningConfig.SINGLE_COUNT, "Summon ×1", "—", "dark")
 local multiButton, multiCaption =
 	summonButton("MultiSummon", UDim.new(0.5, 6), SummoningConfig.MULTI_COUNT, "Summon ×10", "—", "system")
+bindSpring(standardTab, true)
+bindSpring(limitedTab, true)
+bindSpring(singleButton, false)
+bindSpring(multiButton, false)
 
 local skipRow: TextButton = new("TextButton", {
 	Name = "SkipAnimation",

@@ -1,10 +1,10 @@
 --!strict
 
--- Webtoon-styled Summon Reveal overlay: split-panel impact seal, staggered pull-order cards,
--- high-contrast Legendary/Mythic dark panels, and persistent post-pull/skip receipt status.
-
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
@@ -17,7 +17,27 @@ local Timeline = require(script.Parent.SummonRevealTimeline)
 
 type Pull = SummoningRemotes.Pull
 type Result = SummoningRemotes.Result
-type Card = { face: CanvasGroup, scale: UIScale }
+type RarityFX = {
+	accent: Color3,
+	glow: Color3,
+	flashIntensity: number,
+	speedLineCount: number,
+	burstScale: number,
+	shakeAmplitude: number,
+	callout: string,
+	shimmer: boolean,
+}
+
+type Card = {
+	holder: Frame,
+	face: CanvasGroup,
+	scale: UIScale,
+	shadow: Frame,
+	highlight: UIStroke?,
+	shimmer: UIGradient?,
+	tier: RarityFX,
+	isNew: boolean,
+}
 
 local WColors = UITheme.Webtoon.Colors
 local WFaces = UITheme.Webtoon.Faces
@@ -28,8 +48,51 @@ local GAP = 10
 local CARD_HEIGHT = 195
 local SOLO_HEIGHT = 354
 local EDGE = 12
-local SEAL_HOLD = 0.22
-local MYTHIC_ACCENT = Color3.fromRGB(255, 132, 92)
+local CENTER = Vector2.new(0.5, 0.5)
+local CARD_REST = UDim2.fromScale(0.5, 0.5)
+
+local RARITY_FX: { [string]: RarityFX } = {
+	Rare = {
+		accent = Color3.fromRGB(121, 160, 205),
+		glow = Color3.fromRGB(184, 215, 245),
+		flashIntensity = 0.12,
+		speedLineCount = 6,
+		burstScale = 1,
+		shakeAmplitude = 0,
+		callout = "RARE!",
+		shimmer = false,
+	},
+	Epic = {
+		accent = Color3.fromRGB(156, 104, 244),
+		glow = Color3.fromRGB(218, 183, 255),
+		flashIntensity = 0.18,
+		speedLineCount = 9,
+		burstScale = 1.16,
+		shakeAmplitude = 0,
+		callout = "EPIC!",
+		shimmer = false,
+	},
+	Legendary = {
+		accent = WColors.CaptionAccent,
+		glow = Color3.fromRGB(255, 234, 159),
+		flashIntensity = 0.25,
+		speedLineCount = 12,
+		burstScale = 1.36,
+		shakeAmplitude = 3,
+		callout = "LEGENDARY!",
+		shimmer = true,
+	},
+	Mythic = {
+		accent = WColors.Impact,
+		glow = WColors.ImpactBright,
+		flashIntensity = 0.33,
+		speedLineCount = 16,
+		burstScale = 1.6,
+		shakeAmplitude = 5,
+		callout = "MYTHIC!!",
+		shimmer = true,
+	},
+}
 
 local function make(class: string, parent: Instance, properties: { [string]: any }): any
 	local object = Instance.new(class) :: any
@@ -47,9 +110,9 @@ local function panel(parent: Instance, color: Color3?, properties: { [string]: a
 	return make("Frame", parent, properties)
 end
 
-local function rim(parent: Instance, color: Color3, radius: number, thickness: number?)
+local function rim(parent: Instance, color: Color3, radius: number, thickness: number?): UIStroke
 	make("UICorner", parent, { CornerRadius = UDim.new(0, radius) })
-	make("UIStroke", parent, {
+	return make("UIStroke", parent, {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Color = color,
 		Thickness = thickness or WSizes.Border,
@@ -107,25 +170,54 @@ end
 local function buildCard(parent: Instance, pull: Pull, index: number, solo: boolean, strongest: boolean): Card
 	local hero = HeroRoster.getHero(pull.heroId)
 	local rarity = HeroRoster.Rarities[pull.rarity]
+	local tier = RARITY_FX[pull.rarity] or RARITY_FX.Rare
 	local mythic = pull.rarity == "Mythic"
-	local high = mythic or pull.rarity == "Legendary"
+	local high = tier.shimmer
 	local tint = if rarity then rarity.color else WColors.SystemCyanDeep
-	local accent = if mythic then MYTHIC_ACCENT else WColors.CaptionAccent
+	local accent = tier.glow
 	local surface: WebtoonPanel.Surface = "dark"
 
 	local holder = panel(parent, nil, { Name = `Card{index}`, LayoutOrder = index })
+	local shadowOffset = WSizes.ShadowOffset or 4
+	local shadow = panel(holder, WColors.Shadow, {
+		Position = UDim2.fromOffset(shadowOffset, shadowOffset),
+		Size = UDim2.fromScale(1, 1),
+	})
+	make("UICorner", shadow, { CornerRadius = UDim.new(0, WSizes.CornerRadius) })
 	local face: CanvasGroup = make("CanvasGroup", holder, {
 		Name = "PortraitCard",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = CENTER,
+		Position = CARD_REST,
 		Size = UDim2.fromScale(1, 1),
 		BorderSizePixel = 0,
 		BackgroundColor3 = WColors.PanelDark,
+		ZIndex = 2,
 	})
 	face:SetAttribute("WebtoonPanel", true)
-	local border = if strongest then WColors.SystemCyan else if high then accent else WColors.BorderLight
-	rim(face, border, WSizes.CornerRadius, if strongest then 3 else if high then 2.5 else 2)
+	local border = if high then tier.accent else if strongest then WColors.SystemCyan else WColors.BorderLight
+	local stroke = rim(face, border, WSizes.CornerRadius, if strongest then 3 else if high then 2.5 else 2)
 	local scale: UIScale = make("UIScale", face, {})
+	local shimmer: UIGradient? = nil
+	if high then
+		stroke.Color = Color3.new(1, 1, 1)
+		shimmer = make("UIGradient", stroke, {
+			Name = "RarityShimmer",
+			Rotation = 35,
+			Color = ColorSequence.new(border, tier.glow:Lerp(WColors.TextLight, 0.65)),
+		})
+	end
+	local highlight: UIStroke? = nil
+	if strongest then
+		local spotlight = panel(face, nil, {
+			Name = "PeakOutline",
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.new(1, -8, 1, -8),
+			ZIndex = 5,
+		})
+		local outline = rim(spotlight, tier.glow, WSizes.CornerRadius, WSizes.BorderHeavy)
+		outline.Transparency = 1
+		highlight = outline
+	end
 
 	local sheet = panel(face, WColors.PanelDark, {
 		Position = UDim2.fromOffset(3, 3),
@@ -288,34 +380,124 @@ local function buildCard(parent: Instance, pull: Pull, index: number, solo: bool
 		)
 	end
 
-	return { face = face, scale = scale }
+	return {
+		holder = holder,
+		face = face,
+		scale = scale,
+		shadow = shadow,
+		highlight = highlight,
+		shimmer = shimmer,
+		tier = tier,
+		isNew = pull.isNew,
+	}
 end
 
-local function sealHalf(parent: Instance, direction: number): CanvasGroup
-	local half: CanvasGroup = make("CanvasGroup", parent, {
-		Size = UDim2.fromOffset(64, 112),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
+local function impactText(parent: Instance, text: string, color: Color3, position: UDim2, textSize: number)
+	local textLabel = label(parent, text, {
+		Name = "ImpactText",
+		AnchorPoint = CENTER,
+		Position = position,
+		Size = UDim2.new(1, -8, 0, textSize + 8),
+		FontFace = WFaces.Action,
+		TextSize = textSize,
+		TextColor3 = color,
+		Rotation = -7,
+		ZIndex = 6,
 	})
-	local stamp = panel(half, WColors.Impact, {
-		Position = UDim2.fromOffset(if direction < 0 then 4 else -60, 4),
-		Size = UDim2.fromOffset(120, 104),
+	textLabel.TextWrapped = false
+	local outline: UIStroke = make("UIStroke", textLabel, {
+		Color = WColors.Border,
+		Thickness = if textSize > 22 then 3 else 2,
 	})
-	rim(stamp, WColors.BorderLight, WSizes.CornerRadius, WSizes.BorderHeavy)
-	local inset = panel(stamp, WColors.CaptionBg, {
-		Position = UDim2.fromOffset(8, 8),
-		Size = UDim2.new(1, -16, 1, -16),
-	})
-	rim(inset, WColors.CaptionAccent, WSizes.CornerRadius, 2)
-	label(inset, "RECRUIT", {
-		Size = UDim2.fromScale(1, 1),
-		FontFace = WFaces.Heading,
-		TextSize = WText.Heading,
-		TextColor3 = WColors.CaptionAccent,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	return half
+	local scale: UIScale = make("UIScale", textLabel, {})
+	return textLabel,
+		function(progress: number)
+			textLabel.Visible = progress >= 0 and progress < 1
+			if textLabel.Visible then
+				local fade = math.clamp((progress - 0.55) / 0.45, 0, 1)
+				scale.Scale = 0.75
+					+ 0.25 * math.min(1, progress * 5)
+					+ 0.19 * math.sin(math.pi * math.min(1, progress * 2))
+				textLabel.TextTransparency = fade
+				outline.Transparency = fade
+			end
+		end
+end
+
+local function buildRift(parent: Frame, tier: RarityFX)
+	local layer = panel(parent, nil, { Name = "RiftBurst", Size = UDim2.fromScale(1, 1) })
+	local flash = panel(layer, tier.glow, { Size = UDim2.fromScale(1, 1) })
+	local seam = panel(layer, nil, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
+	local edges: { Frame } = {}
+	for _, direction in { -1, 1 } do
+		local edge = panel(seam, tier.accent, {
+			AnchorPoint = CENTER,
+			Rotation = direction * 7,
+		})
+		panel(edge, tier.glow:Lerp(WColors.TextLight, 0.7), {
+			Position = UDim2.new(0.5, -1, 0.08, 0),
+			Size = UDim2.new(0, 2, 0.84, 0),
+		})
+		table.insert(edges, edge)
+	end
+	local ring = panel(layer, nil, { AnchorPoint = CENTER, Position = CARD_REST })
+	local ringStroke = rim(ring, tier.glow, 1000, 3)
+	local burst = panel(layer, nil, { AnchorPoint = CENTER, Position = CARD_REST, Rotation = 45 })
+	local burstStroke = rim(burst, tier.accent, 2, 2)
+	local lines: { Frame } = {}
+	for index = 1, tier.speedLineCount do
+		table.insert(
+			lines,
+			panel(layer, if index % 3 == 0 then tier.glow else tier.accent, {
+				AnchorPoint = CENTER,
+				ZIndex = 2,
+			})
+		)
+	end
+	return layer,
+		function(elapsed: number, flashTime: number, radius: number)
+			local charge = math.clamp(elapsed / flashTime, 0, 1)
+			local burstProgress = math.clamp((elapsed - flashTime) / 0.21, 0, 1)
+			local travel = 1 - (1 - burstProgress) ^ 2
+			seam.Visible = burstProgress < 0.48
+			for index, edge in edges do
+				local direction = if index == 1 then -1 else 1
+				edge.Position = UDim2.new(0.5, direction * (2 + 42 * travel), 0.5, 0)
+				edge.Size = UDim2.new(0, 4 + 3 * charge, 0.16 + 0.58 * charge, 0)
+				edge.BackgroundTransparency = 0.25 + burstProgress
+			end
+			flash.BackgroundTransparency = 1
+				- (if elapsed >= flashTime then tier.flashIntensity * (1 - burstProgress) ^ 5 else 0)
+			ring.Visible = elapsed >= flashTime and burstProgress < 1
+			burst.Visible = ring.Visible
+			local diameter = (20 + travel * radius) * tier.burstScale
+			ring.Size = UDim2.fromOffset(diameter, diameter)
+			burst.Size = UDim2.fromOffset(diameter * 0.65, diameter * 0.65)
+			ringStroke.Transparency = 0.2 + 0.8 * burstProgress
+			burstStroke.Transparency = 0.32 + 0.68 * burstProgress
+			for index, line in lines do
+				local angle = 2 * math.pi * (index - 1) / #lines + 0.13 * (index % 3)
+				local distance = (14 + 92 * travel) * tier.burstScale
+				local length = (28 + 58 * travel) * (1 - 0.12 * (index % 4))
+				-- GuiObject rotation pivots at its center, so center the stroke on its radial path.
+				local centerDistance = distance + length / 2
+				line.Visible = ring.Visible
+				line.Rotation = math.deg(angle)
+				line.Position = CARD_REST
+					+ UDim2.fromOffset(math.cos(angle) * centerDistance, math.sin(angle) * centerDistance)
+				line.Size = UDim2.fromOffset(length, if index % 3 == 0 then 3 else 2)
+				line.BackgroundTransparency = 0.25 + 0.75 * burstProgress
+			end
+		end
+end
+
+local function drawCard(card: Card, progress: number)
+	local travel = 1 - (1 - progress) ^ 3
+	local squash = math.sin(progress * 2 * math.pi) * (1 - progress)
+	card.face.GroupTransparency = (1 - progress) ^ 6
+	card.face.Position = CARD_REST + UDim2.fromOffset(0, -31 * (1 - travel) + 9 * squash)
+	card.scale.Scale = 1 + 0.24 * squash
+	card.shadow.BackgroundTransparency = 1 - travel
 end
 
 local SummonReveal = {}
@@ -333,6 +515,15 @@ function SummonReveal.mount(
 		ZIndex = 30,
 	})
 	view:SetAttribute("WebtoonPanel", true)
+	local tap: TextButton = make("TextButton", view, {
+		Name = "TapToSkip",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Selectable = false,
+		Visible = false,
+		Text = "",
+	})
 
 	local title = label(view, "Recruitment results", {
 		Name = "ResultTitle",
@@ -342,6 +533,7 @@ function SummonReveal.mount(
 		TextColor3 = WColors.TextLight,
 		TextSize = WText.Heading,
 		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 2,
 	})
 	title.TextWrapped = false
 	title.TextTruncate = Enum.TextTruncate.AtEnd
@@ -353,6 +545,7 @@ function SummonReveal.mount(
 		TextColor3 = WColors.CaptionAccent,
 		TextSize = WText.Caption,
 		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 2,
 	})
 	local receiptLabel = label(view, "", {
 		Name = "Receipt",
@@ -362,9 +555,10 @@ function SummonReveal.mount(
 		TextColor3 = WColors.TextLightMuted,
 		TextSize = WText.Caption,
 		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 2,
 	})
 
-	local controls = panel(view, nil, { Position = UDim2.fromOffset(EDGE, 82) })
+	local controls = panel(view, nil, { Position = UDim2.fromOffset(EDGE, 82), ZIndex = 4 })
 	local show = makeButton(controls, "Skip Reveal", "impact")
 	show.Name = "RevealControl"
 	local back = makeButton(controls, "Return to Hall", "dark")
@@ -375,7 +569,7 @@ function SummonReveal.mount(
 	try.Name = "TryInBattle"
 	try.Visible = false
 
-	local grid = panel(view, nil, { Name = "Grid" })
+	local grid = panel(view, nil, { Name = "Grid", ZIndex = 2 })
 	local layout: UIGridLayout = make("UIGridLayout", grid, {
 		CellPadding = UDim2.fromOffset(GAP, GAP),
 		SortOrder = Enum.SortOrder.LayoutOrder,
@@ -385,14 +579,19 @@ function SummonReveal.mount(
 
 	local stamp = panel(view, nil, {
 		Name = "InkSeal",
-		Size = UDim2.new(1, 0, 0, 112),
+		Size = UDim2.new(1, 0, 0, CARD_HEIGHT),
+		ClipsDescendants = true,
 		Visible = false,
-		ZIndex = 2,
+		ZIndex = 3,
 	})
-	local left = sealHalf(stamp, -1)
-	local right = sealHalf(stamp, 1)
 
 	local cards: { Card } = {}
+	local transient: { Instance } = {}
+	local shimmerTweens: { Tween } = {}
+	local motionConnections: { RBXScriptConnection } = {}
+	local gridPosition = UDim2.new()
+	local effectRadius = 140
+	local peakIndex: number? = nil
 	local summary = ""
 	local resultTitle = "Recruitment results"
 	local receiptText = ""
@@ -404,11 +603,24 @@ function SummonReveal.mount(
 
 	local function updateControls()
 		show.Text = if playing then "Skip Reveal" else "Replay Reveal"
-		setEnabled(show, playing or (canReturn and not reducedMotion()))
+		setEnabled(show, not reducedMotion() and (playing or canReturn))
 		setEnabled(back, canReturn)
 		setEnabled(again, canSummon and not playing)
 		try.Visible = eligibleHeroId ~= nil
 		setEnabled(try, eligibleHeroId ~= nil and canReturn and not playing)
+	end
+
+	local function stopShimmer()
+		for _, tween in shimmerTweens do
+			tween:Cancel()
+			tween:Destroy()
+		end
+		table.clear(shimmerTweens)
+		for _, card in cards do
+			if card.shimmer then
+				card.shimmer.Offset = Vector2.zero
+			end
+		end
 	end
 
 	local function stop()
@@ -416,53 +628,142 @@ function SummonReveal.mount(
 			clock:Disconnect()
 			clock = nil
 		end
+		for _, connection in motionConnections do
+			connection:Disconnect()
+		end
+		table.clear(motionConnections)
+		stopShimmer()
+		for _, effect in transient do
+			effect:Destroy()
+		end
+		table.clear(transient)
+		stamp.Visible = false
+		tap.Visible = false
+	end
+
+	local function updateShimmer()
+		stopShimmer()
+		if playing or not view.Visible or reducedMotion() or not TweenService or not TweenInfo then
+			return
+		end
+		for _, card in cards do
+			local gradient = card.shimmer
+			if gradient then
+				gradient.Offset = Vector2.new(-0.35, 0)
+				local tween = TweenService:Create(
+					gradient,
+					TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+					{ Offset = Vector2.new(0.35, 0) }
+				)
+				table.insert(shimmerTweens, tween)
+				tween:Play()
+			end
+		end
+	end
+
+	local function refreshSettledMotion()
+		updateControls()
+		updateShimmer()
 	end
 
 	local function finish()
 		stop()
+		grid.Position = gridPosition
 		for _, card in cards do
-			card.face.GroupTransparency = 0
-			card.scale.Scale = 1
+			drawCard(card, 1)
+			card.holder.ZIndex = 1
+			if card.highlight then
+				card.highlight.Transparency = 1
+			end
 		end
-		stamp.Visible = false
 		title.Text = resultTitle
 		caption.Text = summary
 		receiptLabel.Text = receiptText
 		playing = false
-		updateControls()
+		local player = Players and Players.LocalPlayer
+		local preference = player
+			and player.GetAttributeChangedSignal
+			and player:GetAttributeChangedSignal("ReduceMotion")
+		if preference and preference.Connect then
+			table.insert(motionConnections, preference:Connect(refreshSettledMotion))
+		end
+		local setting = GuiService
+			and GuiService.GetPropertyChangedSignal
+			and GuiService:GetPropertyChangedSignal("ReducedMotionEnabled")
+		if setting and setting.Connect then
+			table.insert(motionConnections, setting:Connect(refreshSettledMotion))
+		end
+		refreshSettledMotion()
 		onPlaying(false)
 	end
 
 	local function play(skip: boolean)
-		stop()
 		local plan = Timeline.plan(#cards, skip or reducedMotion())
 		if plan.duration == 0 then
 			finish()
 			return
 		end
+		stop()
+		local peak = if peakIndex then cards[peakIndex] else nil
+		local tier = if peak then peak.tier else RARITY_FX.Rare
+		local layer, drawRift = buildRift(stamp, tier)
+		table.insert(transient, layer)
+		local summoned, drawSummoned = impactText(stamp, "SUMMONED!", WColors.TextLight, UDim2.fromScale(0.5, 0.36), 34)
+		table.insert(transient, summoned)
+		local rarity, drawRarity = impactText(stamp, tier.callout, tier.glow, UDim2.fromScale(0.5, 0.59), 28)
+		table.insert(transient, rarity)
+		local newCallouts: { [number]: (number) -> () } = {}
+		for index, card in cards do
+			if card.isNew then
+				local badge, drawBadge = impactText(card.face, "NEW!", card.tier.glow, UDim2.fromScale(0.64, 0.29), 18)
+				table.insert(transient, badge)
+				newCallouts[index] = drawBadge
+			end
+		end
+
 		playing = true
-		title.Text = "BREAKING PANEL SEAL"
-		caption.Text = "Opening recruit dossier..."
+		tap.Visible = true
+		stamp.Visible = true
+		title.Text = "Recruitment results"
+		caption.Text = ""
 		receiptLabel.Text = receiptText
-		updateControls()
-		onPlaying(true)
 		local elapsed = 0
 		local sealSoundPlayed = false
+		local summaryShown = false
 		local function draw()
-			local progress = math.clamp((elapsed / plan.sealTime - SEAL_HOLD) / (1 - SEAL_HOLD), 0, 1)
-			stamp.Visible = progress < 1
-			left.Position = UDim2.new(0.5, -64 - 34 * progress, 0, 0)
-			right.Position = UDim2.new(0.5, 34 * progress, 0, 0)
-			left.GroupTransparency, right.GroupTransparency = progress * progress, progress * progress
-			if not stamp.Visible then
-				title.Text = "RECRUITMENT RESULTS"
-				caption.Text = "Revealing recruits in pull order"
+			layer.Visible = elapsed < plan.flashTime + 0.21
+			if layer.Visible then
+				drawRift(elapsed, plan.flashTime, effectRadius)
 			end
+			local impactTime = elapsed - plan.sealTime
+			drawSummoned(impactTime / 0.23)
+			local shakeFade = 1 - math.clamp(impactTime / 0.15, 0, 1)
+			local shake = if impactTime > 0 then tier.shakeAmplitude * shakeFade ^ 2 else 0
+			grid.Position = gridPosition
+				+ UDim2.fromOffset(math.sin(impactTime * 105) * shake, math.sin(impactTime * 79) * shake * 0.55)
 			for index, card in cards do
-				local amount = Timeline.cardProgress(plan, index, elapsed)
-				local eased = 1 - (1 - amount) ^ 3
-				card.face.GroupTransparency = 1 - eased
-				card.scale.Scale = 0.94 + 0.06 * eased
+				drawCard(card, Timeline.cardProgress(plan, index, elapsed))
+				local drawBadge = newCallouts[index]
+				if drawBadge then
+					drawBadge((elapsed - plan.starts[index] - 0.03) / 0.17)
+				end
+			end
+			if peak and peak.highlight then
+				local focus = (elapsed - plan.peakTime) / (plan.summaryTime - plan.peakTime)
+				local pulse = math.sin(math.pi * math.clamp(focus, 0, 1))
+				peak.holder.ZIndex = if focus >= 0 and focus < 1 then 2 else 1
+				peak.highlight.Transparency = 1 - 0.88 * pulse
+				if focus >= 0 then
+					peak.scale.Scale = 1 + 0.075 * pulse
+				end
+				drawRarity(focus)
+			else
+				drawRarity((impactTime - 0.055) / 0.2)
+			end
+			if elapsed >= plan.summaryTime and not summaryShown then
+				summaryShown = true
+				title.Text = resultTitle
+				caption.Text = summary
 			end
 		end
 		draw()
@@ -472,7 +773,7 @@ function SummonReveal.mount(
 				finish()
 				return
 			end
-			if not sealSoundPlayed and elapsed >= plan.sealTime * SEAL_HOLD then
+			if not sealSoundPlayed and elapsed >= plan.flashTime then
 				sealSoundPlayed = true
 				AudioConfig.cue(if AudioConfig.Cues.seal_stamp then "seal_stamp" else "summon_reveal")
 			end
@@ -482,9 +783,12 @@ function SummonReveal.mount(
 				draw()
 			end
 		end)
+		updateControls()
+		onPlaying(true)
 	end
 
 	local function clear()
+		stop()
 		for _, child in grid:GetChildren() do
 			if child ~= layout then
 				child:Destroy()
@@ -499,14 +803,22 @@ function SummonReveal.mount(
 		end
 		eligibleHeroId = nil
 		clear()
-		finish()
+		playing = false
+		updateControls()
 		view.Visible = false
+		onPlaying(false)
 	end
 
-	show.Activated:Connect(function()
+	local function skipReveal()
 		if playing then
 			AudioConfig.cue("ui_confirm")
 			finish()
+		end
+	end
+	tap.Activated:Connect(skipReveal)
+	show.Activated:Connect(function()
+		if playing then
+			skipReveal()
 		elseif view.Visible and canReturn and not reducedMotion() then
 			AudioConfig.cue("ui_confirm")
 			play(false)
@@ -534,14 +846,13 @@ function SummonReveal.mount(
 	return {
 		view = view,
 		present = function(result: Result, skip: boolean, tryHeroId: string?)
-			stop()
 			clear()
 			eligibleHeroId = nil
 			resultTitle = "Recruitment results"
 			local solo = #result.pulls == 1
-			local bestIndex = if solo then nil else strongestPullIndex(result.pulls)
+			peakIndex = strongestPullIndex(result.pulls)
 			for index, pull in result.pulls do
-				local strongest = index == bestIndex
+				local strongest = not solo and index == peakIndex
 				if strongest then
 					local hero = HeroRoster.getHero(pull.heroId)
 					resultTitle = `Top pull · {if hero then hero.name else pull.heroId}`
@@ -615,11 +926,14 @@ function SummonReveal.mount(
 			local rows = math.max(1, math.ceil(#cards / columns))
 			local gridHeight = rows * cardHeight + (rows - 1) * GAP
 			local gridY = controlsY + controlsHeight + 8
-			grid.Position = UDim2.fromOffset(EDGE, gridY)
+			gridPosition = UDim2.fromOffset(EDGE, gridY)
+			grid.Position = gridPosition
 			grid.Size = UDim2.fromOffset(available, gridHeight)
 			layout.FillDirectionMaxCells = columns
 			layout.CellSize = UDim2.fromOffset(cardWidth, cardHeight)
-			stamp.Position = UDim2.fromOffset(0, gridY + (cardHeight - 112) / 2)
+			effectRadius = math.min(available, cardHeight)
+			stamp.Position = UDim2.fromOffset(0, gridY)
+			stamp.Size = UDim2.new(1, 0, 0, cardHeight)
 			return gridY + gridHeight + EDGE
 		end,
 	}
