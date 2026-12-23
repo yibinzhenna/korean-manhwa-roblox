@@ -1,7 +1,7 @@
 --!strict
 
 -- Heroes, lineup, detail and archive screens.
--- Display only: every change is a HeroAction request; the server's HeroSync snapshot is the truth.
+-- Fighter upgrades use HeroAction requests and the server's HeroSync snapshot.
 -- Opens when LocalPlayer.ActivePanel == "Heroes" (the Heroes medallion in MurimArenaUI's bottom nav).
 
 local Players = game:GetService("Players")
@@ -15,6 +15,7 @@ local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+local GoalTracker = require(ReplicatedStorage.Shared.GoalTracker)
 local RewardFollowUp = require(ReplicatedStorage.Shared.RewardFollowUp)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
@@ -739,13 +740,28 @@ local panelScale = new("UIScale", {}, panel)
 
 WebtoonPanel.shadow(panel, panelScale)
 
-local function fitScale(): number
+local GoalUI = {
+	current = nil :: GoalTracker.Goal?,
+	controlsHeight = 0,
+	tabs = { level = "Upgrade", star = "Star Up", ascend = "Ascend", awaken = "Star Up" },
+	targets = { Heroes = "Heroes", SummoningHall = "Recruit", IdleSpoils = "Idle Rewards", Storyline = "Campaign" },
+}
+
+function GoalUI.stripHeight(): number
+	return if GoalUI.current then touch(44) + 8 else 0
+end
+
+function GoalUI.extraHeight(): number
+	return GoalUI.stripHeight() + (if view == "detail" then GoalUI.controlsHeight else 0)
+end
+
+function GoalUI.fitScale(): number
 	local camera = Workspace.CurrentCamera
 	if not camera or Viewport.isPhone() then
 		return 1
 	end
 	local viewport = camera.ViewportSize
-	return math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 24) / PANEL_SIZE.Y)
+	return math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 24) / (PANEL_SIZE.Y + GoalUI.extraHeight()))
 end
 
 local header = frame(panel, {
@@ -973,14 +989,73 @@ closeButton.ZIndex = 7
 closeButton.TextSize = TS.Button
 InfoTip.attachBeside(closeButton, "Heroes")
 
-local function openDetail(heroId: string)
+function GoalUI.openDetail(heroId: string, tab: string?)
 	RecruitFocus.pending = nil
 	hideNotice()
 	selectedHeroId = heroId
 	PreviewUI.selected = heroId
 	selectedSkill = 0
-	detailTab = "Upgrade"
+	detailTab = tab or "Upgrade"
 	setView("detail")
+end
+
+do
+	local strip = frame(panel, {
+		Name = "PinnedGoalStrip",
+		Position = UDim2.fromOffset(8, HEADER_HEIGHT + 4),
+		BackgroundTransparency = 1,
+		Visible = false,
+	})
+	local jump = button(strip, "", C.RosterDark, UDim2.new(1, -84, 1, 0), UDim2.new(), function()
+		local goal = GoalUI.current
+		if not goal then
+			return
+		end
+		if goal.panel == "Storyline" then
+			playerGui:SetAttribute("StorylineCampaignIntent", "tower")
+		elseif goal.panel == PANEL_NAME then
+			local tab = GoalUI.tabs[goal.kind]
+			local missing = goal.missing
+			if missing then
+				if missing.resource == "stars" then
+					tab = "Star Up"
+				elseif missing.resource == "level" then
+					tab = "Upgrade"
+				elseif missing.resource == "level cap" then
+					local state = getHeroState(goal.heroId)
+					tab = if state
+							and (
+								(state.ascension or 0) >= HeroUpgradeConfig.MAX_ASCENSION
+								or state.stars < HeroUpgradeConfig.getRequiredStars(state.ascension)
+							)
+						then "Star Up"
+						else "Ascend"
+				end
+			end
+			GoalUI.openDetail(goal.heroId, tab)
+		end
+		PanelRouter.open(goal.panel)
+	end)
+	jump.Name = "JumpToGoalSource"
+	jump.FontFace = SANS_BOLD
+	jump.TextSize = TS.Caption
+	jump.TextWrapped = true
+	local unpin =
+		button(strip, "Unpin", C.RosterDark, UDim2.new(0, 76, 1, 0), UDim2.new(1, -76, 0, 0), GoalTracker.unpin)
+	unpin.Name = "UnpinGoal"
+	unpin.FontFace = SANS_BOLD
+
+	function GoalUI.refreshStrip()
+		local pin = GoalTracker.getPin()
+		local goal = if pin then GoalTracker.evaluate(snapshot, totalGold(), pin) else nil
+		GoalUI.current = goal
+		strip.Visible = goal ~= nil
+		strip.Size = UDim2.new(1, -16, 0, touch(44))
+		jump.Text = if goal then `{goal.summary}\nOpen {GoalUI.targets[goal.panel]}` else ""
+		body.Position = UDim2.fromOffset(0, HEADER_HEIGHT + GoalUI.stripHeight())
+		body.Size = UDim2.new(1, 0, 1, -body.Position.Y.Offset)
+		toast.Position = UDim2.new(0.5, 0, 0, body.Position.Y.Offset + 8)
+	end
 end
 
 -- View 1: Lineup ---------------------------------------------------------------------------------
@@ -1442,7 +1517,7 @@ local function renderSlots()
 				ZIndex = 6,
 			}, holder)
 			open.Activated:Connect(function()
-				openDetail(heroId)
+				GoalUI.openDetail(heroId)
 			end)
 			-- Cinnabar seal remove button (ASCII X: the multiplication sign renders as a box).
 			local remove = button(
@@ -1702,7 +1777,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 
 	PreviewUI.bind(card, hero.id)
 	card.Activated:Connect(function()
-		openDetail(hero.id)
+		GoalUI.openDetail(hero.id)
 	end)
 end
 
@@ -2777,6 +2852,7 @@ function Narrow.stackDetail(content: Frame, width: number): number
 end
 
 local function renderDetail()
+	GoalUI.controlsHeight = 0
 	refreshTrainingAccent = nil
 	clear(detailView)
 	local heroId = selectedHeroId
@@ -2877,6 +2953,40 @@ local function renderDetail()
 	local tabsY = if narrowWidth then skillsBottom + 8 else 336 + previewOffset
 	local tabsHeight = if narrowWidth and state then 2 * touch(30) + 6 else touch(30)
 	local contentY = tabsY + (if narrowWidth and not state then 0 else tabsHeight + 6)
+	local kind: GoalTracker.Kind? = if detailTab == "Upgrade"
+		then "level"
+		elseif detailTab == "Star Up" then "star"
+		elseif detailTab == "Ascend" then "ascend"
+		else nil
+	if state and kind then
+		local pin = GoalTracker.getPin()
+		local function toggle(goalKind: GoalTracker.Kind, caption: string, x: number, width: number)
+			local pinned = pin ~= nil and pin.heroId == hero.id and pin.kind == goalKind
+			local control = button(
+				info,
+				if pinned then (if goalKind == "awaken" then "Unpin Awaken" else "Unpin") else caption,
+				C.RosterDark,
+				UDim2.fromOffset(width, touch(30)),
+				UDim2.fromOffset(x, contentY),
+				function()
+					if pinned then
+						GoalTracker.unpin()
+					else
+						GoalTracker.pin(hero.id, goalKind)
+					end
+				end
+			)
+			control.Name = if goalKind == "awaken" then "PinAwakenGoal" else "PinGoal"
+			control.FontFace = SANS_BOLD
+		end
+		local width = math.min(136, math.floor(((narrowWidth or 420) - 6) / 2))
+		toggle(kind, "Pin goal", 0, width)
+		if kind == "star" and HeroRoster.getAwakening(hero.id) then
+			toggle("awaken", "Pin Awaken", width + 6, width)
+		end
+		GoalUI.controlsHeight = touch(30) + 6
+		contentY += GoalUI.controlsHeight
+	end
 
 	local tabs = frame(info, {
 		Position = UDim2.fromOffset(0, tabsY),
@@ -2928,6 +3038,8 @@ local function renderDetail()
 	if narrowWidth then
 		Narrow.detailHeight = ascendY + (if state then 208 else 232)
 		info.Size = UDim2.fromOffset(narrowWidth, Narrow.detailHeight)
+	else
+		info.Size += UDim2.fromOffset(0, GoalUI.controlsHeight)
 	end
 end
 
@@ -3332,7 +3444,7 @@ local function renderArchive()
 				"soft"
 			)
 			cell.Activated:Connect(function()
-				openDetail(hero.id)
+				GoalUI.openDetail(hero.id)
 			end)
 		end
 	end
@@ -3386,7 +3498,7 @@ function Narrow.layout(width: number): Vector2
 		height = rowsHeight + 86
 		Narrow.set(bondsModal, {
 			AnchorPoint = Vector2.zero,
-			Position = UDim2.fromOffset(8, HEADER_HEIGHT),
+			Position = UDim2.fromOffset(8, body.Position.Y.Offset),
 			Size = UDim2.fromOffset(inner, height - 8),
 		})
 		Narrow.set(Narrow.bondsHeading, {
@@ -3501,7 +3613,7 @@ function Narrow.layout(width: number): Vector2
 		})
 		Narrow.set(rosterFlow, { Position = UDim2.fromOffset(8, flowTop), Size = UDim2.new(1, -16, 0, flowHeight) })
 	end
-	local size = Vector2.new(width, HEADER_HEIGHT + height)
+	local size = Vector2.new(width, body.Position.Y.Offset + height)
 	panel.Size = UDim2.fromOffset(size.X, size.Y)
 	return size
 end
@@ -3511,7 +3623,7 @@ local function layoutPanel(): Vector2
 		return Narrow.layout(Narrow.width)
 	end
 	local stacked = Viewport.isPhone()
-	local size = PANEL_SIZE
+	local size = PANEL_SIZE + Vector2.new(0, GoalUI.extraHeight())
 	local second = Narrow.sectionGap * 2 + Narrow.sectionHeight
 
 	-- Header and bonds popup.
@@ -3602,7 +3714,7 @@ local function layoutPanel(): Vector2
 		else
 			height = rosterTop + rosterHeight + Narrow.sectionGap
 		end
-		size = Vector2.new(PHONE_WIDTH, HEADER_HEIGHT + height)
+		size = Vector2.new(PHONE_WIDTH, HEADER_HEIGHT + height + GoalUI.extraHeight())
 	end
 	panel.Size = UDim2.fromOffset(size.X, size.Y)
 	return size
@@ -3644,6 +3756,7 @@ render = function()
 		bondsOverlay.Visible = false
 	end
 	Narrow.width = width
+	GoalUI.refreshStrip()
 	titleLabel.Text = TITLES[view] or TITLES.lineup
 	backButton.Visible = view ~= "lineup"
 	lineupView.Visible = view == "lineup" and not Narrow.bonds
@@ -3666,6 +3779,9 @@ render = function()
 	end
 	-- The view (and so the panel's phone size) may have changed, and renderDetail rebuilt its pieces.
 	resizePanel()
+	if not Viewport.isPhone() then
+		panelScale.Scale = GoalUI.fitScale()
+	end
 	if view ~= renderedView then
 		renderedView = view
 		if sheet.hosted() then
@@ -3677,12 +3793,16 @@ render = function()
 	end
 end
 
+GoalTracker.onChanged(function()
+	render()
+end)
+
 function RecruitFocus.apply(): boolean
 	local heroId = RecruitFocus.pending
 	if not isOpen or not heroId or not getHeroState(heroId) then
 		return false
 	end
-	openDetail(heroId)
+	GoalUI.openDetail(heroId)
 	return true
 end
 
@@ -3706,7 +3826,7 @@ setOpen = function(open: boolean)
 	end
 	isOpen = open
 	if open then
-		panelScale.Scale = fitScale()
+		panelScale.Scale = GoalUI.fitScale()
 		view = "lineup"
 		selectedHeroId = nil
 		send(Actions.Sync)
@@ -3733,7 +3853,7 @@ do
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-			panelScale.Scale = fitScale()
+			panelScale.Scale = GoalUI.fitScale()
 		end)
 	end
 end
@@ -3776,6 +3896,7 @@ task.spawn(function()
 		storyGems = economy.gems
 		if isOpen then
 			walletLabel.Text = walletText()
+			GoalUI.refreshStrip()
 			if coinsChanged and view == "detail" and refreshTrainingAccent then
 				refreshTrainingAccent()
 			elseif coinsChanged and view == "lineup" then
@@ -3796,7 +3917,7 @@ task.spawn(function()
 end)
 
 do
-	local popPanel = WebtoonPanel.bindPop(panel, panelScale, fitScale)
+	local popPanel = WebtoonPanel.bindPop(panel, panelScale, GoalUI.fitScale)
 	PanelRouter.register(PANEL_NAME, {
 		roots = { backdrop, panel },
 		close = { closeButton, backdrop },
