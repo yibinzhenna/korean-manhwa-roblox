@@ -449,14 +449,11 @@ do
 	end
 	check(isDefault(Trials.sanitize(nil, NOW)), "sanitize nil")
 
-	local good = Trials.sanitize(
-		{
-			cleared = { MountHua = 7, Wudang = 40, Tang = 2.9, Blood = 0 },
-			dayId = TODAY,
-			wins = { MountHua = 2, Wudang = 1 },
-		},
-		NOW
-	)
+	local good = Trials.sanitize({
+		cleared = { MountHua = 7, Wudang = 40, Tang = 2.9, Blood = 0 },
+		dayId = TODAY,
+		wins = { MountHua = 2, Wudang = 1 },
+	}, NOW)
 	equal(good.cleared.MountHua, 7, "sanitize keeps floors")
 	equal(good.cleared.Wudang, 40, "sanitize keeps the top floor")
 	equal(good.cleared.Tang, 2, "sanitize floors a fraction")

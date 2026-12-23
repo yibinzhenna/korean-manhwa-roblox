@@ -1,28 +1,26 @@
 --!strict
 
--- Shared Murim craft for every client panel: hanging-scroll frames (rosewood rollers with brass caps over a
--- rice-paper body), lacquer + antique-gold inner borders with corner brackets, crimson signboard plaques,
--- and tactile bevelled buttons. Everything is plain Frames/UIStrokes/UIGradients, no image assets.
+-- Shared panel chrome in the Webtoon palette. The exported names preserve the existing panel API.
 
 local GuiService = game:GetService("GuiService")
 
 local UITheme = require(script.Parent.UITheme)
 local Viewport = require(script.Parent.Viewport)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
 
 local MurimFrame = {}
 type TextSurface = "parchment" | "dark" -- mirrors UITheme.textOn
 type TextTone = "base" | "accent" | "soft"
 
-MurimFrame.PAPER_TOP = Color3.fromRGB(245, 233, 206) -- #F5E9CE
-MurimFrame.PAPER_BOTTOM = Color3.fromRGB(229, 210, 167) -- #E5D2A7
-MurimFrame.ROSEWOOD = Color3.fromRGB(74, 32, 26)
-MurimFrame.ROSEWOOD_DARK = Color3.fromRGB(38, 16, 14)
-MurimFrame.BRASS = Color3.fromRGB(214, 176, 92)
-MurimFrame.BRASS_DARK = Color3.fromRGB(128, 94, 40)
-MurimFrame.INK_STROKE = Colors.InkStroke
+MurimFrame.PAPER_TOP = Color3.fromRGB(20, 34, 55)
+MurimFrame.PAPER_BOTTOM = Color3.fromRGB(13, 21, 38) -- #0D1526
+MurimFrame.ROSEWOOD = Color3.fromRGB(25, 44, 68)
+MurimFrame.ROSEWOOD_DARK = MurimFrame.PAPER_BOTTOM
+MurimFrame.BRASS = Colors.SystemCyan
+MurimFrame.BRASS_DARK = Color3.fromRGB(86, 180, 233) -- #56B4E9
+MurimFrame.INK_STROKE = Colors.Border
 
 MurimFrame.ROLLER_HEIGHT = 16
 MurimFrame.BUTTON_RADIUS = 4
@@ -34,9 +32,9 @@ local WHITE = Color3.new(1, 1, 1)
 local BLACK = Color3.new(0, 0, 0)
 
 export type DressOptions = {
-	paper: boolean?, -- rice-paper gradient backing (default true)
-	rollers: boolean?, -- top and bottom scroll rollers (default true)
-	border: boolean?, -- double lacquer + gold frame with corner brackets (default true)
+	paper: boolean?, -- navy gradient backing (default true)
+	rollers: boolean?, -- top and bottom bands (default true)
+	border: boolean?, -- double border with corner brackets (default true)
 	inset: number?, -- gap between the panel edge and the inner frame (default 6)
 	zIndex: number?, -- ZIndex of the chrome layer (default -10, behind the panel's own children)
 	bleed: number?, -- the panel's UIPadding, so the chrome still reaches the panel edge
@@ -119,11 +117,13 @@ function MurimFrame.inkStroke(target: GuiObject, thickness: number?): UIStroke
 	}, target)
 end
 
--- Applies the UITheme.textOn colour rule to a label or button: cream/gold with a soft ink outline on dark
--- surfaces, plain ink (no outline) on parchment.
+-- Sets text contrast for dark chrome or a light surface supplied by a caller.
 function MurimFrame.textOn(target: GuiObject, surface: TextSurface, tone: TextTone?)
-	(target :: any).TextColor3 = UITheme.textOn(surface, tone)
 	if surface == "parchment" then
+		(target :: any).TextColor3 = if tone == "accent"
+			then Colors.SystemCyanDeep
+			elseif tone == "soft" then Colors.InkMuted
+			else Colors.Ink
 		for _, child in target:GetChildren() do
 			if child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
 				child:Destroy()
@@ -131,10 +131,14 @@ function MurimFrame.textOn(target: GuiObject, surface: TextSurface, tone: TextTo
 		end
 		return
 	end
+	(target :: any).TextColor3 = if tone == "accent"
+		then MurimFrame.BRASS_DARK
+		elseif tone == "soft" then Colors.TextLightMuted
+		else Colors.TextLight
 	MurimFrame.inkStroke(target, MurimFrame.STROKE).Transparency = 0.2
 end
 
--- One horizontal rosewood roller with brass end caps, `ROLLER_HEIGHT` tall.
+-- One horizontal navy band with cyan end caps, `ROLLER_HEIGHT` tall.
 function MurimFrame.roller(parent: Instance, position: UDim2, anchor: Vector2?, zIndex: number?): Frame
 	local z = zIndex or 1
 	local height = MurimFrame.ROLLER_HEIGHT
@@ -145,7 +149,7 @@ function MurimFrame.roller(parent: Instance, position: UDim2, anchor: Vector2?, 
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, MurimFrame.ROSEWOOD_DARK),
 			ColorSequenceKeypoint.new(0.3, MurimFrame.ROSEWOOD),
-			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(112, 54, 42)),
+			ColorSequenceKeypoint.new(0.45, MurimFrame.ROSEWOOD),
 			ColorSequenceKeypoint.new(1, MurimFrame.ROSEWOOD_DARK),
 		}),
 	}, rod)
@@ -159,7 +163,7 @@ function MurimFrame.roller(parent: Instance, position: UDim2, anchor: Vector2?, 
 			Rotation = 90,
 			Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, MurimFrame.BRASS_DARK),
-				ColorSequenceKeypoint.new(0.35, Colors.GoldPale),
+				ColorSequenceKeypoint.new(0.35, MurimFrame.BRASS),
 				ColorSequenceKeypoint.new(0.6, MurimFrame.BRASS),
 				ColorSequenceKeypoint.new(1, MurimFrame.BRASS_DARK),
 			}),
@@ -178,7 +182,7 @@ function MurimFrame.roller(parent: Instance, position: UDim2, anchor: Vector2?, 
 	return rod
 end
 
--- Gold L-shaped bracket in one corner of `parent` (sx, sy are 0 or 1).
+-- Cyan L-shaped bracket in one corner of `parent` (sx, sy are 0 or 1).
 local function bracket(parent: Instance, sx: number, sy: number, inset: number, zIndex: number)
 	local arm, thick = 18, 3
 	local ox = if sx == 0 then inset else -inset
@@ -192,7 +196,7 @@ local function bracket(parent: Instance, sx: number, sy: number, inset: number, 
 	upright.AnchorPoint = anchor
 end
 
--- Double inner frame: a lacquer line, then a thinner antique-gold line inside it, with gold corner brackets.
+-- Double inner border with cyan corner brackets.
 function MurimFrame.innerFrame(parent: Instance, inset: number, top: number, bottom: number, zIndex: number): Frame
 	local outer = make("Frame", {
 		Name = "LacquerFrame",
@@ -202,7 +206,7 @@ function MurimFrame.innerFrame(parent: Instance, inset: number, top: number, bot
 		BorderSizePixel = 0,
 		ZIndex = zIndex,
 	}, parent)
-	make("UIStroke", { Color = Colors.LacquerLight, Thickness = 2, LineJoinMode = Enum.LineJoinMode.Miter }, outer)
+	make("UIStroke", { Color = Colors.SystemCyanDeep, Thickness = 2, LineJoinMode = Enum.LineJoinMode.Miter }, outer)
 	local inner = make("Frame", {
 		Name = "GoldFrame",
 		Size = UDim2.new(1, -8, 1, -8),
@@ -212,7 +216,7 @@ function MurimFrame.innerFrame(parent: Instance, inset: number, top: number, bot
 		ZIndex = zIndex,
 	}, outer)
 	make("UIStroke", {
-		Color = Colors.GoldMuted,
+		Color = MurimFrame.BRASS_DARK,
 		Thickness = 1,
 		Transparency = 0.15,
 		LineJoinMode = Enum.LineJoinMode.Miter,
@@ -225,47 +229,13 @@ function MurimFrame.innerFrame(parent: Instance, inset: number, top: number, bot
 	return outer
 end
 
--- Auspicious-cloud (祥雲) curl for a scroll corner: three nested brass rings, the classic ruyi cloud head.
-local function cloudCorner(parent: Instance, sx: number, sy: number, inset: number, zIndex: number)
-	local cloud = make("Frame", {
-		Name = "CloudCorner",
-		AnchorPoint = Vector2.new(sx, sy),
-		Position = UDim2.new(sx, if sx == 0 then inset else -inset, sy, if sy == 0 then inset else -inset),
-		Size = UDim2.fromOffset(44, 30),
-		BackgroundTransparency = 1,
-		ZIndex = zIndex,
-	}, parent)
-	local curls = { { 0, 8, 22 }, { 14, 0, 18 }, { 26, 10, 16 } }
-	for _, curl in curls do
-		local x = if sx == 0 then curl[1] else 44 - curl[1] - curl[3]
-		local y = if sy == 0 then curl[2] else 30 - curl[2] - curl[3]
-		local ring = make("Frame", {
-			Position = UDim2.fromOffset(x, y),
-			Size = UDim2.fromOffset(curl[3], curl[3]),
-			BackgroundTransparency = 1,
-			ZIndex = zIndex,
-		}, cloud)
-		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, ring)
-		make("UIStroke", { Color = MurimFrame.BRASS_DARK, Thickness = 1.5, Transparency = 0.35 }, ring)
-		local eye = make("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.4, 0.4),
-			BackgroundTransparency = 1,
-			ZIndex = zIndex,
-		}, ring)
-		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, eye)
-		make("UIStroke", { Color = MurimFrame.BRASS_DARK, Thickness = 1, Transparency = 0.5 }, eye)
-	end
-end
-
--- Ink-brush rule: heavy where the brush lands, fading to a dry tail.
+-- A tapered horizontal rule.
 function MurimFrame.inkDivider(parent: Instance, position: UDim2, size: UDim2, zIndex: number?): Frame
 	local rule: Frame = make("Frame", {
 		Name = "InkDivider",
 		Position = position,
 		Size = size,
-		BackgroundColor3 = Colors.HanziInk,
+		BackgroundColor3 = MurimFrame.BRASS_DARK,
 		BorderSizePixel = 0,
 		ZIndex = zIndex or 1,
 	}, parent)
@@ -282,77 +252,7 @@ function MurimFrame.inkDivider(parent: Instance, position: UDim2, size: UDim2, z
 	return rule
 end
 
--- Painted detail on the rice paper: a faint mountain-and-mist watermark along the foot, an ink rule under
--- the top roller, cloud curls in the corners and a cinnabar collector's seal. All of it sits behind content.
-local function ornaments(layer: Frame, edge: number, zIndex: number)
-	local art: Frame = make("Frame", {
-		Name = "Ornaments",
-		Position = UDim2.fromOffset(8, edge + 2),
-		Size = UDim2.new(1, -16, 1, -(edge * 2 + 4)),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		ZIndex = zIndex,
-	}, layer)
-	-- Watermark hills: wide ovals rising from below the bottom edge, plus two mist bands.
-	local hills = { { 0.12, 0.46, 150 }, { 0.38, 0.56, 210 }, { 0.68, 0.5, 170 }, { 0.92, 0.42, 190 } }
-	for _, hill in hills do
-		local oval = make("Frame", {
-			Name = "WatermarkHill",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(hill[1], 0, 1, -math.floor(hill[3] * 0.42)),
-			Size = UDim2.new(hill[2], 0, 0, hill[3]),
-			BackgroundColor3 = Color3.fromRGB(96, 110, 112),
-			BackgroundTransparency = 0.9,
-			BorderSizePixel = 0,
-			ZIndex = zIndex,
-		}, art)
-		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, oval)
-	end
-	for index = 1, 2 do
-		local mist = make("Frame", {
-			Name = "WatermarkMist",
-			Position = UDim2.new(0.1 * index, 0, 1, -18 - index * 22),
-			Size = UDim2.new(0.6, 0, 0, 10),
-			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.55,
-			BorderSizePixel = 0,
-			ZIndex = zIndex,
-		}, art)
-		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, mist)
-		make("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, 0),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}, mist)
-	end
-	MurimFrame.inkDivider(art, UDim2.new(0.06, 0, 0, 6), UDim2.new(0.88, 0, 0, 3), zIndex)
-	for _, sx in { 0, 1 } do
-		for _, sy in { 0, 1 } do
-			cloudCorner(art, sx, sy, 6, zIndex)
-		end
-	end
-	-- Collector's seal, pressed slightly askew in the lower right.
-	local stamp: TextLabel = make("TextLabel", {
-		Name = "CinnabarStamp",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -56, 1, -10),
-		Size = UDim2.fromOffset(40, 40),
-		BackgroundColor3 = Colors.Cinnabar,
-		BackgroundTransparency = 0.25,
-		BorderSizePixel = 0,
-		Rotation = -5,
-		Text = "◆",
-		ZIndex = zIndex,
-	}, art)
-	make("UICorner", { CornerRadius = UDim.new(0, 5) }, stamp)
-	MurimFrame.title(stamp, UITheme.TextSize.Heading)
-	stamp.TextTransparency = 0.15
-end
-
--- Turns an existing panel into a hanging scroll. The chrome sits in its own layer behind the panel's content
--- (rollers overlap the top and bottom `ROLLER_HEIGHT` px), so it is safe on panels that use layouts.
+-- Styles the panel in a separate layer behind its contents.
 function MurimFrame.dress(panel: GuiObject, options: DressOptions?): Frame
 	local opts: DressOptions = options or {}
 	local z = opts.zIndex or -10
@@ -365,9 +265,9 @@ function MurimFrame.dress(panel: GuiObject, options: DressOptions?): Frame
 
 	if opts.paper ~= false and not layer:FindFirstChild("RicePaper") then
 		local paper = block(layer, "RicePaper", UDim2.fromScale(1, 1), UDim2.new(), WHITE, z)
-		vertical(paper, MurimFrame.PAPER_TOP, MurimFrame.PAPER_BOTTOM)
+		vertical(paper, MurimFrame.PAPER_BOTTOM, MurimFrame.PAPER_TOP)
 		panel.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
-		ornaments(layer, edge, z)
+		MurimFrame.inkDivider(layer, UDim2.new(0.06, 7, 0, edge + 8), UDim2.new(0.88, -14, 0, 3), z)
 	end
 	if opts.border ~= false and not layer:FindFirstChild("LacquerFrame") then
 		MurimFrame.innerFrame(layer, opts.inset or 6, edge, edge, z + 1)
@@ -379,7 +279,7 @@ function MurimFrame.dress(panel: GuiObject, options: DressOptions?): Frame
 	return layer
 end
 
--- Carved card / battle plaque: tight corners, an ink edge and a thin antique-gold line set just inside it.
+-- Card chrome with tight corners and an inset cyan line.
 function MurimFrame.carve(target: GuiObject, color: Color3?)
 	if color then
 		target.BackgroundColor3 = color
@@ -403,7 +303,7 @@ function MurimFrame.carve(target: GuiObject, color: Color3?)
 		edge = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, target)
 	end
 	if edge then
-		edge.Color = Colors.LacquerLight
+		edge.Color = Colors.SystemCyanDeep
 		edge.Thickness = MurimFrame.STROKE
 		edge.Transparency = 0
 	end
@@ -417,7 +317,7 @@ function MurimFrame.carve(target: GuiObject, color: Color3?)
 		ZIndex = target.ZIndex,
 		Active = false,
 	}, nil)
-	make("UIStroke", { Color = Colors.GoldMuted, Thickness = 1, Transparency = 0.35 }, line)
+	make("UIStroke", { Color = MurimFrame.BRASS_DARK, Thickness = 1, Transparency = 0.35 }, line)
 	if not target:FindFirstChildWhichIsA("UILayout") and not target:FindFirstChildOfClass("UIPadding") then
 		line.Parent = target
 	else
@@ -425,14 +325,14 @@ function MurimFrame.carve(target: GuiObject, color: Color3?)
 	end
 end
 
--- Wooden shelf / section header: a rosewood board with a brass rim and outlined pale-gold text.
+-- Section header with a navy face and a cyan rim.
 function MurimFrame.shelf(target: TextLabel)
 	MurimFrame.plaque(target, MurimFrame.ROSEWOOD)
-	target.FontFace = Faces.Title
+	target.FontFace = Faces.Heading
 	target.TextXAlignment = Enum.TextXAlignment.Center
 end
 
--- Round cinnabar wax seal carrying a stage number or a single hanzi.
+-- Round navy badge carrying a stage number or a single glyph.
 function MurimFrame.waxSeal(
 	parent: Instance,
 	text: string,
@@ -444,12 +344,12 @@ function MurimFrame.waxSeal(
 		Name = "WaxSeal",
 		Size = UDim2.fromOffset(diameter, diameter),
 		Position = position,
-		BackgroundColor3 = Colors.Cinnabar,
+		BackgroundColor3 = MurimFrame.ROSEWOOD,
 		BorderSizePixel = 0,
 		Text = text,
 		TextSize = math.max(UITheme.TextSize.Min, math.floor(diameter * 0.5)),
-		FontFace = Faces.Numbers,
-		TextColor3 = Colors.GoldPale,
+		FontFace = Faces.Action,
+		TextColor3 = Colors.TextLight,
 		ZIndex = zIndex or 1,
 	}, parent)
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, seal)
@@ -462,16 +362,17 @@ function MurimFrame.waxSeal(
 	if UITheme.isHanzi(text) then
 		-- The glyph fills about 65% of the seal and carries no outline, so its strokes stay apart.
 		UITheme.applyHanzi(seal, math.floor(diameter * 0.65))
+		seal.FontFace = Faces.Caption
+		seal.TextColor3 = Colors.TextLight
 	else
 		MurimFrame.inkStroke(seal)
 	end
 	return seal
 end
 
--- Carved crimson-lacquer signboard: gold-rimmed plaque with outlined title text. Restyles `target` in place
--- when it is given a frame, and returns the plaque's gradient face so callers can keep their own children.
+-- Restyles an existing header in place with a navy face and cyan rim.
 function MurimFrame.plaque(target: GuiObject, color: Color3?)
-	target.BackgroundColor3 = color or Colors.Cinnabar
+	target.BackgroundColor3 = color or MurimFrame.ROSEWOOD
 	target.BackgroundTransparency = 0
 	target.BorderSizePixel = 0
 	corner(target, MurimFrame.BUTTON_RADIUS)
@@ -502,15 +403,17 @@ function MurimFrame.plaque(target: GuiObject, color: Color3?)
 		make("UIStroke", { Color = MurimFrame.INK_STROKE, Thickness = 1, Transparency = 0.45 }, carve)
 	end
 	if target:IsA("TextLabel") or target:IsA("TextButton") then
-		(target :: any).TextColor3 = Colors.GoldPale
+		local text = target :: any
+		text.FontFace = Faces.Heading
+		text.TextColor3 = Colors.TextLight
 		MurimFrame.inkStroke(target)
 	end
 end
 
--- Title label for a plaque or banner: Title face, pale gold, ink outline.
+-- Title label with a sans-serif heading face and a dark outline.
 function MurimFrame.title(label: TextLabel, size: number?)
-	label.FontFace = Faces.Title
-	label.TextColor3 = Colors.GoldPale
+	label.FontFace = Faces.Heading
+	label.TextColor3 = Colors.TextLight
 	if size then
 		label.TextSize = size
 	end
@@ -572,6 +475,7 @@ function MurimFrame.button(target: GuiButton, options: ButtonOptions?)
 	end
 
 	if target:IsA("TextButton") then
+		target.FontFace = Faces.Action
 		local wantStroke = opts.textStroke
 		if wantStroke == nil then
 			wantStroke = luminance(target.TextColor3) > 0.55
@@ -582,14 +486,14 @@ function MurimFrame.button(target: GuiButton, options: ButtonOptions?)
 	end
 end
 
--- Square cinnabar close seal with a plain ASCII "X".
+-- Navy close button with a plain ASCII "X".
 function MurimFrame.closeSeal(target: TextButton)
 	target.Text = UITheme.Glyphs.Close
-	target.FontFace = Faces.Button
+	target.FontFace = Faces.Action
 	target.TextSize = math.max(target.TextSize, 18)
-	target.TextColor3 = Colors.GoldPale
+	target.TextColor3 = Colors.TextLight
 	target.BackgroundTransparency = 0
-	MurimFrame.button(target, { color = Colors.Cinnabar, textStroke = true })
+	MurimFrame.button(target, { color = MurimFrame.ROSEWOOD, textStroke = true })
 	for _, child in target:GetChildren() do
 		if child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Border then
 			child.Color = MurimFrame.BRASS

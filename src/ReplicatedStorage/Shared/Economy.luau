@@ -4,7 +4,7 @@ export type ShopGrant = {
 	coins: number?,
 	-- Legacy: no shop item grants these any more (the Martial Summon that spent them is retired).
 	spiritStones: number?,
-	-- 令 Recruitment Edicts, spent in the Summoning Hall.
+	-- 令 Summon Tickets, spent in the Summoning Hall.
 	edicts: number?,
 	refinementScrolls: number?,
 }
@@ -38,7 +38,7 @@ local Economy = {
 	SECONDS_PER_DAY = 86400,
 }
 
-Economy.CategoryOrder = { "Coin Pouches", "Recruitment Edicts" }
+Economy.CategoryOrder = { "Coin Pouches", "Summon Tickets" }
 
 Economy.ShopItems = {
 	{
@@ -59,16 +59,16 @@ Economy.ShopItems = {
 	},
 	{
 		id = "edict_single",
-		category = "Recruitment Edicts",
-		name = "Recruitment Edict",
+		category = "Summon Tickets",
+		name = "Summon Ticket",
 		description = "One summon in the Summoning Hall (1x).",
 		gemCost = 40,
 		grant = { edicts = 1 },
 	},
 	{
 		id = "edict_multi",
-		category = "Recruitment Edicts",
-		name = "Edict Case",
+		category = "Summon Tickets",
+		name = "Summon Ticket Case",
 		description = "A ten-fold summon in the Summoning Hall (10x).",
 		gemCost = 360,
 		grant = { edicts = 10 },
@@ -120,7 +120,7 @@ function Economy.priceOf(item: ShopItem, dayId: number, dealDay: number): (numbe
 end
 
 -- The shop used to sell Spirit Stones priced for the retired Martial Summon, which nothing can spend now.
--- The Edicts the same Gems buy today: 10 for each ten-fold coffer's worth of stones, 1 for each single.
+-- The Tickets the same Gems buy today: 10 for each ten-fold coffer's worth of stones, 1 for each single.
 function Economy.edictsForStones(stones: number): number
 	if stones ~= stones or stones <= 0 then
 		return 0
@@ -139,7 +139,7 @@ function Economy.describeGrant(grant: ShopGrant): string
 		table.insert(parts, `{grant.spiritStones} Spirit Stones`)
 	end
 	if grant.edicts then
-		table.insert(parts, `{grant.edicts} Recruitment Edict{if grant.edicts == 1 then "" else "s"}`)
+		table.insert(parts, `{grant.edicts} Summon Ticket{if grant.edicts == 1 then "" else "s"}`)
 	end
 	if grant.refinementScrolls then
 		local plural = if grant.refinementScrolls == 1 then "" else "s"

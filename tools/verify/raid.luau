@@ -597,9 +597,11 @@ local function join(name: string, highest: any, raid: any, progress: any?): any
 		return {
 			Connect = function(_, callback)
 				self.onProgressChanged = callback
-				return { Disconnect = function()
-					self.onProgressChanged = nil
-				end }
+				return {
+					Disconnect = function()
+						self.onProgressChanged = nil
+					end,
+				}
 			end,
 		}
 	end
@@ -609,7 +611,8 @@ local function join(name: string, highest: any, raid: any, progress: any?): any
 	local migrated = Schema.migrate(profile)
 	profiles[player] = migrated
 	if progress then
-		player.attributes[TowerCampaign.CLEARED_THROUGH_ATTRIBUTE] = TowerCampaign.clearedThrough(migrated.towerCampaign)
+		player.attributes[TowerCampaign.CLEARED_THROUGH_ATTRIBUTE] =
+			TowerCampaign.clearedThrough(migrated.towerCampaign)
 	end
 	Players.PlayerAdded.fire(player)
 	return player
@@ -715,7 +718,11 @@ do
 			`raid {attempt}: the notice does not name the damage`
 		)
 		for currency, amount in boss.reward do
-			equal(granted[currency] - before[currency], if currency == "spiritIron" then 0 else amount, `raid {attempt}: {currency}`)
+			equal(
+				granted[currency] - before[currency],
+				if currency == "spiritIron" then 0 else amount,
+				`raid {attempt}: {currency}`
+			)
 		end
 		equal(#reports, reported + 1, `raid {attempt}: reports`)
 		equal(reports[#reports].board, Raid.BOARD_ID, `raid {attempt}: board`)
@@ -1183,7 +1190,11 @@ do
 	equal(reports[#reports].board, Raid.BOARD_ID, "same Raid board")
 	equal(reports[#reports].score, Raid.boardScore(855), "same weekly damage score")
 	for currency, amount in boss.reward do
-		equal(granted[currency] - grants[currency], if currency == "spiritIron" then 0 else amount, `same Stage 20 payout for {currency}`)
+		equal(
+			granted[currency] - grants[currency],
+			if currency == "spiritIron" then 0 else amount,
+			`same Stage 20 payout for {currency}`
+		)
 	end
 
 	local savedRaid = saved(entry)
@@ -1202,7 +1213,10 @@ do
 		local variant = Raid.getBoss(20, week)
 		local key = Sprites.GetExactKey(variant.bossName)
 		check(key ~= nil and Sprites.Sprites[key] ~= nil, "weekly variant resolves to uploaded roster art")
-		check(variant.variantWorld ~= nil and not appearances[variant.bossName], "each of the seven weeks has a distinct world roster identity")
+		check(
+			variant.variantWorld ~= nil and not appearances[variant.bossName],
+			"each of the seven weeks has a distinct world roster identity"
+		)
 		appearances[variant.bossName] = true
 		equal(Raid.getBoss(20, week + 7).bossName, variant.bossName, "the weekly rotation repeats")
 		for _, stage in { 20, 35, 75, Storyline.STAGE_COUNT } do
@@ -1435,9 +1449,11 @@ do
 			UDim2 = roblox.UDim2,
 			Vector2 = roblox.Vector2,
 			Enum = roblox.Enum,
-			Instance = { new = function()
-				return {}
-			end },
+			Instance = {
+				new = function()
+					return {}
+				end,
+			},
 			Colors = {},
 			Faces = {},
 			TextSize = {},
@@ -1452,15 +1468,19 @@ do
 					return safe
 				end,
 			},
-			Workspace = { GetServerTimeNow = function()
-				return viewNow
-			end },
+			Workspace = {
+				GetServerTimeNow = function()
+					return viewNow
+				end,
+			},
 			RaidConfig = Raid,
 			TowerConfig = Tower,
 			Actions = Remotes.Actions,
-			actionRemote = { FireServer = function(_, ...)
-				table.insert(sent, { ... })
-			end },
+			actionRemote = {
+				FireServer = function(_, ...)
+					table.insert(sent, { ... })
+				end,
+			},
 			captureAttempt = function(listener)
 				activate = listener
 			end,
@@ -1475,20 +1495,27 @@ do
 					return true
 				end,
 			},
-			CombatVFXConfig = { resolveStyle = function()
-				return { arc = roblox.Color3.new(0, 1, 1) }
-			end },
-			WebtoonPanel = { dress = function()
-				return {}
-			end, button = function() end },
+			CombatVFXConfig = {
+				resolveStyle = function()
+					return { arc = roblox.Color3.new(0, 1, 1) }
+				end,
+			},
+			WebtoonPanel = {
+				dress = function()
+					return {}
+				end,
+				button = function() end,
+			},
 		},
 	})()
-	for _, fixture in {
-		{ true, roblox.Vector2.new(320, 435) },
-		{ true, roblox.Vector2.new(366, 788) },
-		{ true, roblox.Vector2.new(750, 369) },
-		{ false, roblox.Vector2.new(800, 600) },
-	} do
+	for _, fixture in
+		{
+			{ true, roblox.Vector2.new(320, 435) },
+			{ true, roblox.Vector2.new(366, 788) },
+			{ true, roblox.Vector2.new(750, 369) },
+			{ false, roblox.Vector2.new(800, 600) },
+		}
+	do
 		phone, safe = table.unpack(fixture)
 		local room = safe - (if phone then roblox.Vector2.new(16, 88) else roblox.Vector2.new(24, 24))
 		local size = raidView.measure(room)
@@ -1499,7 +1526,10 @@ do
 			local width = size.X + raidView.content.Size.X.Offset + button.Parent.Size.X.Offset
 			check(width + button.Size.X.Offset >= 44, "Raid action has touch width")
 			equal(button.Size.Y.Offset, 44, "Raid action has touch height")
-			check(button.Position.Y.Offset + button.Size.Y.Offset <= button.Parent.Size.Y.Offset, "Raid action fits its card")
+			check(
+				button.Position.Y.Offset + button.Size.Y.Offset <= button.Parent.Size.Y.Offset,
+				"Raid action fits its card"
+			)
 		end
 		equal(raidView.close.Size.Y.Offset, 44, "Raid Close has touch height")
 	end
@@ -1520,7 +1550,10 @@ do
 		fighting = false,
 	}
 	raidView.render(viewState)
-	check(not raidView.attempt.Active and not raidView.claim.Active, "locked Raid and unearned community goals are inactive")
+	check(
+		not raidView.attempt.Active and not raidView.claim.Active,
+		"locked Raid and unearned community goals are inactive"
+	)
 	equal(
 		raidView.bossDetail.Text,
 		`Clear Eleceed Act 2 or Legacy Campaign Stage {Raid.UNLOCK_STAGE}`,
@@ -1532,10 +1565,19 @@ do
 	local boss = Raid.getBoss(viewState.highestStage, Tower.getWeekId(viewState.weekResetsAt - 1))
 	equal(raidView.bossName.Text, boss.bossName, "real boss name reaches the preview")
 	equal(raidView.bossStage.Text, "Weekly Raid variant · Tier 20", "weekly identity is presented as a Raid variant")
-	check(string.find(raidView.bossDetail.Text, Raid.formatDamage(boss.hp), 1, true) ~= nil, "personal boss HP is shown")
-	check(string.find(raidView.bossReward.Text, Raid.formatReward(boss.reward), 1, true) ~= nil, "per-attempt payout is shown")
+	check(
+		string.find(raidView.bossDetail.Text, Raid.formatDamage(boss.hp), 1, true) ~= nil,
+		"personal boss HP is shown"
+	)
+	check(
+		string.find(raidView.bossReward.Text, Raid.formatReward(boss.reward), 1, true) ~= nil,
+		"per-attempt payout is shown"
+	)
 	equal(raidView.damage.Text, Raid.formatDamage(viewState.damage), "weekly damage remains personal")
-	check(string.find(raidView.joint.Text, tostring(viewState.worldTotal), 1, true) ~= nil, "community card uses server fight count")
+	check(
+		string.find(raidView.joint.Text, tostring(viewState.worldTotal), 1, true) ~= nil,
+		"community card uses server fight count"
+	)
 	check(raidView.attempt.Selectable and raidView.claim.Selectable, "eligible actions are keyboard/gamepad selectable")
 	local originalBoundary = viewState.weekResetsAt
 	assert(activate)()
@@ -1548,10 +1590,17 @@ do
 	raidView.render(viewState)
 	equal(raidView.bossName.Text, boss.bossName, "client waits for the authoritative reset snapshot")
 	equal(raidView.attempt.Text, "Updating raid boss…", "expired preview explains the disabled attempt")
-	check(not raidView.attempt.Active and not raidView.attempt.Selectable, "expired attempt is disabled for touch and focus")
+	check(
+		not raidView.attempt.Active and not raidView.attempt.Selectable,
+		"expired attempt is disabled for touch and focus"
+	)
 	viewState.weekResetsAt = Tower.getResetTime(viewNow)
 	raidView.render(viewState)
-	equal(raidView.bossName.Text, Raid.getBoss(20, Tower.getWeekId(viewNow)).bossName, "new server snapshot advances the preview")
+	equal(
+		raidView.bossName.Text,
+		Raid.getBoss(20, Tower.getWeekId(viewNow)).bossName,
+		"new server snapshot advances the preview"
+	)
 	check(raidView.attempt.Active and raidView.attempt.Selectable, "refreshed preview restores touch and focus")
 	assert(activate)()
 	equal(#sent, 2, "the new week can be attempted after the server responds")
@@ -1564,7 +1613,10 @@ do
 	viewState.used = Raid.ATTEMPTS_PER_DAY
 	viewState.claimed = 2
 	raidView.render(viewState)
-	check(not raidView.attempt.Selectable and not raidView.claim.Selectable, "spent and already claimed actions leave focus")
+	check(
+		not raidView.attempt.Selectable and not raidView.claim.Selectable,
+		"spent and already claimed actions leave focus"
+	)
 end
 
 if #failures > 0 then

@@ -26,8 +26,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local requestRemote = RedeemRemotes.getRemote(RedeemRemotes.REQUEST)
 local resultRemote = RedeemRemotes.getRemote(RedeemRemotes.RESULT)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 
 local PANEL_NAME = RedeemRemotes.PANEL_NAME
@@ -43,9 +44,9 @@ local MESSAGE_TOP = BUTTON_TOP + Viewport.TOUCH_MIN + 10
 -- Seconds the Redeem button rests after a press (the server allows one request a second).
 local SEND_COOLDOWN = 1.2
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local isOpen = false
 local lastSend = 0
@@ -79,8 +80,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Center
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextWrapped = true
 	l.Text = text
@@ -103,7 +104,7 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "RedeemShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
@@ -115,12 +116,12 @@ board.Name = "RedeemBoard"
 board.Size = UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y)
 board.Position = UDim2.fromScale(0.5, 0.5)
 board.AnchorPoint = Vector2.new(0.5, 0.5)
-board.BackgroundColor3 = Colors.Lacquer
+board.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 board.BorderSizePixel = 0
 board.Active = true
 board.Parent = shade
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -150,11 +151,7 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Redeem")
@@ -171,32 +168,32 @@ local input = Instance.new("TextBox")
 input.Name = "Code"
 input.Position = UDim2.fromOffset(20, INPUT_TOP)
 input.Size = UDim2.new(1, -40, 0, INPUT_HEIGHT)
-input.BackgroundColor3 = Colors.LacquerLight
+input.BackgroundColor3 = MurimFrame.ROSEWOOD
 input.BorderSizePixel = 0
 input.ClearTextOnFocus = false
-input.FontFace = Faces.Serif
+input.FontFace = BodyFace
 input.TextSize = TextSize.Body
-input.TextColor3 = CREAM
+input.TextColor3 = LIGHT
 input.PlaceholderText = "Code"
 input.PlaceholderColor3 = DIM
 input.Text = ""
 input.Parent = board
 corner(input, UITheme.Sizes.CornerRadiusSmall)
-stroke(input, Colors.GoldMuted, 0.4)
+stroke(input, ICE, 0.4)
 
 local redeemButton = Instance.new("TextButton")
 redeemButton.Name = "RedeemButton"
 redeemButton.AutoButtonColor = false
 redeemButton.Position = UDim2.fromOffset(20, BUTTON_TOP)
 redeemButton.Size = UDim2.new(1, -40, 0, Viewport.TOUCH_MIN)
-redeemButton.BackgroundColor3 = Colors.Cinnabar
-redeemButton.FontFace = Faces.Button
+redeemButton.BackgroundColor3 = Colors.SystemCyanDeep
+redeemButton.FontFace = Faces.Action
 redeemButton.TextSize = TextSize.Button
-redeemButton.TextColor3 = CREAM
+redeemButton.TextColor3 = LIGHT
 redeemButton.Text = "Redeem"
 redeemButton.Parent = board
 corner(redeemButton, UITheme.Sizes.CornerRadiusSmall)
-stroke(redeemButton, Colors.GoldMuted, 0.4)
+stroke(redeemButton, ICE, 0.4)
 
 local message = label(board, "", {
 	Name = "Message",
@@ -232,7 +229,7 @@ input.FocusLost:Connect(function(enterPressed: boolean)
 end)
 
 resultRemote.OnClientEvent:Connect(function(result: RedeemRemotes.Result)
-	show(result.message, if result.ok then GOLD else CREAM)
+	show(result.message, if result.ok then ICE else LIGHT)
 	if result.ok then
 		input.Text = ""
 	end

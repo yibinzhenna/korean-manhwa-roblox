@@ -319,7 +319,8 @@ local state = {
 	standard = standard,
 	limited = limited,
 }
-sync:Fire(state)
+sync:Fire(state, { ok = false, text = "Summoning 1x needs 1 Recruitment Edicts (you have 0)." })
+assert(find("Toast").Text == "Summoning 1x needs 1 Summon Ticket (you have 0).")
 assert(find("FeaturedHeroName").Text == "Daniel Park (Big)", "the card ignored its banner's featured hero")
 assert(find("FeaturedArtwork").Image == root.Shared.RosterImageIds.char_0002)
 assert(find("FeaturedArtwork").ResampleMode == roblox.Enum.ResamplerMode.Pixelated)

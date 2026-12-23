@@ -29,8 +29,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = FeatRemotes.getRemote(FeatRemotes.ACTION)
 local syncRemote = FeatRemotes.getRemote(FeatRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = FeatRemotes.Actions
 
@@ -40,7 +41,7 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
-local PLACEHOLDER_FEAT_BANNER = "FT"
+local PLACEHOLDER_FEAT_BANNER = "FEATS"
 local CLAIM_WIDTH = 88
 local ROW_GAP = 6
 local TABS_TOP = 112
@@ -49,9 +50,9 @@ local RUNG_HEIGHT = 58
 -- Tall enough for the tab with the most rows (the tracks); 566 with six.
 local BOARD_SIZE = Vector2.new(460, ROWS_TOP + #FeatConfig.Tracks * (RUNG_HEIGHT + ROW_GAP) + 20)
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -100,8 +101,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
@@ -130,19 +131,20 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "FeatShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board =
+	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
 board.Name = "FeatBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -182,16 +184,12 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Feats")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
+local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
 rule.BackgroundTransparency = 0.3
 
 -- Three tabs share the rows: the long tracks, this week's tasks and the season.
@@ -208,8 +206,8 @@ for index, text in TABS do
 	tab.AutoButtonColor = false
 	tab.Size = UDim2.new(1 / #TABS, -14, 0, Viewport.TOUCH_MIN)
 	tab.Position = UDim2.new((index - 1) / #TABS, 16 - (index - 1) * 9, 0, TABS_TOP)
-	tab.BackgroundColor3 = Colors.LacquerHover
-	tab.FontFace = Faces.Button
+	tab.BackgroundColor3 = MurimFrame.ROSEWOOD
+	tab.FontFace = Faces.Action
 	tab.TextSize = TextSize.Small
 	tab.TextColor3 = DIM
 	tab.Text = text
@@ -232,19 +230,19 @@ for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks, SEASON_ROWS) do
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (RUNG_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	strip.Name = `Row_{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
+	stroke(strip, ICE, 0.6)
 	local button = Instance.new("TextButton")
 	button.Name = "Claim"
 	button.AutoButtonColor = false
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Size = UDim2.fromOffset(CLAIM_WIDTH, Viewport.TOUCH_MIN)
 	button.Position = UDim2.new(1, -8, 0.5, 0)
-	button.BackgroundColor3 = Colors.LacquerHover
-	button.FontFace = Faces.Button
+	button.BackgroundColor3 = MurimFrame.ROSEWOOD
+	button.FontFace = Faces.Action
 	button.TextSize = TextSize.Small
 	button.TextColor3 = DIM
 	button.Text = "Claim"
@@ -286,12 +284,12 @@ end
 
 local function renderRow(row: Row, name: string, detail: string, done: boolean, ready: boolean)
 	row.name.Text = name
-	row.name.TextColor3 = if done then DIM elseif ready then GOLD else CREAM
+	row.name.TextColor3 = if done then DIM elseif ready then ICE else LIGHT
 	row.detail.Text = detail
 	row.button.Visible = true
 	row.button.Text = if done then "Done" else "Claim"
-	row.button.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-	row.button.TextColor3 = if ready then CREAM else DIM
+	row.button.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	row.button.TextColor3 = if ready then LIGHT else DIM
 end
 
 local function renderTrack(row: Row, track: FeatConfig.Track)
@@ -384,8 +382,8 @@ end
 
 local function render()
 	for index, tab in tabButtons do
-		tab.BackgroundColor3 = if index == activeTab then Colors.Cinnabar else Colors.LacquerHover
-		tab.TextColor3 = if index == activeTab then CREAM else DIM
+		tab.BackgroundColor3 = if index == activeTab then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		tab.TextColor3 = if index == activeTab then LIGHT else DIM
 	end
 	for index, row in rows do
 		local track = FeatConfig.Tracks[index]
@@ -427,7 +425,7 @@ local function showNotice(notice: FeatRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	subtitle.Text = notice.message
-	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else ICE
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			showSubtitle()

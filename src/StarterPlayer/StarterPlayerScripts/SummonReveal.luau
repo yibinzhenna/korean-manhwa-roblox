@@ -884,7 +884,7 @@ function SummonReveal.mount(
 		setActions = function(returnEnabled: boolean, summonEnabled: boolean, cost: number)
 			canReturn, canSummon = returnEnabled, summonEnabled
 			again.Text = if cost > 0
-				then `Recruit Again · {cost} {if cost == 1 then "Edict" else "Edicts"}`
+				then `Recruit Again · {cost} {if cost == 1 then "Ticket" else "Tickets"}`
 				else "Recruit Again"
 			updateControls()
 		end,

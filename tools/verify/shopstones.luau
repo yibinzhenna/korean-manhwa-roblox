@@ -155,6 +155,17 @@ do
 	local shop = fs.readFile("src/ReplicatedStorage/Shared/Economy.luau")
 	check(not has(shop, "grant = { spiritStones"), "a shop item still grants Spirit Stones")
 	check(has(shop, "grant = { edicts = 1 }") and has(shop, "grant = { edicts = 10 }"), "the shop sells no Edicts")
+	local catalog = luau.load(shop, {
+		environment = {
+			script = { Parent = { Summons = Summons } },
+			require = function(module)
+				return module
+			end,
+		},
+	})()
+	check(table.find(catalog.CategoryOrder, "Summon Tickets"), "the Shop lists a Summon Tickets section")
+	equal(catalog.describeGrant({ edicts = 1 }), "1 Summon Ticket", "single ticket display")
+	equal(catalog.describeGrant({ edicts = 10 }), "10 Summon Tickets", "ticket case display")
 	local found = string.find(economy, 'FindFirstChild("GrantEdicts")', 1, true)
 	local charged = string.find(economy, "state.gems -= cost", 1, true)
 	local fired = string.find(economy, "grantEdicts:Fire(player, grant.edicts)", 1, true)

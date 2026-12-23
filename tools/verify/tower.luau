@@ -563,7 +563,11 @@ do
 				if hero then
 					equal(hero.series, world, `{context}: foe belongs to this world`)
 					equal(template.name, hero.name, `{context}: canonical foe name`)
-					equal(Sprites.GetExactKey(template.name), hero.artKey, `{context}: the Arena resolves the uploaded art`)
+					equal(
+						Sprites.GetExactKey(template.name),
+						hero.artKey,
+						`{context}: the Arena resolves the uploaded art`
+					)
 					check(Sprites.Sprites[hero.artKey] ~= nil, `{context}: art is uploaded`)
 				end
 				equal(template.id, sameWeek.templates[slot].id, `{context}: foe does not change between trial cycles`)
@@ -648,7 +652,8 @@ do
 				unit.def = math.max(0, math.floor(unit.def * trial.def))
 				unit.spd = math.max(1, math.floor(unit.spd * trial.spd))
 			end
-			local level = math.max(1, math.floor(math.log(updated.power / starterPower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
+			local level =
+				math.max(1, math.floor(math.log(updated.power / starterPower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
 			local outcome, rounds, remaining = fight(baseline, level, floor * 7919)
 			local newOutcome, newRounds, newRemaining = fight(updated.templates, level, floor * 7919)
 			equal(newOutcome, outcome, `{trial.id} floor {floor}: original seeded outcome`)
@@ -755,12 +760,12 @@ do
 	equal(Tower.floorFormula(10).spiritIron, 90, "floor 10 formula spirit iron")
 	equal(
 		Tower.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-		"600 Coins · 15 Gems · 1 Edict",
+		"600 Coins · 15 Gems · 1 Ticket",
 		"formatReward"
 	)
 	equal(
 		Tower.formatReward({ coins = 5, gems = 0, edicts = 2, spiritIron = 0 }),
-		"5 Coins · 2 Edicts",
+		"5 Coins · 2 Tickets",
 		"formatReward without gems"
 	)
 end
@@ -1190,7 +1195,11 @@ do
 		check(notice and notice.ok == true, "the Swift Ascent notice is not ok")
 		local expected = Festival.scale(clock, "tower", Tower.sweepReward(0, 30 - MARGIN)) :: any
 		for key, amount in expected do
-			equal((granted :: any)[key] - (before :: any)[key], if key == "spiritIron" then 0 else amount, `Swift Ascent paid: {key}`)
+			equal(
+				(granted :: any)[key] - (before :: any)[key],
+				if key == "spiritIron" then 0 else amount,
+				`Swift Ascent paid: {key}`
+			)
 		end
 		equal(saved(player).highestFloorThisWeek, 30 - MARGIN, "saved floor after the Swift Ascent")
 
@@ -1209,7 +1218,11 @@ do
 		send(partial, Remotes.Actions.Sweep)
 		expected = Festival.scale(clock, "tower", Tower.sweepReward(10, 40 - MARGIN)) :: any
 		for key, amount in expected do
-			equal((granted :: any)[key] - (before :: any)[key], if key == "spiritIron" then 0 else amount, `part-way Swift Ascent paid: {key}`)
+			equal(
+				(granted :: any)[key] - (before :: any)[key],
+				if key == "spiritIron" then 0 else amount,
+				`part-way Swift Ascent paid: {key}`
+			)
 		end
 
 		-- Nothing on offer: within the margin, or no last week.
@@ -1387,7 +1400,11 @@ do
 		state.highestFloorThisWeek, state.nextFloor = nextFloor - 1, nextFloor
 		render(state)
 		local world, first, last = Tower.encounterBand(nextFloor)
-		equal(nodes.EncounterBand.Text, `{world} · Floors {first}–{last}`, "the band is based on the next floor, not the last clear")
+		equal(
+			nodes.EncounterBand.Text,
+			`{world} · Floors {first}–{last}`,
+			"the band is based on the next floor, not the last clear"
+		)
 	end
 	state.highestFloorThisWeek, state.nextFloor, state.sweepFloor = 100, nil, nil
 	render(state)

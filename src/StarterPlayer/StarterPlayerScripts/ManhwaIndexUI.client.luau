@@ -20,8 +20,8 @@ type Snapshot = HeroLineupRemotes.Snapshot
 
 local PANEL_NAME = "ManhwaIndex"
 local MARGIN, GAP = 12, 8
-local HEADER, TAB_HEIGHT = 56, 50
-local RAIL_WIDTH = 218
+local HEADER, TAB_HEIGHT = 64, 50
+local RAIL_WIDTH, RAIL_BUTTON_HEIGHT, RAIL_GAP = 218, 58, 12
 local MIN_CARD_WIDTH = 120
 local theme = UITheme.Webtoon
 local colors = theme.Colors
@@ -95,13 +95,13 @@ label(
 	25,
 	theme.Faces.Heading,
 	colors.TextLight,
-	UDim2.new(1, -126, 0, HEADER),
-	UDim2.fromOffset(MARGIN, 0)
+	UDim2.new(1, -140, 0, HEADER),
+	UDim2.fromOffset(MARGIN + 4, 0)
 )
 local close: TextButton = make("TextButton", panel, {
 	Name = "Close",
 	Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
-	Position = UDim2.new(1, -Viewport.TOUCH_MIN - 6, 0, 6),
+	Position = UDim2.new(1, -Viewport.TOUCH_MIN - MARGIN, 0, (HEADER - Viewport.TOUCH_MIN) / 2),
 })
 WebtoonPanel.button(close, { surface = "dark", text = UITheme.Glyphs.Close, minTouch = false })
 InfoTip.attachBeside(close, "ManhwaIndex")
@@ -283,7 +283,7 @@ local function layout()
 	local height = math.max(1, math.min(676, safe.Y - top - MARGIN * 2))
 	panel.Size = UDim2.fromOffset(width, height)
 	panel.Position = UDim2.fromOffset(safe.X / 2, top + (safe.Y - top) / 2)
-	local wide = width >= 700
+	local wide = width >= 700 and not Viewport.isPhone()
 	local contentWidth = if wide then width - RAIL_WIDTH - MARGIN * 3 else width - MARGIN * 2
 	local sectionTop = if wide then HEADER else HEADER + TAB_HEIGHT + GAP
 	section.Position = UDim2.fromOffset(if wide then RAIL_WIDTH + MARGIN * 2 else MARGIN, sectionTop)
@@ -294,10 +294,13 @@ local function layout()
 		else UDim2.fromOffset(width - MARGIN * 2, TAB_HEIGHT)
 	seriesRail.ScrollingDirection = if wide then Enum.ScrollingDirection.Y else Enum.ScrollingDirection.X
 	railLayout.FillDirection = if wide then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
-	local extent = #TowerCampaignConfig.Worlds * ((if wide then TAB_HEIGHT else 176) + GAP) - GAP
+	local tabGap = if wide then RAIL_GAP else GAP
+	railLayout.Padding = UDim.new(0, tabGap)
+	local extent = #TowerCampaignConfig.Worlds * ((if wide then RAIL_BUTTON_HEIGHT else 176) + tabGap) - tabGap
 	seriesRail.CanvasSize = if wide then UDim2.fromOffset(0, extent) else UDim2.fromOffset(extent, 0)
 	for _, tab in groups do
-		tab.Size = if wide then UDim2.fromOffset(RAIL_WIDTH - 6, TAB_HEIGHT) else UDim2.fromOffset(176, 44)
+		tab.Size = if wide then UDim2.fromOffset(RAIL_WIDTH - 6, RAIL_BUTTON_HEIGHT) else UDim2.fromOffset(176, 44)
+		tab.TextSize = if wide then 19 else 16
 	end
 	local available = contentWidth - 6
 	columns = math.clamp(math.floor((available + GAP) / (MIN_CARD_WIDTH + GAP)), 1, 4)

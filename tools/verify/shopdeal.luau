@@ -224,6 +224,7 @@ do
 					parent.lastLabel = text
 					return text
 				end,
+				corner = noop,
 				formatNumber = tostring,
 				screenGui = {},
 				PANEL_POSITION = roblox.UDim2.fromScale(0.5, 0.5),
@@ -249,7 +250,8 @@ do
 					end,
 					onChanged = noop,
 				},
-				InfoTip = { attachBeside = noop },
+				MurimFrame = { PAPER_BOTTOM = roblox.Color3.fromRGB(13, 21, 38) },
+				InfoTip = { attach = noop },
 				PanelRouter = {
 					backdrop = control,
 					opener = function(button, route)
@@ -324,6 +326,13 @@ do
 	end
 	local size = layout(roblox.Vector2.new(640, 500), false)
 	check(size.Y <= 500 and list.ScrollingEnabled, "desktop keeps the offer list within the panel")
+	for _, section in sections do
+		local inset = section.root.Position.X.Offset
+		equal(inset * 2, -section.root.Size.X.Offset, "offer grids have equal side margins")
+		local left, right = section.offers[1].card, section.offers[2].card
+		equal(left.Position.Y, right.Position.Y, "desktop offers share one row per category")
+		equal(left.Size.X, right.Size.X, "desktop offer cards have equal widths")
+	end
 
 	local toastCode =
 		assert(string.match(source, "(local function layoutToast%(%): number.-)\nlocal function showNotice"))

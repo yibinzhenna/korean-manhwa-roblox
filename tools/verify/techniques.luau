@@ -293,7 +293,9 @@ check(bossCount == 138, `{bossCount} story bosses were read from the stage data,
 local towerCampaign = fs.readFile("src/ReplicatedStorage/Shared/TowerCampaignConfig.luau")
 local towerBossIds: { [string]: string } = {}
 local towerBossCount = 0
-for bossId, skill in string.gmatch(towerCampaign, 'bossId = "([%w_]+)",\n[^\n]*\n[^\n]*\n[^\n]*\n\t\t\t\tskill = "([^"]+)"') do
+for bossId, skill in
+	string.gmatch(towerCampaign, 'bossId = "([%w_]+)",\n[^\n]*\n[^\n]*\n[^\n]*\n\t\t\t\tskill = "([^"]+)"')
+do
 	towerBossCount += 1
 	towerBossIds[bossId] = skill
 	local tech = Techniques.get(bossId, true)

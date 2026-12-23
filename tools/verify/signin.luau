@@ -227,7 +227,7 @@ do
 		)
 		equal(Config.describe(count, false, true), Config.describe(count, false), "a taken gift is not a return")
 	end
-	equal(Config.formatReward(gift), `{gift.gems} Gems, {gift.edicts} Edicts`, "formatReward with two Edicts")
+	equal(Config.formatReward(gift), `{gift.gems} Gems, {gift.edicts} Tickets`, "formatReward with two Edicts")
 end
 
 -- describe ---------------------------------------------------------------------------------------------
@@ -249,7 +249,7 @@ for count = 0, 15 do
 	end
 end
 equal(Config.describe(0, true), `Day 1 of 7: {Rewards[1].gems} Gems to claim`, "describe for a new player")
-equal(Config.formatReward(Rewards[7]), `{Rewards[7].gems} Gems, {Rewards[7].edicts} Edict`, "formatReward day 7")
+equal(Config.formatReward(Rewards[7]), `{Rewards[7].gems} Gems, {Rewards[7].edicts} Ticket`, "formatReward day 7")
 
 -- Wiring -----------------------------------------------------------------------------------------------
 

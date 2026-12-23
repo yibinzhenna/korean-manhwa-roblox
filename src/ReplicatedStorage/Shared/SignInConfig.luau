@@ -17,7 +17,7 @@ export type SaveData = {
 local SignInConfig = {
 	SECONDS_PER_DAY = 86400,
 	MAX_COUNT = 1e6,
-	-- A whole cycle of sign-ins is skipped for it, and that cycle pays more in Gems and no less in Edicts,
+	-- A whole cycle of sign-ins is skipped for it, and that cycle pays more in Gems and no less in Tickets,
 	-- so staying away on purpose never pays (tools/verify/signin.luau).
 	RETURN_DAYS = 7,
 	RETURN = { gems = 100, edicts = 1 } :: Reward,
@@ -105,7 +105,7 @@ end
 
 function SignInConfig.formatReward(reward: Reward): string
 	if reward.edicts > 0 then
-		return `{reward.gems} Gems, {reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`
+		return `{reward.gems} Gems, {reward.edicts} {if reward.edicts == 1 then "Ticket" else "Tickets"}`
 	end
 	return `{reward.gems} Gems`
 end

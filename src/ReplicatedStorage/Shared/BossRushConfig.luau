@@ -12,7 +12,7 @@
 -- day and the last rung is always among the player's newest clears. The squad is the story stage's own
 -- (StorylineConfig.buildEnemyTemplates) with HP and ATK x RUNG_SCALE[r].
 --
--- The reward: REWARD_SHARE[r] of that stage's first-clear Coins and Spirit Iron, plus fixed Gems and Edicts
+-- The reward: REWARD_SHARE[r] of that stage's first-clear Coins and Spirit Iron, plus fixed Gems and Tickets
 -- per rung (RUNG_GEMS, RUNG_EDICTS). tools/verify/bossrush.luau holds a whole day's rush under one first
 -- clear of the player's highest stage in Coins and Spirit Iron.
 
@@ -163,7 +163,7 @@ function BossRushConfig.getRung(dayId: number, rung: number, highest: number): R
 	}
 end
 
--- "600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron"
+-- "600 Coins · 15 Gems · 1 Ticket · 45 Spirit Iron"
 function BossRushConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins > 0 then
@@ -173,7 +173,7 @@ function BossRushConfig.formatReward(reward: Reward): string
 		table.insert(parts, `{reward.gems} Gems`)
 	end
 	if reward.edicts > 0 then
-		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`)
+		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Ticket" else "Tickets"}`)
 	end
 	return table.concat(parts, " · ")
 end

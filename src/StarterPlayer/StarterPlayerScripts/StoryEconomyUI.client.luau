@@ -220,15 +220,17 @@ end
 
 -- Shop page ---------------------------------------------------------------------
 
-local SHOP_BG = Color3.fromRGB(13, 21, 36)
+local SHOP_BG = MurimFrame.PAPER_BOTTOM
 local SHOP_CARD = Color3.fromRGB(24, 38, 58)
 local SHOP_LINE = Color3.fromRGB(74, 111, 146)
-local SHOP_ICE = Color3.fromRGB(145, 219, 255)
+local SHOP_ICE = UITheme.Webtoon.Colors.SystemCyan
 local SHOP_TEXT = UITheme.Webtoon.Colors.TextLight
 local SHOP_DIM = UITheme.Webtoon.Colors.TextLightMuted
 local SHOP_FACES = UITheme.Webtoon.Faces
 local SHOP_WIDTH = 656
-local SHOP_HEADER = 148
+local SHOP_HEADER = 144
+local SHOP_PAD = 12
+local SHOP_TITLE_HEIGHT = 44
 local SHOP_GAP = 8
 local SHOP_CARD_HEIGHT = 120
 
@@ -257,17 +259,18 @@ local shopPanel = WebtoonPanel.frame(screenGui, {
 	active = true,
 })
 shopPanel.BackgroundColor3 = SHOP_BG
-frame(shopPanel, UDim2.new(1, 0, 0, 3), nil, SHOP_ICE)
+local shopAccent = frame(shopPanel, UDim2.new(1, -SHOP_PAD * 2, 0, 3), UDim2.fromOffset(SHOP_PAD, 3), SHOP_ICE)
+corner(shopAccent, 2)
 
-label(shopPanel, "Shop", UDim2.new(1, -140, 0, 44), {
+local shopTitle = label(shopPanel, "Shop", UDim2.new(1, -140, 0, SHOP_TITLE_HEIGHT), {
 	position = UDim2.fromOffset(14, 8),
 	color = SHOP_TEXT,
 	font = SHOP_FACES.Heading,
 	textSize = UITheme.Webtoon.TextSize.ChapterTitle,
 })
 local shopClose = shopControl(shopPanel, "Close", UITheme.Glyphs.Close, UDim2.fromOffset(44, 44))
-shopClose.Position = UDim2.new(1, -56, 0, 8)
-InfoTip.attachBeside(shopClose, "Shop")
+shopClose.Position = UDim2.new(1, -SHOP_PAD - SHOP_TITLE_HEIGHT, 0, 8)
+local shopInfo = InfoTip.attach(shopPanel, "Shop", UDim2.new())
 
 local balanceBar = WebtoonPanel.frame(shopPanel, {
 	name = "Wallet",
@@ -297,11 +300,10 @@ local shopDeal = label(shopPanel, "", UDim2.new(1, -24, 0, 26), {
 shopDeal.Name = "DealStatus"
 local shopOffers = Instance.new("ScrollingFrame")
 shopOffers.Name = "Offers"
-shopOffers.Position = UDim2.fromOffset(12, SHOP_HEADER)
-shopOffers.Size = UDim2.new(1, -24, 1, -SHOP_HEADER)
 shopOffers.BackgroundTransparency = 1
 shopOffers.BorderSizePixel = 0
 shopOffers.ScrollingDirection = Enum.ScrollingDirection.Y
+shopOffers.VerticalScrollBarInset = Enum.ScrollBarInset.None
 shopOffers.ScrollBarImageColor3 = SHOP_ICE
 shopOffers.Parent = shopPanel
 
@@ -318,11 +320,11 @@ local SHOP_CATEGORY_LABELS: { [string]: string } = {
 	["Coin Pouches"] = "Coins",
 }
 local SHOP_ITEM_USES: { [string]: string } = {
-	["Recruitment Edicts"] = "Spend in the Summoning Hall",
+	["Summon Tickets"] = "Spend in the Summoning Hall",
 }
 
 for _, category in Economy.CategoryOrder do
-	local section = frame(shopOffers, UDim2.new(1, -6, 0, 0))
+	local section = frame(shopOffers, UDim2.new(1, -SHOP_PAD * 2, 0, 0))
 	section.Name = category
 	label(section, SHOP_CATEGORY_LABELS[category] or category, UDim2.new(1, 0, 0, 24), {
 		color = SHOP_ICE,
@@ -366,6 +368,29 @@ for _, category in Economy.CategoryOrder do
 	table.insert(shopSections, { root = section, offers = offers })
 end
 
+local function layoutShopHeader(phone: boolean)
+	local info = shopInfo
+	if not info then
+		return
+	end
+	local sheet = if phone then shopPanel:FindFirstAncestor("PhoneSheet") else nil
+	local sheetClose = if sheet then sheet:FindFirstChild("SheetClose") else nil
+	local close = if sheetClose and sheetClose:IsA("GuiButton") then sheetClose else shopClose
+	local hit = if phone then Viewport.TOUCH_MIN else InfoTip.HIT_SIZE
+	local gap = if phone then Viewport.GAP_MIN else 6
+	local closeLeft = close.Position.X.Offset - close.AnchorPoint.X * close.Size.X.Offset
+	local centerY = close.Position.Y.Offset + (0.5 - close.AnchorPoint.Y) * close.Size.Y.Offset
+	local infoLeft = closeLeft - gap - hit
+	info.Position = UDim2.new(1, infoLeft + hit / 2, 0, centerY)
+	info.Parent = close.Parent
+
+	local header = if sheet then sheet:FindFirstChild("Header") else nil
+	if header and header:IsA("GuiObject") then
+		local right = infoLeft - gap
+		header.Size = UDim2.new(1, right - header.Position.X.Offset, 0, Viewport.TOUCH_MIN)
+	end
+end
+
 local function layoutShop(room: Vector2, phone: boolean): Vector2
 	local width = math.min(SHOP_WIDTH, room.X)
 	local columns = if width >= 520 then 2 else 1
@@ -373,19 +398,28 @@ local function layoutShop(room: Vector2, phone: boolean): Vector2
 	local y = 0
 	for _, section in shopSections do
 		local rows = math.ceil(#section.offers / columns)
-		local height = 28 + rows * (SHOP_CARD_HEIGHT + SHOP_GAP)
-		section.root.Position = UDim2.fromOffset(0, y)
-		section.root.Size = UDim2.new(1, -6, 0, height)
+		local height = 24 + rows * SHOP_CARD_HEIGHT + (rows - 1) * SHOP_GAP
+		section.root.Position = UDim2.fromOffset(SHOP_PAD, y)
+		section.root.Size = UDim2.new(1, -SHOP_PAD * 2, 0, height)
 		for index, offer in section.offers do
 			local column = (index - 1) % columns
 			local row = (index - 1) // columns
 			offer.card.Position =
-				UDim2.new(column / columns, column * SHOP_GAP / 2, 0, 28 + row * (SHOP_CARD_HEIGHT + SHOP_GAP))
+				UDim2.new(column / columns, column * SHOP_GAP / 2, 0, 24 + row * (SHOP_CARD_HEIGHT + SHOP_GAP))
 			offer.card.Size = UDim2.new(cardWidth.Scale, cardWidth.Offset, 0, SHOP_CARD_HEIGHT)
 		end
-		y += height + 4
+		y += height + SHOP_GAP
 	end
-	local height = SHOP_HEADER + y + 4
+	-- The sheet already titles the page on a phone.
+	local titleOffset = if phone then SHOP_TITLE_HEIGHT else 0
+	local headerHeight = SHOP_HEADER - titleOffset
+	shopTitle.Visible = not phone
+	balanceBar.Position = UDim2.fromOffset(SHOP_PAD, 56 - titleOffset)
+	shopDeal.Position = UDim2.fromOffset(SHOP_PAD, 114 - titleOffset)
+	shopOffers.Position = UDim2.fromOffset(0, headerHeight)
+	shopOffers.Size = UDim2.new(1, 0, 1, -headerHeight - 4)
+	layoutShopHeader(phone)
+	local height = headerHeight + y + 4
 	local size = Vector2.new(width, if phone then height else math.min(height, room.Y))
 	shopPanel.Size = UDim2.fromOffset(size.X, size.Y)
 	-- The phone sheet provides the outer scroll. Desktop keeps the Shop header fixed.

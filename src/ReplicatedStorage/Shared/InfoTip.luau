@@ -1,11 +1,11 @@
 --!strict
 --[[
-	InfoTip: the small "what is this?" seal and the scroll card it opens (client only).
+	InfoTip: the small "what is this?" button and the card it opens (client only).
 
 	Every panel carries one seal in its header. `InfoTip.attachBeside(closeButton, id)` puts it to the left of
 	the panel's close seal, a clear gap away, and keeps it there when the close seal moves or resizes;
 	`InfoTip.attach(parent, id, position)` centres one on `position`, for a header without a close seal.
-	Every seal looks the same: a round crimson-lacquer stamp with a gold rim and a cream "i". What it says
+	Every button uses a white "!". What it says
 	comes from Shared/InfoContent, keyed by `id` (the panel's PanelRouter name). HUD buttons carry no seal.
 
 	The seal is drawn SEAL_SIZE wide, but the button around it is HIT_SIZE (Viewport.TOUCH_MIN on a phone).
@@ -45,12 +45,12 @@ local DISPLAY_ORDER = 13
 -- Clear space between a header seal's tap target and the close seal beside it.
 local CLOSE_GAP = 6
 local REDUCE_MOTION_ATTRIBUTE = "ReduceMotion"
-local GLOW = TweenInfo.new(0.15, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local OPEN = TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local CLOSE = TweenInfo.new(0.12, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local player = Players.LocalPlayer :: Player
 
 type Placement = {
@@ -160,7 +160,7 @@ local function buildCard(): Card
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(3, 3),
-		BackgroundColor3 = Colors.Lacquer,
+		BackgroundColor3 = Colors.Page,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -237,7 +237,7 @@ local function buildCard(): Card
 	return view
 end
 
--- One wrapped line of ink on the parchment; `indent` leaves room for a bullet mark.
+-- One wrapped line of card text; `indent` leaves room for a bullet mark.
 local function line(
 	view: Card,
 	order: number,
@@ -253,7 +253,7 @@ local function line(
 		Text = text,
 		FontFace = face,
 		TextSize = if tone == "accent" then InfoTip.LABEL_TEXT_SIZE else InfoTip.BODY_TEXT_SIZE,
-		TextColor3 = UITheme.textOn("parchment", tone),
+		TextColor3 = if tone == "accent" then Colors.SystemCyan else Colors.TextLight,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -280,25 +280,25 @@ local function fill(view: Card, entry: InfoContent.Entry)
 		order += 1
 		return line(view, order, text, face, tone, indent)
 	end
-	add("What it is", Faces.Button, "accent", 0)
-	add(entry.what, Faces.Body, "base", 0)
-	add("How it works", Faces.Button, "accent", 0)
+	add("What it is", Faces.Action, "accent", 0)
+	add(entry.what, BodyFace, "base", 0)
+	add("How it works", Faces.Action, "accent", 0)
 	for _, bullet in entry.how do
-		local label = add(bullet, Faces.Body, "base", 20)
-		-- Cinnabar diamond bullet, drawn rather than typed so no font can show it as a missing glyph.
+		local label = add(bullet, BodyFace, "base", 20)
+		-- Cyan diamond bullet, drawn rather than typed so no font can show it as a missing glyph.
 		make("Frame", {
 			Name = "Bullet",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(-12, 11),
 			Size = UDim2.fromOffset(7, 7),
 			Rotation = 45,
-			BackgroundColor3 = Colors.Cinnabar,
+			BackgroundColor3 = Colors.SystemCyan,
 			BorderSizePixel = 0,
 			ZIndex = 3,
 		}, label)
 	end
-	add("Tip", Faces.Button, "accent", 0)
-	add(entry.tip, Faces.Body, "base", 0)
+	add("Tip", Faces.Action, "accent", 0)
+	add(entry.tip, BodyFace, "base", 0)
 end
 
 function InfoTip.isOpen(): boolean
@@ -362,62 +362,26 @@ local function build(parent: GuiObject, id: string, beside: GuiObject?, zIndex: 
 	}, nil)
 	button:SetAttribute(InfoTip.ID_ATTRIBUTE, id)
 
-	local glow: Frame = make("Frame", {
-		Name = "Glow",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(size + 8, size + 8),
-		BackgroundColor3 = Colors.GoldPale,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Active = false,
-		ZIndex = z,
-	}, button)
-	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, glow)
-
 	local seal: Frame = make("Frame", {
 		Name = "Seal",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = Colors.CinnabarBright,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Active = false,
 		ZIndex = z + 1,
 	}, button)
-	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, seal)
-	make("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(176, 176, 176)),
-	}, seal)
-	make("UIStroke", { Name = "Rim", Color = MurimFrame.BRASS, Thickness = 1.5 }, seal)
-	local glyph: TextLabel = make("TextLabel", {
+	make("TextLabel", {
 		Name = "Glyph",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		Text = "i",
-		FontFace = Faces.Title,
+		Text = "!",
+		FontFace = Faces.Heading,
 		TextSize = InfoTip.GLYPH_TEXT_SIZE,
-		TextColor3 = UITheme.textOn("dark"),
+		TextColor3 = Color3.new(1, 1, 1),
 		ZIndex = z + 2,
 	}, seal)
-	MurimFrame.inkStroke(glyph)
-
-	local function glowTo(transparency: number)
-		TweenService:Create(glow, GLOW, { BackgroundTransparency = transparency }):Play()
-	end
-	button.MouseEnter:Connect(function()
-		glowTo(0.45)
-	end)
-	button.MouseLeave:Connect(function()
-		glowTo(1)
-	end)
-	button.MouseButton1Down:Connect(function()
-		glowTo(0.15)
-	end)
-	button.MouseButton1Up:Connect(function()
-		glowTo(1)
-	end)
 	button.Activated:Connect(function()
 		InfoTip.open(id)
 	end)

@@ -74,7 +74,7 @@ BountyConfig.Bounties = {
 		id = "perform_summon",
 		kind = BountyConfig.Kinds.Summon,
 		title = "Perform 1 Summon",
-		description = "Issue an Edict in the Summoning Hall.",
+		description = "Spend a Ticket in the Summoning Hall.",
 		glyph = "召",
 		target = 1,
 		reward = { gems = 10 },
@@ -82,7 +82,7 @@ BountyConfig.Bounties = {
 	{
 		id = "collect_spoils",
 		kind = BountyConfig.Kinds.Spoils,
-		title = "Collect Idle Spoils",
+		title = "Collect Idle Rewards",
 		description = "Gather what the squad has earned.",
 		glyph = "寶",
 		target = 1,

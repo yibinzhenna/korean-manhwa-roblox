@@ -2913,7 +2913,7 @@ do
 			ltask.wait(SETTLE)
 
 			local gBody = find(guaranteeText, "Body")
-			if not string.find(timerLabel.Text, "Next free Edict", 1, true) then
+			if not string.find(timerLabel.Text, "Next free Ticket", 1, true) then
 				fail(where, `NextEdictTimer did not surface countdown ({timerLabel.Text})`)
 			end
 			if not gBody or not string.find(gBody.Text, "Start Standard with a 10×", 1, true) then
@@ -2961,7 +2961,7 @@ do
 			ltask.wait(SETTLE)
 			if
 				not string.find(receipt.Text, "Standard Banner", 1, true)
-				or not string.find(receipt.Text, "1 Edict spent · 11 left · Standard Pity 5/50", 1, true)
+				or not string.find(receipt.Text, "1 Ticket spent · 11 left · Standard Pity 5/50", 1, true)
 			then
 				fail(where, `Post-pull receipt missing expected summary ({receipt.Text})`)
 			end

@@ -224,7 +224,7 @@ local body = frame(panel, {
 local EPIC_RATE = StarterDraftConfig.Rates.Epic or 0
 local LEGENDARY_RATE = StarterDraftConfig.Rates.Legendary or 0
 local DEFAULT_RULES_TEXT =
-	`One-time free draft ({EPIC_RATE}% Epic / {LEGENDARY_RATE}% Legendary). Bank a backup before rerolling — 0 Edicts spent, Hall pity untouched.`
+	`One-time free draft ({EPIC_RATE}% Epic / {LEGENDARY_RATE}% Legendary). Bank a backup before rerolling — 0 Tickets spent, Hall pity untouched.`
 
 local rulesBox = WebtoonPanel.caption(body, {
 	name = "DraftRules",
@@ -559,7 +559,7 @@ local function render()
 			rulesBox.accent.BackgroundColor3 = WColors.CaptionAccent
 		end
 		rulesBox.text.Text =
-			`Claimed {heroName} ({outcome}) · Rerolls used: {state.rerollsUsed} / {state.maxRerolls} · 0 Edicts spent.`
+			`Claimed {heroName} ({outcome}) · Rerolls used: {state.rerollsUsed} / {state.maxRerolls} · 0 Tickets spent.`
 		currentCard.slotTag.Text = "CLAIMED RECRUIT"
 		bankedCard.slotTag.Text = "BANKED ALTERNATE"
 		populateCard(currentCard, state.claimedHeroId, false, false)
@@ -581,7 +581,7 @@ local function render()
 			rulesBox.accent.BackgroundColor3 = WColors.TextLightMuted
 		end
 		rulesBox.text.Text =
-			`Starter Draft dismissed · Free rerolls used: {state.rerollsUsed} / {state.maxRerolls} · 0 Edicts spent.`
+			`Starter Draft dismissed · Free rerolls used: {state.rerollsUsed} / {state.maxRerolls} · 0 Tickets spent.`
 		currentCard.slotTag.Text = "CURRENT ROLL"
 		bankedCard.slotTag.Text = "BANKED ALTERNATE"
 		populateCard(currentCard, "", false, false)

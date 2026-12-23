@@ -19,7 +19,7 @@
 -- (`boost`), and the arena applies them to the allies of a realm fight (BattleConfig.boostSquad).
 --
 -- The reward: REWARD_SHARE of that stage's first-clear Coins and Spirit Iron per floor, plus the Gems and
--- Edicts of FLOOR_GEMS and FLOOR_EDICTS. tools/verify/realm.luau holds a whole run under one first clear of
+-- Tickets of FLOOR_GEMS and FLOOR_EDICTS. tools/verify/realm.luau holds a whole run under one first clear of
 -- the player's highest stage in Coins and Spirit Iron.
 
 local BattleConfig = require(script.Parent.Parent.BattleConfig)
@@ -176,7 +176,7 @@ function RealmConfig.getFloor(floor: number, highest: unknown): Floor
 	}
 end
 
--- "600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron"
+-- "600 Coins · 15 Gems · 1 Ticket · 45 Spirit Iron"
 function RealmConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins > 0 then
@@ -186,7 +186,7 @@ function RealmConfig.formatReward(reward: Reward): string
 		table.insert(parts, `{reward.gems} Gems`)
 	end
 	if reward.edicts > 0 then
-		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`)
+		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Ticket" else "Tickets"}`)
 	end
 	return table.concat(parts, " · ")
 end
