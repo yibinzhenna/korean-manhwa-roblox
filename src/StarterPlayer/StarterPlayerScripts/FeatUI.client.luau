@@ -1,6 +1,6 @@
 --!strict
 
--- 功績 Feats: a dark lacquer board with three tabs: the long tracks, this week's tasks and the season. Each row shows a
+-- Feats: a dark-navy board with three tabs: the long tracks, this week's tasks and the season. Each row shows a
 -- goal, the progress toward it, what it pays and a Claim button. Opened from the Tower board. Display only: the client sends an action name and,
 -- for a track or task claim, its id; the progress, the tier and the reward are decided by the Feats service.
 -- Opens when LocalPlayer.ActivePanel == "Feats".
@@ -47,7 +47,7 @@ local ROW_GAP = 6
 local TABS_TOP = 112
 local ROWS_TOP = 162
 local RUNG_HEIGHT = 58
--- Tall enough for the tab with the most rows (the tracks); 566 with six.
+-- Tall enough for the tab with the most rows (the tracks).
 local BOARD_SIZE = Vector2.new(460, ROWS_TOP + #FeatConfig.Tracks * (RUNG_HEIGHT + ROW_GAP) + 20)
 
 local LIGHT = Colors.TextLight
@@ -150,7 +150,7 @@ boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet reflows the board and scrolls at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -222,7 +222,7 @@ end
 
 -- One row: a goal with the progress and the reward underneath, and a button. A row shows the track or the
 -- weekly task at its position in the open tab.
-type Row = { name: TextLabel, detail: TextLabel, button: TextButton }
+type Row = { strip: Frame, name: TextLabel, detail: TextLabel, button: TextButton }
 local rows: { Row } = {}
 local onClaim: (index: number) -> ()
 for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks, SEASON_ROWS) do
@@ -253,6 +253,7 @@ for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks, SEASON_ROWS) do
 		onClaim(index)
 	end)
 	rows[index] = {
+		strip = strip,
 		name = label(strip, "", {
 			Name = "Goal",
 			Position = UDim2.fromOffset(12, 6),
@@ -270,6 +271,33 @@ for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks, SEASON_ROWS) do
 		}),
 		button = button,
 	}
+end
+
+local function layoutRows(narrow: boolean)
+	local season = activeTab == SEASON_TAB
+	local height = if not narrow then RUNG_HEIGHT elseif season then 96 else 63
+	local top = if narrow then 170 else ROWS_TOP
+	local gap = if narrow then 2 else ROW_GAP
+	local goalHeight = if season then 60 else Viewport.TOUCH_MIN
+	local truncate = if narrow then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
+	for index, row in rows do
+		row.strip.Size = UDim2.new(1, -32, 0, height)
+		row.strip.Position = UDim2.fromOffset(16, top + (index - 1) * (height + gap))
+		row.button.Position = if narrow then UDim2.new(1, -8, 0, Viewport.TOUCH_MIN / 2) else UDim2.new(1, -8, 0.5, 0)
+
+		row.name.Position = UDim2.fromOffset(12, if narrow then 0 else 6)
+		row.name.Size = UDim2.new(1, -(CLAIM_WIDTH + 28), 0, if narrow then goalHeight else 22)
+		row.name.TextWrapped = narrow
+		row.name.TextTruncate = truncate
+
+		-- On a narrow row the detail spans the full strip below the button.
+		row.detail.Position = if narrow then UDim2.fromOffset(8, goalHeight) else UDim2.fromOffset(12, 30)
+		row.detail.Size = if narrow
+			then UDim2.new(1, -16, 0, height - goalHeight)
+			else UDim2.new(1, -(CLAIM_WIDTH + 28), 0, 20)
+		row.detail.TextWrapped = narrow
+		row.detail.TextTruncate = truncate
+	end
 end
 
 -- Rendering --------------------------------------------------------------------------------------------
@@ -388,7 +416,7 @@ local function render()
 	for index, row in rows do
 		local track = FeatConfig.Tracks[index]
 		local weekly = FeatConfig.Tasks[index]
-		local strip = row.button.Parent :: Frame
+		local strip = row.strip
 		if activeTab == SEASON_TAB then
 			strip.Visible = index <= SEASON_ROWS
 			if index <= SEASON_ROWS then
@@ -442,10 +470,13 @@ local function setOpen(open: boolean)
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		actionRemote:FireServer(Actions.Refresh)
@@ -483,6 +514,7 @@ end
 onTab = function(index: number)
 	if index ~= activeTab then
 		activeTab = index
+		layoutRows(board.Size.X.Offset < BOARD_SIZE.X)
 		noticeToken += 1
 		showSubtitle()
 		render()
@@ -516,10 +548,27 @@ end
 watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
+	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 38 else 20)
+	subtitle.TextWrapped = narrow
+	subtitle.TextTruncate = if narrow then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
+	rule.Position = UDim2.fromOffset(16, if narrow then 114 else 104)
+	for index, tab in tabButtons do
+		tab.Position = UDim2.new((index - 1) / #TABS, 16 - (index - 1) * 9, 0, if narrow then 120 else TABS_TOP)
+	end
+	layoutRows(narrow)
+	return size
+end
+
 screenGui.Parent = playerGui
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,

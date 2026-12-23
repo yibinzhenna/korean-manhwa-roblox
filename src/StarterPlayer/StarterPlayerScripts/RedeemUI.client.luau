@@ -1,6 +1,6 @@
 --!strict
 
--- 禮券 Gift codes: a small dark lacquer board with one text box and a Redeem button. The client only sends
+-- Gift codes: a small dark-navy board with one text box and a Redeem button. The client only sends
 -- the typed text; the Redeem service decides whether it is a code and pays the gift.
 -- Opens when LocalPlayer.ActivePanel == "Redeem" (from the Gift Code button on the Shop page).
 
@@ -127,7 +127,7 @@ boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet reflows the board and scrolls at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -217,7 +217,7 @@ local function send()
 		return
 	end
 	lastSend = now
-	show("Checking the seal...", DIM)
+	show("Checking the code...", DIM)
 	requestRemote:FireServer(input.Text)
 end
 
@@ -245,10 +245,13 @@ local function setOpen(open: boolean)
 		show("", DIM)
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 	elseif still then
@@ -275,10 +278,20 @@ end
 watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	input.TextWrapped = narrow
+	message.Size = UDim2.new(1, -40, 0, BOARD_SIZE.Y - MESSAGE_TOP - (if narrow then 4 else 14))
+	return size
+end
+
 screenGui.Parent = playerGui
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,

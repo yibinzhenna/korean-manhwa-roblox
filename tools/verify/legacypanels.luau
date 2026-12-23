@@ -83,8 +83,10 @@ local actions = {
 	Alliance = { "claimButton", "join", "firstButton", "lastButton", "rankButton", "tributeButton", "mainButton" },
 	BossRush = { "attemptButton" },
 	Duel = { "button", "rerollButton", "demonButton", "avengeButton" },
+	Feat = { "tab", "button" },
 	Rankings = { "tab", "prizeNotice" },
 	Realm = { "button", "attemptButton" },
+	Redeem = { "redeemButton", "input" },
 	SectTrial = { "button" },
 }
 local retiredTerms = {
@@ -98,11 +100,12 @@ local retiredTerms = {
 	"edicts?",
 	"squad%s+level",
 	"unrolling%s+the%s+scroll",
+	"checking%s+the%s+seal",
 }
 local searchKeys = { BossRush = "Murim Chronicles", SectTrial = "Sect Trials" }
 local problems: { string } = {}
 
-for _, panel in { "Alliance", "BossRush", "Duel", "Rankings", "Realm", "SectTrial" } do
+for _, panel in { "Alliance", "BossRush", "Duel", "Feat", "Rankings", "Realm", "Redeem", "SectTrial" } do
 	local source = fs.readFile(`src/StarterPlayer/StarterPlayerScripts/{panel}UI.client.luau`)
 	local function check(condition: any, message: string)
 		if not condition then
@@ -111,6 +114,9 @@ for _, panel in { "Alliance", "BossRush", "Duel", "Rankings", "Realm", "SectTria
 	end
 	local function has(fragment: string): boolean
 		return source:find(fragment, 1, true) ~= nil
+	end
+	if panel == "Feat" or panel == "Redeem" then
+		check(has("board.Active = true"), "the board must consume desktop input over its dismissible shade")
 	end
 	local attach = source:match("PhoneSheet%.attach%((%b{})%)") or ""
 	local measure = attach:match("\n%s*measure%s*=%s*(%w+),")
@@ -220,7 +226,7 @@ for _, panel in { "Alliance", "BossRush", "Duel", "Rankings", "Realm", "SectTria
 	end)
 end
 
-print(`Legacy panels: six panels checked, {#problems} failures`)
+print(`Legacy panels: eight panels checked, {#problems} failures`)
 if #problems > 0 then
 	error(table.concat(problems, "\n"), 0)
 end
