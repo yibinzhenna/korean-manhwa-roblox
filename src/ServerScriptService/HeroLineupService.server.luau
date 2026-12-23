@@ -191,33 +191,6 @@ local function onGetHeroLevels(player: Player): { [string]: number }?
 	return levels
 end
 
-local function createBridge()
-	local bridge = ServerStorage:FindFirstChild("HeroLineupBridge")
-	if not bridge then
-		bridge = Instance.new("Folder")
-		bridge.Name = "HeroLineupBridge"
-		bridge.Parent = ServerStorage
-	end
-	assert(bridge, "HeroLineupBridge folder missing")
-	local grant = bridge:FindFirstChild("GrantSummons") :: BindableFunction?
-	if not grant then
-		local created = Instance.new("BindableFunction")
-		created.Name = "GrantSummons"
-		created.Parent = bridge
-		grant = created
-	end
-	(grant :: BindableFunction).OnInvoke = onGrantSummons
-	local getLevels = bridge:FindFirstChild("GetHeroLevels") :: BindableFunction?
-	if not getLevels then
-		local created = Instance.new("BindableFunction")
-		created.Name = "GetHeroLevels"
-		created.Parent = bridge
-		getLevels = created
-	end
-	local levelsFunction = getLevels :: BindableFunction
-	levelsFunction.OnInvoke = onGetHeroLevels
-end
-
 local function getSpendCoins(): BindableFunction?
 	if spendCoinsFunction then
 		return spendCoinsFunction
@@ -479,7 +452,7 @@ local function buildSnapshot(player: Player, state: PlayerState): Snapshot
 	}
 end
 
-local function publishTeam(player: Player, state: PlayerState)
+local function calculateTeam(player: Player, state: PlayerState)
 	local rawTeam = state.teams[state.activeTeam]
 	local team: { string } = {}
 	local entries: { BondConfig.LineupEntry } = {}
@@ -529,13 +502,6 @@ local function publishTeam(player: Player, state: PlayerState)
 		end
 	end
 
-	player:SetAttribute(Attributes.CP, result.cp)
-	player:SetAttribute(Attributes.ATK, result.stats.ATK)
-	player:SetAttribute(Attributes.HP, result.stats.HP)
-	player:SetAttribute(Attributes.DEF, result.stats.DEF)
-	player:SetAttribute(Attributes.SPD, result.stats.SPD)
-	player:SetAttribute(Attributes.LineupJSON, HttpService:JSONEncode(lineup))
-	-- An empty team leaves the attribute unset so the arena falls back to its starter squad.
 	local mastery: { [string]: number } = {}
 	for slot, heroId in rawTeam do
 		local hero = state.heroes[heroId]
@@ -543,8 +509,82 @@ local function publishTeam(player: Player, state: PlayerState)
 			mastery[team[slot]] = hero.mastery or 0
 		end
 	end
-	local squad = LineupBattleSquad.build(team, result.heroStats, mastery)
+	return result, lineup, LineupBattleSquad.build(team, result.heroStats, mastery)
+end
+
+local function publishTeam(player: Player, state: PlayerState)
+	local result, lineup, squad = calculateTeam(player, state)
+	player:SetAttribute(Attributes.CP, result.cp)
+	player:SetAttribute(Attributes.ATK, result.stats.ATK)
+	player:SetAttribute(Attributes.HP, result.stats.HP)
+	player:SetAttribute(Attributes.DEF, result.stats.DEF)
+	player:SetAttribute(Attributes.SPD, result.stats.SPD)
+	player:SetAttribute(Attributes.LineupJSON, HttpService:JSONEncode(lineup))
+	-- An empty team leaves the attribute unset so the arena falls back to its starter squad.
 	player:SetAttribute(Attributes.BattleLineup, if #squad > 0 then HttpService:JSONEncode(squad) else nil)
+end
+
+-- Server-only, read-only: fresh battle templates and effective training levels in deployment order.
+local function onGetCrewDefenseInput(
+	player: unknown
+): { templates: { LineupBattleSquad.BattleEntry }, levels: { number } }?
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent == nil then
+		return nil
+	end
+	local state = states[player]
+	if not state or player:GetAttribute(AllianceConfig.LEVEL_ATTRIBUTE) == nil or not RebirthBonus.isLoaded(player) then
+		return nil
+	end
+	local _, lineup, squad = calculateTeam(player, state)
+	if #squad == 0 or #squad ~= #lineup then
+		return nil
+	end
+	local levels: { number } = {}
+	for index, template in squad do
+		local entry = lineup[index]
+		if entry.heroId ~= template.id then
+			return nil
+		end
+		levels[index] = entry.level
+	end
+	return { templates = squad, levels = levels }
+end
+
+local function createBridge()
+	local bridge = ServerStorage:FindFirstChild("HeroLineupBridge")
+	if not bridge then
+		bridge = Instance.new("Folder")
+		bridge.Name = "HeroLineupBridge"
+		bridge.Parent = ServerStorage
+	end
+	assert(bridge, "HeroLineupBridge folder missing")
+	local grant = bridge:FindFirstChild("GrantSummons") :: BindableFunction?
+	if not grant then
+		local created = Instance.new("BindableFunction")
+		created.Name = "GrantSummons"
+		created.Parent = bridge
+		grant = created
+	end
+	(grant :: BindableFunction).OnInvoke = onGrantSummons
+	local getLevels = bridge:FindFirstChild("GetHeroLevels") :: BindableFunction?
+	if not getLevels then
+		local created = Instance.new("BindableFunction")
+		created.Name = "GetHeroLevels"
+		created.Parent = bridge
+		getLevels = created
+	end
+	local levelsFunction = getLevels :: BindableFunction
+	levelsFunction.OnInvoke = onGetHeroLevels
+
+	local defenseInput = bridge:FindFirstChild("GetCrewDefenseInput") :: BindableFunction?
+	if defenseInput then
+		defenseInput.OnInvoke = onGetCrewDefenseInput
+	else
+		local created = Instance.new("BindableFunction")
+		created.Name = "GetCrewDefenseInput"
+		created.OnInvoke = onGetCrewDefenseInput
+		created.Parent = bridge
+	end
 end
 
 sync = function(player: Player, notice: HeroLineupRemotes.Notice?)

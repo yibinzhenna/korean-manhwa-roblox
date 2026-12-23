@@ -138,18 +138,22 @@ local function modifyLock(
 	expectedRevision: number,
 	profile: ProfileSchema.Profile?,
 	release: boolean
-): (boolean, boolean)
+): (boolean, boolean, number)
 	local lostLock = false
 	local proposedRenewal = false
+	local leaseDeadline = 0
 	local ok = withRetry(if profile then `save {userId}` else `release {userId}`, function()
 		local retryingRenewal = proposedRenewal
 		update(store, userId, function(stored: any): any
+			leaseDeadline = 0
 			local lock = lockFor(stored)
 			lostLock = isNewer(stored) or not lock or lock.id ~= sessionToken
 			if lostLock then
 				return nil
 			end
 			if retryingRenewal and lock.revision == expectedRevision + 1 then
+				-- The previous attempt committed before its response failed.
+				leaseDeadline = if typeof(lock.expiresAt) == "number" then lock.expiresAt else 0
 				return nil
 			end
 			if lock.revision ~= expectedRevision then
@@ -159,27 +163,30 @@ local function modifyLock(
 			local result: any = table.clone(if profile then profile else stored)
 			result._sessionLock = { expiresAt = 0, revision = expectedRevision + 1 }
 			if not release then
+				leaseDeadline = os.time() + LOCK_TTL
 				result._sessionLock.id = sessionToken
-				result._sessionLock.expiresAt = os.time() + LOCK_TTL
+				result._sessionLock.expiresAt = leaseDeadline
 				proposedRenewal = true
 			end
 			return result
 		end)
 		return true
 	end)
-	return ok and not lostLock, ok and lostLock
+	return ok and not lostLock, ok and lostLock, if ok and not lostLock then leaseDeadline else 0
 end
 
-function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, unknown, number, boolean)
+-- The trailing value is the acknowledged lease expiry, or 0 without a writable lock.
+function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, unknown, number, boolean, number)
 	local store = if useMemoryStore then nil else getStore()
 	if not store and not useMemoryStore then
-		return false, nil, 0, false
+		return false, nil, 0, false, 0
 	end
 
 	local cancelled = false
-	local function acquireFrom(backend: DataStore?): (boolean, unknown, number, boolean)
+	local function acquireFrom(backend: DataStore?): (boolean, unknown, number, boolean, number)
 		local raw: unknown = nil
 		local revision = 0
+		local leaseDeadline = 0
 		local readOnly = false
 		local acquired = false
 		local needsArchive = false
@@ -222,7 +229,8 @@ function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, u
 				local result: any = if typeof(initial) == "table"
 					then table.clone(initial)
 					else { version = ProfileSchema.VERSION }
-				result._sessionLock = { id = sessionToken, expiresAt = now + LOCK_TTL, revision = revision }
+				leaseDeadline = now + LOCK_TTL
+				result._sessionLock = { id = sessionToken, expiresAt = leaseDeadline, revision = revision }
 				acquired = true
 				return result
 			end)
@@ -241,41 +249,41 @@ function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, u
 				return true
 			end)
 			if not archiveOk or cancelled then
-				return false, nil, 0, false
+				return false, nil, 0, false, 0
 			end
 			seed = ProfileSchema.createFreshFromArchive(archived)
 			ok = withRetry(`initialize {userId}`, tryAcquire)
 		end
 		if ok and acquired then
-			return true, raw, revision, false
+			return true, raw, revision, false, leaseDeadline
 		elseif ok and readOnly then
-			return true, raw, 0, true
+			return true, raw, 0, true, 0
 		end
-		return false, nil, 0, false
+		return false, nil, 0, false, 0
 	end
 
-	local function acquireInMemory(): (boolean, unknown, number, boolean)
-		local ok, raw, revision, readOnly = acquireFrom(nil)
+	local function acquireInMemory(): (boolean, unknown, number, boolean, number)
+		local ok, raw, revision, readOnly, leaseDeadline = acquireFrom(nil)
 		if ok and not readOnly then
 			studioSessions[sessionToken] = true
 		end
-		return ok, raw, revision, readOnly
+		return ok, raw, revision, readOnly, leaseDeadline
 	end
 	if not store then
 		return acquireInMemory()
 	end
 	if IS_STUDIO then
-		local ok, raw, revision, readOnly
+		local ok, raw, revision, readOnly, leaseDeadline
 		local done = false
 		task.spawn(function()
-			local acquired, value, nextRevision, lockedReadOnly = acquireFrom(store)
+			local acquired, value, nextRevision, lockedReadOnly, expiresAt = acquireFrom(store)
 			if cancelled then
 				-- A write proposed before the timeout can still commit.
 				if acquired and not lockedReadOnly then
 					modifyLock(store, userId, sessionToken, nextRevision, nil, true)
 				end
 			else
-				ok, raw, revision, readOnly = acquired, value, nextRevision, lockedReadOnly
+				ok, raw, revision, readOnly, leaseDeadline = acquired, value, nextRevision, lockedReadOnly, expiresAt
 				done = true
 			end
 		end)
@@ -291,33 +299,35 @@ function ProfileStore.acquire(userId: number, sessionToken: string): (boolean, u
 			if not readOnly then
 				studioSessions[sessionToken] = false
 			end
-			return true, raw, revision, readOnly
+			return true, raw, revision, readOnly, leaseDeadline
 		end
 		if useMemoryStore then
 			return acquireInMemory()
 		end
-		return false, nil, 0, false
+		return false, nil, 0, false, 0
 	end
 	return acquireFrom(store)
 end
 
+-- The trailing value acknowledges a renewal. Failed saves leave the caller's prior deadline in effect.
 function ProfileStore.save(
 	userId: number,
 	profile: ProfileSchema.Profile,
 	sessionToken: string,
 	expectedRevision: number,
 	releaseLock: boolean?
-): (boolean, number, boolean)
+): (boolean, number, boolean, number)
 	local inMemory = studioSessions[sessionToken]
 	if (IS_STUDIO and inMemory == nil) or (not inMemory and not cachedStore) then
-		return false, expectedRevision, true
+		return false, expectedRevision, true, 0
 	end
 	local store = if inMemory then nil else cachedStore
-	local ok, lostLock = modifyLock(store, userId, sessionToken, expectedRevision, profile, releaseLock == true)
+	local ok, lostLock, leaseDeadline =
+		modifyLock(store, userId, sessionToken, expectedRevision, profile, releaseLock == true)
 	if lostLock or (ok and releaseLock) then
 		studioSessions[sessionToken] = nil
 	end
-	return ok, if ok then expectedRevision + 1 else expectedRevision, lostLock
+	return ok, if ok then expectedRevision + 1 else expectedRevision, lostLock, leaseDeadline
 end
 
 function ProfileStore.releaseLock(userId: number, sessionToken: string, expectedRevision: number): boolean

@@ -19,6 +19,11 @@ local effects: { [Player]: DaoTreeConfig.Effects } = {}
 local listeners: { (Player) -> () } = {}
 local settleListeners: { (Player) -> () } = {}
 
+-- Both saved inputs are present, including the default multiplier and an empty tree.
+function RebirthBonus.isLoaded(player: Player): boolean
+	return multipliers[player] ~= nil and effects[player] ~= nil
+end
+
 function RebirthBonus.get(player: Player): number
 	return multipliers[player] or 1
 end
