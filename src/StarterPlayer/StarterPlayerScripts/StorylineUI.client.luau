@@ -1,6 +1,6 @@
 --!strict
 
--- Storyline stage selection for Manhwa Worlds and Murim Chronicles, plus their scene flow.
+-- Storyline stage selection for Manhwa Worlds and Legacy Campaign, plus their scene flow.
 -- Display only: challenges are StorylineAction requests; StorylineSync / StorylineResult are the truth.
 -- Opens when LocalPlayer.ActivePanel == "Storyline" (the Act I button in MurimArenaUI's stage modal).
 
@@ -18,6 +18,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
+local CampaignObjectives = require(ReplicatedStorage.Shared.CampaignObjectives)
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 script.Parent:WaitForChild("StorylineDialogue") -- sibling modules may be cloned after this script starts
 local StorylineDialogue = require(script.Parent.StorylineDialogue)
@@ -145,10 +146,10 @@ end
 local function rewardText(rewards: StorylineConfig.Rewards): string
 	local parts = {}
 	if rewards.edicts > 0 then
-		table.insert(parts, `{rewards.edicts} {if rewards.edicts == 1 then "Ticket" else "Tickets"}`)
+		table.insert(parts, `{rewards.edicts} {if rewards.edicts == 1 then "Summon Ticket" else "Summon Tickets"}`)
 	end
 	local currencies: { { amount: number?, label: string } } = {
-		{ amount = rewards.coins, label = "Coins" },
+		{ amount = rewards.coins, label = "Won" },
 		{ amount = rewards.gems, label = "Gems" },
 	}
 	for _, currency in currencies do
@@ -171,10 +172,10 @@ local function towerRewardText(rewards: TowerCampaignConfig.Rewards): string
 		table.insert(parts, `{formatNumber(rewards.gems)} Gems`)
 	end
 	if rewards.edicts > 0 then
-		table.insert(parts, `{rewards.edicts} {if rewards.edicts == 1 then "Ticket" else "Tickets"}`)
+		table.insert(parts, `{rewards.edicts} {if rewards.edicts == 1 then "Summon Ticket" else "Summon Tickets"}`)
 	end
 	if rewards.coins > 0 then
-		table.insert(parts, `{formatNumber(rewards.coins)} Coins`)
+		table.insert(parts, `{formatNumber(rewards.coins)} Won`)
 	end
 	local matId = rewards.awakeningMaterialId
 	if matId and rewards.awakeningMaterialAmount > 0 then
@@ -307,7 +308,7 @@ local headerRule = new("Frame", {
 	BorderSizePixel = 0,
 }, body)
 
--- Campaign branch selector: Tower crossover opening vs. legacy Murim Chronicles.
+-- Campaign branch selector: Manhwa Worlds and Legacy Campaign.
 local render: () -> ()
 local showNotice: (message: string, seconds: number?) -> ()
 local campaignBar = new("Frame", {
@@ -597,7 +598,93 @@ type TowerStageRow = {
 }
 local towerRows: { [string]: TowerStageRow } = {}
 local worldTabs: { [number]: TextButton } = {}
-local onChallengeTower: (worldId: string, stageId: string) -> ()
+local onChallengeTower: (worldId: string, stageId: string, difficulty: ReplayDifficulty?) -> ()
+
+local towerResult: { result: Result, stage: TowerStage, difficulty: ReplayDifficulty? }?
+local resultCard = WebtoonPanel.frame(body, {
+	name = "TowerResultsCard",
+	size = UDim2.new(1, -36, 0, 246),
+	position = UDim2.fromOffset(18, 74),
+	surface = "dark" :: WebtoonPanel.Surface,
+	borderColor = C.Border,
+	active = true,
+})
+resultCard.BackgroundColor3 = C.Recessed
+resultCard.Visible = false
+
+local resultDetails: ScrollingFrame = new("ScrollingFrame", {
+	Size = UDim2.new(1, -24, 1, -Viewport.TOUCH_MIN - 22),
+	Position = UDim2.fromOffset(12, 8),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 4,
+	ScrollBarImageColor3 = C.Cyan,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, resultCard)
+new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, resultDetails)
+
+local function resultLine(lineOrder: number, size: number, color: Color3): TextLabel
+	return text(resultDetails, {
+		LayoutOrder = lineOrder,
+		Size = UDim2.new(1, -8, 0, size + 4),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		FontFace = if lineOrder == 1 then SANS_BOLD else SANS,
+		TextColor3 = color,
+		TextSize = size,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+	})
+end
+
+local resultTitle = resultLine(1, 17, C.Text)
+local resultScore = resultLine(2, 15, C.Cyan)
+local resultObjectives: { TextLabel } = {}
+for index in CampaignObjectives.OBJECTIVES do
+	resultObjectives[index] = resultLine(index + 2, 15, C.Text)
+end
+local resultRewards = resultLine(6, 15, C.Muted)
+local resultUnlock = resultLine(7, 15, C.Cyan)
+
+local function resultButton(label: string, index: number): TextButton
+	local button: TextButton = new("TextButton", {
+		Name = label,
+		Position = UDim2.new((index - 1) / 3, 12, 1, -Viewport.TOUCH_MIN - 8),
+		Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN),
+	}, resultCard)
+	WebtoonPanel.button(button, { text = label, surface = "dark", minTouch = false })
+	return button
+end
+
+local retryButton = resultButton("Retry", 1)
+local editLineupButton = resultButton("Edit Lineup", 2)
+local dismissResult = resultButton("Continue", 3)
+
+retryButton.Activated:Connect(function()
+	local attempt = towerResult
+	if not attempt or busy or pendingTowerRequestId ~= nil then
+		return
+	end
+	onChallengeTower(attempt.stage.worldId, attempt.stage.id, attempt.difficulty)
+end)
+
+editLineupButton.Activated:Connect(function()
+	local attempt = towerResult
+	if not attempt or busy or pendingTowerRequestId ~= nil then
+		return
+	end
+	selectedWorld = attempt.stage.worldOrder
+	selectedDifficulty = attempt.difficulty
+	PanelRouter.open("Heroes")
+end)
+
+dismissResult.Activated:Connect(function()
+	towerResult = nil
+	render()
+end)
+
+local renderAttemptResult: (Snapshot?) -> ()
 
 local TOWER_RULE_HEIGHT = 54
 local TOWER_RULE_PREVIEWS: { [string]: string } = {
@@ -704,7 +791,10 @@ do
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Padding = UDim.new(0, Viewport.GAP_MIN),
 	}, difficultyBar)
-	for index, key in { "normal", "hard", "nightmare" } do
+	local difficultyNames = {}
+	for index, key in CampaignObjectives.DIFFICULTY_ORDER do
+		local name = CampaignObjectives.DIFFICULTY_NAMES[key]
+		difficultyNames[index] = name
 		local difficulty: ReplayDifficulty? = if key == "normal" then nil else key :: ReplayDifficulty
 		local tab: TextButton = new("TextButton", {
 			Name = key,
@@ -712,7 +802,7 @@ do
 			LayoutOrder = index,
 		}, difficultyBar)
 		WebtoonPanel.button(tab, {
-			text = if difficulty then TowerCampaignConfig.ReplayDifficultyNames[difficulty] else "Normal",
+			text = name,
 			surface = "dark",
 		})
 		tab.Activated:Connect(function()
@@ -723,11 +813,12 @@ do
 		end)
 		difficultyTabs[key] = tab
 	end
+	local objectives = CampaignObjectives.OBJECTIVES
 	towerStarObjectives = text(towerList, {
 		Name = "StarObjectives",
 		LayoutOrder = 2,
 		Size = UDim2.new(1, 0, 0, 36),
-		Text = `Win for one star\n+1 in {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds or fewer · +1 if all allies survive`,
+		Text = `{table.concat(difficultyNames, " → ")}\n{objectives[1].label} · {objectives[2].label} (≤{TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds) · {objectives[3].label}`,
 		TextWrapped = true,
 		TextColor3 = C.Muted,
 		Visible = false,
@@ -803,7 +894,7 @@ do
 			corner(button, 9)
 			stroke(button, WT.Colors.BorderLight, 1.5)
 			button.Activated:Connect(function()
-				onChallengeTower(world.id, stage.id)
+				onChallengeTower(world.id, stage.id, selectedDifficulty)
 			end)
 			local best = text(card, {
 				Name = "BestStars",
@@ -891,8 +982,9 @@ local function measureStoryline(room: Vector2): Vector2
 	local scrollInset = if narrow then 12 else 18
 	local tabHeight = if phone then Viewport.TOUCH_MIN else 32
 	local campaignTop = if narrow then 108 else 102
-	local tabsTop = if narrow then 160 else 140
-	local listTop = if narrow then 212 else 182
+	-- Wide phone sheets still need room for the 44px tab rows.
+	local tabsTop = if narrow then 160 elseif phone then 152 else 140
+	local listTop = if narrow then 212 elseif phone then 202 else 182
 	local listBottom = if narrow then 64 else 48
 	body.Size = UDim2.new(1, -24, 1, -24)
 	local closeSize = if phone then Viewport.TOUCH_MIN else 34
@@ -949,6 +1041,29 @@ end
 
 -- Rendering --------------------------------------------------------------------------------------
 
+local function renderDifficultyTabs(s: Snapshot?)
+	local state = s and s.towerCampaign
+	local difficulties = s and s.towerCampaignDifficulties
+	local world = TowerCampaignConfig.Worlds[selectedWorld]
+	local sequence = CampaignObjectives.difficultySequence(
+		state ~= nil and TowerCampaignConfig.isWorldUnlocked(state, world.id),
+		state ~= nil
+			and difficulties ~= nil
+			and TowerCampaignConfig.isDifficultyOpen(state, difficulties, world, "hard"),
+		state ~= nil
+			and difficulties ~= nil
+			and TowerCampaignConfig.isDifficultyOpen(state, difficulties, world, "nightmare")
+	)
+	local colors = UITheme.Webtoon.Colors
+	for _, step in sequence do
+		local tab = difficultyTabs[step.key]
+		tab.BackgroundColor3 = if step.key == (selectedDifficulty or "normal")
+			then colors.SystemCyanDeep
+			else colors.PanelDarkElevated
+		tab.TextColor3 = if step.state == "locked" then C.Muted else C.Text
+	end
+end
+
 local function renderTower(s: Snapshot?)
 	local WT = UITheme.Webtoon
 	local towerState: TowerProgress = if s and s.towerCampaign
@@ -973,7 +1088,8 @@ local function renderTower(s: Snapshot?)
 	local cleared = if difficulty and difficulties
 		then difficulties[difficulty][world.id] or 0
 		else TowerCampaignConfig.clearedCountInWorld(towerState, world.id)
-	local tierRequirement = if difficulty == "hard" then "Clear Normal Act 6" else "Clear Hard Act 6"
+	local prerequisite = if difficulty == "hard" then "Normal" else TowerCampaignConfig.ReplayDifficultyNames.hard
+	local tierRequirement = `Clear {prerequisite} Act {TowerCampaignConfig.ACTS_PER_WORLD}`
 	local material = world.awakeningMaterial
 	local owned = towerState.awakeningMaterials[material.id] or 0
 	sealGlyph.Text = world.code
@@ -1046,7 +1162,7 @@ local function renderTower(s: Snapshot?)
 			elseif difficulty and isCleared then "Replay: no reward"
 			elseif difficulty then `First clear: {formatNumber(
 				TowerCampaignConfig.difficultyFirstClearCoins(stage, difficulty)
-			)} Coins`
+			)} {if difficulty == "nightmare" then "Coins" else "Won"}`
 			elseif isCleared then `Replay: {towerRewardText(stage.reclearRewards)}`
 			else `First clear: {towerRewardText(stage.firstClearRewards)}`
 		row.status.TextColor3 = if isCleared then WT.Colors.SystemCyan else WT.Colors.CaptionAccent
@@ -1059,17 +1175,26 @@ end
 render = function()
 	local s = snapshot
 	local isTower = selectedCampaign == "tower"
-	local WT = UITheme.Webtoon
+	local showingResult = towerResult ~= nil
+	resultCard.Visible = showingResult
+	seal.Visible = not showingResult and not narrowStoryline
+	actTitle.Visible = not showingResult
+	headerRule.Visible = not showingResult
+	campaignBar.Visible = not showingResult
+	progressLabel.Visible = not showingResult
+	tabBar.Visible = not showingResult and not isTower
+	modeButton.Visible = not showingResult and not isTower
+	list.Visible = not showingResult and not isTower
+	towerList.Visible = not showingResult and isTower
+	worldBar.Visible = not showingResult and isTower
+	if showingResult then
+		renderAttemptResult(s)
+		return
+	end
 	towerCampaignTab.BackgroundColor3 = if isTower then C.TitlePanel else C.Surface
 	towerCampaignTab.TextColor3 = if isTower then C.TitleInk else C.Muted
 	legacyCampaignTab.BackgroundColor3 = if isTower then C.Surface else C.TitlePanel
 	legacyCampaignTab.TextColor3 = if isTower then C.Muted else C.TitleInk
-
-	tabBar.Visible = not isTower
-	modeButton.Visible = not isTower
-	list.Visible = not isTower
-	towerList.Visible = isTower
-	worldBar.Visible = isTower
 
 	if isTower then
 		local difficultyAvailable = s ~= nil and s.towerCampaignDifficulties ~= nil
@@ -1077,11 +1202,7 @@ render = function()
 		if not difficultyAvailable then
 			selectedDifficulty = nil
 		end
-		for key, tab in difficultyTabs do
-			tab.BackgroundColor3 = if key == (selectedDifficulty or "normal")
-				then WT.Colors.SystemCyanDeep
-				else WT.Colors.PanelDarkElevated
-		end
+		renderDifficultyTabs(s)
 		renderTower(s)
 		revealSelectedWorld()
 		return
@@ -1183,6 +1304,13 @@ local function rescale()
 	panelScale.Scale = fitScale()
 end
 
+local function layoutResults(room: Vector2, phone: boolean)
+	local top = if phone then 18 else 74
+	local height = if phone then math.clamp(room.Y - top - 24, 166, 246) else 246
+	resultCard.Position = UDim2.fromOffset(18, top)
+	resultCard.Size = UDim2.new(1, -36, 0, height)
+end
+
 local function focusTowerProgress(s: Snapshot)
 	if not needsTowerProgressFocus or not s.towerCampaign then
 		return
@@ -1265,14 +1393,80 @@ local function towerVictoryNotice(result: Result, message: string): string
 	return if stars then `{stars}/3 stars · {message}` else message
 end
 
-onChallengeTower = function(worldId: string, stageId: string)
+renderAttemptResult = function(s: Snapshot?)
+	local attempt = towerResult
+	if not attempt then
+		return
+	end
+	local result, stage, difficulty = attempt.result, attempt.stage, attempt.difficulty
+	local difficultyName = CampaignObjectives.DIFFICULTY_NAMES[difficulty or "normal"]
+	resultTitle.Text = `Act {stage.actNumber} · {stage.name} · {difficultyName}`
+	local outcome = if result.outcome == "victory"
+		then "Victory"
+		elseif result.outcome == "defeat" then "Defeat"
+		else "Timeout"
+	local stars = result.towerAttemptStars
+	local validStars = stars and stars >= 1 and stars <= 3 and stars % 1 == 0
+	local best: number? = nil
+	if s then
+		if difficulty then
+			local tierStars = s.towerCampaignDifficultyStars
+			best = if tierStars then tierStars[difficulty][stage.id] else nil
+		elseif s.towerCampaign then
+			best = TowerCampaignConfig.getBestStars(s.towerCampaign, s.towerCampaignBestStars or {}, stage.id)
+		end
+	end
+	local score = if validStars
+		then towerVictoryNotice(result, outcome)
+		elseif result.outcome == "victory" then "Victory · Attempt stars unavailable"
+		else `{outcome} · 0/3 stars`
+	local bestScore = if best then ` · Best {best}/3 stars` else ""
+	resultScore.Text = `{score}{bestScore}`
+
+	local met = CampaignObjectives.evaluateAttempt(result)
+	local metByKey: { [string]: boolean? } = { win = met.win, quick = met.quick, survival = met.survival }
+	for index, objective in CampaignObjectives.OBJECTIVES do
+		local state = metByKey[objective.key]
+		local status = if state == nil then "Unknown" elseif state then "Met" else "Not met"
+		resultObjectives[index].Text = `{objective.label} · {status}`
+	end
+
+	local rewards = if result.towerRewards then towerRewardText(result.towerRewards) else ""
+	resultRewards.Text = rewards
+	resultRewards.Visible = rewards ~= ""
+	local nextWorld = TowerCampaignConfig.Worlds[stage.worldOrder + 1]
+	resultUnlock.Visible = not difficulty
+		and result.outcome == "victory"
+		and result.firstClear
+		and stage.isWorldBoss
+		and nextWorld ~= nil
+	resultUnlock.Text = if nextWorld then `{nextWorld.name} is open.` else ""
+
+	local actions = CampaignObjectives.resultsActions(result)
+	retryButton.Visible = actions.retry
+	editLineupButton.Visible = actions.editLineup
+	dismissResult.Text = if actions.continue then "Continue" else "Close"
+	local canRetry = not busy and pendingTowerRequestId == nil
+	retryButton.Interactable = canRetry
+	retryButton.AutoButtonColor = canRetry
+	retryButton.TextColor3 = if canRetry then C.Text else C.Muted
+end
+
+onChallengeTower = function(worldId: string, stageId: string, difficulty: ReplayDifficulty?)
 	local s = snapshot
 	local world = TowerCampaignConfig.getWorld(worldId)
 	local stage = TowerCampaignConfig.getStage(stageId)
-	if busy or not s or not s.towerCampaign or not world or not stage or stage.worldId ~= world.id then
+	if
+		busy
+		or pendingTowerRequestId ~= nil
+		or not s
+		or not s.towerCampaign
+		or not world
+		or not stage
+		or stage.worldId ~= world.id
+	then
 		return
 	end
-	local difficulty: ReplayDifficulty? = selectedDifficulty
 	local difficulties = s.towerCampaignDifficulties
 	local unlocked = if difficulty
 		then difficulties ~= nil and TowerCampaignConfig.isReplayUnlocked(
@@ -1300,12 +1494,10 @@ onChallengeTower = function(worldId: string, stageId: string)
 		lastTowerRequestId = lastTowerRequestId % StorylineRemotes.MAX_TOWER_REQUEST_ID + 1
 		pendingTowerRequestId = lastTowerRequestId
 	end
-	if difficulty then
-		send(Actions.ChallengeTowerDifficulty, world.id, stage.id, pendingTowerRequestId, difficulty)
-	else
-		send(Actions.ChallengeTower, world.id, stage.id, pendingTowerRequestId)
-	end
-	local result = waitForTowerResult(stage, difficulty)
+	local sent = if difficulty
+		then pcall(send, Actions.ChallengeTowerDifficulty, world.id, stage.id, pendingTowerRequestId, difficulty)
+		else pcall(send, Actions.ChallengeTower, world.id, stage.id, pendingTowerRequestId)
+	local result = if sent then waitForTowerResult(stage, difficulty) else nil
 	pendingTowerRequestId = nil
 	if not difficulty and result and result.firstClear and PanelRouter.current() == PanelRouter.NONE then
 		TowerCampaignScenes.play(playerGui, TowerCampaignScenes.getVictory(stage, result), world.accent, "Continue")
@@ -1315,26 +1507,19 @@ onChallengeTower = function(worldId: string, stageId: string)
 	end
 	if not result then
 		showNotice("The Tower gate did not answer. Try again in a moment.")
-	elseif result.outcome == "victory" and difficulty then
-		local label = `{TowerCampaignConfig.ReplayDifficultyNames[difficulty]} cleared!`
-		local rewards = result.towerRewards
-		if result.towerTierFirstClear and rewards and rewards.coins > 0 then
-			label ..= ` {formatNumber(rewards.coins)} Coins`
-		end
-		showNotice(label, UNLOCK_NOTICE_SECONDS)
-	elseif result.outcome == "victory" then
-		local rewards = result.towerRewards
-		local label = if result.firstClear then "First clear" else "Replay"
-		local message = if rewards then `{label}! {towerRewardText(rewards)}` else "Victory!"
-		local nextWorld = TowerCampaignConfig.Worlds[world.order + 1]
-		if result.firstClear and stage.isWorldBoss and nextWorld then
-			selectedWorld = nextWorld.order
-			message = `{world.name} cleared! {nextWorld.name} is open.`
-		end
-		showNotice(towerVictoryNotice(result, message), UNLOCK_NOTICE_SECONDS)
 	else
-		local needed = TowerCampaignConfig.recommendedPower(stage.id, difficulty)
-		showNotice(TowerCampaignConfig.defeatAdvice(result.teamPower or s.teamPower, needed, formatNumber), 6)
+		local nextWorld = TowerCampaignConfig.Worlds[world.order + 1]
+		if not difficulty and result.outcome == "victory" and result.firstClear and stage.isWorldBoss and nextWorld then
+			selectedWorld = nextWorld.order
+		end
+		if isOpen then
+			local sheetScroll = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+			if sheetScroll then
+				sheetScroll.CanvasPosition = Vector2.zero
+			end
+			resultDetails.CanvasPosition = Vector2.zero
+			towerResult = { result = result, stage = stage, difficulty = difficulty }
+		end
 	end
 
 	busy = false
@@ -1483,7 +1668,12 @@ measureStoryline(if Viewport.isPhone() then PhoneSheet.room() else Viewport.safe
 PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
-	measure = measureStoryline,
+	measure = function(room)
+		layoutResults(room, Viewport.isPhone())
+		local size = measureStoryline(room)
+		seal.Visible = towerResult == nil and not narrowStoryline
+		return size
+	end,
 	scale = panelScale,
 	title = "Storyline",
 	style = "webtoon",
@@ -1504,6 +1694,8 @@ PanelRouter.register(PANEL_NAME, {
 	end,
 	onClose = function()
 		if setOpen(false) then
+			towerResult = nil
+			notice.Text = ""
 			PanelRouter.hide(shade)
 			popPanel(false, function()
 				PanelRouter.hide(panel)
