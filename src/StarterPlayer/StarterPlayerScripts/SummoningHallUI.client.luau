@@ -19,6 +19,7 @@ local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RemotesModule = require(ReplicatedStorage.Shared.Remotes)
 local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
+local SummonFeedback = require(ReplicatedStorage.Shared.SummonFeedback)
 local SummoningConfig = require(ReplicatedStorage.Shared.SummoningConfig)
 local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
@@ -550,15 +551,6 @@ WebtoonPanel.button(standardTab, {
 	textSize = WText.Caption,
 	minTouch = false,
 })
-standardTab.Activated:Connect(function()
-	if pending or revealing or not snapshot then
-		return
-	end
-	if showLimited then
-		showLimited = false
-		render()
-	end
-end)
 
 local limitedTab: TextButton = new("TextButton", {
 	Name = "LimitedTab",
@@ -571,15 +563,6 @@ WebtoonPanel.button(limitedTab, {
 	textSize = WText.Caption,
 	minTouch = false,
 })
-limitedTab.Activated:Connect(function()
-	if pending or revealing or not snapshot then
-		return
-	end
-	if not showLimited then
-		showLimited = true
-		render()
-	end
-end)
 
 local function panelSection(name: string, y: number, height: number, headingText: string): (Frame, Frame, TextLabel)
 	local box = WebtoonPanel.frame(column, {
@@ -884,7 +867,124 @@ end, function(heroId)
 	playerGui:SetAttribute(OnboardingConfig.FIRST_RECRUIT_HERO_INTENT, heroId)
 end)
 
+local Milestone = {}
+do
+	local banner = new("CanvasGroup", {
+		Name = "SummonMilestone",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 5),
+		Size = UDim2.new(1, -16, 0, 50),
+		BackgroundColor3 = WColors.CaptionBg,
+		BorderSizePixel = 0,
+		Active = false,
+		Visible = false,
+		ZIndex = 10,
+	}, reveal.view) :: CanvasGroup
+	new("UICorner", { CornerRadius = UDim.new(0, WSizes.CaptionRadius) }, banner)
+	local accent = frame(banner, {
+		Size = UDim2.new(0, 4, 1, 0),
+		Active = false,
+	})
+	local tag = label(banner, "", {
+		Position = UDim2.fromOffset(14, 3),
+		Size = UDim2.new(1, -28, 0, 19),
+		FontFace = WFaces.Action,
+		TextColor3 = WColors.TextLightMuted,
+		Active = false,
+	})
+	local name = label(banner, "", {
+		Position = UDim2.fromOffset(14, 22),
+		Size = UDim2.new(1, -28, 0, 25),
+		FontFace = WFaces.Heading,
+		TextColor3 = WColors.TextLight,
+		TextScaled = true,
+		Active = false,
+	})
+	new("UITextSizeConstraint", { MaxTextSize = WText.Heading }, name)
+
+	local showToken = 0
+	local tweens: { Tween } = {}
+
+	local function fade(seconds: number, transparency: number)
+		local tween = TweenService:Create(banner, TweenInfo.new(seconds), { GroupTransparency = transparency })
+		table.insert(tweens, tween)
+		tween:Play()
+	end
+
+	function Milestone.teardown()
+		showToken += 1
+		for _, tween in tweens do
+			tween:Cancel()
+			tween:Destroy()
+		end
+		table.clear(tweens)
+		banner.Visible = false
+		banner.GroupTransparency = 0
+	end
+
+	function Milestone.show(content: SummonFeedback.Milestone)
+		Milestone.teardown()
+		local token = showToken
+		local motion = SummonFeedback.motionSpec(WebtoonPanel.isReducedMotion())
+		tag.Text = content.tag
+		accent.BackgroundColor3 = content.accent
+		name.Text = content.name
+		banner.GroupTransparency = if motion.animated then 1 else 0
+		banner.Visible = true
+		if motion.animated then
+			fade(motion.enterSeconds, 0)
+		end
+		task.delay(motion.enterSeconds + motion.holdSeconds, function()
+			if token ~= showToken then
+				return
+			end
+			if not motion.animated then
+				Milestone.teardown()
+				return
+			end
+			fade(motion.exitSeconds, 1)
+			task.delay(motion.exitSeconds, function()
+				if token ~= showToken then
+					return
+				end
+				Milestone.teardown()
+			end)
+		end)
+	end
+end
+
+-- Listen to the controls so normal reveal completion leaves the callout visible.
+for _, buttonName in { "TapToSkip", "RevealControl" } do
+	local button = reveal.view:FindFirstChild(buttonName, true)
+	if button and button:IsA("GuiButton") then
+		button.Activated:Connect(Milestone.teardown)
+	end
+end
+
+standardTab.Activated:Connect(function()
+	if pending or revealing or not snapshot then
+		return
+	end
+	if showLimited then
+		Milestone.teardown()
+		showLimited = false
+		render()
+	end
+end)
+
+limitedTab.Activated:Connect(function()
+	if pending or revealing or not snapshot then
+		return
+	end
+	if not showLimited then
+		Milestone.teardown()
+		showLimited = true
+		render()
+	end
+end)
+
 local function showResult(result: Result, correlated: boolean)
+	Milestone.teardown()
 	lastResult = if correlated then result else nil
 	tryHeroId = if correlated
 		then OnboardingConfig.getFirstFightRecruit(
@@ -1159,6 +1259,7 @@ requestSummon = function(count: number, bannerId: string?)
 	then
 		return
 	end
+	Milestone.teardown()
 	requestToken = requestToken % SummoningRemotes.MAX_REQUEST_ID + 1
 	local request: PendingSummon = {
 		count = count,
@@ -1224,6 +1325,7 @@ local function setOpen(open: boolean)
 		end
 		send(Actions.Sync)
 	else
+		Milestone.teardown()
 		if pending then
 			pending.showReceipt = false
 		end
@@ -1241,6 +1343,7 @@ end
 skipRow.Activated:Connect(function()
 	skipAnimation = not skipAnimation
 	if skipAnimation then
+		Milestone.teardown()
 		reveal.finish()
 	end
 	render()
@@ -1288,6 +1391,12 @@ resultRemote.OnClientEvent:Connect(function(result: Result)
 		pending = nil
 		if isOpen and request.showReceipt then
 			showResult(result, result.requestId ~= nil)
+			if result.revision == request.revision + 1 then
+				local milestone = SummonFeedback.pickMilestone(result.requestId ~= nil, result.pulls)
+				if milestone then
+					Milestone.show(milestone)
+				end
+			end
 		end
 	elseif isOpen and not request and result.requestId == nil and result.revision == nil then
 		-- An older result can be read, with no repeat action or first-recruit handoff.
@@ -1392,7 +1501,12 @@ refreshResults = function()
 		layoutPanel(PANEL_SIZE)
 	end
 end
-reveal.view:GetPropertyChangedSignal("Visible"):Connect(refreshResults)
+reveal.view:GetPropertyChangedSignal("Visible"):Connect(function()
+	if not reveal.view.Visible then
+		Milestone.teardown()
+	end
+	refreshResults()
+end)
 refreshResults()
 send(Actions.Sync)
 
