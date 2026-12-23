@@ -15,7 +15,7 @@ type Intent = {
 	displayName: string?,
 	admissionRevision: number?,
 }
-type Membership = { generation: number, crewId: string?, seatToken: string?, intent: Intent? }
+type Membership = { generation: number, authorityRevision: number?, crewId: string?, seatToken: string?, intent: Intent? }
 type Seat = { seatToken: string, joinedAt: number, displayName: string? }
 type Crew = {
 	capacity: number,
@@ -36,6 +36,27 @@ export type Backend = {
 	get: (key: string) -> any,
 	update: (key: string, transform: (any) -> any) -> any,
 }
+export type MemberAuthority = {
+	userId: number,
+	generation: number,
+	authorityRevision: number,
+	crewId: string?,
+	seatToken: string?,
+	hasIntent: boolean,
+}
+export type CrewAuthority = {
+	crewId: string,
+	revision: number,
+	retired: boolean,
+	seats: { [string]: Seat },
+	defendersByUserId: { [string]: unknown },
+}
+export type MemberAuthorityRead = { ok: boolean, status: "ok" | "unavailable" | "malformed", member: MemberAuthority? }
+export type CrewAuthorityRead = {
+	ok: boolean,
+	status: "ok" | "missing" | "unavailable" | "malformed",
+	crew: CrewAuthority?,
+}
 type Snapshot = CrewConfig.Snapshot
 type DefenseState = "pending" | "unavailable" | "ready" | "needs-publish"
 type Response = CrewConfig.Response & {
@@ -46,7 +67,20 @@ local CrewStore = {}
 local UNAVAILABLE = "Crew data is temporarily unavailable. Refresh to try again."
 local RETRY = "Your Crew state changed. Refresh and try again."
 local DEFENSE_RETRY = "Your defender changed. Refresh and try again."
-local EMPTY: Membership = table.freeze({ generation = 0 })
+local EMPTY: Membership = table.freeze({ generation = 0, authorityRevision = 0 })
+
+local function validRevision(value: unknown): boolean
+	return type(value) == "number" and value >= 0 and value <= 2 ^ 53 - 1 and value % 1 == 0
+end
+
+local function authorityRevisionOf(member: Membership): number
+	local revision = member.authorityRevision
+	return if revision and validRevision(revision) then revision else member.generation
+end
+
+local function nonemptyString(value: unknown): boolean
+	return type(value) == "string" and #value > 0
+end
 
 local function countSeats(crew: Crew): number
 	local count = 0
@@ -280,7 +314,8 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 			row = result
 		end
 		local seated = matches(row, userKey, intent.seatToken)
-		local nextMember: Membership = { generation = member.generation }
+		local nextMember: Membership =
+			{ generation = member.generation, authorityRevision = authorityRevisionOf(member) + 1 }
 		if seated then
 			nextMember.crewId = intent.crewId
 			nextMember.seatToken = intent.seatToken
@@ -357,6 +392,77 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 	end
 
 	local store = {}
+
+	function store.readMemberAuthority(userId: number): MemberAuthorityRead
+		local ok, row = pcall(backend.get, "member:" .. tostring(userId))
+		if not ok then
+			return { ok = false, status = "unavailable" }
+		end
+		local member = if row == nil then EMPTY else row
+		if
+			type(member) ~= "table"
+			or not validRevision(member.generation)
+			or (member.crewId == nil) ~= (member.seatToken == nil)
+			or (member.crewId ~= nil and not CrewConfig.normalizeCode(member.crewId))
+			or (member.seatToken ~= nil and not nonemptyString(member.seatToken))
+			or (member.intent ~= nil and type(member.intent) ~= "table")
+		then
+			return { ok = false, status = "malformed" }
+		end
+		return {
+			ok = true,
+			status = "ok",
+			member = {
+				userId = userId,
+				generation = member.generation,
+				authorityRevision = authorityRevisionOf(member),
+				crewId = CrewConfig.normalizeCode(member.crewId),
+				seatToken = member.seatToken,
+				hasIntent = member.intent ~= nil,
+			},
+		}
+	end
+
+	function store.readCrewAuthority(crewId: string): CrewAuthorityRead
+		local code = CrewConfig.normalizeCode(crewId)
+		if not code then
+			return { ok = false, status = "malformed" }
+		end
+		local ok, row = pcall(backend.get, "crew:" .. code)
+		if not ok then
+			return { ok = false, status = "unavailable" }
+		end
+		if row == nil then
+			return { ok = false, status = "missing" }
+		end
+		if type(row) ~= "table" or type(row.retired) ~= "boolean" or not validRevision(row.revision) then
+			return { ok = false, status = "malformed" }
+		end
+		if not row.retired then
+			if
+				type(row.seats) ~= "table"
+				or (row.defendersByUserId ~= nil and type(row.defendersByUserId) ~= "table")
+			then
+				return { ok = false, status = "malformed" }
+			end
+			for userKey, seat in row.seats do
+				if type(userKey) ~= "string" or type(seat) ~= "table" or not nonemptyString(seat.seatToken) then
+					return { ok = false, status = "malformed" }
+				end
+			end
+		end
+		return {
+			ok = true,
+			status = "ok",
+			crew = {
+				crewId = code,
+				revision = row.revision,
+				retired = row.retired,
+				seats = if row.retired then {} else row.seats,
+				defendersByUserId = if row.retired then {} else row.defendersByUserId or {},
+			},
+		}
+	end
 
 	function store.sync(userId: number): Response
 		local member, readError = readMember(userId)
@@ -548,13 +654,19 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 			}
 		end
 
-		local pending: Membership = { generation = member.generation + 1, intent = intent }
+		local revision = authorityRevisionOf(member)
+		local pending: Membership =
+			{ generation = member.generation + 1, authorityRevision = revision + 1, intent = intent }
 		local ok, written = pcall(
 			backend.update,
 			"member:" .. tostring(userId),
 			function(current: Membership?): Membership?
 				local latest = current or EMPTY
-				return if not latest.intent and latest.generation == intent.expectedGeneration then pending else nil
+				return if not latest.intent
+						and latest.generation == intent.expectedGeneration
+						and authorityRevisionOf(latest) == revision
+					then pending
+					else nil
 			end
 		)
 		if not ok then
