@@ -137,6 +137,7 @@ local Narrow = {
 	bonds = false,
 	returnScroll = 0,
 	detailHeight = 0,
+	desktopDetailExtra = 0,
 	activeBondCount = 0,
 }
 
@@ -752,7 +753,7 @@ function GoalUI.stripHeight(): number
 end
 
 function GoalUI.extraHeight(): number
-	return GoalUI.stripHeight() + (if view == "detail" then GoalUI.controlsHeight else 0)
+	return GoalUI.stripHeight() + (if view == "detail" then GoalUI.controlsHeight + Narrow.desktopDetailExtra else 0)
 end
 
 function GoalUI.fitScale(): number
@@ -1635,6 +1636,12 @@ local AwakenUI = {
 	end,
 }
 
+do
+	local m = ReplicatedStorage.Shared:FindFirstChild("AwakeningSources")
+	local AwakeningSources = if m then require(ReplicatedStorage.Shared.AwakeningSources) else nil
+	AwakenUI.sources = AwakeningSources
+end
+
 -- The portrait and status occupy separate layers so a locked portrait stays legible.
 local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	local state = getHeroState(hero.id)
@@ -2483,7 +2490,13 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
 			})
 		else
+			local AwakeningSources = AwakenUI.sources
 			local campaign = AwakenUI.campaign
+			local clearedThrough = player:GetAttribute(campaign.CLEARED_THROUGH_ATTRIBUTE)
+			local progress = if AwakeningSources
+				then AwakeningSources.progressFromClearedThrough(clearedThrough)
+				else nil
+			local route = if AwakeningSources then AwakeningSources.route(hero.id, progress) else nil
 			local matDef = campaign.getMaterial(path.materialId)
 			local world = if matDef then campaign.getWorld(matDef.worldId) else nil
 			local matName = if matDef then matDef.name else path.materialId
@@ -2505,9 +2518,12 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				then `Requires {HeroRoster.MAX_STARS}★ before 6★ Awakening`
 				elseif not reqMet then `Requires Lookism Act 6 (Legend Trial) clear`
 				else `{matName}: {ownedMat}/{path.materialCost}  ·  Shards: {ownedShards}/{path.shardCost}`
+			if route and (not starsMet or not reqMet) then
+				statusText ..= `\n{matName}: {ownedMat}/{path.materialCost}`
+			end
 			label(content, statusText, {
 				Position = UDim2.fromOffset(14, 104),
-				Size = UDim2.fromOffset(254, 40),
+				Size = UDim2.fromOffset(254, if route then 44 else 40),
 				TextSize = TS.Caption,
 				TextColor3 = if ready then C.JadeDeep else UITheme.webtoonTextOn("paper", "soft"),
 			})
@@ -2522,7 +2538,48 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 				end
 			).TextSize =
 				TS.Caption
-			if world then
+			if AwakeningSources and route then
+				local source = route.source
+				local farmY = 152
+				local farmHeight = Viewport.TOUCH_MIN
+				local sourceHeight = 60
+				label(content, `Source · {source.worldName}\nAct {source.actNumber}: {source.actTitle}`, {
+					Name = "AwakeningMaterialSource",
+					Position = UDim2.fromOffset(14, farmY),
+					Size = UDim2.fromOffset(254, sourceHeight),
+					TextSize = TS.Caption,
+					TextWrapped = true,
+					TextTruncate = Enum.TextTruncate.None,
+				}, "paper", "soft")
+				local farmLink = button(
+					content,
+					route.buttonText,
+					C.LacquerSoft,
+					UDim2.fromOffset(130, farmHeight),
+					UDim2.fromOffset(276, farmY),
+					function()
+						AwakeningSources.requestWorld(source.worldId)
+						playerGui:SetAttribute("StorylineCampaignIntent", "tower")
+						PanelRouter.open("Storyline")
+					end
+				)
+				farmLink.Name = "AwakeningFarmLink"
+				farmLink.TextColor3 = UITheme.Webtoon.Colors.CaptionAccent
+				local bottom = farmY + math.max(sourceHeight, farmHeight)
+				if route.status == "locked" and route.hint then
+					local hintHeight = 44
+					label(content, route.hint, {
+						Name = "AwakeningFarmHint",
+						Position = UDim2.fromOffset(14, bottom + 4),
+						Size = UDim2.new(1, -28, 0, hintHeight),
+						TextSize = TS.Caption,
+					}, "paper", "soft")
+					bottom += 4 + hintHeight
+				end
+				if Narrow.width == 0 then
+					content.Size = UDim2.fromOffset(content.Size.X.Offset, bottom + 8)
+				end
+			elseif world then
 				label(content, `Source · {world.name} Act {campaign.ACTS_PER_WORLD}`, {
 					Name = "AwakeningMaterialSource",
 					Position = UDim2.fromOffset(14, 152),
@@ -2853,6 +2910,7 @@ end
 
 local function renderDetail()
 	GoalUI.controlsHeight = 0
+	Narrow.desktopDetailExtra = 0
 	refreshTrainingAccent = nil
 	clear(detailView)
 	local heroId = selectedHeroId
@@ -3039,7 +3097,8 @@ local function renderDetail()
 		Narrow.detailHeight = ascendY + (if state then 208 else 232)
 		info.Size = UDim2.fromOffset(narrowWidth, Narrow.detailHeight)
 	else
-		info.Size += UDim2.fromOffset(0, GoalUI.controlsHeight)
+		Narrow.desktopDetailExtra = content.Size.Y.Offset - 172
+		info.Size += UDim2.fromOffset(0, GoalUI.controlsHeight + Narrow.desktopDetailExtra)
 	end
 end
 
@@ -3846,6 +3905,12 @@ end
 playerGui:GetAttributeChangedSignal(RecruitFocus.attribute):Connect(function()
 	if isOpen then
 		RecruitFocus.read()
+	end
+end)
+
+player:GetAttributeChangedSignal(AwakenUI.campaign.CLEARED_THROUGH_ATTRIBUTE):Connect(function()
+	if isOpen and view == "detail" and detailTab == "Star Up" then
+		render()
 	end
 end)
 

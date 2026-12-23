@@ -29,6 +29,9 @@ local TowerCampaignScenes = require(script.Parent.TowerCampaignScenes)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 
+local m = ReplicatedStorage.Shared:FindFirstChild("AwakeningSources")
+local AwakeningSources = if m then require(ReplicatedStorage.Shared.AwakeningSources) else nil
+
 local UNLOCK_NOTICE_SECONDS = 8
 
 type Snapshot = StorylineRemotes.Snapshot
@@ -1320,6 +1323,25 @@ local function focusTowerProgress(s: Snapshot)
 	selectedWorld = TowerCampaignConfig.Stages[nextAct].worldOrder
 end
 
+local function focusRequestedWorld(): boolean
+	local worldId = if AwakeningSources then AwakeningSources.takeRequestedWorld() else nil
+	local world = if worldId then TowerCampaignConfig.getWorld(worldId) else nil
+	if not world then
+		return false
+	end
+
+	selectedCampaign = "tower"
+	selectedDifficulty = nil
+	userPickedCampaign = true
+	needsTowerProgressFocus = false
+	selectedWorld = world.order
+	lastWorldStripWidth = 0
+	towerList.CanvasPosition = Vector2.zero
+	towerResult = nil
+	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, nil)
+	return true
+end
+
 local function setOpen(open: boolean): boolean
 	if open == isOpen then
 		return false
@@ -1329,7 +1351,7 @@ local function setOpen(open: boolean): boolean
 		local intent = playerGui:GetAttribute(STORYLINE_CAMPAIGN_INTENT)
 		local firstFight = intent == StorylineRemotes.BOXER_FIRST_FIGHT_INTENT
 		-- The Tower and Today entries follow progress. The first-fight guide points to Act 1.
-		if intent == "tower" or firstFight then
+		if not focusRequestedWorld() and (intent == "tower" or firstFight) then
 			playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, nil)
 			selectedCampaign = "tower"
 			selectedDifficulty = nil
@@ -1629,6 +1651,14 @@ onChallenge = function(index: number)
 end
 
 -- Wiring -----------------------------------------------------------------------------------------
+
+if AwakeningSources then
+	playerGui:GetAttributeChangedSignal(STORYLINE_CAMPAIGN_INTENT):Connect(function()
+		if isOpen and playerGui:GetAttribute(STORYLINE_CAMPAIGN_INTENT) == "tower" and focusRequestedWorld() then
+			render()
+		end
+	end)
+end
 
 syncRemote.OnClientEvent:Connect(function(payload: Snapshot)
 	snapshot = payload
