@@ -243,7 +243,7 @@ function DaoTreeConfig.describe(node: Node, rank: number): string
 	if node.effect == "qiRate" then
 		return `+{percent}% breakthrough gain`
 	elseif node.effect == "idleSpoils" then
-		return `+{percent}% idle spoils`
+		return `+{percent}% idle rewards`
 	elseif node.effect == "offlineCap" then
 		return `+{math.floor(value / HOUR + 0.5)}h idle and offline cap`
 	elseif node.effect == "spd" then

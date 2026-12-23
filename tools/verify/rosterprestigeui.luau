@@ -182,6 +182,6 @@ assert(rowValues.record.Size.Y.Offset == 20, "desktop restores the compact previ
 
 assert(string.find(source, 'PRESTIGE_HERO_ID = "char_0100"', 1, true))
 assert(string.find(source, "RosterPortraits.create(PRESTIGE_HERO_ID", 1, true))
-assert(string.find(source, '"OpenIdleSpoils", "Collect spoils"', 1, true))
+assert(string.find(source, '"OpenIdleSpoils", "Collect rewards"', 1, true))
 assert(string.find(source, 'PANEL_NAME = "Rebirth"', 1, true))
 print("rosterprestigeui: hero identity, progress, previews, confirmation, feedback, and phone layout OK")

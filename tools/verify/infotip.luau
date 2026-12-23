@@ -410,7 +410,10 @@ do
 		local body = prestige.what .. " " .. table.concat(prestige.how, " ") .. " " .. prestige.tip
 		check(not UITheme.isHanzi(body), "Prestige help uses English copy")
 		check(string.find(body, "Prestige Seals", 1, true) ~= nil, "Prestige help must name the earned currency")
-		check(string.find(body, "squad level and XP", 1, true) ~= nil, "Prestige help must explain reset costs")
+		check(
+			string.find(body, "squad level", 1, true) == nil and string.find(body, "idle spoils", 1, true) == nil,
+			"Prestige help must use updated reset copy"
+		)
 		check(string.find(body, "heroes and Gems", 1, true) ~= nil, "Prestige help must explain retained progress")
 	end
 end

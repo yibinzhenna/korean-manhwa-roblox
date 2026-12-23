@@ -195,10 +195,8 @@ define("Rebirth", function(): Entry
 		what = "Reset your Arena run to earn permanent Prestige Seals.",
 		how = {
 			`Unlock Prestige by clearing Arena Stage {num(RebirthConfig.REQUIRED_STAGE)}.`,
-			`Prestige resets stage progress, squad level and XP, uncollected idle spoils, and any Coins above {num(
-				Economy.STARTING_COINS
-			)}. You keep your heroes and Gems.`,
-			`Each Prestige Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle spoils, by +{percent(
+			`Prestige resets stage progress, uncollected idle rewards, and any Coins above {num(Economy.STARTING_COINS)}. You keep your heroes and Gems.`,
+			`Each Prestige Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle rewards, by +{percent(
 				RebirthConfig.BONUS_PER_SEAL
 			)}, for good. Seals stack on each other, so they keep growing.`,
 			`Clear more stages to earn more Prestige Seals: {num(RebirthConfig.stageSeals(30))} at Stage 30, {num(
@@ -207,7 +205,7 @@ define("Rebirth", function(): Entry
 				RebirthConfig.RECORD_SEALS_PER_STAGE
 			)} more, once.`,
 		},
-		tip = `The preview flags a bonus increase of x{RebirthPreview.GOOD_BONUS_FACTOR} or more. Claim your idle spoils before you reset.`,
+		tip = `The preview flags a bonus increase of x{RebirthPreview.GOOD_BONUS_FACTOR} or more. Claim your idle rewards before you reset.`,
 	}
 end)
 
