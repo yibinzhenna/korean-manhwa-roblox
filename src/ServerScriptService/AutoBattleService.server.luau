@@ -456,6 +456,13 @@ local function runBattle(
 		then encounter.enemies
 		elseif mode == "story" then BattleConfig.buildIdleBoss(stage, worldId)
 		else BattleConfig.buildIdleWave(stage, state.wave, worldId)
+	local campaignStage = if encounter and encounter.campaignStageId
+		then TowerCampaignConfig.getStage(encounter.campaignStageId)
+		else nil
+	if campaignStage then
+		local WorldSeriesPerk = require(ServerScriptService.Storyline.WorldSeriesPerk)
+		WorldSeriesPerk.apply(campaignStage.worldId, allies)
+	end
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
 	HeroPassives.attach(battle, pstate)
 	local pendingAbilitySurge: BattleRemotes.AbilitySurgeCue? = nil
@@ -467,9 +474,6 @@ local function runBattle(
 			then function(cue: BattleRemotes.AbilitySurgeCue)
 				pendingAbilitySurge = cue
 			end
-			else nil
-		local campaignStage = if encounter.campaignStageId
-			then TowerCampaignConfig.getStage(encounter.campaignStageId)
 			else nil
 		local publishCues = campaignStage
 			and (

@@ -446,6 +446,7 @@ local function runTowerChallenge(
 		stageName ..= ` · {TowerCampaignConfig.ReplayDifficultyNames[difficulty]}`
 	end
 	local ruleId: CampaignBattleRules.RuleId? = TowerCampaignConfig.ruleForStage(stage)
+	-- The arena resolves the matching-series perk's world from this server-only stage ID.
 	local outcome, rounds, allAlliesAlive =
 		fightSquad(player, stage.globalOrder, stageName, buildTowerEnemies(stage.id, difficulty), nil, ruleId, stage.id)
 	if not outcome or player.Parent ~= Players or towerStates[player] ~= towerState then

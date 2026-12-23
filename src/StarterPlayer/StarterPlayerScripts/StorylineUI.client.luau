@@ -689,7 +689,6 @@ do
 		text = "",
 		surface = "caption",
 		accentColor = WT.Colors.SystemCyan,
-		size = UDim2.new(1, 0, 0, 82),
 		textSize = 15,
 	})
 	worldHeader.root.LayoutOrder = 0
@@ -926,8 +925,6 @@ local function measureStoryline(room: Vector2): Vector2
 	notice.Position = UDim2.new(0, horizontalInset, 1, if narrow then -56 else -36)
 	notice.Size = UDim2.new(1, -2 * horizontalInset, 0, if narrow then 44 else 24)
 	notice.TextWrapped = narrow
-	worldHeader.root.Size = UDim2.new(1, 0, 0, if narrow then 0 else 82)
-	worldHeader.root.AutomaticSize = if narrow then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
 	towerStarObjectives.Size = UDim2.new(1, 0, 0, if narrow then 54 else 36)
 
 	for _, row in rows do
@@ -985,7 +982,8 @@ local function renderTower(s: Snapshot?)
 		then `Cleared {cleared} / {#world.stages}  ·  Team power {formatNumber(teamPower)}`
 		elseif previous then `Locked · Clear {previous.name} Act 6 to enter`
 		else "Connecting to the Tower…"
-	worldHeader.text.Text = `{world.synopsis} {material.name}: {owned} owned.`
+	local perk = `{world.heroSeries} heroes gain +{TowerCampaignConfig.MATCHING_SERIES_ATK_PERCENT}% ATK here.`
+	worldHeader.text.Text = `{world.synopsis} {material.name}: {owned} owned.\n{perk}`
 	if worldHeader.tag then
 		worldHeader.tag.Text = world.tierLabel
 	end
