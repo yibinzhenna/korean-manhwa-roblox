@@ -21,6 +21,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 script.Parent:WaitForChild("BreakthroughCinematicFX")
@@ -383,8 +384,13 @@ local function playBreakthrough(fromIndex: number, toIndex: number, realmName: s
 		if ended or not moment.Parent then
 			return
 		end
-		tween(title, TITLE_IN, { GroupTransparency = 0, Position = titleRest })
-		task.wait(TITLE_IN)
+		WebtoonPanel.comicImpact(content, accent, 39)
+		if still then
+			title.GroupTransparency = 0
+		else
+			tween(title, TITLE_IN, { GroupTransparency = 0, Position = titleRest })
+			task.wait(TITLE_IN)
+		end
 		if not ended then
 			playSoundHook("BreakthroughSettle")
 		end

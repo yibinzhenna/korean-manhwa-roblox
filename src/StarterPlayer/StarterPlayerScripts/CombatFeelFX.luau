@@ -541,8 +541,10 @@ end)
 
 -- Public API --------------------------------------------------------------------------------------------
 
--- `scale` is the arena root's UIScale; text is sized against it so it stays readable on phones.
+-- Use the battlefield itself as the shake root. The arena scale is only a text size reference.
+-- The warning vignette stays at screen edges beneath the HUD.
 function CombatFeelFX.mount(field: Frame, figHeight: number, scale: UIScale?)
+	CombatVFX.mount(field, figHeight, field)
 	if layer then
 		layer:Destroy()
 	end

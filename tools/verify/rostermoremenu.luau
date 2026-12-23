@@ -24,6 +24,7 @@ local function instance(className: string): any
 	local object: any = { ClassName = className, Name = className }
 	local attributes: { [string]: any } = {}
 	object.Activated = signal()
+	object.Destroying = signal()
 	object.SelectionGained = signal()
 	object.SelectionLost = signal()
 	function object:SetAttribute(name: string, value: any)
@@ -118,6 +119,40 @@ env.script = {
 				object.Text = options.text or object.Text
 			end,
 			bindPress = function() end,
+			shadow = function(board: any, scale: any)
+				assert(board.Name == "Board" and scale.Parent == board)
+			end,
+			bindPop = function(board: any, scale: any, fit: () -> number)
+				return function(open: boolean, hide: (() -> ())?)
+					board.Interactable = open
+					scale.Scale = fit()
+					if open then
+						assert(board.Visible, "the dock must show its board before opening")
+					else
+						assert(hide, "the dock must provide its pop close callback")()
+					end
+				end
+			end,
+			bindNavFeedback = function(button: any, visual: any, accent: any, neutral: any)
+				assert(visual == button)
+				local rim = button:FindFirstChildOfClass("UIStroke")
+				local focused, selected = false, false
+				local function update()
+					rim.Color = if focused or selected then accent else neutral
+				end
+				button.SelectionGained:Connect(function()
+					focused = true
+					update()
+				end)
+				button.SelectionLost:Connect(function()
+					focused = false
+					update()
+				end)
+				return function(active: boolean)
+					selected = active
+					update()
+				end
+			end,
 		},
 	},
 }
@@ -185,14 +220,14 @@ local more = instance("TextButton")
 more.Parent = gui
 guiService.SelectedObject = more
 dock.setDockOpen(true)
-assert(dock.isDockOpen() and board.Visible and guiService.SelectedObject == buttons[1])
+assert(dock.isDockOpen() and board.Visible and board.Interactable and guiService.SelectedObject == buttons[1])
 buttons[1].SelectionGained:Fire()
 assert(buttons[1]:FindFirstChildOfClass("UIStroke").Color == theme.Webtoon.Colors.SystemCyan)
 local ordinary = buttons[1].BackgroundColor3
 dock.setDockActive(buttons[1], true)
 assert(buttons[1].BackgroundColor3 ~= ordinary, "the active route has no distinct state")
 close.Activated:Fire()
-assert(not dock.isDockOpen() and not board.Visible and guiService.SelectedObject == more)
+assert(not dock.isDockOpen() and not board.Visible and not board.Interactable and guiService.SelectedObject == more)
 
 guiService.SelectedObject = nil
 dock.setDockOpen(true)
