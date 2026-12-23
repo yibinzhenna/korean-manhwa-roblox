@@ -183,7 +183,14 @@ for _, stage in campaign.Stages do
 	local isFirstLookismAct = stage.id == "world_lookism_1"
 	local isFirstUnordinaryAct = stage.id == "world_unordinary_1"
 	local isFirstEleceedAct = stage.id == "world_eleceed_1"
-	local hasBriefing = isFirstBoxerAct or isFirstLookismAct or isFirstUnordinaryAct or isFirstEleceedAct
+	local isFirstTbateAct = stage.id == "world_tbate_1"
+	local isFirstOrvAct = stage.id == "world_orv_1"
+	local hasBriefing = isFirstBoxerAct
+		or isFirstLookismAct
+		or isFirstUnordinaryAct
+		or isFirstEleceedAct
+		or isFirstTbateAct
+		or isFirstOrvAct
 	local expectedOpeningPanels = if stage.isWorldBoss then 4 elseif hasBriefing then 2 else 1
 	check(#opening == expectedOpeningPanels, `{stage.id} opening panel count`)
 	check(opening[1].kind == "caption" and opening[1].title == stage.name, `{stage.id} opening caption title`)
@@ -230,6 +237,20 @@ for _, stage in campaign.Stages do
 			}
 		do
 			check(string.find(cue.text, phrase, 1, true) ~= nil, "Lightning Step briefing explains " .. phrase)
+		end
+	elseif isFirstTbateAct then
+		local cue = opening[2]
+		check(cue.kind == "caption" and cue.title == "Aether Lattice", "TBATE Act 1 has a rule briefing")
+		for _, phrase in
+			{ "rounds 2 and 4", "first direct hit on the boss", "15% less damage", "resets at the start of each" }
+		do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Aether Lattice briefing explains " .. phrase)
+		end
+	elseif isFirstOrvAct then
+		local cue = opening[2]
+		check(cue.kind == "caption" and cue.title == "Scenario Directive", "ORV Act 1 has a rule briefing")
+		for _, phrase in { "round 1", "basic attacks", "lowest current HP", "shielded or healed" } do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Scenario Directive briefing explains " .. phrase)
 		end
 	elseif stage.id == "world_eleceed_6" then
 		check(

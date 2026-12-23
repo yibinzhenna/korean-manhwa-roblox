@@ -206,7 +206,7 @@ assert(#closures == 1 and closures[1] == true and not playerGui:FindFirstChild("
 
 ui.ToggleSummonUI()
 local legacyPanel = assert(playerGui:FindFirstChild("SummonPanel")):FindFirstChild("PanelFrame")
-assert(legacyPanel:FindFirstChild("TitleLabel").Text == "Martial Summon")
+assert(legacyPanel:FindFirstChild("TitleLabel").Text == "Recruitment")
 legacyPanel:FindFirstChild("SingleButton").Activated:Fire()
 legacyPanel:FindFirstChild("MultiButton").Activated:Fire()
 assert(table.concat(requests, ",") == "single,multi", "legacy summon requests changed")

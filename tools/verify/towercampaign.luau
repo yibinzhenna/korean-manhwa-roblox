@@ -410,7 +410,10 @@ do
 				return amount * 0.75
 			end,
 		}
-		local crewTagIn = CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
+		local cues = {}
+		local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, if withRule then ruleId else nil, nil, cues)
+		equal(lightningStep, nil, "Lookism keeps the Lightning Step slot empty")
+		equal(next(cues), nil, "Lookism has neither new cue getter")
 		return battle, allies[1], enemies[1], enemies[2], state, crewTagIn
 	end
 
@@ -588,8 +591,10 @@ do
 			return if unit == enemies[2] then speed + 1 else speed
 		end,
 	}
-	local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, ruleId)
+	local cues = {}
+	local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, ruleId, nil, cues)
 	equal(crewTagIn, nil, "Eleceed does not expose Lookism's tag-in cue")
+	equal(next(cues), nil, "Eleceed has neither new cue getter")
 	local function order(round: number): string
 		battle.round = round
 		table.clear(calls)
@@ -645,11 +650,21 @@ do
 				return amount * 0.9
 			end,
 		}
-		CampaignBattleRules.attach(battle, if withRule then ruleId else nil)
-		return battle, enemies[1], allies[1], state
+		local cues = {}
+		local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, if withRule then ruleId else nil, nil, cues)
+		equal(crewTagIn, nil, "TBATE keeps the Lookism slot empty")
+		equal(lightningStep, nil, "TBATE keeps the Eleceed slot empty")
+		equal(cues.scenarioDirective, nil, "TBATE has no Scenario Directive getter")
+		return battle, enemies[1], allies[1], state, cues.aetherLattice
 	end
 
-	local battle, boss, ally, state = setup(true)
+	local battle, boss, ally, state, lattice = setup(true)
+	local function checkLattice(round: number, absorbed: boolean)
+		local cue = lattice()
+		equal(cue and cue.targetUid, boss.uid, "Aether Lattice names the boss")
+		equal(cue and cue.round, round, "Aether Lattice reports the current round")
+		equal(cue and cue.absorbed, absorbed, "Aether Lattice reports whether the first hit was absorbed")
+	end
 	local function attack(round: number, technique: boolean?): any
 		battle.round = round
 		ally.energy = if technique then Techniques.ENERGY_CAP else 0
@@ -665,42 +680,61 @@ do
 		return action
 	end
 
+	equal(lattice(), nil, "no Aether Lattice before combat")
 	attack(1)
+	equal(lattice(), nil, "no Aether Lattice in round one")
 	local basic = state.raw
 	attack(1, true)
 	local spell = state.raw
 	state.dodge = true
 	equal(attack(2).hits[1].amount, 0, "the normal dodge still works")
+	checkLattice(2, false)
 	state.dodge = false
 	attack(2)
+	checkLattice(2, true)
 	equal(state.raw, basic * 0.85, "a dodged hit leaves the first-hit absorption available")
 	attack(2)
 	equal(state.raw, basic, "the second direct hit in the round lands in full")
 	attack(3)
 	equal(state.raw, basic, "round three has no lattice")
+	equal(lattice(), nil, "round three has no lattice cue")
 
 	battle.round = 4
 	equal(BattleConfig.wound(battle, boss, 1, true), 1, "indirect damage bypasses Aether Lattice")
 	equal(battle.hooks.modifyDamage(ally, battle.byUid.e2, 100, false), 90, "Aether Lattice excludes escorts")
 	equal(battle.hooks.modifyDamage(boss, ally, 100, false), 90, "Aether Lattice excludes allies")
+	checkLattice(4, false)
 	local technique = attack(4, true)
+	checkLattice(4, true)
 	equal(state.raw, spell * 0.85, "the first technique hit gets reduced in round four")
 	equal(technique.results[1].damage, technique.hits[1].amount, "the technique result reflects absorption")
 	attack(4)
 	equal(state.raw, basic, "round four also has one absorption")
 	attack(5)
 	equal(state.raw, basic, "Aether Lattice ends after round four")
+	equal(lattice(), nil, "round five has no lattice cue")
+	battle.round, boss.hp = 4, 0
+	equal(lattice(), nil, "a defeated boss has no lattice cue")
 
-	local retry, retryBoss, retryAlly, retryState = setup(true)
+	local retry, retryBoss, retryAlly, retryState, retryLattice = setup(true)
 	retry.round = 2
+	equal(retryLattice().absorbed, false, "a retry starts with the lattice ready")
 	retry.hooks.modifyDamage(retryAlly, retryBoss, 100, false)
 	equal(retryState.raw, 85, "a retry has fresh Aether Lattice state")
-	local baseline, baselineBoss, baselineAlly = setup(false)
+	local baseline, baselineBoss, baselineAlly, baselineState, baselineLattice = setup(false)
 	baseline.round = 2
 	equal(baseline.hooks.modifyDamage(baselineAlly, baselineBoss, 100, false), 90, "fights without the rule are normal")
+	equal(baselineLattice, nil, "no lattice getter without the rule")
+	equal(baselineState.raw, 100, "the normal hook receives the full amount")
 	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_eleceed_6"))
-	CampaignBattleRules.attach(wrongWorld, ruleId)
+	local wrongCues = {}
+	CampaignBattleRules.attach(wrongWorld, ruleId, nil, wrongCues)
+	equal(wrongCues.aetherLattice, nil, "other bosses have no lattice getter")
 	equal(wrongWorld.hooks, nil, "Aether Lattice requires a TBATE boss")
+	local nonBoss = BattleConfig.newBattle({}, buildCampaignEnemies("world_tbate_1"))
+	nonBoss.byUid.e1.isBoss = false
+	CampaignBattleRules.attach(nonBoss, ruleId, nil, wrongCues)
+	equal(wrongCues.aetherLattice, nil, "a TBATE unit without the boss flag has no lattice getter")
 end
 
 do
@@ -720,7 +754,18 @@ do
 			return unit == priorFocus
 		end,
 	}
-	CampaignBattleRules.attach(battle, ruleId)
+	local cues = {}
+	local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, ruleId, nil, cues)
+	equal(crewTagIn, nil, "ORV keeps the Lookism slot empty")
+	equal(lightningStep, nil, "ORV keeps the Eleceed slot empty")
+	equal(cues.aetherLattice, nil, "ORV has no Aether Lattice getter")
+	local directive = cues.scenarioDirective
+	equal(directive(), nil, "no Scenario Directive before round one")
+	local function checkDirective(targetUid: string)
+		local cue = directive()
+		equal(cue and cue.bossUid, boss.uid, "Scenario Directive names the boss")
+		equal(cue and cue.targetUid, targetUid, "Scenario Directive names the weakest eligible ally")
+	end
 	local function refreshHealth()
 		for slot, hero in allies do
 			hero.hp = (6 - slot) * 1000000
@@ -743,14 +788,18 @@ do
 	refreshHealth()
 	equal(attackTarget(0, boss), "a1", "the boss targets the front line before the directive")
 	refreshHealth()
+	battle.round = 1
+	checkDirective("a5")
 	equal(attackTarget(1, boss), "a5", "the directive targets the lowest current HP")
 	refreshHealth()
 	hidden = allies[5]
+	checkDirective("a4")
 	equal(attackTarget(1, boss), "a4", "the directive respects existing target exclusions")
 	refreshHealth()
 	hidden = nil
 	allies[5].hp = 0
 	allies[3].hp = allies[4].hp
+	checkDirective("a3")
 	equal(attackTarget(1, boss), "a3", "the directive excludes dead heroes and ties go to the first slot")
 	refreshHealth()
 	equal(attackTarget(1, escort), "a1", "the directive excludes enemy escorts")
@@ -758,6 +807,7 @@ do
 	equal(attackTarget(1, priorFocus), "a5", "the directive preserves a previous targeting preference")
 	refreshHealth()
 	equal(attackTarget(2, boss), "a1", "the boss returns to normal targeting in round two")
+	equal(directive(), nil, "no Scenario Directive after round one")
 	battle.round = 1
 	local beforeCast = priorCalls
 	boss.charging = 1
@@ -766,10 +816,39 @@ do
 	end)
 	equal(technique.kind, "technique", "the directive preserves boss technique actions")
 	equal(priorCalls, beforeCast, "techniques skip the basic target selection hook")
+	local canTarget = battle.hooks.canTarget
+	battle.hooks.canTarget = function()
+		return false
+	end
+	checkDirective("a5")
+	battle.hooks.canTarget = canTarget
 	equal(attackTarget(1, allies[2]), "e1", "the directive excludes allied basic attacks")
+	boss.hp = 0
+	equal(directive(), nil, "a defeated boss has no Scenario Directive cue")
+
+	local retryAllies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 95)
+	local retry = BattleConfig.newBattle(retryAllies, buildCampaignEnemies("world_orv_1"))
+	local retryCues = {}
+	CampaignBattleRules.attach(retry, ruleId, nil, retryCues)
+	local retryDirective = retryCues.scenarioDirective
+	equal(retryDirective(), nil, "a retry starts before the directive")
+	retry.round = 1
+	retryAllies[2].hp = 1
+	equal(retryDirective().targetUid, "a2", "the retry uses its own ally HP")
+	for _, ally in retryAllies do
+		ally.hp = 0
+	end
+	equal(retryDirective(), nil, "there is no directive target with all allies defeated")
+
 	local wrongWorld = BattleConfig.newBattle({}, buildCampaignEnemies("world_tbate_6"))
-	CampaignBattleRules.attach(wrongWorld, ruleId)
+	local wrongCues = {}
+	CampaignBattleRules.attach(wrongWorld, ruleId, nil, wrongCues)
+	equal(wrongCues.scenarioDirective, nil, "other bosses have no directive getter")
 	equal(wrongWorld.hooks, nil, "Scenario Directive requires an ORV boss")
+	local nonBoss = BattleConfig.newBattle({}, buildCampaignEnemies("world_orv_1"))
+	nonBoss.byUid.e1.isBoss = false
+	CampaignBattleRules.attach(nonBoss, ruleId, nil, wrongCues)
+	equal(wrongCues.scenarioDirective, nil, "an ORV unit without the boss flag has no directive getter")
 end
 
 do
