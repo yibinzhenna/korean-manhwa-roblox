@@ -80,6 +80,7 @@ env.task = {
 		table.insert(delays, { seconds = seconds, callback = callback })
 	end,
 }
+env.pulsePrestige = function() end
 env.CONFIRM_SECONDS, env.NOTICE_SECONDS = 5, 3
 env.Webtoon = { Colors = { TextLight = "light" } }
 for _, color in { "MUTED", "SUCCESS", "WARNING", "DANGER", "SURFACE", "ICE", "PRIMARY" } do
@@ -124,6 +125,8 @@ assert(#actions == 0, "a loading panel cannot request Prestige")
 
 harness.setSnapshot(saved)
 assert(refs.sealsLabel.Text == "30 Prestige Seals", "the ledger uses the existing saved balance")
+assert(string.find(refs.bonusLabel.Text, "Team Power & Idle Rewards", 1, true))
+assert(not string.find(source, "Squad level & XP", 1, true), "the reset card omits retired progression")
 assert(button.Text == "Clear Stage 10" and not button.Selectable, "the unlock goal is visible")
 assert(math.abs(refs.trackFill.Size.X.Scale - 0.8) < 0.001, "the stage track shows partial progress")
 button.Activated.press()

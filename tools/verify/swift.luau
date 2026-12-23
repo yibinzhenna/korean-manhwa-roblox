@@ -32,6 +32,7 @@ local multiplier = 1
 local events: { string } = {}
 local sent: { any } = {}
 local profile: any = { stages = nil }
+local writeStages: (any, any) -> () = nil :: any
 local action: (any, any) -> () = nil :: any
 local added: (any) -> () = nil :: any
 local Players: any = {}
@@ -54,7 +55,9 @@ local stubs: { [string]: any } = {
 		waitForProfile = function(): any
 			return profile
 		end,
-		registerSection = function() end,
+		registerSection = function(_: string, write: (any, any) -> ())
+			writeStages = write
+		end,
 		releaseSection = function() end,
 	},
 	["src/ServerScriptService/Rebirth/RebirthBonus"] = {
@@ -66,18 +69,6 @@ local stubs: { [string]: any } = {
 		end,
 		onChanged = function() end,
 		onBeforeTreeChange = function() end,
-	},
-	["src/ReplicatedStorage/EconomyConfig"] = {
-		BALANCE_ATTRIBUTE = "Iron",
-		CURRENCY_NAME = "Spirit Iron",
-		getWaveReward = function(stage: number): number
-			return 5 + stage
-		end,
-	},
-	["src/ReplicatedStorage/BattleConfig"] = {
-		idleWaveRewards = function(stage: number): any
-			return { xp = 8 * stage }
-		end,
 	},
 }
 
@@ -199,6 +190,7 @@ local function load(path: string): any
 						return clock
 					end,
 				},
+				Color3 = roblox.Color3,
 				task = {
 					spawn = function(callback: any, ...: any)
 						callback(...)
@@ -218,10 +210,42 @@ end
 local Config = load("src/ReplicatedStorage/StageConfig")
 local Remotes = load("src/ReplicatedStorage/StageRemotes")
 local Service = load("src/ServerScriptService/Stages/StageService")
+local ProfileSchema = load("src/ServerScriptService/Persistence/ProfileSchema")
 local DAY = Config.SECONDS_PER_DAY
 local TODAY = Config.dayId(now)
 
 -- Config -----------------------------------------------------------------------------------------------
+
+do
+	local saved = {
+		highestCleared = 17,
+		squadLevel = 42,
+		squadXp = 999,
+		idleMark = now - 900,
+		bank = { seconds = 512, coins = 300.5, xp = 49.25, ironCaches = 2 },
+		swiftDay = TODAY - 1,
+		fateDay = TODAY - 2,
+	}
+	local raw = table.clone(saved) :: any
+	raw.encounterDay = TODAY - 2
+	raw.returnGiftClaimed = true
+	local migrated, writable = ProfileSchema.migrate({ version = ProfileSchema.VERSION, stages = raw })
+	equal(writable, true, "the legacy profile is writable")
+	for path, stages in { sanitize = Config.sanitize(raw), migrate = migrated.stages } do
+		for key, value in saved do
+			if key == "bank" then
+				for field, amount in saved.bank do
+					equal(stages.bank[field], amount, `{path} preserves bank.{field}`)
+				end
+			else
+				equal(stages[key], value, `{path} preserves {key}`)
+			end
+		end
+		for key in stages do
+			check((saved :: any)[key] ~= nil, `{path} adds an unexpected stage field {key}`)
+		end
+	end
+end
 
 equal(TODAY, 20000, "dayId")
 for _, junk in { -1, 0 / 0, math.huge, "5", false } :: { any } do
@@ -279,7 +303,7 @@ end
 
 Service.start()
 multiplier = 2
-profile.stages = { highestCleared = 11, squadLevel = 3, squadXp = 0, idleMark = now - 600, bank = nil }
+profile.stages = { highestCleared = 11, squadLevel = 42, squadXp = 999, idleMark = now - 600 }
 added(player)
 local function last(): any
 	return sent[#sent]
@@ -290,6 +314,9 @@ local function act(name: any, ...: any)
 end
 equal(last().snapshot.swiftReady, true, "the first sync offers the hunt")
 equal(last().snapshot.stage, 12, "the farm stage")
+equal(Service.waitForProgress(player).highestCleared, 11, "legacy profile starts from its saved stage")
+equal(Service.getProgress(player).level, 1, "legacy squad level is inactive")
+equal(Service.getProgress(player).xp, 0, "legacy squad XP is inactive")
 local before = last().snapshot.pot
 act(Remotes.Actions.Swift, 999, { stage = 500 })
 local cycles = Config.SWIFT_SECONDS / Config.CYCLE_SECONDS * 2
@@ -345,16 +372,54 @@ do
 	equal(last().notice.ok, true, "a far future day locks the hunt")
 end
 
+do
+	local resetStage: number? = nil
+	Service.bindBattle({
+		grantXp = function(): (boolean, number?)
+			return true, 50 -- Even an old hook's level-up result should never reach the client.
+		end,
+		resetProgress = function(_: any, startCleared: number): boolean
+			resetStage = startCleared
+			return true
+		end,
+	})
+	Service.recordProgress(player, 12)
+	equal(Service.getProgress(player).highestCleared, 12, "the legacy profile can advance")
+	act(Remotes.Actions.Collect)
+	check(last().summary ~= nil, "the legacy profile can collect")
+	equal(last().summary.levelUp, nil, "collection has no squad level-up")
+	equal(Service.resetForRebirth(player, 3), true, "the legacy profile can Prestige")
+	equal(resetStage, 3, "Prestige resets the live arena to the chosen stage record")
+	equal(Service.getProgress(player).highestCleared, 3, "Prestige resets saved stage progress")
+	local exported = {}
+	writeStages(player, exported)
+	equal(exported.stages.squadLevel, 42, "stage writes preserve the archived squad level")
+	equal(exported.stages.squadXp, 999, "stage writes preserve the archived squad XP")
+	equal(exported.stages.bank.coins, 0, "Prestige resets the idle bank")
+end
+
 -- Source -----------------------------------------------------------------------------------------------
 
 local function has(source: string, text: string): boolean
 	return string.find(source, text, 1, true) ~= nil
 end
 local panel = fs.readFile("src/StarterPlayer/StarterPlayerScripts/IdleSpoilsUI.client.luau")
+for _, file in { "MurimArenaUI", "IdleSpoilsUI", "RebirthUI" } do
+	local source = fs.readFile(`src/StarterPlayer/StarterPlayerScripts/{file}.client.luau`)
+	for _, retired in { "Squad Lv", "Squad reached Lv", "Squad level & XP", "Idle Spoils" } do
+		check(not has(source, retired), `{file} still shows "{retired}"`)
+	end
+end
+check(has(panel, 'label(titlePlate, "Idle Rewards"'), "the panel uses the Idle Rewards title")
+check(has(panel, 'title = "Idle Rewards"'), "the phone sheet uses the Idle Rewards title")
+check(has(panel, 'label(chestPlate, "Rewards"') and has(panel, 'chestTimer.Text = "Rewards"'), "the chest uses Rewards")
+check(has(panel, "Collected {away} of rewards"), "the receipt uses rewards")
+check(has(panel, 'InfoTip.attachBeside(closeButton, "IdleSpoils")'), "the help topic key is preserved")
+
 check(has(panel, "actionRemote:FireServer(StageRemotes.Actions.Swift)"), "panel: no Swift Hunt button")
 check(not has(panel, "Actions.Swift,"), "panel: sends arguments with the hunt")
 check(has(panel, "s.swiftReady"), "panel: does not read swiftReady")
-check(has(panel, "measure = measurePanel"), "Idle Spoils fits through the actual phone sheet")
+check(has(panel, "measure = measurePanel"), "Idle Rewards fits through the actual phone sheet")
 
 do
 	local fixture = {
@@ -431,14 +496,14 @@ do
 	local actions = assert(panel:match("(collectButton.Activated:Connect%b().-)local elapsed = 0"))
 	local measure, render = luau.load(
 		measureSource .. renderSource .. actions .. "\nreturn measurePanel, render",
-		{ environment = env, debugName = "Idle Spoils view" }
+		{ environment = env, debugName = "Idle Rewards view" }
 	)()
 	local function bounds(widget: any, room: any): (number, number, number, number)
 		local x = widget.Position.X.Scale * room.X + widget.Position.X.Offset
 		local y = widget.Position.Y.Scale * room.Y + widget.Position.Y.Offset
 		local w = widget.Size.X.Scale * room.X + widget.Size.X.Offset
 		local h = widget.Size.Y.Scale * room.Y + widget.Size.Y.Offset
-		check(x >= 0 and y >= 0 and x + w <= room.X and y + h <= room.Y, "Idle Spoils control exceeds its container")
+		check(x >= 0 and y >= 0 and x + w <= room.X and y + h <= room.Y, "Idle Rewards control exceeds its container")
 		return x, y, w, h
 	end
 	local left = (320 - 440) / 2 + 6 + (440 - 12) / 2 - 200

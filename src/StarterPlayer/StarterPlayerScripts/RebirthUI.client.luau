@@ -341,7 +341,6 @@ local function listCard(x: UDim, heading: string, lines: { string }, accent: Col
 end
 local resets = listCard(UDim.new(0, 16), "Resets", {
 	"Arena progress",
-	"Squad level & XP",
 	`Coins to {Economy.STARTING_COINS}`,
 	"Unclaimed spoils",
 }, WARNING)
@@ -455,7 +454,7 @@ local function render()
 	readyDot.Visible = eligible
 	pulsePrestige(eligible and not confirming)
 	sealsLabel.Text = if s then `{seals} Prestige Seals` else "Prestige Seals"
-	bonusLabel.Text = if s then `{RebirthConfig.formatBonus(seals)} Team Power & Idle Spoils` else ""
+	bonusLabel.Text = if s then `{RebirthConfig.formatBonus(seals)} Team Power & Idle Rewards` else ""
 	countLabel.Text = if s then `Prestiges: {s.count}` else ""
 	stageLabel.Text = `Arena stages cleared · {math.min(cleared, 1e6)} / {required}`
 	trackFill.Size = UDim2.fromScale(math.clamp(cleared / required, 0, 1), 1)

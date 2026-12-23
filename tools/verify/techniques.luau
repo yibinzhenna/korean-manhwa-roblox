@@ -6,16 +6,36 @@
 	  lune run tools/verify/techniques.luau            run the checks
 	  lune run tools/verify/techniques.luau --balance  also print clear rounds for a few fixtures
 
-	Both modules are pure Luau, so they are loaded straight from src with a seeded generator.
+	Loads the modules straight from src and runs fights with a seeded generator.
 ]]
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local Techniques =
 	luau.load(fs.readFile("src/ReplicatedStorage/Shared/Techniques.luau"), { debugName = "Techniques" })()
+local HeroUpgradeConfig = luau.load(fs.readFile("src/ReplicatedStorage/HeroUpgradeConfig.luau"), {
+	debugName = "HeroUpgradeConfig",
+})()
 local TECHNIQUES_PATH = {}
+local HERO_UPGRADE_PATH = {}
+local roster = fs.readFile("src/ReplicatedStorage/HeroRoster.luau")
+local HeroRoster = luau.load(roster, {
+	debugName = "HeroRoster",
+	environment = {
+		Color3 = roblox.Color3,
+		script = { Parent = { Shared = { Techniques = TECHNIQUES_PATH }, HeroUpgradeConfig = HERO_UPGRADE_PATH } },
+		require = function(target: any): any
+			if target == HERO_UPGRADE_PATH then
+				return HeroUpgradeConfig
+			end
+			assert(target == TECHNIQUES_PATH, "unexpected HeroRoster dependency")
+			return Techniques
+		end,
+	},
+})()
 local BattleConfig = luau.load(fs.readFile("src/ReplicatedStorage/BattleConfig.luau"), {
 	debugName = "BattleConfig",
 	environment = {
@@ -58,7 +78,6 @@ for _, kind in Techniques.KINDS do
 end
 
 -- Every hero id in the hero config, plus the arena's starter squad.
-local roster = fs.readFile("src/ReplicatedStorage/HeroRoster.luau")
 local heroCount = 0
 for id, english, hanzi in
 	string.gmatch(
@@ -375,7 +394,7 @@ end
 do
 	local stunner = table.clone(BattleConfig.StarterSquad[1])
 	stunner.id = "song_yuan"
-	local battle = BattleConfig.newBattle(BattleConfig.buildSquad({ stunner }, 1), BattleConfig.buildIdleWave(1, 1))
+	local battle = BattleConfig.newBattle(BattleConfig.buildSquad({ stunner }), BattleConfig.buildIdleWave(1, 1))
 	local random = seeded(11)
 	local hero, foe = battle.units[1], nil
 	for _, unit in battle.units do
@@ -440,8 +459,7 @@ type Stats = {
 	resists: number,
 }
 
--- Starter-squad stat lines under other hero ids, so a lineup's techniques can be swapped without loading
--- the roster's stat pipeline.
+-- Keep the same base stats and turn order in each slot so the lineups differ only in their techniques.
 local function lineup(ids: { string }): { any }
 	local squad = {}
 	for slot, id in ids do
@@ -463,9 +481,23 @@ local MIXED = lineup({ "general_wei", "iron_monk", "song_yuan", "jade_archer", "
 local MEI_LAN = lineup({ "general_wei", "iron_monk", "lin_mei", "jade_archer", "mei_lan" })
 local ARC_IV = lineup({ "general_wei", "ah_yu", "wuchen", "jade_archer", "mei_lan" })
 
-local function fight(squad: { any }, enemies: { any }, level: number, seed: number, roundCap: number): Stats
+local function trainHeroes(squad: { any }, heroLevel: number): { any }
+	local trained = {}
+	-- Give each hero the same training so the technique swaps keep comparable stats.
+	local growth = 1 + HeroRoster.LEVEL_STAT_GROWTH * (heroLevel - 1)
+	for slot, base in squad do
+		local hero = table.clone(base)
+		hero.hp = math.floor(base.hp * growth)
+		hero.atk = math.floor(base.atk * growth)
+		hero.def = math.floor(base.def * growth)
+		trained[slot] = hero
+	end
+	return trained
+end
+
+local function fight(squad: { any }, enemies: { any }, seed: number, roundCap: number): Stats
 	local random = seeded(seed)
-	local battle = BattleConfig.newBattle(BattleConfig.buildSquad(squad, level), enemies)
+	local battle = BattleConfig.newBattle(BattleConfig.buildSquad(squad), enemies)
 	local stats: Stats = {
 		result = "timeout",
 		rounds = roundCap,
@@ -603,12 +635,12 @@ local function fight(squad: { any }, enemies: { any }, level: number, seed: numb
 	return stats
 end
 
-type Fixture = { name: string, squad: { any }, level: number, cap: number, build: () -> { any } }
-local function story(name: string, squad: { any }, stage: number, level: number): Fixture
+type Fixture = { name: string, squad: { any }, heroLevel: number, cap: number, build: () -> { any } }
+local function story(name: string, squad: { any }, stage: number, heroLevel: number): Fixture
 	return {
-		name = name,
+		name = `{name}, hero Lv {heroLevel}`,
 		squad = squad,
-		level = level,
+		heroLevel = heroLevel,
 		cap = BattleConfig.STORY_ROUND_CAP,
 		build = function()
 			return BattleConfig.buildStoryEnemies(stage)
@@ -617,43 +649,42 @@ local function story(name: string, squad: { any }, stage: number, level: number)
 end
 local FIXTURES: { Fixture } = {
 	{
-		name = "idle stage 1 wave 5, Lv 1",
+		name = "idle stage 1 wave 5, hero Lv 1",
 		squad = STARTERS,
-		level = 1,
+		heroLevel = 1,
 		cap = BattleConfig.IDLE_ROUND_CAP,
 		build = function()
 			return BattleConfig.buildIdleWave(1, 5)
 		end,
 	},
-	story("story 1 Iron Fang Gou, Lv 1", STARTERS, 1, 1),
-	story("story 5 Iron Blood Warlord, Lv 5", STARTERS, 5, 5),
-	story("story 5 Iron Blood Warlord, Lv 4", STARTERS, 5, 4),
-	story("story 10 Crimson Lotus Elder, Lv 12", STARTERS, 10, 12),
-	story("story 10 Crimson Lotus Elder, Lv 11", STARTERS, 10, 11),
-	story("stun-heavy vs story 5, Lv 4", STUN_HEAVY, 5, 4),
-	story("stun-heavy vs story 10, Lv 11", STUN_HEAVY, 10, 11),
-	story("stun-heavy vs story 15, Lv 17", STUN_HEAVY, 15, 17),
-	story("stun-heavy vs story 10, Lv 12", STUN_HEAVY, 10, 12),
-	story("mixed vs story 10, Lv 11", MIXED, 10, 11),
-	story("mixed vs story 10, Lv 12", MIXED, 10, 12),
-	-- The three Story spots, one level under the starter squad's clear level, with the Arc IV heroes.
-	story("mei lan vs story 5, Lv 4", MEI_LAN, 5, 4),
-	story("mei lan vs story 10, Lv 11", MEI_LAN, 10, 11),
-	story("mei lan vs story 15, Lv 17", MEI_LAN, 15, 17),
-	story("arc iv vs story 5, Lv 4", ARC_IV, 5, 4),
-	story("arc iv vs story 10, Lv 11", ARC_IV, 10, 11),
-	story("arc iv vs story 15, Lv 17", ARC_IV, 15, 17),
+	story("story 1 Iron Fang Gou", STARTERS, 1, 1),
+	story("story 5 Iron Blood Warlord", STARTERS, 5, 10),
+	story("story 5 Iron Blood Warlord", STARTERS, 5, 7),
+	story("story 10 Crimson Lotus Elder", STARTERS, 10, 37),
+	story("story 10 Crimson Lotus Elder", STARTERS, 10, 32),
+	story("stun-heavy vs story 5", STUN_HEAVY, 5, 7),
+	story("stun-heavy vs story 10", STUN_HEAVY, 10, 32),
+	story("stun-heavy vs story 15", STUN_HEAVY, 15, 73),
+	story("stun-heavy vs story 10", STUN_HEAVY, 10, 37),
+	story("mixed vs story 10", MIXED, 10, 32),
+	story("mixed vs story 10", MIXED, 10, 37),
+	-- The Arc IV lineups share the lower training levels used for these Story stages.
+	story("mei lan vs story 5", MEI_LAN, 5, 7),
+	story("mei lan vs story 10", MEI_LAN, 10, 32),
+	story("mei lan vs story 15", MEI_LAN, 15, 73),
+	story("arc iv vs story 5", ARC_IV, 5, 7),
+	story("arc iv vs story 10", ARC_IV, 10, 32),
+	story("arc iv vs story 15", ARC_IV, 15, 73),
 }
 
--- Win-rate ceilings and round floors for the Arc IV lineups at the three Story spots (starters, same levels:
--- 100% / 16% / 0% wins).
+-- Win-rate ceilings and round floors for the Arc IV lineups at the three Story spots.
 local ARC_IV_LIMITS: { [string]: { maxWin: number, minRounds: number } } = {
-	["mei lan vs story 5, Lv 4"] = { maxWin = 1, minRounds = 7 },
-	["mei lan vs story 10, Lv 11"] = { maxWin = 0.5, minRounds = 10 },
-	["mei lan vs story 15, Lv 17"] = { maxWin = 0.1, minRounds = 8 },
-	["arc iv vs story 5, Lv 4"] = { maxWin = 1, minRounds = 7 },
-	["arc iv vs story 10, Lv 11"] = { maxWin = 0.7, minRounds = 10 },
-	["arc iv vs story 15, Lv 17"] = { maxWin = 0.1, minRounds = 8 },
+	["mei lan vs story 5, hero Lv 7"] = { maxWin = 1, minRounds = 7 },
+	["mei lan vs story 10, hero Lv 32"] = { maxWin = 0.5, minRounds = 10 },
+	["mei lan vs story 15, hero Lv 73"] = { maxWin = 0.1, minRounds = 8 },
+	["arc iv vs story 5, hero Lv 7"] = { maxWin = 1, minRounds = 7 },
+	["arc iv vs story 10, hero Lv 32"] = { maxWin = 0.7, minRounds = 10 },
+	["arc iv vs story 15, hero Lv 73"] = { maxWin = 0.1, minRounds = 8 },
 }
 
 local SEEDS = 200
@@ -663,9 +694,10 @@ local charges, unleashes, interrupts, stunHeavyInterrupts = 0, 0, 0, 0
 local weakened, resists = 0, 0
 for _, fixture in FIXTURES do
 	local wins, rounds, broken, begun = 0, 0, 0, 0
+	local heroes = trainHeroes(fixture.squad, fixture.heroLevel)
 	for seed = 1, SEEDS do
-		local stats = fight(fixture.squad, fixture.build(), fixture.level, seed, fixture.cap)
-		local again = fight(fixture.squad, fixture.build(), fixture.level, seed, fixture.cap)
+		local stats = fight(heroes, fixture.build(), seed, fixture.cap)
+		local again = fight(heroes, fixture.build(), seed, fixture.cap)
 		check(
 			stats.result == again.result and stats.rounds == again.rounds,
 			`{fixture.name}: seed {seed} is not deterministic`
@@ -724,7 +756,7 @@ check(turns > 0 and stunned / turns <= 0.34, `enemies lost {stunned}/{turns} tur
 do
 	local rounds = 0
 	for seed = 1, 50 do
-		rounds += fight(STARTERS, BattleConfig.buildStoryEnemies(1), 1, seed, BattleConfig.STORY_ROUND_CAP).rounds
+		rounds += fight(STARTERS, BattleConfig.buildStoryEnemies(1), seed, BattleConfig.STORY_ROUND_CAP).rounds
 	end
 	check(rounds / 50 >= 3, `story 1 clears in {rounds / 50} rounds on average`)
 end

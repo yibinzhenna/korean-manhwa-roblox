@@ -1628,7 +1628,7 @@ local function renderSeriesFilters()
 	addFilter("LegacyFilter", SeriesUI.legacy, SeriesUI.legacy, #BondConfig.SeriesBonds + 2, C.RosterBorder)
 end
 
--- The deployed team's power as the arena fights with it (passives, bonds and squad level included): the
+-- The deployed team's power as the arena fights with it (passives and bonds included): the
 -- same figure as the arena HUD and the Storyline. Falls back to the roster sum until the arena reports.
 local function teamPower(): number
 	local power = player:GetAttribute(HeroLineupRemotes.Attributes.BattlePower)

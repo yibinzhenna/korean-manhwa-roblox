@@ -607,12 +607,12 @@ do
 	equal(Tower.floorEnemy(7).templates[1].id, base.templates[1].id, "Sect Trials keeps its original squad")
 	equal(Tower.floorEnemy(7).power, base.power, "weekEnemy preserves the base floor's power")
 
-	local function fight(templates, level, salt)
+	local function fight(templates, lineup, salt)
 		local enemies = Battle.buildSquad(templates, 1)
 		for slot, unit in enemies do
 			unit.side, unit.uid, unit.isBoss = "enemy", `e{slot}`, false
 		end
-		local battle = Battle.newBattle(Battle.buildSquad(Battle.StarterSquad, level), enemies)
+		local battle = Battle.newBattle(Battle.buildSquad(lineup, 1), enemies)
 		local state = salt
 		local function random()
 			state = (state * 48271) % 2147483647
@@ -637,11 +637,13 @@ do
 		return Battle.outcome(battle) or "timeout", battle.round, table.concat(remaining, ",")
 	end
 
-	local starterPower = 0
-	for _, unit in Battle.buildSquad(Battle.StarterSquad, 1) do
-		starterPower += Battle.unitPower(unit)
-	end
+	local LineupBattleSquad = load(ServerScriptService.Lineup.LineupBattleSquad)
 	for _, floor in { 1, 15, 16, 30, 31, 44, 45, 58, 59, 72, 73, 86, 87, 100 } do
+		local heroStats = {}
+		for _, id in Heroes.RIFT_STARTERS do
+			heroStats[id] = Heroes.computeStats(id, floor * 2, 5)
+		end
+		local lineup = LineupBattleSquad.build(Heroes.RIFT_STARTERS, heroStats)
 		for week = THIS_WEEK, THIS_WEEK + count - 1 do
 			local trial = Tower.weekTrial(week)
 			local updated = Tower.weekEnemy(floor, week)
@@ -652,10 +654,8 @@ do
 				unit.def = math.max(0, math.floor(unit.def * trial.def))
 				unit.spd = math.max(1, math.floor(unit.spd * trial.spd))
 			end
-			local level =
-				math.max(1, math.floor(math.log(updated.power / starterPower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
-			local outcome, rounds, remaining = fight(baseline, level, floor * 7919)
-			local newOutcome, newRounds, newRemaining = fight(updated.templates, level, floor * 7919)
+			local outcome, rounds, remaining = fight(baseline, lineup, floor * 7919)
+			local newOutcome, newRounds, newRemaining = fight(updated.templates, lineup, floor * 7919)
 			equal(newOutcome, outcome, `{trial.id} floor {floor}: original seeded outcome`)
 			equal(newRounds, rounds, `{trial.id} floor {floor}: original round count`)
 			equal(newRemaining, remaining, `{trial.id} floor {floor}: original final HP and Energy`)

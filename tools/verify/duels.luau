@@ -21,6 +21,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local serde = require("@lune/serde")
 
 local failures: { string } = {}
 local checks = 0
@@ -185,7 +186,16 @@ do
 	end)
 end
 
-local services = { ReplicatedStorage = ReplicatedStorage, ServerStorage = ServerStorage, Players = Players }
+local services = {
+	ReplicatedStorage = ReplicatedStorage,
+	ServerStorage = ServerStorage,
+	Players = Players,
+	HttpService = {
+		JSONDecode = function(_, source: string)
+			return serde.decode("json", source)
+		end,
+	},
+}
 local game = {
 	GetService = function(_, name: string): any
 		return services[name] or {}
@@ -523,10 +533,18 @@ do
 		power += Battle.unitPower(unit)
 	end
 	equal(Duel.power(defense), math.floor(power), "power")
-	check(
-		Duel.power(defense) > Duel.power({ name = "A", level = 1, lineup = defense.lineup }),
-		"level does not raise power"
-	)
+
+	local levelOne = table.clone(defense)
+	local levelFifty = table.clone(defense)
+	levelOne.level, levelFifty.level = 1, 50
+	equal(Duel.power(levelFifty), Duel.power(levelOne), "a legacy level adds no defense power")
+	local baseUnits, legacyUnits = Duel.buildUnits(levelOne), Duel.buildUnits(levelFifty)
+	equal(#legacyUnits, #baseUnits, "legacy defense size")
+	for slot, unit in baseUnits do
+		for key, value in unit do
+			equal(legacyUnits[slot][key], value, `legacy defense fighter {slot}: {key}`)
+		end
+	end
 
 	for index = 1, RIVALS do
 		local shadow = Duel.shadow(defense, index)
@@ -542,6 +560,18 @@ do
 	equal(Duel.tier(Duel.power(defense), Duel.power(Duel.shadow(defense, 1))), 1, "shadow 1 tier")
 	equal(Duel.tier(Duel.power(defense), Duel.power(Duel.shadow(defense, 2))), 2, "shadow 2 tier")
 	equal(Duel.tier(Duel.power(defense), Duel.power(Duel.shadow(defense, 3))), 3, "shadow 3 tier")
+end
+
+do
+	equal(Battle.levelMultiplier(50), 1, "legacy squad multiplier")
+	local baseUnits = Battle.buildSquad(Battle.StarterSquad, 1)
+	local legacyUnits = Battle.buildSquad(Battle.StarterSquad, 50)
+	equal(#legacyUnits, #baseUnits, "legacy squad size")
+	for slot, unit in baseUnits do
+		for _, stat in { "hp", "atk", "def", "spd" } do
+			equal(legacyUnits[slot][stat], unit[stat], `fighter {slot}: retired level leaves {stat} unchanged`)
+		end
+	end
 end
 
 -- Save ------------------------------------------------------------------------------------------------------
@@ -653,6 +683,40 @@ do
 	equal(Schema.migrate(kept).duels.points, 35, "a valid duels key is not kept")
 end
 
+do
+	local StageConfig = load(ReplicatedStorage.StageConfig)
+	for label, legacy in
+		{
+			valid = { squadLevel = 42, squadXp = 999 },
+			extreme = { squadLevel = 1e30, squadXp = math.huge },
+			malformed = { squadLevel = "42", squadXp = {} },
+			missing = {},
+		}
+	do
+		local bank = { seconds = 512, coins = 300.5, xp = 49.25, ironCaches = 2 }
+		local saved = table.clone(legacy)
+		saved.highestCleared = 17
+		saved.idleMark = NOW - 900
+		saved.bank = bank
+		saved.swiftDay = TODAY - 1
+		saved.fateDay = TODAY - 2
+		local profile, writable = Schema.migrate({ version = Schema.createDefault().version, stages = saved })
+		equal(writable, true, `{label} profile is writable`)
+		for path, stages in { sanitize = StageConfig.sanitize(saved), migrate = profile.stages } do
+			for _, key in { "highestCleared", "idleMark", "swiftDay", "fateDay" } do
+				equal(stages[key], saved[key], `{label} {path} keeps {key}`)
+			end
+			for key, value in bank do
+				equal(stages.bank[key], value, `{label} {path} keeps bank.{key}`)
+			end
+			if label == "valid" then
+				equal(stages.squadLevel, saved.squadLevel, `{path} archives the former level`)
+				equal(stages.squadXp, saved.squadXp, `{path} archives the former XP`)
+			end
+		end
+	end
+end
+
 -- The real server script ------------------------------------------------------------------------------------
 do
 	local source = fs.readFile("src/ServerScriptService/Duels.server.luau")
@@ -716,6 +780,8 @@ do
 				return self.highest
 			elseif attribute == "BattleSquadLevel" then
 				return self.level
+			elseif attribute == "MurimLineup" then
+				return self.lineup
 			end
 			return nil
 		end
@@ -742,8 +808,18 @@ do
 		sectionWriters.duels(player, profile)
 		return profile.duels
 	end
-	local function ownPower(level: number): number
-		return Duel.power({ name = "x", level = level, lineup = Battle.StarterSquad })
+	local starterDefense = { name = "x", level = 1, lineup = Battle.StarterSquad }
+	local own = Duel.power(starterDefense)
+	local function scaledLineup(scale: number)
+		local lineup = {}
+		for slot, template in Battle.StarterSquad do
+			local fighter = table.clone(template)
+			fighter.hp = math.floor(fighter.hp * scale)
+			fighter.atk = math.floor(fighter.atk * scale)
+			fighter.def = math.floor(fighter.def * scale)
+			lineup[slot] = fighter
+		end
+		return lineup
 	end
 	local Actions = Remotes.Actions
 	local COOLDOWN = Duel.ATTEMPT_COOLDOWN_SECONDS
@@ -770,7 +846,7 @@ do
 		equal(snapshot.unlocked, true, "hero: unlocked")
 		equal(snapshot.attemptsLeft, Duel.DAILY_ATTEMPTS, "hero: attempts left")
 		equal(snapshot.points, 0, "hero: points")
-		equal(snapshot.power, ownPower(20), "hero: power")
+		equal(snapshot.power, own, "hero: power")
 		equal(snapshot.resetsAt, Duel.getResetTime(NOW), "hero: reset time")
 		equal(#snapshot.rivals, RIVALS, "rivals with the stores down")
 		for slot, rival in snapshot.rivals do
@@ -854,10 +930,10 @@ do
 		send(hero, Actions.Reroll)
 		local key = tostring(hero.UserId)
 		check(defenseStore[key] ~= nil, "the player's defense was not published")
-		equal(powerStore[key], ownPower(20), "the player's power was not published")
+		equal(powerStore[key], own, "the player's power was not published")
 		local stored = Duel.sanitizePublishedDefense(defenseStore[key])
 		equal(stored and stored.name, "hero", "published name")
-		equal(stored and stored.level, 20, "published level")
+		equal(stored and stored.level, 1, "published level ignores the legacy attribute")
 		equal(stored and #stored.lineup, #Battle.StarterSquad, "published fighters")
 		equal(#last(hero).rivals, RIVALS, "rivals after a reroll")
 		equal(last(hero).rivals[1].name, Duel.SHADOW_NAMES[1], "the player is their own rival")
@@ -872,25 +948,25 @@ do
 		send(hero, Actions.Reroll)
 		equal(storeCalls.sorted, sorted + 1, "a reroll after the cooldown did not read the store")
 		equal(storeCalls.set, sets, "the defense was published again inside PUBLISH_SECONDS")
-		local low, high = Duel.band(ownPower(20))
+		local low, high = Duel.band(own)
 		check(lastSorted.low == low and lastSorted.high == high, "the store was not read inside the power band")
 		equal(lastSorted.size, Duel.CANDIDATE_COUNT, "candidates read")
 	end
 
 	-- Real rivals: stored teams inside the band are offered, those outside are not.
-	local own = ownPower(20)
-	local function publishRival(userId: number, name: string, level: number, powerOverride: number?): number
+	local function publishRival(userId: number, name: string, scale: number): number
 		local defense =
-			{ name = name, level = level, lineup = Battle.StarterSquad, statsVersion = Duel.DEFENSE_STATS_VERSION }
+			{ name = name, level = 50, lineup = scaledLineup(scale), statsVersion = Duel.DEFENSE_STATS_VERSION }
 		defenseStore[tostring(userId)] = defense
-		powerStore[tostring(userId)] = powerOverride or Duel.power(defense)
-		return Duel.power(defense)
+		local power = Duel.power(defense)
+		powerStore[tostring(userId)] = power
+		return power
 	end
-	local weakPower = publishRival(9001, "Weak Wei", 19)
-	local evenPower = publishRival(9002, "Even Yan", 20)
-	local strongPower = publishRival(9003, "Strong Shu", 21)
-	publishRival(9004, "Far Above", 200)
-	publishRival(9005, "Far Below", 1)
+	local weakPower = publishRival(9001, "Weak Wei", 0.9)
+	local evenPower = publishRival(9002, "Even Yan", 1)
+	local strongPower = publishRival(9003, "Strong Shu", 1.1)
+	publishRival(9004, "Far Above", 2)
+	publishRival(9005, "Far Below", 0.25)
 	do
 		local low, high = Duel.band(own)
 		check(weakPower >= low and strongPower <= high, "the test rivals are not inside the band")
@@ -1301,18 +1377,28 @@ do
 	-- Rivals rolled for a weak team do not pay as stronger rivals once the team is strong again.
 	do
 		local swapper = join("swapper", 40, 10, nil)
+		local beforeRead = table.clone(powerStore)
+		table.clear(powerStore)
 		send(swapper, Actions.Refresh)
 		equal(last(swapper).rivals[3].tier, 3, "swapper: the rolled tier")
-		swapper.level = 30
+		local trainedLineup = scaledLineup(2)
+		swapper.lineup = serde.encode("json", trainedLineup)
 		local gems, fought = granted.gems, #fights
 		nextOutcome = "victory"
 		send(swapper, Actions.Attempt, 3)
 		equal(#fights, fought + 1, "swapper did not fight")
 		local snapshot = last(swapper)
-		equal(snapshot.power, ownPower(30), "the power is not the fighting team's")
+		equal(
+			snapshot.power,
+			Duel.power({ name = "swapper", level = 1, lineup = trainedLineup }),
+			"the power is not the fighting team's"
+		)
 		equal(snapshot.rivals[3].tier, 1, "the tier was not set against the fighting team")
 		equal(snapshot.points, Duel.TIER_POINTS[1], "a stale tier paid points")
 		equal(granted.gems, gems + Duel.TIER_GEMS[1], "a stale tier paid Gems")
+		for key, power in beforeRead do
+			powerStore[key] = power
+		end
 	end
 
 	-- Leaving releases the save section and clears the state.

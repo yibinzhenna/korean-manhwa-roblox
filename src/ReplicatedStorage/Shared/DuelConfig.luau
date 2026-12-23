@@ -241,7 +241,7 @@ end
 
 -- The team as the arena fights it.
 function DuelConfig.buildUnits(defense: Defense): { BattleConfig.Unit }
-	local units = BattleConfig.buildSquad(defense.lineup, defense.level)
+	local units = BattleConfig.buildSquad(defense.lineup, 1)
 	for slot, unit in units do
 		unit.side = "enemy"
 		unit.uid = `e{slot}`
@@ -252,7 +252,7 @@ end
 -- Whole power of the team, as stored in the power store.
 function DuelConfig.power(defense: Defense): number
 	local total = 0
-	for _, unit in BattleConfig.buildSquad(defense.lineup, defense.level) do
+	for _, unit in BattleConfig.buildSquad(defense.lineup, 1) do
 		total += BattleConfig.unitPower(unit)
 	end
 	if total ~= total then

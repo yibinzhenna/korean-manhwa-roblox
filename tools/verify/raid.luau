@@ -1241,13 +1241,13 @@ do
 
 	local CombatPassives = load(ReplicatedStorage.Shared.HeroPassives)
 	local LineupBattleSquad = load(ServerScriptService.Lineup.LineupBattleSquad)
-	local function fightVariant(template, squad, arenaLevel, seed)
-		local allies = Battle.buildSquad(squad, arenaLevel)
+	local function fightVariant(template, squad, heroLevels, seed)
+		local allies = Battle.buildSquad(squad, 1)
 		local enemies = Battle.buildSquad({ template }, 1)
 		local enemy = enemies[1]
 		enemy.side, enemy.uid, enemy.isBoss = "enemy", "e1", true
 		local battle = Battle.newBattle(allies, enemies)
-		local passives = CombatPassives.applyToSquad(allies, {}, arenaLevel)
+		local passives = CombatPassives.applyToSquad(allies, heroLevels, 1)
 		CombatPassives.attach(battle, passives)
 		local randomState = seed
 		local function random()
@@ -1290,23 +1290,18 @@ do
 		return enemy.maxHp - math.max(enemy.hp, 0), Battle.outcome(battle) or "timeout", battle.round
 	end
 	for _, ids in { Heroes.STARTERS, Heroes.RIFT_STARTERS } do
-		local heroStats = {}
-		for _, id in ids do
-			heroStats[id] = Heroes.computeStats(id, 1, 1)
-		end
-		local squad = LineupBattleSquad.build(ids, heroStats)
-		local basePower = 0
-		for _, unit in Battle.buildSquad(squad, 1) do
-			basePower += Battle.unitPower(unit)
-		end
 		for _, stage in { 20, 35, 75 } do
-			local power = Storyline.recommendedPower(stage)
-			local level = math.max(1, math.floor(math.log(power / basePower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
+			local heroStats, heroLevels = {}, {}
+			for _, id in ids do
+				heroLevels[id] = stage * 2
+				heroStats[id] = Heroes.computeStats(id, heroLevels[id], 5)
+			end
+			local squad = LineupBattleSquad.build(ids, heroStats)
 			for _, seed in { 7919, 15838, 23757 } do
-				local damage, outcome, rounds = fightVariant(Raid.getBoss(stage).templates[1], squad, level, seed)
+				local damage, outcome, rounds = fightVariant(Raid.getBoss(stage).templates[1], squad, heroLevels, seed)
 				for week = THIS_WEEK, THIS_WEEK + 6 do
 					local variant = Raid.getBoss(stage, week).templates[1]
-					local newDamage, newOutcome, newRounds = fightVariant(variant, squad, level, seed)
+					local newDamage, newOutcome, newRounds = fightVariant(variant, squad, heroLevels, seed)
 					equal(newDamage, damage, "weekly appearance preserves raw ranked damage for the same fight")
 					equal(newOutcome, outcome, "weekly appearance preserves the seeded outcome")
 					equal(newRounds, rounds, "weekly appearance preserves the seeded round count")

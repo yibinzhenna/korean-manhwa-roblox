@@ -1,6 +1,6 @@
 --!strict
 
--- Idle Spoils: the arena's top-right chest button and panel. Shows the uncollected idle pot (Coins and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
+-- Idle Rewards: the arena's top-right chest button and panel. Shows the uncollected idle pot (Coins and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
 -- to collect. Display only: the server computes and grants every reward.
 -- Opens when LocalPlayer.ActivePanel == "IdleSpoils".
 
@@ -200,7 +200,7 @@ local chestPlate = frame(chestButton, UDim2.fromOffset(84, 26), UDim2.fromOffset
 round(chestPlate)
 stroke(chestPlate, Color3.fromHex("#5689B5"), 1.5)
 local chestTimer =
-	label(chestPlate, "Spoils", UDim2.fromScale(1, 1), UDim2.new(), UITheme.TextSize.NavLabel, C.Ink, BOLD_FONT, 14)
+	label(chestPlate, "Rewards", UDim2.fromScale(1, 1), UDim2.new(), UITheme.TextSize.NavLabel, C.Ink, BOLD_FONT, 14)
 
 -- Panel --------------------------------------------------------------------------------------------------
 
@@ -225,7 +225,7 @@ local body = frame(panel, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), nil
 local titlePlate = frame(panel, UDim2.fromOffset(220, 36), UDim2.new(0.5, -110, 0, -16), C.Navy, 26)
 WebtoonPanel.dress(titlePlate, { surface = "dark", borderColor = C.Border })
 titlePlate.BackgroundColor3 = C.Navy
-label(titlePlate, "Idle Spoils", UDim2.fromScale(1, 1), UDim2.new(), 20, C.LightText, TITLE_FONT, 27)
+label(titlePlate, "Idle Rewards", UDim2.fromScale(1, 1), UDim2.new(), 20, C.LightText, TITLE_FONT, 27)
 local closeButton: TextButton = make("TextButton", {
 	Size = UDim2.fromOffset(32, 32),
 	Position = UDim2.new(1, -40, 0, 8),
@@ -324,7 +324,7 @@ end
 local function render()
 	local s = snapshot
 	if not s then
-		chestTimer.Text = "Spoils"
+		chestTimer.Text = "Rewards"
 		return
 	end
 	local pot = currentPot(s)
@@ -365,7 +365,7 @@ local function showSummary(summary: StageRemotes.Summary)
 	}
 	local away = OfflineGainsConfig.formatDuration(summary.seconds)
 	local text =
-		`Collected {away} of spoils{if summary.capped then " (limit reached)" else ""}: {table.concat(parts, " · ")}`
+		`Collected {away} of rewards{if summary.capped then " (limit reached)" else ""}: {table.concat(parts, " · ")}`
 	-- 奇遇 The day's chance encounter leads the line, in place of the time collected, with its Coins and Gems
 	-- counted into the amounts so the line is no longer than the usual one.
 	local met = summary.encounter
@@ -375,9 +375,6 @@ local function showSummary(summary: StageRemotes.Summary)
 			table.insert(parts, 2, `+{formatNumber(met.gems)} Gems`)
 		end
 		text = `Encounter: {met.name}. {table.concat(parts, " · ")}`
-	end
-	if summary.levelUp then
-		text ..= `. Squad reached Lv {summary.levelUp}!`
 	end
 	noticeText.Text = text
 	noticeText.TextColor3 = C.Navy
@@ -475,7 +472,7 @@ MurimFrame.onDockChanged(showChest)
 PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
-	title = "Idle Spoils",
+	title = "Idle Rewards",
 	style = "webtoon",
 	measure = measurePanel,
 	visibleFrom = shade,
