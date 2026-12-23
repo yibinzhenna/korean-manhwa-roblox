@@ -332,8 +332,8 @@ do
 	local sealTrack = Feat.get("seals")
 	local seals = sealTrack.thresholds
 	check(seals[#seals] <= Rebirth.MAX_DAO_SEALS, "the last Prestige Seal feat is above the seal cap")
-	equal(Feat.goalText(sealTrack, 1), "Earn 1 Prestige Seal", "singular Prestige Seal goal")
-	equal(Feat.goalText(sealTrack, 2), "Earn 25 Prestige Seals", "plural Prestige Seal goal")
+	equal(Feat.goalText(sealTrack, 1), "Prestige 1 time", "singular Prestige Seal goal")
+	equal(Feat.goalText(sealTrack, 2), "Prestige 25 times", "plural Prestige Seal goal")
 end
 
 -- Weekly rules ----------------------------------------------------------------------------------------------
@@ -497,7 +497,11 @@ do
 	end
 	equal(seen, 8, "season sources")
 	check(
-		sources.duel * 5 + sources.rush * 3 + sources.raid * 2 + sources.demon + sources.realm * Realm.FLOOR_COUNT / Realm.PERIOD_DAYS
+		sources.duel * 5
+				+ sources.rush * 3
+				+ sources.raid * 2
+				+ sources.demon
+				+ sources.realm * Realm.FLOOR_COUNT / Realm.PERIOD_DAYS
 			< DAILY,
 		"the capped modes alone fill the day"
 	)

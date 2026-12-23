@@ -381,6 +381,7 @@ do
 	if hall then
 		local text = string.lower(entryText(hall))
 		check(not UITheme.isHanzi(entryText(hall)), "SummoningHall info entry must stay in English")
+		check(string.find(text, "summon tickets", 1, true) ~= nil, "SummoningHall info names Summon Tickets")
 		check(string.find(text, "first standard 10x", 1, true) ~= nil, "SummoningHall info must explain first 10x")
 		check(
 			string.find(text, "limited pity is separate", 1, true) ~= nil,
@@ -414,9 +415,10 @@ do
 	end
 end
 
+check(InfoContent.Entries.IdleSpoils.title == "Idle Rewards", "Idle Rewards help must use the current title")
 check(
 	string.find(table.concat(InfoContent.Entries.IdleSpoils.how, " "), "Prestige Seals", 1, true) ~= nil,
-	"Idle Spoils help must use the current currency"
+	"Idle Rewards help must use the current currency"
 )
 check(
 	string.find(InfoContent.Entries.Feats.tip, "Prestige Seals", 1, true) ~= nil,

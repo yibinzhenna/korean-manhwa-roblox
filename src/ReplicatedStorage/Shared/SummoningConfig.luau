@@ -75,7 +75,7 @@ local SummoningConfig = {
 	-- nil uses the standard pool. An explicit list restricts the limited base pool by HeroRoster id.
 	LIMITED_HERO_IDS = nil :: { string }?,
 	-- Limited-only HeroRoster ids featured in the weekly rotation.
-	LIMITED_EXCLUSIVE_HERO_IDS = { "luo_jing", "qiao_ren" },
+	LIMITED_EXCLUSIVE_HERO_IDS = { "char_0001", "char_0400" },
 }
 
 -- Percent chance per summon, keyed by HeroRoster rarity id. Must sum to 100.
@@ -130,7 +130,8 @@ for _, hero in HeroRoster.Heroes do
 end
 
 function SummoningConfig.isStandardHero(heroId: string): boolean
-	return HeroRoster.isHero(heroId) and not HeroRoster.isLimitedExclusive(heroId)
+	local hero = HeroRoster.getHero(heroId)
+	return hero ~= nil and (hero.availability == nil or hero.availability == "standard")
 end
 
 local featuredHeroes: { string } = {}
@@ -529,6 +530,9 @@ function SummoningConfig.getOdds(featuredHeroId: string?, limited: boolean, firs
 	end
 	local hero = if featuredHeroId then HeroRoster.getHero(featuredHeroId) else nil
 	local tier = if hero then pool[hero.rarity] else nil
+	if tier and featuredHeroId and not table.find(tier, featuredHeroId) then
+		tier = nil
+	end
 	local share = if limited then SummoningConfig.LIMITED_FEATURED_SHARE else SummoningConfig.FEATURED_SHARE
 	return {
 		base = percentages(0),

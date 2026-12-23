@@ -44,7 +44,13 @@ local LIGHT = Colors.TextLight
 local DIM = Colors.TextLightMuted
 local TRACK_COLOR = Colors.PanelDark
 
-local SCROLL_SIZE = Vector2.new(480, 694)
+local ROW_HEIGHT = 80
+local ROW_GAP = 10
+local ROWS_TOP = 124
+local CHEST_TOP = ROWS_TOP + #BountyConfig.Bounties * (ROW_HEIGHT + ROW_GAP) + 6
+local CHEST_HEIGHT = 56
+local CHEST_ROWS_TOP = CHEST_TOP + 44
+local SCROLL_SIZE = Vector2.new(480, CHEST_ROWS_TOP + #BountyConfig.Chests * (CHEST_HEIGHT + ROW_GAP) + 8)
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -239,7 +245,7 @@ WebtoonPanel.button(closeButton, { surface = "dark", text = UITheme.Glyphs.Close
 InfoTip.attachBeside(closeButton, "Bounties")
 
 local claimAllButton, claimAllStroke =
-	claimButton(body, UDim2.fromOffset(100, Viewport.TOUCH_MIN), UDim2.new(1, -116, 0, 54))
+	claimButton(body, UDim2.fromOffset(100, Viewport.TOUCH_MIN), UDim2.new(1, -116, 0, 64))
 claimAllButton.Name = "ClaimAll"
 claimAllButton.Text = "Claim all"
 claimAllButton.Activated:Connect(function()
@@ -257,10 +263,6 @@ type RowView = {
 	buttonStroke: UIStroke,
 }
 
-local ROW_HEIGHT = 72
-local ROW_GAP = 6
-local ROWS_TOP = 108
-
 local rowViews: { RowView } = {}
 for index, bounty in BountyConfig.Bounties do
 	local row = frame(
@@ -274,31 +276,31 @@ for index, bounty in BountyConfig.Bounties do
 	stroke(row, BORDER, 0.15)
 
 	label(row, bounty.title, {
-		Position = UDim2.fromOffset(10, 4),
-		Size = UDim2.new(1, -116, 0, 31),
+		Position = UDim2.fromOffset(12, 7),
+		Size = UDim2.new(1, -128, 0, 31),
 		FontFace = Faces.Heading,
 		TextSize = TextSize.Dialogue,
 		TextWrapped = true,
 	})
 	label(row, BountyConfig.formatReward(bounty.reward), {
-		Position = UDim2.fromOffset(10, 35),
-		Size = UDim2.new(1, -116, 0, 17),
+		Position = UDim2.fromOffset(12, 38),
+		Size = UDim2.new(1, -128, 0, 17),
 		TextColor3 = ICE,
 	})
 	local count = label(row, "", {
-		Position = UDim2.new(1, -154, 0, 51),
+		Position = UDim2.new(1, -160, 0, 58),
 		Size = UDim2.fromOffset(40, 14),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = DIM,
 	})
 
-	local track = frame(row, UDim2.new(1, -172, 0, 8), UDim2.fromOffset(10, 54), TRACK_COLOR)
+	local track = frame(row, UDim2.new(1, -182, 0, 8), UDim2.fromOffset(12, 61), TRACK_COLOR)
 	corner(track, 4)
 	local fill = frame(track, UDim2.fromScale(0, 1), UDim2.new(), Colors.SystemCyan)
 	corner(fill, 4)
 
 	local button, buttonStroke =
-		claimButton(row, UDim2.fromOffset(88, Viewport.TOUCH_MIN), UDim2.new(1, -98, 0.5, -Viewport.TOUCH_MIN / 2))
+		claimButton(row, UDim2.fromOffset(88, Viewport.TOUCH_MIN), UDim2.new(1, -100, 0.5, -Viewport.TOUCH_MIN / 2))
 	button.Activated:Connect(function()
 		local s = snapshot
 		if s and BountyConfig.isBountyClaimable(BountyRemotes.toSaveData(s), bounty) then
@@ -317,7 +319,6 @@ end
 
 -- Daily Completion Chests -------------------------------------------------------------------------------
 
-local CHEST_TOP = ROWS_TOP + #BountyConfig.Bounties * (ROW_HEIGHT + ROW_GAP) + 6
 local totalBounties = #BountyConfig.Bounties
 
 label(body, "Completion rewards", {
@@ -355,8 +356,12 @@ for index, chest in BountyConfig.Chests do
 	marker.BackgroundColor3 = BORDER
 	stroke(marker, SLATE, 0, 1.5)
 
-	local card =
-		frame(body, UDim2.new(1, -32, 0, 56), UDim2.fromOffset(16, CHEST_TOP + 44 + (index - 1) * (56 + ROW_GAP)), TILE)
+	local card = frame(
+		body,
+		UDim2.new(1, -32, 0, CHEST_HEIGHT),
+		UDim2.fromOffset(16, CHEST_ROWS_TOP + (index - 1) * (CHEST_HEIGHT + ROW_GAP)),
+		TILE
+	)
 	card.Name = chest.id
 	corner(card, 6)
 	stroke(card, BORDER, 0.15)
@@ -373,7 +378,7 @@ for index, chest in BountyConfig.Chests do
 		TextWrapped = true,
 	})
 	local button, buttonStroke =
-		claimButton(card, UDim2.fromOffset(88, Viewport.TOUCH_MIN), UDim2.new(1, -98, 0.5, -Viewport.TOUCH_MIN / 2))
+		claimButton(card, UDim2.fromOffset(88, Viewport.TOUCH_MIN), UDim2.new(1, -100, 0.5, -Viewport.TOUCH_MIN / 2))
 	button.Activated:Connect(function()
 		local s = snapshot
 		if s and BountyConfig.isChestClaimable(BountyRemotes.toSaveData(s), chest) then

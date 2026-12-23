@@ -142,7 +142,7 @@ local function createSummonPanel(): ScreenGui
 	infoLabel.Size = UDim2.new(1, 0, 0, 80)
 	infoLabel.Position = UDim2.new(0, 0, 0, 50)
 	infoLabel.BackgroundTransparency = 1
-	infoLabel.Text = "Spend Edicts to recruit companions and unlock power bonuses."
+	infoLabel.Text = "Spend Tickets to recruit companions and unlock power bonuses."
 	infoLabel.TextColor3 = UITheme.Colors.Text
 	infoLabel.FontFace = UITheme.Faces.Body
 	infoLabel.TextSize = UITheme.Sizes.SmallText
@@ -155,7 +155,7 @@ local function createSummonPanel(): ScreenGui
 	singleButton.Size = UDim2.new(1, 0, 0, 60)
 	singleButton.Position = UDim2.new(0, 0, 0, 150)
 	singleButton.BackgroundColor3 = UITheme.Colors.Jade
-	singleButton.Text = string.format("Summon 1x\n%d Edicts", Summons.SINGLE_COST)
+	singleButton.Text = `Summon 1x\n{Summons.SINGLE_COST} {if Summons.SINGLE_COST == 1 then "Ticket" else "Tickets"}`
 	singleButton.TextColor3 = UITheme.Colors.Ink
 	singleButton.FontFace = UITheme.Faces.Body
 	singleButton.TextSize = UITheme.Sizes.BodyText
@@ -171,7 +171,7 @@ local function createSummonPanel(): ScreenGui
 	multiButton.Size = UDim2.new(1, 0, 0, 60)
 	multiButton.Position = UDim2.new(0, 0, 0, 220)
 	multiButton.BackgroundColor3 = UITheme.Colors.Gold
-	multiButton.Text = string.format("Summon 10x\n%d Edicts", Summons.MULTI_COST)
+	multiButton.Text = `Summon 10x\n{Summons.MULTI_COST} {if Summons.MULTI_COST == 1 then "Ticket" else "Tickets"}`
 	multiButton.TextColor3 = UITheme.Colors.Ink
 	multiButton.FontFace = UITheme.Faces.Body
 	multiButton.TextSize = UITheme.Sizes.BodyText

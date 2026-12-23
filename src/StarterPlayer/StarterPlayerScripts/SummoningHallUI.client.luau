@@ -518,7 +518,7 @@ local guaranteeBox = WebtoonPanel.caption(bannerPanel, {
 	textSize = WText.Caption,
 })
 
--- Right column: banner tabs, earned Edicts, pity counter, summon buttons -------------------------
+-- Right column: banner tabs, earned Tickets, pity counter, summon buttons -------------------------
 
 local column = frame(body, {
 	Name = "Altar",
@@ -606,7 +606,7 @@ local function panelSection(name: string, y: number, height: number, headingText
 	return box, bar, barLabel
 end
 
-local treasury = panelSection("EdictsPanel", 56, 104, "RECRUITMENT EDICTS")
+local treasury = panelSection("EdictsPanel", 56, 104, "SUMMON TICKETS")
 frame(treasury, {
 	Name = "EdictBadge",
 	Position = UDim2.fromOffset(14, 34),
@@ -830,7 +830,12 @@ local toastStroke: UIStroke = new("UIStroke", {
 local function showNotice(notice: Notice)
 	noticeToken += 1
 	local token = noticeToken
-	toast.Text = notice.text
+	-- Older server notices still use the currency's former name.
+	local text = notice.text:gsub("The Edict went unanswered", "The summon failed")
+	text = text:gsub("(%d+) Recruitment Edicts?%f[%W]", function(amount)
+		return amount .. (if tonumber(amount) == 1 then " Summon Ticket" else " Summon Tickets")
+	end)
+	toast.Text = text:gsub("%f[%a]Edicts%f[%A]", "Tickets")
 	toast.TextColor3 = if notice.ok then WColors.CaptionAccent else WColors.ImpactBright
 	toastStroke.Color = if notice.ok then WColors.CaptionAccent else WColors.Impact
 	local fadeInfo = WebtoonPanel.tweenInfo()
@@ -993,7 +998,7 @@ render = function()
 			else "LIMITED · ENDED"
 		featureTag.TextColor3 = if bannerOpen then WColors.SystemCyan else WColors.ImpactBright
 		featureName.Text = if featured then featured.name elseif showLimited then "Limited roster" else "Standard roster"
-		featureDetail.Text = if featured then `{share}% of {featured.rarity} rolls*` else "Recruit with earned Edicts."
+		featureDetail.Text = if featured then `{share}% of {featured.rarity} rolls*` else "Recruit with earned Tickets."
 
 		for rarityId, rateLabel in rateLabels do
 			rateLabel.Text = string.format(
@@ -1044,13 +1049,13 @@ render = function()
 			singleCaption.Text = "Rotation ended"
 			multiCaption.Text = "Rotation ended"
 		else
-			local singleCost = if cost == 1 then "1 Edict" else `{cost} Edicts`
+			local singleCost = if cost == 1 then "1 Ticket" else `{cost} Tickets`
 			singleCaption.Text = if edicts < cost then `{singleCost}\nNeed {cost - edicts} more` else singleCost
 			local multiCost = cost * SummoningConfig.MULTI_COUNT
 			multiCaption.Text = if edicts < multiCost
-				then `{multiCost} Edicts\nNeed {multiCost - edicts} more`
-				elseif banner.firstMultiSpread then `{multiCost} Edicts\n1st batch: {banner.pityRarity}+`
-				else `{multiCost} Edicts\n{banner.multiFloorRarity}+ assured`
+				then `{multiCost} Tickets\nNeed {multiCost - edicts} more`
+				elseif banner.firstMultiSpread then `{multiCost} Tickets\n1st batch: {banner.pityRarity}+`
+				else `{multiCost} Tickets\n{banner.multiFloorRarity}+ assured`
 		end
 	elseif state then
 		featureTag.Text = "LIMITED BANNER"
@@ -1112,7 +1117,7 @@ local function updateTimer()
 	end
 	local remaining = nextEdictAt - os.clock()
 	edictTimer.Text =
-		`Next free Edict in {formatTime(remaining)}\n+1 every {SummoningConfig.EDICT_INTERVAL // 60} min (cap {SummoningConfig.ACCRUAL_CAP})`
+		`Next free Ticket in {formatTime(remaining)}\n+1 every {SummoningConfig.EDICT_INTERVAL // 60} min (cap {SummoningConfig.ACCRUAL_CAP})`
 end
 
 wishButton.Activated:Connect(function()

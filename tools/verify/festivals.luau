@@ -290,7 +290,10 @@ local towerUI = fs.readFile("src/StarterPlayer/StarterPlayerScripts/TowerUI.clie
 local towerClock = string.match(towerUI, "local function renderClock%b()(.-)local function render%b()") or ""
 local readServerTime = string.find(towerClock, "local now = Workspace:GetServerTimeNow()", 1, true)
 local scalePreview = string.find(towerClock, 'FestivalConfig.scale(now, "tower",', 1, true)
-check(readServerTime and scalePreview and readServerTime < scalePreview, "the Tower reward preview uses its server clock")
+check(
+	readServerTime and scalePreview and readServerTime < scalePreview,
+	"the Tower reward preview uses its server clock"
+)
 
 if #failures > 0 then
 	for index, failure in failures do

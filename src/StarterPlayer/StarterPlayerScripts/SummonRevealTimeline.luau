@@ -66,7 +66,7 @@ function Timeline.receipt(
 	pityThreshold: number,
 	pityScope: string
 ): string
-	local unit = if cost == 1 then "Edict" else "Edicts"
+	local unit = if cost == 1 then "Ticket" else "Tickets"
 	return `{bannerName} · {cost} {unit} spent · {edictsLeft} left · {pityScope} Pity {pity}/{pityThreshold}`
 end
 

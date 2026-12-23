@@ -80,7 +80,7 @@ export type Hero = {
 	title: string,
 	faction: string,
 	rarity: string,
-	availability: ("standard" | "limited")?,
+	availability: ("standard" | "limited" | "legacy")?,
 	roles: string,
 	style: string,
 	base: Stats,
@@ -1250,7 +1250,7 @@ HeroRoster.Heroes = {
 		title = "Keeper of Broken Seals",
 		faction = "Tang",
 		rarity = "Legendary",
-		availability = "limited",
+		availability = "legacy",
 		roles = "Fan / Wardbreaker",
 		style = "Command",
 		base = { ATK = 114, HP = 880, DEF = 49, SPD = 104 },
@@ -1300,7 +1300,7 @@ HeroRoster.Heroes = {
 		title = "Shield of the Ferry Crossing",
 		faction = "Wudang",
 		rarity = "Legendary",
-		availability = "limited",
+		availability = "legacy",
 		roles = "Staff / Protector",
 		style = "Bastion",
 		base = { ATK = 98, HP = 1100, DEF = 66, SPD = 84 },
@@ -1496,15 +1496,28 @@ local function addCrossover(
 	profile: string,
 	clothes: Color3,
 	hair: Color3,
-	accent: Color3
+	accent: Color3,
+	availability: "limited"?
 ): Hero
-	return crossoverHero("char_" .. id, name, series, stars, PROFILES[profile], clothes, hair, accent)
+	local hero = crossoverHero("char_" .. id, name, series, stars, PROFILES[profile], clothes, hair, accent)
+	hero.availability = availability
+	return hero
 end
 
 -- Crossover launch lineup. Heroes remains the legacy pool for recruits and collection bonuses.
 HeroRoster.LaunchHeroes = table.freeze({
 	-- Lookism
-	addCrossover("0001", "Gun Park", "Lookism", 5, "Brawler", rgb(237, 234, 236), rgb(32, 31, 44), rgb(61, 66, 92)),
+	addCrossover(
+		"0001",
+		"Gun Park",
+		"Lookism",
+		5,
+		"Brawler",
+		rgb(237, 234, 236),
+		rgb(32, 31, 44),
+		rgb(61, 66, 92),
+		"limited"
+	),
 	addCrossover(
 		"0002",
 		"Daniel Park (Big)",
@@ -1656,7 +1669,17 @@ HeroRoster.LaunchHeroes = table.freeze({
 	addCrossover("0306", "Shin Yoosung", "ORV", 2, "Support", rgb(139, 100, 85), rgb(104, 75, 54), rgb(229, 183, 132)),
 	addCrossover("0307", "Subway Survivor", "ORV", 1, "Brawler", rgb(85, 81, 97), rgb(79, 64, 58), rgb(167, 163, 173)),
 	-- Eleceed
-	addCrossover("0400", "Kayden Break", "Eleceed", 5, "Caster", rgb(48, 68, 83), rgb(41, 41, 49), rgb(112, 214, 239)),
+	addCrossover(
+		"0400",
+		"Kayden Break",
+		"Eleceed",
+		5,
+		"Caster",
+		rgb(48, 68, 83),
+		rgb(41, 41, 49),
+		rgb(112, 214, 239),
+		"limited"
+	),
 	addCrossover(
 		"0401",
 		"Kartein",
@@ -1747,11 +1770,14 @@ for _, hero in HeroRoster.Heroes do
 		table.insert(exclusiveIds, hero.id)
 	end
 end
-HeroRoster.EXCLUSIVE_IDS = table.freeze(exclusiveIds)
 
 for _, hero in HeroRoster.LaunchHeroes do
 	heroesById[hero.id] = hero
+	if hero.availability == "limited" then
+		table.insert(exclusiveIds, hero.id)
+	end
 end
+HeroRoster.EXCLUSIVE_IDS = table.freeze(exclusiveIds)
 
 export type AwakeningRequirement = "legendTrialCleared"
 export type Awakening = {

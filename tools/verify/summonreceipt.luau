@@ -207,7 +207,7 @@ local result = {
 		pull("Other fighter", "Rare", false, 1),
 	},
 }
-reveal.setReceipt("Standard Banner · 10 Edicts spent · 5 left · Standard Pity 0/50")
+reveal.setReceipt("Standard Banner · 10 Tickets spent · 5 left · Standard Pity 0/50")
 reveal.setActions(true, true, 10)
 reveal.present(result, false, "First fighter")
 assert(view.Visible and played and try.Visible and not try.Interactable and heart.isConnected())

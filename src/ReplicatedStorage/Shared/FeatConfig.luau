@@ -126,8 +126,8 @@ local tracks: { Track } = {
 		-- follows the seals, not the number of Rebirths.
 		id = "seals",
 		title = "Many Lives",
-		goal = "Earn {n} Prestige Seals",
-		goalOne = "Earn 1 Prestige Seal",
+		goal = "Prestige {n} times",
+		goalOne = "Prestige 1 time",
 		thresholds = { 1, 25, 75, 150, 250, 330 },
 	},
 	{
@@ -148,7 +148,7 @@ local tracks: { Track } = {
 	{
 		id = "raid",
 		title = "Demon Queller",
-		goal = "Fight {n} Demon Raids",
+		goal = "Fight {n} Rift Raids",
 		thresholds = { 2, 10, 30, 60, 120, 240 },
 	},
 	{
@@ -200,7 +200,7 @@ local tasks: { Task } = {
 	{ id = "rush", title = "Win 6 Boss Rush fights", target = 6, reward = { gems = 30, edicts = 0 } },
 	{ id = "summon", title = "Summon 10 times", target = 10, reward = { gems = 30, edicts = 0 } },
 	-- Added later; the chest still asks for 4, so a player without the Demon Raid can finish the week.
-	{ id = "raid", title = "Fight 6 Demon Raids", target = 6, reward = { gems = 30, edicts = 0 } },
+	{ id = "raid", title = "Fight 6 Rift Raids", target = 6, reward = { gems = 30, edicts = 0 } },
 	-- Added later still: the Secret Realm (a run of 9 floors every 2 days) and the daily Inner Demon.
 	{ id = "realm", title = "Clear 12 Secret Realm floors", target = 12, reward = { gems = 30, edicts = 0 } },
 	{ id = "demon", title = "Defeat your Inner Demon 4 times", target = 4, reward = { gems = 30, edicts = 0 } },
@@ -244,7 +244,7 @@ local seasonSources: { SeasonSource } = {
 	{ id = "floor", label = "Tower floor", points = 3 },
 	{ id = "duel", label = "Duel win", points = 4 },
 	{ id = "rush", label = "Boss Rush win", points = 5 },
-	{ id = "raid", label = "Demon Raid", points = 10 },
+	{ id = "raid", label = "Rift Raid", points = 10 },
 	{ id = "summon", label = "Summon", points = 1 },
 	{ id = "realm", label = "Secret Realm floor", points = 3 },
 	{ id = "demon", label = "Inner Demon", points = 5 },
@@ -464,7 +464,7 @@ end
 
 function FeatConfig.formatReward(reward: Reward): string
 	if reward.edicts > 0 then
-		return `{reward.gems} Gems, {reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`
+		return `{reward.gems} Gems, {reward.edicts} {if reward.edicts == 1 then "Ticket" else "Tickets"}`
 	end
 	return `{reward.gems} Gems`
 end

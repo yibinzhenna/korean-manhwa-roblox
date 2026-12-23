@@ -177,11 +177,13 @@ do
 end
 
 -- Historical saves are still supported. No gameplay script or gear-route UI is active.
-for _, path in {
-	"src/ServerScriptService/Gear/Gear.server.luau",
-	"src/ServerScriptService/Gear/GearService.luau",
-	"src/StarterPlayer/StarterPlayerScripts/GearPanel.luau",
-} do
+for _, path in
+	{
+		"src/ServerScriptService/Gear/Gear.server.luau",
+		"src/ServerScriptService/Gear/GearService.luau",
+		"src/StarterPlayer/StarterPlayerScripts/GearPanel.luau",
+	}
+do
 	check(not fs.isFile(path), `retired gear surface present: {path}`)
 end
 local purse = fs.readFile("src/ServerScriptService/StoryEconomyService.server.luau")

@@ -145,7 +145,7 @@ end
 local function rewardText(rewards: StorylineConfig.Rewards): string
 	local parts = {}
 	if rewards.edicts > 0 then
-		table.insert(parts, `{rewards.edicts} Edicts`)
+		table.insert(parts, `{rewards.edicts} {if rewards.edicts == 1 then "Ticket" else "Tickets"}`)
 	end
 	local currencies: { { amount: number?, label: string } } = {
 		{ amount = rewards.coins, label = "Coins" },
@@ -171,7 +171,7 @@ local function towerRewardText(rewards: TowerCampaignConfig.Rewards): string
 		table.insert(parts, `{formatNumber(rewards.gems)} Gems`)
 	end
 	if rewards.edicts > 0 then
-		table.insert(parts, `{rewards.edicts} Edicts`)
+		table.insert(parts, `{rewards.edicts} {if rewards.edicts == 1 then "Ticket" else "Tickets"}`)
 	end
 	if rewards.coins > 0 then
 		table.insert(parts, `{formatNumber(rewards.coins)} Coins`)

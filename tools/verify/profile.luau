@@ -641,6 +641,30 @@ do
 	end
 end
 
+-- Retiring heroes from summon pools keeps old owned records and active lineup slots valid.
+do
+	local roster = load(ReplicatedStorage.HeroRoster)
+	local saved = Schema.migrate({
+		heroes = {
+			heroes = {
+				luo_jing = { level = 26, stars = 4, mastery = 2 },
+				qiao_ren = { level = 30, stars = 4, mastery = 1 },
+			},
+			shards = { luo_jing = 7, qiao_ren = 12 },
+			teams = { { "luo_jing", "qiao_ren" } },
+		},
+	})
+	local lineup = assert(Schema.migrate(Schema.clone(saved)).heroes)
+	for slot, id in { "luo_jing", "qiao_ren" } do
+		local hero = assert(roster.getHero(id))
+		equal(hero.availability, "legacy", `{id} resolves after loading an old save`)
+		equal(lineup.heroes[id].level, if slot == 1 then 26 else 30, `{id} keeps level`)
+		equal(lineup.heroes[id].mastery, if slot == 1 then 2 else 1, `{id} keeps technique mastery`)
+		equal(lineup.shards[id], if slot == 1 then 7 else 12, `{id} keeps shards`)
+		equal(lineup.teams[1][slot], id, `{id} keeps its lineup slot`)
+	end
+end
+
 -- 6* S+ Awakening evolutions: optional sanitized key defaulting to empty, keeping only valid Awakening paths.
 do
 	local oldSave = Schema.migrate({ coins = 500 })

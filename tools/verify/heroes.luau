@@ -107,7 +107,7 @@ local LEGACY_IDS = {
 }
 local LAUNCH_SIZE = 56
 local AWAKENING_COUNT = 14
-local POOLS = { Rare = 18, Epic = 21, Legendary = 10, Mythic = 7 }
+local POOLS = { Rare = 18, Epic = 21, Legendary = 10, Mythic = 5 }
 local WEAPONS = { Jian = 1, Spear = 1, Guandao = 1, Fan = 1, Needles = 1, Saber = 1, Staff = 1, Claw = 1, Chain = 1 }
 local HEADGEAR = { Topknot = 1, Crown = 1, Hood = 1, Veil = 1, BambooHat = 1, LongHair = 1, Helm = 1, Bun = 1 }
 
@@ -437,7 +437,7 @@ end
 
 -- Limited heroes ----------------------------------------------------------------------------------
 do
-	local expected = { luo_jing = "ward_damage", qiao_ren = "guard_backline" }
+	local legacy = { luo_jing = "ward_damage", qiao_ren = "guard_backline" }
 	equal(#HeroRoster.EXCLUSIVE_IDS, 2, "exclusive hero count")
 	check(not HeroRoster.isLimitedExclusive(nil), "nil is not a limited hero")
 	check(not HeroRoster.isLimitedExclusive("missing"), "unknown id is not a limited hero")
@@ -445,23 +445,26 @@ do
 
 	local low, high = math.huge, 0
 	for _, hero in HeroRoster.Heroes do
-		if hero.rarity == "Legendary" and not HeroRoster.isLimitedExclusive(hero.id) then
+		if hero.rarity == "Legendary" and hero.availability ~= "legacy" then
 			local cp = HeroRoster.computeCP(HeroRoster.computeStats(hero.id, 1, 1))
 			low, high = math.min(low, cp), math.max(high, cp)
 		end
 	end
-	for id, effect in expected do
+	for id, effect in legacy do
 		local hero = HeroRoster.getHero(id)
-		check(hero and hero.availability == "limited" and hero.rarity == "Legendary", `{id}: limited Legendary`)
+		check(hero and hero.availability == "legacy" and hero.rarity == "Legendary", `{id}: legacy Legendary`)
 		check(hero and hero.passives[1].effect == effect, `{id}: tactical passive`)
-		check(HeroRoster.isLimitedExclusive(id) and table.find(HeroRoster.EXCLUSIVE_IDS, id), `{id}: exclusive id`)
+		check(not HeroRoster.isLimitedExclusive(id), `{id}: retired from Limited`)
+		check(not SummoningConfig.isStandardHero(id), `{id}: retired from Standard`)
+		check(not SummoningConfig.getOdds(id, true).featuredTierSize, `{id}: no Limited featured odds`)
+		check(not SummoningConfig.getOdds(id, false).featuredTierSize, `{id}: no Standard featured odds`)
 		check(HeroPixelSprites.has(id), `{id}: own pixel sprite`)
 		local cp = HeroRoster.computeCP(HeroRoster.computeStats(id, 1, 1))
 		check(cp >= low and cp <= high, `{id}: CP {cp} outside Legendary peer range {low}..{high}`)
 		check(not table.find(HeroRoster.STARTERS, id), `{id}: not a starter`)
 		check(not table.find(SummoningConfig.wishPool(), id), `{id}: omitted from Wish pool`)
 		check(not SummoningConfig.isValidWish(id), `{id}: cannot be set as a Wish`)
-		equal(SummoningConfig.sanitize({ wish = id }, 0).wish, "", `{id}: saved exclusive Wish is dropped`)
+		equal(SummoningConfig.sanitize({ wish = id }, 0).wish, "", `{id}: saved legacy Wish is dropped`)
 	end
 
 	local server = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
@@ -1305,7 +1308,13 @@ do
 	local now = 1_800_000_000
 	local banner = assert(SummoningConfig.limitedBanner(now))
 	local nextBanner = assert(SummoningConfig.limitedBanner(banner.endsAt))
-	for _, id in { "luo_jing", "qiao_ren" } do
+	for id, name in { char_0001 = "Gun Park", char_0400 = "Kayden Break" } do
+		local hero = assert(HeroRoster.getHero(id))
+		equal(hero.name, name, id .. " featured name")
+		equal(hero.rarity, "Mythic", id .. " featured rarity")
+		check(HeroRoster.isLimitedExclusive(id) and table.find(HeroRoster.EXCLUSIVE_IDS, id), id .. " is exclusive")
+		check(Techniques.get(id) ~= nil, id .. " has a signature technique")
+		check(not SummoningConfig.getOdds(id, false).featuredTierSize, id .. " has no Standard featured odds")
 		check(table.find(SummoningConfig.LIMITED_EXCLUSIVE_HERO_IDS, id) ~= nil, id .. " is configured for limited")
 		check(not SummoningConfig.isStandardHero(id), id .. " is never in Standard")
 		check(not SummoningConfig.isValidWish(id), id .. " is never a Standard Wish")
@@ -1314,10 +1323,12 @@ do
 			id .. " rotates into the limited spotlight"
 		)
 		local rotation = if banner.featuredHeroId == id then banner else nextBanner
-		local pulled = SummoningConfig.rollLimited(function()
-			return 0
+		local rolls = { 0.99, 0 }
+		local pulled, pity = SummoningConfig.rollLimited(function()
+			return table.remove(rolls, 1) or 0
 		end, SummoningConfig.PITY_THRESHOLD - 1, 1, rotation)
 		equal(pulled[1].heroId, id, id .. " is obtainable from its limited banner")
+		check(pulled[1].pity and pity == 0, id .. " can satisfy Limited pity")
 	end
 	local enabled, selected = SummoningConfig.resolveBanner(banner.id, banner.startsAt)
 	check(enabled and selected.id == banner.id, "rotation start is inclusive")
@@ -1338,6 +1349,13 @@ do
 	equal(odds.pity.Epic, 0, "pity odds exclude Epic")
 	equal(odds.pity.Legendary, 81.25, "conditional Legendary pity odds")
 	equal(odds.featuredShare, 0.75, "limited featured tier share")
+	for _, distribution in { odds.base, odds.multiFloor, odds.pity } do
+		local total = 0
+		for _, rate in distribution do
+			total += rate
+		end
+		check(math.abs(total - 100) < 1e-9, "Limited odds add to 100%")
+	end
 	local function fixed()
 		return 0
 	end

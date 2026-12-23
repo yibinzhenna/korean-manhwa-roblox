@@ -130,9 +130,9 @@ define("Shop", function(): Entry
 	end
 	return {
 		title = "Shop",
-		what = "Spend Gems on Coins and Recruitment Edicts.",
+		what = "Spend Gems on Coins and Summon Tickets.",
 		how = how,
-		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Its card has a gold border.`,
+		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Look for the blue border.`,
 	}
 end)
 
@@ -257,7 +257,7 @@ define("StarterDraft", function(): Entry
 		how = {
 			`Roll up to {num(maxRerolls)} free rerolls ({epicRate}% Epic, {legendaryRate}% Legendary) and claim one hero.`,
 			"Tap Bank Alternate to save your current roll as a backup while you keep rerolling.",
-			"Free rerolls cost 0 Edicts, use no paid currency, and never change Recruitment Hall pity.",
+			"Free rerolls cost 0 Tickets, use no paid currency, and never change Recruitment Hall pity.",
 			"Claim either your current roll or banked alternate whenever you are ready.",
 		},
 		tip = "Bank a strong roll before rerolling so you never lose a hero you want to claim.",
@@ -275,7 +275,7 @@ define("SummoningHall", function(): Entry
 	local pity = SummoningConfig.PITY_THRESHOLD
 	return {
 		title = "Recruitment Hall",
-		what = "Spend earned Recruitment Edicts to recruit heroes on Standard or Limited banners.",
+		what = "Spend earned Summon Tickets to recruit heroes on Standard or Limited banners.",
 		how = {
 			`Base rates: {table.concat(rates, ", ")}. Featured hero takes {percent(SummoningConfig.FEATURED_SHARE)} on Standard or {percent(
 				SummoningConfig.LIMITED_FEATURED_SHARE
@@ -286,7 +286,7 @@ define("SummoningHall", function(): Entry
 				SummoningConfig.getDuplicateShards(highest)
 			)} shards for Star Up. Tap Wish Target on Standard to pick your pity {SummoningConfig.PITY_MIN_RARITY}.`,
 		},
-		tip = `Earn 1 free Edict every {minutes(SummoningConfig.EDICT_INTERVAL)} up to {num(
+		tip = `Earn 1 free Ticket every {minutes(SummoningConfig.EDICT_INTERVAL)} up to {num(
 			SummoningConfig.ACCRUAL_CAP
 		)}, plus more from play.`,
 	}
@@ -294,7 +294,7 @@ end)
 
 define("IdleSpoils", function(): Entry
 	return {
-		title = "Idle Spoils",
+		title = "Idle Rewards",
 		what = "A chest that fills while your squad farms its current stage, even when you are away.",
 		how = {
 			`Every {num(StageConfig.CYCLE_SECONDS)} seconds adds Coins and Hero XP. Higher stages pay more: Stage 1 gives {num(
@@ -328,7 +328,7 @@ end)
 define("Redeem", function(): Entry
 	return {
 		title = "Gift Code",
-		what = "Codes shared with game updates. Each one pays a small gift of Coins, Gems or Edicts.",
+		what = "Codes shared with game updates. Each one pays a small gift of Coins, Gems or Tickets.",
 		how = {
 			"Type the code and press Redeem. Capital letters and spaces do not matter.",
 			"Each code works once per player, and some stop working after a date.",
@@ -386,7 +386,7 @@ define("Realm", function(): Entry
 			"Relics last until the realm resets. A lost floor costs nothing: try again after a short rest.",
 			`Every {num(RealmConfig.PERIOD_DAYS)} days at midnight UTC the realm resets with a new run.`,
 		},
-		tip = "Floors 3, 6 and 9 pay Gems. The last floor also pays an Edict.",
+		tip = "Floors 3, 6 and 9 pay Gems. The last floor also pays a Ticket.",
 	}
 end)
 
@@ -404,7 +404,7 @@ define("SectTrials", function(): Entry
 		},
 		tip = `Every {num(SectTrialConfig.GEM_EVERY)}th floor pays {num(SectTrialConfig.GEMS)} Gems and every {num(
 			SectTrialConfig.EDICT_EVERY
-		)}th an Edict.`,
+		)}th a Ticket.`,
 	}
 end)
 

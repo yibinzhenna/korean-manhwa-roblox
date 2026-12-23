@@ -196,7 +196,7 @@ function RaidConfig.formatReward(reward: Reward): string
 		table.insert(parts, `{reward.gems} Gems`)
 	end
 	if reward.edicts > 0 then
-		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`)
+		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Ticket" else "Tickets"}`)
 	end
 	return table.concat(parts, " · ")
 end

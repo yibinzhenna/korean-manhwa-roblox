@@ -241,10 +241,9 @@ do
 	local panel = {}
 	local body = {}
 	local fixture = luau.load(
-		assert(string.match(ui, "local SCROLL_SIZE = [^\n]+"))
-			.. "\n"
+		section("local ROW_HEIGHT =", "local snapshot:")
 			.. section("local function measure(", "local function fitScale")
-			.. section("local ROW_HEIGHT =", "-- Rendering")
+			.. section("type RowView =", "-- Rendering")
 			.. "return { measure = measure, bounties = rowViews, chests = chestViews }",
 		{
 			debugName = "Daily Bounties layout",
@@ -291,7 +290,7 @@ do
 				local rowWidth = row.Size.X.Scale * size.X + row.Size.X.Offset
 				local buttonLeft = button.Position.X.Scale * rowWidth + button.Position.X.Offset
 				local buttonTop = row.Size.Y.Offset * button.Position.Y.Scale + button.Position.Y.Offset
-				check(row.Position.Y.Offset >= bottom, "bounty or chest overlaps the preceding row")
+				check(row.Position.Y.Offset >= bottom + 10, "bounty and chest rows have at least 10px of clearance")
 				bottom = row.Position.Y.Offset + row.Size.Y.Offset
 				check(bottom <= size.Y and row.Position.X.Offset + rowWidth <= size.X, "row fits inside the scroll")
 				check(button.Size.X.Offset >= 44 and button.Size.Y.Offset >= 44, "claim fits the touch target floor")
