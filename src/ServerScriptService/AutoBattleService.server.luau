@@ -16,7 +16,7 @@
 	ServerStorage.ArenaBattleBridge.RunStoryline and gets the outcome back. Such a fight streams over the
 	same remotes in "story" mode but grants nothing here; StorylineService decides progress and rewards.
 
-	Stage progress and squad level/XP persist through Stages/StageService; the battle wallet is session-only.
+	Stage progress persists through Stages/StageService; the battle wallet is session-only.
 
 	Join flow: the first idle wave never waits on the DataStore. Saved progress loads in parallel; if it
 	lands within PROGRESS_GRACE_SECONDS the first wave already uses it, otherwise the player starts at
@@ -83,7 +83,6 @@ type PlayerState = {
 	pendingStage: number?,
 	encounter: Encounter?,
 	restage: boolean,
-	unsavedXp: number,
 	lastChallenge: number,
 	resend: (() -> ())?,
 }
@@ -242,10 +241,10 @@ local function readHeroLevels(player: Player): { [string]: number }
 	return levels
 end
 
-local function buildAllies(player: Player, state: PlayerState): ({ Unit }, HeroPassives.PassiveState, boolean)
+local function buildAllies(player: Player): ({ Unit }, HeroPassives.PassiveState, boolean)
 	local templates, usesBackup = readLineup(player)
-	local allies = BattleConfig.buildSquad(templates, state.level)
-	local pstate = HeroPassives.applyToSquad(allies, readHeroLevels(player), state.level)
+	local allies = BattleConfig.buildSquad(templates, 1)
+	local pstate = HeroPassives.applyToSquad(allies, readHeroLevels(player), 1)
 	return allies, pstate, usesBackup
 end
 
@@ -326,12 +325,11 @@ local function farmWorldId(player: Player): string
 end
 
 local function sync(player: Player, state: PlayerState)
-	local squad = buildAllies(player, state)
+	local squad = buildAllies(player)
 	local power = teamPower(squad)
 	-- Also named in HeroLineupRemotes.Attributes.BattlePower, for the panels and the Power ranking.
 	player:SetAttribute("BattleTeamPower", power)
 	player:SetAttribute("BattleHighestStage", state.highestCleared)
-	player:SetAttribute("BattleSquadLevel", state.level)
 	local payload: BattleRemotes.SyncPayload = {
 		level = state.level,
 		xp = state.xp,
@@ -346,7 +344,7 @@ local function sync(player: Player, state: PlayerState)
 	}
 	remotes[BattleRemotes.BattleSync]:FireClient(player, payload)
 	if state.loaded then
-		StageService.recordProgress(player, state.highestCleared, state.level, state.xp)
+		StageService.recordProgress(player, state.highestCleared)
 	end
 end
 
@@ -357,20 +355,6 @@ end
 local function pause(player: Player, state: PlayerState, seconds: number)
 	task.wait(seconds / state.speed)
 	return isActive(player, state)
-end
-
-local function grantXp(state: PlayerState, amount: number): number?
-	if not state.loaded then
-		state.unsavedXp += amount
-	end
-	state.xp += amount
-	local leveled: number? = nil
-	while state.xp >= BattleConfig.xpToNext(state.level) do
-		state.xp -= BattleConfig.xpToNext(state.level)
-		state.level += 1
-		leveled = state.level
-	end
-	return leveled
 end
 
 -- Pays battle Coins into the purse every upgrade spends from (StoryEconomyService), the one the arena
@@ -445,7 +429,7 @@ local function runBattle(
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
 	-- Keep the farm theme fixed for this fight, even if campaign progress changes before a resend.
 	local worldId = if encounter then nil else farmWorldId(player)
-	local allies, pstate, usesBackup = buildAllies(player, state)
+	local allies, pstate, usesBackup = buildAllies(player)
 	if encounter and encounter.boost then
 		BattleConfig.boostSquad(allies, encounter.boost)
 	end
@@ -650,14 +634,12 @@ local function runBattle(
 
 	local rewards: BattleConfig.Rewards? = nil
 	local firstClear = false
-	local levelUp: number? = nil
 	if result == "victory" and not encounter then
 		if story then
 			rewards, firstClear = applyStoryRewards(player, state, stage)
 		else
 			rewards = applyIdleRewards(player, state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
 		end
-		levelUp = grantXp(state, (rewards :: BattleConfig.Rewards).xp)
 		BountyProgress.record(player, if story then "boss" else "idleWave")
 	end
 
@@ -667,7 +649,7 @@ local function runBattle(
 		result = result,
 		rewards = rewards,
 		firstClear = firstClear,
-		levelUp = levelUp,
+		levelUp = nil,
 		storyline = encounter ~= nil,
 	}
 	remotes[BattleRemotes.BattleEnd]:FireClient(player, payload)
@@ -692,22 +674,11 @@ local function loadProgress(player: Player, state: PlayerState)
 		return
 	end
 	local previousStage = currentStage(state)
-	local previousLevel = state.level
-	local earnedXp = state.unsavedXp
 	state.highestCleared = saved.highestCleared
-	state.level = saved.level
-	state.xp = saved.xp
-	state.unsavedXp = 0
 	state.loaded = true
-	-- XP won by the warm-up waves fought before the profile arrived is kept on top of the saved squad.
-	if earnedXp > 0 then
-		grantXp(state, earnedXp)
-	end
 	if currentStage(state) ~= previousStage then
 		state.wave = 1
 		state.wavesCleared = 0
-	end
-	if currentStage(state) ~= previousStage or state.level ~= previousLevel then
 		state.restage = true
 	end
 	if state.ready then
@@ -774,7 +745,6 @@ local function onPlayerAdded(player: Player)
 		pendingStage = nil,
 		encounter = nil,
 		restage = false,
-		unsavedXp = 0,
 		lastChallenge = 0,
 		resend = nil,
 	}
@@ -832,14 +802,12 @@ remotes[BattleRemotes.ChallengeStage].OnServerEvent:Connect(function(player: Pla
 end)
 
 StageService.bindBattle({
-	grantXp = function(player: Player, amount: number): (boolean, number?)
+	grantXp = function(player: Player, _amount: number): (boolean, number?)
 		local state = states[player]
 		if not state or not state.loaded then
 			return false, nil
 		end
-		local leveled = grantXp(state, amount)
-		sync(player, state)
-		return true, leveled
+		return true, nil
 	end,
 	resetProgress = function(player: Player, startCleared: number): boolean
 		local state = states[player]
@@ -849,7 +817,6 @@ StageService.bindBattle({
 		state.highestCleared = startCleared
 		state.level = 1
 		state.xp = 0
-		state.unsavedXp = 0
 		state.wave = 1
 		state.wavesCleared = 0
 		state.restage = true

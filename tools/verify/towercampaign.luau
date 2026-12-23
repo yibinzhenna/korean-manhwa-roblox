@@ -390,7 +390,7 @@ do
 		bossAlive: boolean?,
 		readCue: boolean?
 	): number
-		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 1)
 		local enemies = buildCampaignEnemies("world_sololeveling_6")
 		local battle = BattleConfig.newBattle(allies, enemies)
 		local raw: number? = nil
@@ -440,7 +440,7 @@ do
 		"reading Shadow Wave leaves attack damage unchanged"
 	)
 
-	local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 95)
+	local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 1)
 	local enemies = buildCampaignEnemies("world_sololeveling_6")
 	local overflow = table.clone(enemies[5])
 	overflow.uid, overflow.slot = "e6", 6
@@ -494,7 +494,7 @@ end
 do
 	local ruleId = "lookism_crew_tag_in"
 	local function setup(withRule: boolean)
-		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 1)
 		local enemies = buildCampaignEnemies("world_lookism_6")
 		local battle = BattleConfig.newBattle(allies, enemies)
 		local state = { damage = 0, wounds = 0 }
@@ -520,13 +520,21 @@ do
 	equal(baselineTagIn, nil, "fights without Crew Tag-In have no presentation")
 	equal(crewTagIn(), nil, "Crew Tag-In is hidden before the leader falls")
 	local function hitDamage(fight: any, actor: any, observed: any): number
+		local before = {}
+		for _, unit in fight.units do
+			before[unit.uid] = unit.hp
+		end
 		local action = BattleConfig.act(fight, actor, function()
 			return 0.5
 		end)
 		equal(action.kind, "hit", "Crew Tag-In uses the regular hit event")
 		local hit = action.hits[1]
 		equal(hit.hp, fight.byUid[hit.target].hp, "Crew Tag-In reports actual HP")
-		equal(hit.amount, math.max(1, math.floor(observed.damage * 0.75)), "Crew Tag-In preserves passive composition")
+		equal(
+			hit.amount,
+			math.min(before[hit.target], math.max(1, math.floor(observed.damage * 0.75))),
+			"Crew Tag-In preserves passive composition"
+		)
 		return observed.damage
 	end
 
@@ -584,7 +592,7 @@ end
 do
 	local ruleId = "unordinary_ability_surge"
 	local function setup(withRule: boolean)
-		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
+		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 1)
 		local enemies = buildCampaignEnemies("world_unordinary_1")
 		local battle = BattleConfig.newBattle(allies, enemies)
 		local boss = enemies[1]
@@ -837,7 +845,7 @@ end
 
 do
 	local ruleId = "orv_scenario_directive"
-	local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 95)
+	local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 1)
 	local enemies = buildCampaignEnemies("world_orv_1")
 	local battle = BattleConfig.newBattle(allies, enemies)
 	local boss, escort, priorFocus = enemies[1], enemies[2], enemies[3]
@@ -925,7 +933,7 @@ do
 	boss.hp = 0
 	equal(directive(), nil, "a defeated boss has no Scenario Directive cue")
 
-	local retryAllies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 95)
+	local retryAllies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 1)
 	local retry = BattleConfig.newBattle(retryAllies, buildCampaignEnemies("world_orv_1"))
 	local retryCues = {}
 	CampaignBattleRules.attach(retry, ruleId, nil, retryCues)
@@ -972,9 +980,11 @@ do
 	local LineupBattleSquad = loadModule("src/ServerScriptService/Lineup/LineupBattleSquad.luau", lineupEnv)
 	local CampaignLineupPerks = loadModule("src/ServerScriptService/CampaignLineupPerks.luau", sharedEnv)
 
+	-- Use fixed HP/ATK/DEF bands for mechanic comparisons. The fresh recruit fixture below uses
+	-- the actual roster stats without adjustment, and passive unlocks always use individual levels.
 	local function simulate(
 		stageId: string,
-		level: number,
+		statScale: number,
 		ruleId: string?,
 		seeds: number,
 		lineup: { any }?,
@@ -991,9 +1001,10 @@ do
 				return state / 2147483647
 			end
 
-			local allies = BattleConfig.buildSquad(lineup or BattleConfig.StarterSquad, level)
+			local allies = BattleConfig.buildSquad(lineup or BattleConfig.StarterSquad, 1)
+			BattleConfig.boostSquad(allies, { hp = statScale, atk = statScale, def = statScale })
 			local battle = BattleConfig.newBattle(allies, buildCampaignEnemies(stageId, difficulty))
-			local passives = HeroPassives.applyToSquad(allies, heroLevels or {}, level)
+			local passives = HeroPassives.applyToSquad(allies, heroLevels or {}, 1)
 			if stageId == "world_boxer_1" then
 				CampaignLineupPerks.applyStartingEnergy(allies, stageId, 1)
 			end
@@ -1065,7 +1076,7 @@ do
 		end
 		local mean = string.format("%.2f", winningRounds / math.max(wins, 1))
 		print(
-			`{stageId} level {level} ({difficulty or "normal"}, {ruleId or "baseline"}): {wins}/{seeds} wins, mean {mean} rounds, {quickWins} quick, {intactWins} intact, {timeouts} timeouts`
+			`{stageId} fixture stat scale {statScale} ({difficulty or "normal"}, {ruleId or "baseline"}): {wins}/{seeds} wins, mean {mean} rounds, {quickWins} quick, {intactWins} intact, {timeouts} timeouts`
 		)
 		if ruleId == "solo_shadow_wave" then
 			print(`Shadow Wave hits landed in {waveWins}/{wins} victories`)
@@ -1073,58 +1084,99 @@ do
 		return wins, quickWins, intactWins, timeouts, waveWins
 	end
 
-	for _, fixture in { { act = 1, level = 1 }, { act = 6, level = 3 }, { act = 6, level = 4 }, { act = 6, level = 7 } } do
+	for _, fixture in
+		{
+			{ act = 1, statScale = 1 },
+			{ act = 6, statScale = 1.2321 },
+			{ act = 6, statScale = 1.367631 },
+			{ act = 6, statScale = 1.870414552161001 },
+		}
+	do
 		local stageId = `world_boxer_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil, 24)
-		local withRule = simulate(stageId, fixture.level, "boxer_ring_tempo", 24)
+		local baseline = simulate(stageId, fixture.statScale, nil, 24)
+		local withRule = simulate(stageId, fixture.statScale, "boxer_ring_tempo", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
-	for _, fixture in { { id = "world_boxer_1", level = 3 }, { id = "world_boxer_6", level = 9 } } do
+	for _, fixture in
+		{ { id = "world_boxer_1", statScale = 1.2321 }, { id = "world_boxer_6", statScale = 2.30453776971757 } }
+	do
 		for _, tier: ReplayDifficulty in { "hard", "nightmare" } do
 			local wins, _, _, timeouts =
-				simulate(fixture.id, fixture.level, "boxer_ring_tempo", 24, nil, nil, nil, tier)
+				simulate(fixture.id, fixture.statScale, "boxer_ring_tempo", 24, nil, nil, nil, tier)
 			check(wins > 0, `{fixture.id} has starter squad wins on {tier}`)
-			equal(timeouts, 0, `{fixture.id} has no timeouts at the sampled starter squad level on {tier}`)
+			equal(timeouts, 0, `{fixture.id} has no timeouts at the sampled starter stats on {tier}`)
 		end
 	end
 
-	for _, fixture in { { act = 1, level = 4 }, { act = 6, level = 14 }, { act = 6, level = 16 } } do
+	for _, fixture in
+		{
+			{ act = 1, statScale = 1.367631 },
+			{ act = 6, statScale = 3.883280162598558 },
+			{ act = 6, statScale = 4.784589488337684 },
+		}
+	do
 		local stageId = `world_lookism_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil, 24)
-		local withRule = simulate(stageId, fixture.level, "lookism_crew_tag_in", 24)
-		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
-	end
-
-	for _, fixture in { { act = 1, level = 20 }, { act = 6, level = 29 }, { act = 6, level = 32 } } do
-		local stageId = `world_unordinary_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil, 24)
-		local withRule = simulate(stageId, fixture.level, "unordinary_ability_surge", 24)
-		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
-	end
-
-	for _, fixture in { { act = 1, level = 32 }, { act = 6, level = 42 }, { act = 6, level = 45 } } do
-		local stageId = `world_eleceed_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil, 24)
-		local withRule = simulate(stageId, fixture.level, "eleceed_lightning_step", 24)
+		local baseline = simulate(stageId, fixture.statScale, nil, 24)
+		local withRule = simulate(stageId, fixture.statScale, "lookism_crew_tag_in", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
 	for _, fixture in
-		{ { act = 1, level = 45 }, { act = 1, level = 46 }, { act = 6, level = 56 }, { act = 6, level = 59 } }
+		{
+			{ act = 1, statScale = 7.263343726242482 },
+			{ act = 6, statScale = 18.57990144623932 },
+			{ act = 6, statScale = 25.41044919482173 },
+		}
+	do
+		local stageId = `world_unordinary_{fixture.act}`
+		local baseline = simulate(stageId, fixture.statScale, nil, 24)
+		local withRule = simulate(stageId, fixture.statScale, "unordinary_ability_surge", 24)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in
+		{
+			{ act = 1, statScale = 25.41044919482173 },
+			{ act = 6, statScale = 72.15096270921741 },
+			{ act = 6, statScale = 98.67589328096973 },
+		}
+	do
+		local stageId = `world_eleceed_{fixture.act}`
+		local heroLevels = {}
+		for _, hero in BattleConfig.StarterSquad do
+			heroLevels[hero.id] = 42
+		end
+		local baseline = simulate(stageId, fixture.statScale, nil, 24, nil, heroLevels)
+		local withRule = simulate(stageId, fixture.statScale, "eleceed_lightning_step", 24, nil, heroLevels)
+		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
+	end
+
+	for _, fixture in
+		{
+			{ act = 1, statScale = 98.67589328096973 },
+			{ act = 1, statScale = 109.5302415418764 },
+			{ act = 6, statScale = 311.0024664432125 },
+			{ act = 6, statScale = 425.3366141841972 },
+		}
 	do
 		local stageId = `world_tbate_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil, 24)
-		local withRule = simulate(stageId, fixture.level, "tbate_aether_lattice", 24)
+		local baseline = simulate(stageId, fixture.statScale, nil, 24)
+		local withRule = simulate(stageId, fixture.statScale, "tbate_aether_lattice", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
 	for _, fixture in
-		{ { act = 1, level = 59 }, { act = 1, level = 61 }, { act = 6, level = 70 }, { act = 6, level = 74 } }
+		{
+			{ act = 1, statScale = 425.3366141841972 },
+			{ act = 1, statScale = 524.0572423363495 },
+			{ act = 6, statScale = 1340.557776388548 },
+			{ act = 6, statScale = 2035.061093230851 },
+		}
 	do
 		local stageId = `world_orv_{fixture.act}`
-		local baseline = simulate(stageId, fixture.level, nil, 24)
-		local withRule = simulate(stageId, fixture.level, "orv_scenario_directive", 24)
+		local baseline = simulate(stageId, fixture.statScale, nil, 24)
+		local withRule = simulate(stageId, fixture.statScale, "orv_scenario_directive", 24)
 		check(withRule > 0 and withRule >= baseline - 2, `{stageId} still clears with a representative starter squad`)
 	end
 
@@ -1140,9 +1192,9 @@ do
 		local first = TowerCampaign.getStage("world_boxer_1")
 		local rule = TowerCampaign.ruleForStage(first)
 		local seeds = 16
-		for _, arenaLevel in { 1, 2 } do
+		do
 			local milestones: { [number]: number } = {}
-			local wins = simulate(first.id, arenaLevel, rule, seeds, lineup, heroLevels, function(action, seed)
+			local wins = simulate(first.id, 1, rule, seeds, lineup, heroLevels, function(action, seed)
 				local step = milestones[seed] or 0
 				if action.actor == "e1" and action.techniqueId == "boxer_rookie" then
 					if action.kind == "charge" and step == 0 then
@@ -1165,14 +1217,14 @@ do
 				equal(
 					milestones[seed],
 					3,
-					`Rookie charges, Warren staggers, and weakened Body Hook lands (level {arenaLevel}, seed {seed})`
+					`Rookie charges, Warren staggers, and weakened Body Hook lands (seed {seed})`
 				)
 			end
 		end
 
 		table.remove(lineup, 2)
 		local fullHooks: { [number]: boolean } = {}
-		local wins = simulate(first.id, 2, rule, seeds, lineup, heroLevels, function(action, seed)
+		local wins = simulate(first.id, 1, rule, seeds, lineup, heroLevels, function(action, seed)
 			if action.actor == "e1" and action.techniqueId == "boxer_rookie" and action.kind == "technique" then
 				check(action.weakened == nil, "Body Hook stays at full power without a stun")
 				fullHooks[seed] = true
@@ -1185,11 +1237,14 @@ do
 	end
 	for _, fixture in
 		{
-			{ roster = rootFake.HeroRoster.STARTERS, levels = { 61, 63, 65 } },
+			{
+				roster = rootFake.HeroRoster.STARTERS,
+				statScales = { 524.0572423363495, 645.6909282826164, 795.5557927370118 },
+			},
 			{
 				roster = { "char_0100", "char_0101", "char_0600", "char_0201", "elder_shen" },
-				levels = { 57, 58, 60 },
-				-- The legacy faction mix won 47/64 at level 57. Removing it without series compensation won 3/64.
+				statScales = { 345.2127377519659, 383.1861389046821, 472.123641744459 },
+				-- The legacy faction mix won 47/64 in the lowest power band. Removing it without series compensation won 3/64.
 				minimumWins = { 47, 64, 64 },
 			},
 		}
@@ -1205,18 +1260,26 @@ do
 		for _, act in { 1, 6 } do
 			local stage = TowerCampaign.Worlds[7].stages[act]
 			for _, tier: ReplayDifficulty in { "hard", "nightmare" } do
-				local wins, _, _, timeouts =
-					simulate(stage.id, 70, TowerCampaign.ruleForStage(stage), 24, lineup, heroLevels, nil, tier)
+				local wins, _, _, timeouts = simulate(
+					stage.id,
+					1340.557776388548,
+					TowerCampaign.ruleForStage(stage),
+					24,
+					lineup,
+					heroLevels,
+					nil,
+					tier
+				)
 				check(wins > 0, `{stage.id} has roster squad wins on {tier}`)
-				equal(timeouts, 0, `{stage.id} has no timeouts at the sampled roster squad level on {tier}`)
+				equal(timeouts, 0, `{stage.id} has no timeouts at the sampled roster stats on {tier}`)
 			end
 		end
-		for index, level in fixture.levels do
+		for index, statScale in fixture.statScales do
 			print(`Shadow Wave roster: {table.concat(roster, ", ")}`)
 			local baselineWins, baselineQuick, baselineIntact, baselineTimeouts =
-				simulate("world_sololeveling_6", level, nil, 64, lineup, heroLevels)
+				simulate("world_sololeveling_6", statScale, nil, 64, lineup, heroLevels)
 			local wins, quickWins, intactWins, timeouts, waveWins =
-				simulate("world_sololeveling_6", level, "solo_shadow_wave", 64, lineup, heroLevels)
+				simulate("world_sololeveling_6", statScale, "solo_shadow_wave", 64, lineup, heroLevels)
 			check(wins >= baselineWins - 3, "Shadow Wave preserves late-campaign clear rates")
 			if fixture.minimumWins then
 				check(wins >= fixture.minimumWins[index], "Series bonds preserve the mixed Shadow Wave clear rates")

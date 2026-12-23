@@ -163,6 +163,7 @@ type Harness = {
 	syncPlayer: (player: any) -> { [string]: { any } },
 	addPlayer: (squadLevel: number, lineup: { any }?, lineupJson: { any }?) -> (any, any),
 	nextIdle: () -> { [string]: { any } },
+	grantXp: (player: any, amount: number) -> (boolean, number?),
 	removePlayer: (player: any) -> (),
 	setSeed: (seed: number) -> (),
 }
@@ -279,12 +280,16 @@ local function bootAutoBattle(initialSeed: number): Harness
 	}
 
 	local savedLevels: { [any]: number } = {}
+	local battleHooks: any
 	local StageService = {
 		waitForProgress = function(player: any)
-			return { highestCleared = 0, level = savedLevels[player] or 1, xp = 0 }
+			local level = savedLevels[player] or 1
+			return { highestCleared = 0, level = level, xp = if level > 1 then 999 else 0 }
 		end,
 		recordProgress = function() end,
-		bindBattle = function() end,
+		bindBattle = function(hooks: any)
+			battleHooks = hooks
+		end,
 	}
 	local GearService = {
 		grantArenaRewards = function() end,
@@ -539,6 +544,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 		addPlayer = makePlayer,
 		removePlayer = removePlayer,
 		nextIdle = nextIdle,
+		grantXp = battleHooks.grantXp,
 		syncPlayer = syncPlayer,
 		challengeStage = getRemote("ChallengeStage")._fireServer,
 		runStoryline = runStoryline,
@@ -593,20 +599,19 @@ if table.find(process.args, "--balance") then
 	-- (HeroRoster.LEVEL_CAPS = 100/125/150/175/200; most players have Lv25/Lv100 passives
 	-- online at st10/st60/st115 rather than 5x Lv200 starters).
 	local FIXTURES = {
-		{ label = "Early (Lv25 tier)", stage = 10, heroLevel = 25, squadLevel = 2 },
-		{ label = "Mid (Lv100 tier)", stage = 60, heroLevel = 100, squadLevel = 74 },
-		{ label = "Late (Lv200 tier)", stage = 115, heroLevel = 200, squadLevel = 155 },
-		{ label = "Mid (realistic Lv80)", stage = 60, heroLevel = 80, squadLevel = 76 },
-		{ label = "Late (realistic Lv165)", stage = 115, heroLevel = 165, squadLevel = 157 },
+		{ label = "Early (Lv25 tier)", stage = 10, heroLevel = 25 },
+		{ label = "Mid (Lv100 tier)", stage = 60, heroLevel = 100 },
+		{ label = "Late (Lv200 tier)", stage = 115, heroLevel = 200 },
+		{ label = "Mid (realistic Lv80)", stage = 60, heroLevel = 80 },
+		{ label = "Late (realistic Lv165)", stage = 115, heroLevel = 165 },
 	}
 	print(`party: HeroRoster.STARTERS ({table.concat(HeroRoster.STARTERS, ", ")}), {SEEDS} seeded fights/stage`)
 	print(
-		"band                    stage  boss                       heroLv  squadLv  beforeWin%  afterWin%  delta  beforeDmg   afterDmg"
+		"band                    stage  boss                       heroLv  beforeWin%  afterWin%  delta  beforeDmg   afterDmg"
 	)
 	local function runSim(
 		stage: number,
 		heroLevel: number,
-		squadLevel: number,
 		seed: number,
 		withPassives: boolean,
 		overrideLevels: { [string]: number }?
@@ -617,7 +622,7 @@ if table.find(process.args, "--balance") then
 			return rngState / 2147483648
 		end
 		local squad, lineupJson = buildStarterParty(heroLevel)
-		local allies = BattleConfig.buildSquad(squad, squadLevel)
+		local allies = BattleConfig.buildSquad(squad, 1)
 		local enemies = buildStoryEnemies(stage)
 		local pstate = nil
 		if withPassives then
@@ -627,7 +632,7 @@ if table.find(process.args, "--balance") then
 					then overrideLevels[row.heroId]
 					else row.level
 			end
-			pstate = HeroPassives.applyToSquad(allies, heroLevels, squadLevel)
+			pstate = HeroPassives.applyToSquad(allies, heroLevels, 1)
 		end
 		local battle = BattleConfig.newBattle(allies, enemies)
 		if pstate then
@@ -701,12 +706,12 @@ if table.find(process.args, "--balance") then
 		local aWins, aDmg = 0, 0
 		for seed = 1, SEEDS do
 			local s = seed * 7919 + fx.stage
-			local bw, bd = runSim(fx.stage, fx.heroLevel, fx.squadLevel, s, false)
+			local bw, bd = runSim(fx.stage, fx.heroLevel, s, false)
 			if bw then
 				bWins += 1
 			end
 			bDmg += bd
-			local aw, ad = runSim(fx.stage, fx.heroLevel, fx.squadLevel, s, true)
+			local aw, ad = runSim(fx.stage, fx.heroLevel, s, true)
 			if aw then
 				aWins += 1
 			end
@@ -717,12 +722,11 @@ if table.find(process.args, "--balance") then
 		local aPct = aWins / SEEDS * 100
 		print(
 			string.format(
-				"%-22s  %5d  %-26s %6d  %7d  %9.1f%%  %8.1f%%  %+5.1f  %10.0f  %10.0f",
+				"%-22s  %5d  %-26s %6d  %9.1f%%  %8.1f%%  %+5.1f  %10.0f  %10.0f",
 				fx.label,
 				fx.stage,
 				bossId,
 				fx.heroLevel,
-				fx.squadLevel,
 				bPct,
 				aPct,
 				aPct - bPct,
@@ -734,13 +738,13 @@ if table.find(process.args, "--balance") then
 
 	print("\nper-passive ablation (drop in win% when disabling one hero's tier passive):")
 	local ABLATIONS = {
-		{ label = "Mid Lv100", stage = 60, heroLevel = 100, squadLevel = 74 },
-		{ label = "Late Lv200", stage = 115, heroLevel = 200, squadLevel = 155 },
+		{ label = "Mid Lv100", stage = 60, heroLevel = 100 },
+		{ label = "Late Lv200", stage = 115, heroLevel = 200 },
 	}
 	for _, ab in ABLATIONS do
 		local fullWins = 0
 		for seed = 1, SEEDS do
-			local aw = runSim(ab.stage, ab.heroLevel, ab.squadLevel, seed * 7919 + ab.stage, true)
+			local aw = runSim(ab.stage, ab.heroLevel, seed * 7919 + ab.stage, true)
 			if aw then
 				fullWins += 1
 			end
@@ -758,7 +762,7 @@ if table.find(process.args, "--balance") then
 			local wins = 0
 			local ov = { [heroId] = ab.heroLevel - 1 }
 			for seed = 1, SEEDS do
-				local aw = runSim(ab.stage, ab.heroLevel, ab.squadLevel, seed * 7919 + ab.stage, true, ov)
+				local aw = runSim(ab.stage, ab.heroLevel, seed * 7919 + ab.stage, true, ov)
 				if aw then
 					wins += 1
 				end
@@ -941,6 +945,25 @@ do
 
 	check(hp24 == 1000, `tang_gang Lv24 maxHp should be 1000 (not boosted), got {hp24}`)
 	check(hp25 == 1080, `tang_gang Lv25 maxHp should be 1080 (+8% HP passive), got {hp25}`)
+end
+
+-- A legacy stage profile cannot boost the live squad or unlock a passive without a hero level.
+do
+	local tpl = { heroTemplate("tang_gang", 1000, 100, 50, 90, "guardian") }
+	local fresh, freshStart = harness.addPlayer(1, tpl)
+	harness.removePlayer(fresh)
+	local legacy, legacyStart = harness.addPlayer(50, tpl)
+	check(freshStart.allies[1].maxHp == 1000, "base ally HP")
+	check(legacyStart.allies[1].maxHp == freshStart.allies[1].maxHp, "legacy stage level leaves HP and passives alone")
+	local accepted, levelUp = harness.grantXp(legacy, 999)
+	check(accepted and levelUp == nil, "the loaded arena acknowledges idle XP without leveling up")
+	local wave = harness.nextIdle()
+	check(wave.BattleEnd[1].levelUp == nil, "an idle wave has no level-up payload")
+	local sync = harness.syncPlayer(legacy).BattleSync[1]
+	check(sync.level == 1, "legacy sync level is fixed")
+	check(sync.xp == 0, "legacy sync XP is fixed")
+	check(legacy:GetAttribute("BattleSquadLevel") == nil, "retired level attribute is absent")
+	harness.removePlayer(legacy)
 end
 
 -- 2. Lv 24 vs Lv 25 faction stat aura: Elder Yun (+6% ATK to Mount Hua allies)

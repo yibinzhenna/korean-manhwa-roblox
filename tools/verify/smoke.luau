@@ -2584,17 +2584,25 @@ do
 			if nearChallenge or walletBox.x + walletBox.w > VIEW_W - SAFE_SIDE + 0.5 then
 				fail(where, "wallet overlaps the boss challenge or extends beyond the safe edge")
 			end
-			if not PHONE and VIEW_W < 1200 then
-				local badge = childPath(arena, "PlayerBadge")
-				local ribbon = badge and childPath(badge, "Ribbon")
-				local level = ribbon and childOfClass(ribbon, "TextLabel")
-				local xp = ribbon and childOfClass(ribbon, "Frame")
-				if not (level and xp and isShown(level) and isShown(xp)) then
-					fail(where, "the tablet HUD does not show squad level and XP")
-				else
-					local box, parent = layoutOf(ribbon), layoutOf(badge)
-					if box.x + box.w > parent.x + parent.w + 0.5 or box.y + box.h > parent.y + parent.h + 0.5 then
-						fail(where, "the tablet squad progress ribbon extends beyond the badge")
+			local badge = childPath(arena, "PlayerBadge")
+			if not badge or childPath(badge, "Ribbon") then
+				fail(where, "the player badge is missing or still has a squad progress ribbon")
+			else
+				local bounds = layoutOf(badge)
+				for _, path in { "DisplayName", "CombatPower", "AvatarRing" } do
+					local part = childPath(badge, path)
+					if not part or (path ~= "AvatarRing" and not isShown(part)) then
+						fail(where, `missing badge element {path}`)
+					elseif isShown(part) then
+						local box = layoutOf(part)
+						if
+							box.x < bounds.x - 0.5
+							or box.y < bounds.y - 0.5
+							or box.x + box.w > bounds.x + bounds.w + 0.5
+							or box.y + box.h > bounds.y + bounds.h + 0.5
+						then
+							fail(where, `{path} extends beyond the badge`)
+						end
 					end
 				end
 			end

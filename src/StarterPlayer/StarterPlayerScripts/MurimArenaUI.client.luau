@@ -692,7 +692,7 @@ end
 -- Top HUD -------------------------------------------------------------------------------------------
 
 local BADGE_MIN_X = 140
-local playerBadge = frame(root, UDim2.fromOffset(280, 92), UDim2.fromOffset(BADGE_MIN_X, 12))
+local playerBadge = frame(root, UDim2.fromOffset(240, 64), UDim2.fromOffset(BADGE_MIN_X, 12))
 playerBadge.Name = "PlayerBadge"
 playerBadge.ZIndex = 30
 do
@@ -711,7 +711,8 @@ local function chrome(piece: GuiObject)
 end
 chrome(playerBadge)
 
-local avatarRing = frame(playerBadge, UDim2.fromOffset(50, 50), UDim2.fromOffset(10, 9), HUD.Ink, 31)
+local avatarRing = frame(playerBadge, UDim2.fromOffset(50, 50), UDim2.fromOffset(10, 7), HUD.Ink, 31)
+avatarRing.Name = "AvatarRing"
 round(avatarRing)
 stroke(avatarRing, HUD.Border, 3)
 do
@@ -745,10 +746,12 @@ local nameLabel = label(
 	UITheme.Webtoon.Faces.Action,
 	31
 )
+nameLabel.Name = "DisplayName"
 nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
 local cpBar = frame(playerBadge, UDim2.fromOffset(190, 30), UDim2.fromOffset(74, 28), HUD.Action, 31)
+cpBar.Name = "CombatPower"
 round(cpBar)
 stroke(cpBar, HUD.Border, 1.5)
 local cpSeal = frame(cpBar, UDim2.fromOffset(36, 36), UDim2.new(0, -6, 0.5, -18), HUD.Ink, 32)
@@ -757,15 +760,6 @@ stroke(cpSeal, HUD.Border, 1.5)
 label(cpSeal, "CP", UDim2.fromScale(1, 1), UDim2.new(), 15, HUD.Paper, UITheme.Webtoon.Faces.Caption, 33)
 local cpValue =
 	label(cpBar, "0", UDim2.new(1, -36, 1, 0), UDim2.fromOffset(32, 0), TextSize.CP, HUD.Paper, NUMBER_FONT, 32)
-
-local ribbon = frame(playerBadge, UDim2.fromOffset(156, 20), UDim2.fromOffset(70, 47), HUD.Ink, 31)
-ribbon.Name = "Ribbon"
-round(ribbon, 4)
-stroke(ribbon, HUD.Border, 1.5)
-local ribbonText =
-	label(ribbon, "Level 1", UDim2.fromScale(1, 1), UDim2.new(), TextSize.LevelLine, HUD.Paper, BOLD_FONT, 32)
-local xpTrack = frame(ribbon, UDim2.new(1, -8, 0, 2), UDim2.new(0, 4, 1, -3), HUD.Track, 32)
-local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 33)
 
 -- Currency pills
 
@@ -1885,27 +1879,22 @@ local function layoutChrome()
 
 	-- Name board
 	avatarRing.Visible = not compact
-	ribbon.Visible = not phone
 	if compact then
-		playerBadge.Size = UDim2.fromOffset(badgeWidth, if phone then 46 else 62)
-		nameLabel.Position = UDim2.fromOffset(6, -2)
-		nameLabel.Size = UDim2.fromOffset(badgeWidth - 12, 24)
+		playerBadge.Size = UDim2.fromOffset(badgeWidth, 50)
+		nameLabel.Position = UDim2.fromOffset(6, 1)
+		nameLabel.Size = UDim2.fromOffset(badgeWidth - 12, 22)
 		cpBar.Position = UDim2.fromOffset(12, 24)
 		cpBar.Size = UDim2.fromOffset(badgeWidth - 17, 22)
 		cpSeal.Size = UDim2.fromOffset(26, 26)
 		cpSeal.Position = UDim2.new(0, -4, 0.5, -13)
-		ribbon.Size = UDim2.fromOffset(badgeWidth - 8, 15)
-		ribbon.Position = UDim2.fromOffset(4, playerBadge.Size.Y.Offset - ribbon.Size.Y.Offset)
 	else
-		playerBadge.Size = UDim2.fromOffset(240, 72)
-		nameLabel.Position = UDim2.fromOffset(70, 5)
+		playerBadge.Size = UDim2.fromOffset(240, 64)
+		nameLabel.Position = UDim2.fromOffset(70, 8)
 		nameLabel.Size = UDim2.fromOffset(158, 23)
-		cpBar.Position = UDim2.fromOffset(74, 29)
+		cpBar.Position = UDim2.fromOffset(74, 33)
 		cpBar.Size = UDim2.fromOffset(154, 20)
 		cpSeal.Size = UDim2.fromOffset(27, 24)
 		cpSeal.Position = UDim2.new(0, -4, 0.5, -12)
-		ribbon.Size = UDim2.fromOffset(158, 17)
-		ribbon.Position = UDim2.fromOffset(70, 51)
 	end
 	-- On compact screens: under Roblox's top bar, name board left and wallet right.
 	local rowTwo = insets.top + math.max(Viewport.SHEET_HEADER, topbar.Height) + gap
@@ -1931,7 +1920,7 @@ local function layoutChrome()
 
 	-- The match strip sits below the account/wallet row and keeps its controls inside the panel.
 	local stageWidth = if compact then math.min(usableWidth - 2 * gap, if phone then 300 else 390) else 490
-	local stageTop = if compact then (rowTwo + (if phone then 53 else 70)) * unit else top + 76
+	local stageTop = if compact then (rowTwo + 58) * unit else top + 76
 	local stageCenter = (left - right) / 2
 	stagePanel.Position = UDim2.new(0.5, stageCenter, 0, stageTop)
 	stagePanel.Size = UDim2.fromOffset(stageWidth, if compact then 120 else 116)
@@ -2322,8 +2311,6 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 	CombatFeelFX.setSpeed(payload.speed)
 	speedButton.Text = `{payload.speed}x`
 	cpValue.Text = formatNumber(payload.teamPower)
-	ribbonText.Text = `Level {payload.level}`
-	arenaHud.setFill(xpFill, math.clamp(payload.xp / payload.xpNext, 0, 1), 0.3)
 
 	stageTitle.Text = `Stage {payload.currentStage}`
 	arenaHud.setFill(progressFill, payload.wavesCleared / payload.wavesPerStage, 0.3)
@@ -2692,12 +2679,6 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 		if rewards.gold > 0 then
 			walletFloat(`+{formatNumber(rewards.gold)}`)
 		end
-	end
-	if payload.levelUp then
-		task.delay(0.6, function()
-			toast(`Squad Lv {payload.levelUp}`, C.Jade)
-			scenery.sparkle(UDim2.new(0, 170, 0, 60))
-		end)
 	end
 	local line = payload.line
 	if line then

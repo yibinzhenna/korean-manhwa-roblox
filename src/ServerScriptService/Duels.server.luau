@@ -105,7 +105,7 @@ local function ownDefense(player: Player): DuelConfig.Defense
 	end
 	return {
 		name = string.sub(player.Name, 1, DuelConfig.MAX_NAME_LENGTH),
-		level = DuelConfig.sanitizeLevel(player:GetAttribute("BattleSquadLevel")),
+		level = 1,
 		lineup = if #lineup > 0 then lineup else BattleConfig.StarterSquad,
 	}
 end

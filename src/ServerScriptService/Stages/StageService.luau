@@ -3,9 +3,9 @@
 -- Server-authoritative Story Stage progress and idle spoils (see StageConfig / StageRemotes).
 --
 -- Wiring:
---   AutoBattleService seeds its squad from `StageService.waitForProgress(player)` on join, reports every change
---   with `StageService.recordProgress(player, highestCleared, level, xp)`, and registers
---   `StageService.bindBattle({ grantXp = ... })` so collected Hero XP levels the live squad.
+--   AutoBattleService loads stage progress with `StageService.waitForProgress(player)` on join, reports every change
+--   with `StageService.recordProgress(player, highestCleared)`, and registers
+--   `StageService.bindBattle({ grantXp = ... })` to acknowledge collection when the battle state is loaded.
 --   Sect Rebirth calls `StageService.resetForRebirth(player)`; idle spoils accrue at the RebirthBonus multiplier.
 -- Collected Coins are paid through ServerStorage.StoryEconomyBridge.GrantCoins.
 -- Saved as the profile key `stages`.
@@ -33,9 +33,9 @@ export type Progress = {
 }
 
 export type BattleHooks = {
-	-- Adds squad XP to the live battle state; returns false when the squad is not loaded yet.
+	-- Acknowledges the legacy XP reward once the battle state has loaded.
 	grantXp: (player: Player, amount: number) -> (boolean, number?),
-	-- Resets the live squad to stage 1 / level 1; returns false while a story battle runs or before load.
+	-- Resets the arena stage and waves for Rebirth. Returns false while a story battle runs or before load.
 	resetProgress: (player: Player, startCleared: number) -> boolean,
 }
 
@@ -97,7 +97,7 @@ function StageService.waitForProgress(player: Player): Progress?
 	while player.Parent == Players and os.clock() < deadline do
 		local save = states[player]
 		if save then
-			return { highestCleared = save.highestCleared, level = save.squadLevel, xp = save.squadXp }
+			return { highestCleared = save.highestCleared, level = 1, xp = 0 }
 		end
 		task.wait(0.1)
 	end
@@ -110,7 +110,7 @@ function StageService.getProgress(player: Player): Progress?
 	if not save then
 		return nil
 	end
-	return { highestCleared = save.highestCleared, level = save.squadLevel, xp = save.squadXp }
+	return { highestCleared = save.highestCleared, level = 1, xp = 0 }
 end
 
 local function settleBank(player: Player, save: SaveData, now: number)
@@ -120,30 +120,24 @@ local function settleBank(player: Player, save: SaveData, now: number)
 end
 
 -- Server-only. Spoils earned so far are settled at the old stage before the farm stage advances.
-function StageService.recordProgress(player: Player, highestCleared: number, level: number, xp: number)
+function StageService.recordProgress(player: Player, highestCleared: number)
 	local save = states[player]
 	if not save then
 		return
 	end
 	local cleared = math.clamp(math.floor(highestCleared), 0, StageConfig.MAX_STAGE)
-	local stageChanged = cleared ~= save.highestCleared
-	if stageChanged then
+	if cleared ~= save.highestCleared then
 		settleBank(player, save, os.time())
 		save.highestCleared = cleared
 		for _, listener in clearedListeners do
 			task.spawn(listener, player, cleared)
 		end
-	end
-	save.squadLevel = math.clamp(math.floor(level), 1, StageConfig.MAX_LEVEL)
-	save.squadXp = math.clamp(xp, 0, StageConfig.MAX_AMOUNT)
-	if stageChanged then
 		sync(player)
 	end
 end
 
--- Server-only (RebirthService). Resets stage progress to `startCleared` (Rebirth Head Start, default 0), squad
--- level/XP and the idle bank (uncollected spoils are forfeited). Refuses without changing anything while spoils
--- are collecting or a story battle runs.
+-- Server-only (RebirthService). Resets stage progress to `startCleared` (default 0) and clears the idle bank.
+-- A collection or story battle in progress blocks the reset.
 function StageService.resetForRebirth(player: Player, startCleared: number?): (boolean, string?)
 	local save = states[player]
 	if not save then
@@ -165,8 +159,6 @@ function StageService.resetForRebirth(player: Player, startCleared: number?): (b
 		return false, "Finish the current story battle first."
 	end
 	save.highestCleared = start
-	save.squadLevel = fresh.squadLevel
-	save.squadXp = fresh.squadXp
 	save.bank = fresh.bank
 	save.idleMark = os.time()
 	sync(player)
@@ -248,13 +240,10 @@ local function collect(player: Player, save: SaveData)
 	}
 	save.idleMark = now
 
-	local levelUp: number? = nil
 	local xpGranted = 0
 	if rewards.xp > 0 then
-		local ok, leveled = hooks.grantXp(player, rewards.xp)
-		if ok then
+		if hooks.grantXp(player, rewards.xp) then
 			xpGranted = rewards.xp
-			levelUp = leveled
 		else
 			save.bank.xp += rewards.xp
 		end
@@ -269,7 +258,7 @@ local function collect(player: Player, save: SaveData)
 		coins = rewards.coins,
 		xp = xpGranted,
 		spiritIron = 0,
-		levelUp = levelUp,
+		levelUp = nil,
 		encounter = met,
 	})
 end
