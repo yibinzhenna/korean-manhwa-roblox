@@ -18,8 +18,8 @@ export type Snapshot = {
 	teamPower: number,
 	towerCampaign: TowerCampaignConfig.Progress?,
 	towerCampaignBestStars: TowerCampaignConfig.BestStars?,
-	-- Present when this server offers Hard and Nightmare Tower replays.
 	towerCampaignDifficultyStars: TowerCampaignConfig.DifficultyStars?,
+	towerCampaignDifficulties: TowerCampaignConfig.DifficultyProgress?,
 	towerSupportsRequestId: boolean?,
 }
 
@@ -44,6 +44,7 @@ export type Result = {
 	-- Echoes the optional ChallengeTower request ID on any finished outcome.
 	towerRequestId: number?,
 	towerDifficulty: TowerCampaignConfig.ReplayDifficulty?,
+	towerTierFirstClear: boolean?,
 }
 
 local StorylineRemotes = {

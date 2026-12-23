@@ -86,6 +86,7 @@ export type Profile = {
 	towerCampaign: TowerCampaignConfig.Progress,
 	towerCampaignBestStars: TowerCampaignConfig.BestStars,
 	towerCampaignDifficultyStars: TowerCampaignConfig.DifficultyStars,
+	towerCampaignDifficulties: TowerCampaignConfig.DifficultyProgress,
 	bounties: BountyConfig.SaveData,
 	tower: TowerConfig.SaveData,
 	rebirth: RebirthConfig.SaveData,
@@ -164,6 +165,7 @@ function ProfileSchema.createDefault(): Profile
 		towerCampaign = TowerCampaignConfig.createDefault(),
 		towerCampaignBestStars = {},
 		towerCampaignDifficultyStars = { hard = {}, nightmare = {} },
+		towerCampaignDifficulties = { hard = {}, nightmare = {} },
 		bounties = BountyConfig.createDefault(),
 		tower = TowerConfig.defaultSave(),
 		rebirth = RebirthConfig.createDefault(),
@@ -306,6 +308,8 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 	local storedVersion = readInteger(data.version, 0, 0, math.huge)
 	local story = if typeof(data.story) == "table" then data.story else {}
 	local towerCampaign = TowerCampaignConfig.sanitize(data.towerCampaign)
+	local towerCampaignDifficulties =
+		TowerCampaignConfig.sanitizeDifficulties(data.towerCampaignDifficulties, towerCampaign)
 
 	-- Version 0 -> 1: first versioned schema; every key is read with a default below.
 	-- Future migrations go here as `if storedVersion < N then ... end` before sanitizing.
@@ -349,9 +353,11 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 		towerCampaign = towerCampaign,
 		-- The separate top-level key lets older v1 servers carry the scores through unchanged.
 		towerCampaignBestStars = TowerCampaignConfig.sanitizeBestStars(data.towerCampaignBestStars, towerCampaign),
+		towerCampaignDifficulties = towerCampaignDifficulties,
 		towerCampaignDifficultyStars = TowerCampaignConfig.sanitizeDifficultyStars(
 			data.towerCampaignDifficultyStars,
-			towerCampaign
+			towerCampaign,
+			towerCampaignDifficulties
 		),
 		-- Optional Daily Bounties key added without a version bump; missing data starts a fresh board.
 		bounties = BountyConfig.sanitize(data.bounties),
