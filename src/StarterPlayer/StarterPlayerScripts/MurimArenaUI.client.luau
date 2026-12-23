@@ -1586,6 +1586,7 @@ tutorialStagesNav.button.NextSelectionLeft = challengeButton
 local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "", "Stages")
 local towerButton = MurimFrame.dockButton(gui, playerGui, "Tower", "", "Tower")
 local todayButton = MurimFrame.dockButton(gui, playerGui, "Today", "", "Today")
+local crewsButton = MurimFrame.dockButton(gui, playerGui, "Crews", "", "Crews")
 local primaryNav = {
 	{ control = campaignNav, panel = StorylineRemotes.PANEL_NAME },
 	{ control = shopNav, panel = "Shop" },
@@ -2718,6 +2719,7 @@ PanelRouter.opener(heroinesNav.button, "Heroes")
 PanelRouter.opener(prestigeNav.button, "Rebirth")
 PanelRouter.opener(summonButton, "SummoningHall")
 PanelRouter.opener(todayButton, AgendaConfig.PANEL_NAME)
+PanelRouter.opener(crewsButton, "Crews")
 PanelRouter.opener(tutorialStagesNav.button, "Story")
 
 PanelRouter.onChanged(function()

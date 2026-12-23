@@ -160,12 +160,20 @@ end
 
 local frame = fs.readFile(`{shared}/MurimFrame.luau`)
 local dock = assert(frame:match("local DOCK_SLOTS = (%b{})"))
-local expected =
-	{ Stages = "1", Bounty = "2", Tower = "3", ManhwaIndex = "4", Today = "5", Shop = "false", Rebirth = "false" }
+local expected = {
+	Stages = "1",
+	Bounty = "2",
+	Tower = "3",
+	ManhwaIndex = "4",
+	Today = "5",
+	Crews = "6",
+	Shop = "false",
+	Rebirth = "false",
+}
 for key, value in dock:gmatch("(%w+)%s*=%s*(%w+)") do
 	assert(expected[key] == value, `unexpected More route or slot: {key} = {value}`)
 	expected[key] = nil
 end
 assert(next(expected) == nil, "More routes or primary route keys are missing")
 
-print(`de-murim UI: {#files} sources, six primary captions and five More routes verified`)
+print(`de-murim UI: {#files} sources, six primary captions and six More routes verified`)

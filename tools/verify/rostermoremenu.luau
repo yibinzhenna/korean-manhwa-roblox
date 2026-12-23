@@ -159,7 +159,7 @@ env.script = {
 
 local dock = load("src/ReplicatedStorage/Shared/MurimFrame.luau")
 local gui, playerGui = instance("ScreenGui"), instance("PlayerGui")
-local routes = { "Stages", "Bounty", "Tower", "ManhwaIndex", "Today" }
+local routes = { "Stages", "Bounty", "Tower", "ManhwaIndex", "Today", "Crews" }
 local buttons = {}
 -- Routes are registered by independent scripts and can arrive in a different order.
 for i = #routes, 1, -1 do
@@ -179,6 +179,7 @@ for _, retired in { "Codex", "Deeds", "Ladder", "Gear", "Alchemy", "Sect", "Sect
 end
 local overlay = assert(playerGui:FindFirstChild("MurimDock"))
 local board = assert(overlay:FindFirstChild("Board"))
+assert(board:FindFirstChild("CrewsButton") == buttons[6] and buttons[6].Visible, "Crews must be a visible More tile")
 for _, route in { "Shop", "Rebirth" } do
 	local button = dock.dockButton(gui, playerGui, route, "", route)
 	assert(button.Name == route .. "Button" and button:GetAttribute("MurimDock"))
@@ -200,12 +201,22 @@ local function assertLayout(columns: number)
 		assert(button.NextSelectionRight == (if column < columns - 1 then buttons[index + 1] else nil))
 		assert(button.NextSelectionUp == (if index <= columns then close else buttons[index - columns]))
 		assert(button.NextSelectionDown == buttons[index + columns])
-		assert(button.Position.X.Offset + button.Size.X.Offset < board.Size.X.Offset)
-		assert(button.Position.Y.Offset + button.Size.Y.Offset < board.Size.Y.Offset)
+		local left, top = button.Position.X.Offset, button.Position.Y.Offset
+		local right, bottom = left + button.Size.X.Offset, top + button.Size.Y.Offset
+		assert(left >= 0 and top >= 0 and right <= board.Size.X.Offset and bottom <= board.Size.Y.Offset)
+		for otherIndex = index + 1, #buttons do
+			local other = buttons[otherIndex]
+			local otherLeft, otherTop = other.Position.X.Offset, other.Position.Y.Offset
+			local otherRight, otherBottom = otherLeft + other.Size.X.Offset, otherTop + other.Size.Y.Offset
+			assert(
+				right <= otherLeft or otherRight <= left or bottom <= otherTop or otherBottom <= top,
+				`{button.Name} overlaps {other.Name}`
+			)
+		end
 	end
 	assert(close.NextSelectionDown == buttons[columns])
 end
-assertLayout(5)
+assertLayout(6)
 safe = roblox.Vector2.new(390, 844)
 changed:Fire()
 assertLayout(4)
@@ -215,6 +226,9 @@ assertLayout(3)
 safe = roblox.Vector2.new(320, 238)
 changed:Fire()
 assertLayout(4)
+safe = roblox.Vector2.new(1280, 720)
+changed:Fire()
+assertLayout(6)
 
 local more = instance("TextButton")
 more.Parent = gui
@@ -236,4 +250,4 @@ guiService.SelectedObject = buttons[4]
 backdrop.Activated:Fire()
 assert(not board.Visible and guiService.SelectedObject == nil, "closing left focus on a hidden route")
 
-print("More menu: five routes and responsive touch targets, directional focus and dismissal verified")
+print("More menu: six routes and responsive touch targets, directional focus and dismissal verified")
