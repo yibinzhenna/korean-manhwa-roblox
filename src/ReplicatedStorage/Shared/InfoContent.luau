@@ -22,28 +22,22 @@ local FeatConfig = require(script.Parent.FeatConfig)
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
-local CharacterArt = require(script.Parent.CharacterArt)
 local Economy = require(script.Parent.Economy)
 local Gear = require(script.Parent.Gear)
-local HerbConfig = require(script.Parent.HerbConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
-local PillConfig = require(script.Parent.PillConfig)
 local PlaytimeConfig = require(script.Parent.PlaytimeConfig)
 local SignInConfig = require(script.Parent.SignInConfig)
 local ExpeditionConfig = require(script.Parent.ExpeditionConfig)
 local LeaderboardConfig = require(script.Parent.LeaderboardConfig)
-local Realms = require(script.Parent.Realms)
 local DaoTreeConfig = require(ReplicatedStorage.DaoTreeConfig)
 local RebirthConfig = require(ReplicatedStorage.RebirthConfig)
 local RebirthPreview = require(ReplicatedStorage.RebirthPreview)
-local SectConfig = require(script.Parent.SectConfig)
 local TowerCampaignConfig = require(script.Parent.TowerCampaignConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local StarterDraftConfig = require(script.Parent.StarterDraftConfig)
 local SummoningConfig = require(script.Parent.SummoningConfig)
-local Summons = require(script.Parent.Summons)
 local TowerConfig = require(script.Parent.TowerConfig)
 local Techniques = require(script.Parent.Techniques)
 
@@ -84,35 +78,12 @@ local function hours(seconds: number): string
 	return num(math.floor(seconds / 360 + 0.5) / 10) .. " hours"
 end
 
-local function capital(text: string): string
-	return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
-end
-
 -- "a, b and c".
 local function listing(parts: { string }): string
 	if #parts <= 1 then
 		return parts[1] or ""
 	end
 	return table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
-end
-
--- Collapses the wide "  ·  " separators some config formatters use.
-local function tidy(text: string): string
-	return (string.gsub(text, "%s+", " "))
-end
-
-local SECT_RARITIES = { "common", "rare", "epic", "legendary", "heavenly" }
-
--- "Common 60, Rare 100, ..." for a SectConfig per-rarity table.
-local function byRarity(values: { [string]: number }): string
-	local parts = {}
-	for _, rarity in SECT_RARITIES do
-		local value = values[rarity]
-		if value then
-			table.insert(parts, `{capital(rarity)} {num(value)}`)
-		end
-	end
-	return table.concat(parts, ", ")
 end
 
 -- "+12% ATK, +8% SPD" in the game's stat order.
@@ -127,9 +98,6 @@ local function bonusText(bonus: { [string]: number }): string
 	return table.concat(parts, ", ")
 end
 
-local OFFLINE_SPEED = percent(OfflineGainsConfig.EFFICIENCY)
-local OFFLINE_CAP = hours(OfflineGainsConfig.MAX_SECONDS)
-
 local function define(id: string, build: () -> Entry)
 	local ok, result = pcall(build)
 	if ok then
@@ -139,42 +107,15 @@ local function define(id: string, build: () -> Entry)
 	end
 end
 
-define("ArchiveDeeds", function(): Entry
-	local first: { [string]: ArchiveConfig.Milestone } = {}
-	local last: { [string]: ArchiveConfig.Milestone } = {}
-	local counts: { [string]: number } = {}
-	for _, milestone in ArchiveConfig.Milestones do
-		first[milestone.kind] = first[milestone.kind] or milestone
-		last[milestone.kind] = milestone
-		counts[milestone.kind] = (counts[milestone.kind] or 0) + 1
-	end
+define("ManhwaIndex", function(): Entry
 	return {
-		title = "Archive of Deeds",
-		what = "A record of your great feats. Each deed pays its reward once.",
+		title = "Manhwa Index",
+		what = "Browse the fighters from all seven Manhwa Worlds.",
 		how = {
-			`{num(counts.stage)} Stage Records, from "{ArchiveConfig.describe(first.stage)}" to "{ArchiveConfig.describe(
-				last.stage
-			)}".`,
-			`{num(counts.heroLevel)} Hero Cultivation deeds, from "{ArchiveConfig.describe(first.heroLevel)}" to "{ArchiveConfig.describe(
-				last.heroLevel
-			)}".`,
-			`Bigger deeds pay more. The first Stage Record pays {tidy(ArchiveConfig.formatReward(first.stage.reward))}.`,
-			"Your best stage is remembered through Rebirth, so a deed never locks again.",
+			"Choose a series to see its fighters and their rarities.",
+			"Your roster shows which fighters you own and the shards you have collected.",
 		},
-		tip = "A gold dot on the Deeds button means a reward is waiting.",
-	}
-end)
-
-define("Codex", function(): Entry
-	return {
-		title = "Murim Codex",
-		what = "A picture scroll of the legends of the Jianghu.",
-		how = {
-			`It holds {num(#CharacterArt.Profiles)} portraits, each with a name, sect, weapon and short tale.`,
-			"Pick a portrait, then press Ink Ripple, Jade Mist or Seal Reveal to see its brushwork move.",
-			"Looking is free. Nothing in the Codex costs Coins or Gems.",
-		},
-		tip = "Met a new face in the story? Look them up here.",
+		tip = "Open Heroines to manage your lineup.",
 	}
 end)
 
@@ -214,23 +155,6 @@ define("Shop", function(): Entry
 	}
 end)
 
-define("Ladder", function(): Entry
-	local first, last = Realms[1], Realms[#Realms]
-	return {
-		title = "Tribulation Ladder",
-		what = "The road of cultivation: every realm you have passed, and the ones still above you.",
-		how = {
-			`{num(#Realms)} realms, from {first.name} up to {last.name}, which asks for {num(last.qiRequired)} Qi.`,
-			"The bar on the next rung shows your Qi so far. The time beside it is a guess from how fast your Qi flows right now.",
-			"When the bar is full, press Break Through. The server checks your Qi, so it only works once you truly have enough.",
-			`A breakthrough keeps your Qi, pays {num(Summons.BREAKTHROUGH_REWARD)} Spirit Stones and quickens your own Qi, from {num(
-				first.passiveQiPerSec
-			)} a second at the bottom to {num(last.passiveQiPerSec)} at the top.`,
-		},
-		tip = "Pills and disciples fill the bar faster.",
-	}
-end)
-
 define("Storyline", function(): Entry
 	return {
 		title = "Manhwa Worlds",
@@ -242,85 +166,6 @@ define("Storyline", function(): Entry
 			"Use the Murim Chronicles tab to continue the legacy campaign.",
 		},
 		tip = "Read the encounter rule on each act card before picking your lineup.",
-	}
-end)
-
-define("Sect", function(): Entry
-	local slots = SectConfig.SLOTS_BY_REALM
-	local seats = {}
-	for index = 2, #slots do
-		if slots[index] > slots[index - 1] then
-			table.insert(seats, `{num(slots[index])} at {Realms[index].name}`)
-		end
-	end
-	local topLevel = 1 + (SectConfig.MAX_LEVEL - 1) * SectConfig.LEVEL_QI_GROWTH
-	return {
-		title = "Sect Hall",
-		what = "Your own sect hall. Companions you own sit here as disciples and gather Qi for you.",
-		how = {
-			`Each disciple adds Qi every second: {byRarity(SectConfig.QI_PER_SECOND_BY_RARITY)}.`,
-			`You begin with {num(slots[1])} seat. More open as your realm rises: {listing(seats)}.`,
-			`Training costs Coins and stops at level {num(SectConfig.MAX_LEVEL)}, where a disciple gathers {num(
-				topLevel
-			)} times their starting Qi.`,
-			`Disciples keep gathering while you are away, at {OFFLINE_SPEED} speed for up to {OFFLINE_CAP}. Return after {num(
-				OfflineGainsConfig.RETURN_MIN_DAYS
-			)} days or more for a gift of {num(OfflineGainsConfig.RETURN_GEMS_PER_DAY)} Gems per day away, up to {num(
-				OfflineGainsConfig.RETURN_MAX_DAYS
-			)} days.`,
-		},
-		tip = "Seat your rarest companions first, and choose well: a dismissed disciple starts again from level 1.",
-	}
-end)
-
-define("Alchemy", function(): Entry
-	local rates = {}
-	for _, herb in HerbConfig.List do
-		table.insert(rates, `{herb.name} {num(herb.perHour)}`)
-	end
-	local function recipe(pill: PillConfig.Pill): string
-		local parts = {}
-		for _, herb in HerbConfig.List do
-			local amount = pill.herbs[herb.id]
-			if amount then
-				table.insert(parts, `{num(amount)} {herb.name}`)
-			end
-		end
-		table.insert(parts, `{num(pill.coins)} Coins`)
-		return listing(parts)
-	end
-	local cheapest: PillConfig.Pill? = nil
-	local strongest: PillConfig.Pill? = nil
-	local instant: PillConfig.Pill? = nil
-	for _, pill in PillConfig.List do
-		if pill.multiplier and pill.durationSeconds then
-			cheapest = cheapest or pill
-			if not strongest or pill.multiplier > (strongest.multiplier or 0) then
-				strongest = pill
-			end
-		elseif pill.qiGrantSeconds then
-			instant = instant or pill
-		end
-	end
-	assert(cheapest and strongest and instant, "PillConfig has no buff pill or no Qi pill")
-	return {
-		title = "Alchemy Pavilion",
-		what = "A quiet pavilion where spirit herbs grow by themselves and a furnace turns them into pills.",
-		how = {
-			`Herbs grown each hour: {table.concat(rates, ", ")}. Rarer herbs wake at higher realms.`,
-			`A bed holds {num(HerbConfig.MAX_STORED)} herbs, then stops. While you are away herbs grow at {percent(
-				HerbConfig.OFFLINE_EFFICIENCY
-			)} speed, for up to {hours(HerbConfig.OFFLINE_MAX_SECONDS)}.`,
-			`Pills cost herbs and Coins. {cheapest.name} ({recipe(cheapest)}) gives x{num(cheapest.multiplier or 1)} Qi for {minutes(
-				cheapest.durationSeconds or 0
-			)}; the strongest, {strongest.name}, gives x{num(strongest.multiplier or 1)}.`,
-			`{instant.name} is different: it gives Qi at once, as much as your realm makes in {minutes(
-				instant.qiGrantSeconds or 0
-			)}.`,
-		},
-		tip = `Only your strongest pill counts. Taking the same pill again adds time, up to {minutes(
-			PillConfig.MAX_BUFF_SECONDS
-		)}.`,
 	}
 end)
 
@@ -475,7 +320,9 @@ define("IdleSpoils", function(): Entry
 				StageConfig.coinsPerCycle(1)
 			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
 			`Every {num(StageConfig.IRON_CYCLES_PER_CACHE)}th time also adds a cache of Spirit Iron.`,
-			`The chest stops filling after {hours(StageConfig.IDLE_CAP_SECONDS)}.`,
+			`Spoils cap at {hours(StageConfig.IDLE_CAP_SECONDS)}. Return after {num(OfflineGainsConfig.RETURN_MIN_DAYS)} days for {num(
+				OfflineGainsConfig.RETURN_GEMS_PER_DAY
+			)} Gems per day away, up to {num(OfflineGainsConfig.RETURN_MAX_DAYS)} days.`,
 			`Prestige Seals make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
 		},
 		tip = `Claim the chest before it fills or you reset. A day's first chest of {num(
