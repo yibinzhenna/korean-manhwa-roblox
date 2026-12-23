@@ -104,7 +104,7 @@ local AllianceConfig = {
 		"White Tiger",
 		"Vermilion Bird",
 		"Black Tortoise",
-		"Jade Emperor",
+		"Storm Emperor",
 		"Iron Blood",
 		"Heavenly Sword",
 		"Silent Moon",
@@ -113,7 +113,7 @@ local AllianceConfig = {
 		"Crimson Lotus",
 		"Drifting Cloud",
 	},
-	NAME_LAST = { "Alliance", "Pavilion", "Brotherhood", "Hall", "Sect", "Clan", "Escort", "Valley" },
+	NAME_LAST = { "Alliance", "Crew", "Brotherhood", "Hall", "Union", "Clan", "Escort", "Valley" },
 
 	-- 威望 Renown needed for each alliance level; level 1 is where every alliance starts.
 	LEVELS = { 0, 150, 500, 1200, 2500, 5000, 9000, 15000, 24000, 36000 },
@@ -183,7 +183,7 @@ function AllianceConfig.readId(value: unknown): number
 	return whole(value, 2 ^ 31)
 end
 
--- "Azure Dragon Pavilion"
+-- "Azure Dragon Crew"
 function AllianceConfig.name(first: unknown, last: unknown): string
 	local a = AllianceConfig.NAME_FIRST[index(first, AllianceConfig.NAME_FIRST)]
 	local b = AllianceConfig.NAME_LAST[index(last, AllianceConfig.NAME_LAST)]

@@ -77,7 +77,7 @@ local DuelConfig = {
 	},
 	-- HP and ATK of each shadow against the challenger's own team.
 	SHADOW_SCALE = { 0.9, 1, 1.1 },
-	SHADOW_NAMES = { "Shadow Disciple", "Mirror Swordsman", "Heart Demon" },
+	SHADOW_NAMES = { "Shadow Fighter", "Mirror Swordsman", "Heart Demon" },
 }
 
 export type SaveData = {

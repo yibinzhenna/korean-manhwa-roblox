@@ -176,11 +176,11 @@ function RealmConfig.getFloor(floor: number, highest: unknown): Floor
 	}
 end
 
--- "600 Coins · 15 Gems · 1 Ticket · 45 Spirit Iron"
+-- "600 Won · 15 Gems · 1 Ticket · 45 Spirit Iron"
 function RealmConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins > 0 then
-		table.insert(parts, `{reward.coins} Coins`)
+		table.insert(parts, `{reward.coins} Won`)
 	end
 	if reward.gems > 0 then
 		table.insert(parts, `{reward.gems} Gems`)

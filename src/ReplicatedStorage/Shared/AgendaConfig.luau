@@ -211,7 +211,7 @@ end
 -- 門派試煉: the wins left today across the four sect climbs. Never an alert: a floor the team cannot beat
 -- yet would leave the dot lit all day.
 local function trials(state: State): Item
-	local entry = item("trials", "Sect Trials", "SectTrials")
+	local entry = item("trials", "Faction Trials", "SectTrials")
 	local snapshot = state.trials
 	if not snapshot then
 		return entry
@@ -461,7 +461,7 @@ function AgendaConfig.unlockNotice(stage: number): string?
 		table.insert(modes, "Alliance")
 	end
 	if stage == SectTrialConfig.UNLOCK_STAGE then
-		table.insert(modes, "Sect Trials")
+		table.insert(modes, "Faction Trials")
 	end
 	local parts: { string } = {}
 	if #modes > 0 then

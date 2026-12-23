@@ -54,7 +54,7 @@ local BossRushConfig = {
 	RUNG_COUNT = 3,
 	UNLOCK_STAGE = LEGACY_UNLOCK_STAGE,
 	MANHWA_UNLOCK_STAGE = MANHWA_UNLOCK_STAGE.globalOrder,
-	UNLOCK_HINT = `Clear Lookism Act {MANHWA_UNLOCK_STAGE.actNumber} or Murim Chronicles Stage {LEGACY_UNLOCK_STAGE}`,
+	UNLOCK_HINT = `Clear Lookism Act {MANHWA_UNLOCK_STAGE.actNumber} or Legacy Campaign Stage {LEGACY_UNLOCK_STAGE}`,
 	-- How many legacy stages the boss rotation draws from; RUNG_COUNT x BAND.
 	BAND = 3,
 	WINDOW = 9,
@@ -163,11 +163,11 @@ function BossRushConfig.getRung(dayId: number, rung: number, highest: number): R
 	}
 end
 
--- "600 Coins · 15 Gems · 1 Ticket · 45 Spirit Iron"
+-- "600 Won · 15 Gems · 1 Ticket · 45 Spirit Iron"
 function BossRushConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins > 0 then
-		table.insert(parts, `{reward.coins} Coins`)
+		table.insert(parts, `{reward.coins} Won`)
 	end
 	if reward.gems > 0 then
 		table.insert(parts, `{reward.gems} Gems`)
