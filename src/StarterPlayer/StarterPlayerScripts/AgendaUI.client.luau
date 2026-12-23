@@ -26,6 +26,7 @@ local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
 local ExpeditionConfig = require(ReplicatedStorage.Shared.ExpeditionConfig)
 local ExpeditionRemotes = require(ReplicatedStorage.Shared.ExpeditionRemotes)
+local SeasonArcConfig = require(ReplicatedStorage.Shared.SeasonArcConfig)
 local SignInConfig = require(ReplicatedStorage.Shared.SignInConfig)
 local SignInRemotes = require(ReplicatedStorage.Shared.SignInRemotes)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
@@ -350,11 +351,11 @@ local function refreshFocus()
 	end
 end
 
-local function measure(room: Vector2): Vector2
+local function measure(room: Vector2, bodyTop: number?): Vector2
 	compact = Viewport.isPhone()
 	local width = if compact then math.min(540, room.X) else BOARD_WIDTH
 	local columnWidth = if compact then width - 2 * BOARD_PAD else (width - 3 * BOARD_PAD) / 2
-	local y = BODY_TOP
+	local y = bodyTop or BODY_TOP
 	local function place(ids: { string }, heading: TextLabel, x: number, top: number): number
 		heading.Position = UDim2.fromOffset(x, top)
 		heading.Size = UDim2.fromOffset(columnWidth, 24)
@@ -382,6 +383,87 @@ local function fitScale(): number
 	local viewport = Viewport.safeSize()
 	local size = board.Size
 	return math.min(1, (viewport.Y - 32) / size.Y.Offset, (viewport.X - 32) / size.X.Offset)
+end
+
+local SEASON_ARC_HEIGHT = 94
+local seasonCard = WebtoonPanel.frame(board, {
+	name = "SeasonArc",
+	surface = "dark" :: "dark",
+	borderColor = ICE,
+	radius = 5,
+	position = UDim2.fromOffset(BOARD_PAD, BODY_TOP),
+	size = UDim2.new(1, -BOARD_PAD * 2, 0, SEASON_ARC_HEIGHT),
+})
+seasonCard.BackgroundColor3 = BLUE
+seasonCard.Visible = false
+local seasonTitle = label(seasonCard, "", {
+	Name = "Title",
+	Position = UDim2.fromOffset(12, 6),
+	Size = UDim2.new(1, -24, 0, 30),
+	FontFace = Faces.Heading,
+	TextSize = 26,
+})
+local seasonWorlds = label(seasonCard, "", {
+	Name = "Worlds",
+	Position = UDim2.fromOffset(12, 36),
+	Size = UDim2.new(1, -24, 0, 26),
+	TextColor3 = ICE,
+	TextSize = 25,
+})
+local seasonCountdown = label(seasonCard, "", {
+	Name = "Countdown",
+	Position = UDim2.fromOffset(12, 62),
+	Size = UDim2.new(1, -24, 0, 26),
+	TextColor3 = LIGHT,
+	TextSize = 25,
+})
+
+local function renderSeasonArc(): boolean
+	local registry = SeasonArcConfig.Registry
+	local active = SeasonArcConfig.decode(registry, ReplicatedStorage:GetAttribute(SeasonArcConfig.ACTIVE_ATTRIBUTE))
+	local now = Workspace:GetServerTimeNow()
+	local wasVisible = seasonCard.Visible
+	if active and now < active.endsAt and now < active.leaseUntil then
+		local run = registry.runs[active.runId]
+		local arc = registry.arcs[run.arcId]
+		local worlds = {}
+		for _, worldId in arc.worldIds do
+			table.insert(worlds, SeasonArcConfig.WorldNames[worldId])
+		end
+		local seconds = math.ceil(active.endsAt - now)
+		local remaining = if seconds >= SECONDS_PER_DAY
+			then string.format("%dd %02dh", seconds // SECONDS_PER_DAY, seconds // 3600 % 24)
+			elseif seconds >= 3600 then string.format("%dh %02dm", seconds // 3600, seconds // 60 % 60)
+			else string.format("%dm %02ds", seconds // 60, seconds % 60)
+		seasonTitle.Text = arc.title
+		seasonWorlds.Text = table.concat(worlds, " · ")
+		seasonCountdown.Text = "Ends in " .. remaining
+		seasonCard.Visible = true
+	else
+		seasonCard.Visible = false
+	end
+	return seasonCard.Visible ~= wasVisible
+end
+
+local function measureAgenda(room: Vector2): Vector2
+	local top = if seasonCard.Visible then BODY_TOP + SEASON_ARC_HEIGHT + 10 else BODY_TOP
+	return measure(room, top)
+end
+
+local seasonSheet: PhoneSheet.Sheet
+local openingScale: Tween? = nil
+local function refreshSeasonArc()
+	if renderSeasonArc() then
+		seasonSheet.refresh()
+		if not seasonSheet.hosted() then
+			measureAgenda(Viewport.safeSize())
+			if openingScale then
+				openingScale:Cancel()
+				openingScale = nil
+			end
+			boardScale.Scale = fitScale()
+		end
+	end
 end
 
 local playtime: PlaytimeRemotes.Snapshot? = nil
@@ -545,6 +627,7 @@ local function setOpen(open: boolean)
 	isOpen = open
 	local still = WebtoonPanel.isReducedMotion()
 	if open then
+		refreshSeasonArc()
 		if GuiService.SelectedObject then
 			task.defer(function()
 				if isOpen then
@@ -559,7 +642,9 @@ local function setOpen(open: boolean)
 		else
 			boardScale.Scale = fitScale() * 0.96
 			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
-			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
+			local tween = TweenService:Create(boardScale, FADE, { Scale = fitScale() })
+			openingScale = tween
+			tween:Play()
 		end
 		if os.clock() - lastResync >= RESYNC_SECONDS then
 			refreshAll()
@@ -670,6 +755,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 	elapsed = 0
+	if isOpen then
+		refreshSeasonArc()
+	end
 	-- A gift coming due lights the dot, open or not.
 	local playtimeChanged = renderPlaytime()
 	local signInWasWaiting = signInWaiting
@@ -704,20 +792,23 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
-local boardSize = measure(Viewport.safeSize())
-PhoneSheet.attach({
+renderSeasonArc()
+local boardSize = measureAgenda(Viewport.safeSize())
+seasonSheet = PhoneSheet.attach({
 	panel = board,
 	designSize = boardSize,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	style = "webtoon",
-	measure = measure,
+	measure = measureAgenda,
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
 	end,
 })
+ReplicatedStorage:GetAttributeChangedSignal(SeasonArcConfig.ACTIVE_ATTRIBUTE):Connect(refreshSeasonArc)
+refreshSeasonArc()
 render()
 PanelRouter.register(PANEL_NAME, {
 	roots = { shade },
