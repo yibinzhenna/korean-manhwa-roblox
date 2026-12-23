@@ -505,7 +505,7 @@ end
 
 local WebtoonPanel = require(script.Parent.WebtoonPanel)
 local dockTheme = UITheme.Webtoon
-local DOCK_COUNT = 5
+local DOCK_COUNT = 6
 local DOCK_TILE = Vector2.new(104, 56)
 local DOCK_GAP = Viewport.GAP_MIN
 local DOCK_PAD = 12
@@ -521,6 +521,7 @@ local DOCK_SLOTS = {
 	ManhwaIndex = 4,
 	Rebirth = false,
 	Today = 5,
+	Crews = 6,
 }
 
 local dockBoard: Frame? = nil

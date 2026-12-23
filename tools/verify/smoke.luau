@@ -2321,8 +2321,8 @@ do
 				dockCount += 1
 			end
 		end
-		if dockCount ~= 5 then
-			fail(where, `expected five More routes, found {dockCount}`)
+		if dockCount ~= 6 then
+			fail(where, `expected six More routes, found {dockCount}`)
 		end
 		local function checkWebtoonButton(button: any, text: string)
 			local caption = childPath(button, "NavLabel") or button
