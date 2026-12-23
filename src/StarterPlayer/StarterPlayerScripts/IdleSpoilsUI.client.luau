@@ -1,6 +1,6 @@
 --!strict
 
--- Idle Rewards: the arena's top-right chest button and panel. Shows the uncollected idle pot (Coins and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
+-- Idle Rewards: the arena's top-right chest button and panel. Shows the uncollected idle pot (Won and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
 -- to collect. Display only: the server computes and grants every reward.
 -- Opens when LocalPlayer.ActivePanel == "IdleSpoils".
 
@@ -9,6 +9,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local Economy = require(ReplicatedStorage.Shared.Economy)
+local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
+local RewardFollowUp = require(ReplicatedStorage.Shared.RewardFollowUp)
+local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
@@ -26,7 +30,7 @@ type Snapshot = StageRemotes.Snapshot
 local PANEL_NAME = "IdleSpoils"
 local REF_HEIGHT = 720
 local MIN_WIDTH = 1280
-local PANEL_SIZE = Vector2.new(440, 360)
+local PANEL_SIZE = Vector2.new(440, 422)
 local REFRESH_SECONDS = 0.5
 local RESYNC_SECONDS = 30
 
@@ -216,7 +220,7 @@ local shade: TextButton = make("TextButton", {
 	ZIndex = 20,
 }, root)
 
-local panel = frame(shade, UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y), UDim2.new(0.5, -220, 0.5, -180), C.Paper, 21)
+local panel = frame(shade, UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y), UDim2.new(0.5, -220, 0.5, -211), C.Paper, 21)
 panel.Active = true
 WebtoonPanel.dress(panel, { surface = "paper", borderColor = C.Border })
 panel.BackgroundColor3 = C.Paper
@@ -264,22 +268,30 @@ local function rewardRow(order: number, name: string): RewardRow
 	return { frame = row, title = title, amount = amount, rate = rate }
 end
 
-local coinRow = rewardRow(1, "Coins")
+local coinRow = rewardRow(1, "Won")
 local xpRow = rewardRow(2, "Hero XP")
 local rewardRows = { coinRow, xpRow }
 
-local noticeText = label(body, "", UDim2.new(1, -40, 0, 54), UDim2.fromOffset(20, 228), 15, C.MutedInk, BODY_FONT, 23)
+local noticeText = label(body, "", UDim2.new(1, -40, 0, 100), UDim2.fromOffset(20, 182), 15, C.MutedInk, BODY_FONT, 23)
 noticeText.TextWrapped = true
+noticeText.TextYAlignment = Enum.TextYAlignment.Top
 
 local SWIFT_HOURS = StageConfig.SWIFT_SECONDS / 3600
-local collectButton = actionButton("Collect", body, "Collect", UDim2.new(0.5, -200, 1, -58))
-local swiftButton = actionButton("SwiftHunt", body, `Swift Hunt +{SWIFT_HOURS}h`, UDim2.new(0.5, 10, 1, -58))
+local collectButton = actionButton("Collect", body, "Collect", UDim2.new(0.5, -200, 0, 290))
+local swiftButton = actionButton("SwiftHunt", body, `Swift Hunt +{SWIFT_HOURS}h`, UDim2.new(0.5, 10, 0, 290))
 
+local followButton = actionButton("RewardFollowUp", body, "", UDim2.new(0.5, -95, 1, -Viewport.TOUCH_MIN - 14))
+followButton.Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN)
+followButton.Active = true
+followButton.AutoButtonColor = true
+followButton.BackgroundColor3 = C.Collect
+followButton.TextColor3 = C.LightText
+followButton.Visible = false
 local function measurePanel(room: Vector2): Vector2
 	local phone = Viewport.isPhone()
 	local width = if phone then math.min(PANEL_SIZE.X, math.floor(room.X)) else PANEL_SIZE.X
 	local compact = width < PANEL_SIZE.X
-	local height = if compact then 466 else PANEL_SIZE.Y
+	local height = if compact then 510 else PANEL_SIZE.Y
 	panel.Size = UDim2.fromOffset(width, height)
 	titlePlate.Visible = not phone
 	stageLine.Position = UDim2.fromOffset(20, if compact then 14 else 30)
@@ -296,20 +308,80 @@ local function measurePanel(room: Vector2): Vector2
 		row.rate.Position = if compact then UDim2.new(0.5, 0, 0, 27) else UDim2.new(1, -230, 0, 0)
 		row.rate.Size = if compact then UDim2.new(0.5, -12, 0, 20) else UDim2.fromOffset(110, 40)
 	end
-	noticeText.Position = UDim2.fromOffset(20, if compact then 262 else 228)
-	noticeText.Size = UDim2.new(1, -40, 0, if compact then 72 else 54)
+	noticeText.Position = UDim2.fromOffset(20, if compact then 204 else 182)
+	noticeText.Size = UDim2.new(1, -40, 0, if compact then 124 else 100)
 	local actionHeight = if phone then Viewport.TOUCH_MIN else 40
 	local actionSize = if compact then UDim2.new(1, -40, 0, actionHeight) else UDim2.fromOffset(190, actionHeight)
 	collectButton.Size = actionSize
 	swiftButton.Size = actionSize
-	collectButton.Position = if compact then UDim2.fromOffset(20, 346) else UDim2.new(0.5, -200, 1, -actionHeight - 18)
-	swiftButton.Position = if compact then UDim2.fromOffset(20, 398) else UDim2.new(0.5, 10, 1, -actionHeight - 18)
+	collectButton.Position = if compact then UDim2.fromOffset(20, 336) else UDim2.new(0.5, -200, 0, 290)
+	swiftButton.Position = if compact then UDim2.fromOffset(20, 388) else UDim2.new(0.5, 10, 0, 290)
 	return Vector2.new(width, height)
 end
 
 -- State & rendering --------------------------------------------------------------------------------------
 
 local snapshot: Snapshot? = nil
+local summonTickets: number? = nil
+local heroes: HeroLineupRemotes.Snapshot? = nil
+local followAction: RewardFollowUp.Action? = nil
+local refreshTickets: (() -> ())? = nil
+local refreshHeroes: (() -> ())? = nil
+
+local function updateFollowUp()
+	if not followButton.Visible then
+		return
+	end
+	local canTrain = false
+	local lineup = heroes
+	local won = player:GetAttribute(Economy.COINS_ATTRIBUTE)
+	if lineup and type(won) == "number" then
+		for _, hero in lineup.heroes do
+			if RewardFollowUp.canTrain(hero, won + lineup.reserveGold) then
+				canTrain = true
+				break
+			end
+		end
+	end
+	local action = RewardFollowUp.nextAction(summonTickets, canTrain)
+	followAction = action
+	followButton.Text = action.label
+end
+
+followButton.Activated:Connect(function()
+	if isOpen and followButton.Visible and followAction then
+		PanelRouter.open(followAction.panel)
+	end
+end)
+
+task.spawn(function()
+	local sync = SummoningRemotes.getRemote(SummoningRemotes.SYNC)
+	sync.OnClientEvent:Connect(function(state: SummoningRemotes.Snapshot)
+		summonTickets = state.edicts
+		updateFollowUp()
+	end)
+	local action = SummoningRemotes.getRemote(SummoningRemotes.ACTION)
+	refreshTickets = function()
+		action:FireServer(SummoningRemotes.Actions.Sync)
+	end
+	action:FireServer(SummoningRemotes.Actions.Sync)
+end)
+
+task.spawn(function()
+	local sync = HeroLineupRemotes.getRemote(HeroLineupRemotes.SYNC)
+	sync.OnClientEvent:Connect(function(state: HeroLineupRemotes.Snapshot?)
+		heroes = state
+		updateFollowUp()
+	end)
+	local action = HeroLineupRemotes.getRemote(HeroLineupRemotes.ACTION)
+	refreshHeroes = function()
+		action:FireServer(HeroLineupRemotes.Actions.Sync)
+	end
+	action:FireServer(HeroLineupRemotes.Actions.Sync)
+end)
+
+player:GetAttributeChangedSignal(Economy.COINS_ATTRIBUTE):Connect(updateFollowUp)
+
 local receivedAt = 0
 local lastResync = 0
 
@@ -351,7 +423,7 @@ local function render()
 	collectButton.AutoButtonColor = ready
 	collectButton.BackgroundColor3 = if ready then C.Collect else C.Disabled
 	collectButton.TextColor3 = if ready then C.LightText else C.MutedText
-	swiftButton.Text = if s.swiftReady then `Swift Hunt +{SWIFT_HOURS}h` else "Swift Hunt: tomorrow"
+	swiftButton.Text = if s.swiftReady then `Swift Hunt +{SWIFT_HOURS}h` else "Swift Hunt"
 	swiftButton.Active = s.swiftReady
 	swiftButton.AutoButtonColor = s.swiftReady
 	swiftButton.BackgroundColor3 = if s.swiftReady then C.Swift else C.Disabled
@@ -359,31 +431,77 @@ local function render()
 end
 
 local function showSummary(summary: StageRemotes.Summary)
-	local parts = {
-		`+{formatNumber(summary.coins)} Coins`,
-		`+{formatNumber(summary.xp)} Hero XP`,
-	}
 	local away = OfflineGainsConfig.formatDuration(summary.seconds)
-	local text =
-		`Collected {away} of rewards{if summary.capped then " (limit reached)" else ""}: {table.concat(parts, " · ")}`
-	-- 奇遇 The day's chance encounter leads the line, in place of the time collected, with its Coins and Gems
-	-- counted into the amounts so the line is no longer than the usual one.
-	local met = summary.encounter
-	if met then
-		parts[1] = `+{formatNumber(summary.coins + met.coins)} Coins`
-		if met.gems > 0 then
-			table.insert(parts, 2, `+{formatNumber(met.gems)} Gems`)
-		end
-		text = `Encounter: {met.name}. {table.concat(parts, " · ")}`
+	local text = `Collected {away} of rewards{if summary.capped then " (limit reached)" else ""}`
+	if summary.encounter then
+		text = `Encounter: {summary.encounter.name}. {text}`
+	end
+	local lines = RewardFollowUp.creditLines(summary)
+	if #lines > 0 then
+		text ..= "\n" .. table.concat(lines, "\n")
 	end
 	noticeText.Text = text
 	noticeText.TextColor3 = C.Navy
+	followButton.Visible = isOpen
+	updateFollowUp()
 end
+
+local function collectHint(s: Snapshot): string
+	local seconds = math.max(1, math.ceil(s.minCollectSeconds - currentPot(s).seconds))
+	local waitTime = if seconds < 60 then `{seconds}s` else `{math.ceil(seconds / 60)}m`
+	return `Wait about {waitTime}, then tap Collect.`
+end
+
+local function showHint(text: string)
+	noticeText.Text = text
+	noticeText.TextColor3 = C.MutedInk
+end
+
+-- The disabled action still owns its appearance while a transparent button handles the hint.
+local function attachLockedHint(button: TextButton, hint: () -> string)
+	local target: TextButton = make("TextButton", {
+		Name = "LockedHint",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		Visible = not button.Active,
+		ZIndex = button.ZIndex + 1,
+	}, button)
+	button:GetPropertyChangedSignal("Active"):Connect(function()
+		target.Visible = not button.Active
+	end)
+	target.Activated:Connect(function()
+		if not button.Active then
+			showHint(hint())
+		end
+	end)
+end
+
+attachLockedHint(collectButton, function()
+	local s = snapshot
+	return if s then collectHint(s) else "Rewards are loading. Try Collect again shortly."
+end)
+
+attachLockedHint(swiftButton, function()
+	return if snapshot
+		then "Come back after midnight UTC to use Swift Hunt again."
+		else "Rewards are loading. Try Swift Hunt again shortly."
+end)
 
 local function setOpen(open: boolean)
 	isOpen = open
+	followButton.Visible = false
+	followAction = nil
 	if open then
 		noticeText.Text = ""
+		noticeText.TextColor3 = C.Navy
+		if refreshTickets then
+			refreshTickets()
+		end
+		if refreshHeroes then
+			refreshHeroes()
+		end
 		actionRemote:FireServer(StageRemotes.Actions.Sync)
 		lastResync = os.clock()
 		render()
@@ -394,7 +512,7 @@ syncRemote.OnClientEvent:Connect(
 	function(payload: Snapshot, notice: StageRemotes.Notice?, summary: StageRemotes.Summary?)
 		snapshot = payload
 		receivedAt = os.clock()
-		if summary then
+		if summary and (not notice or notice.ok) then
 			showSummary(summary)
 			AudioConfig.cue("loot_collect")
 			local pop = TweenService:Create(chestFrame, TweenInfo.new(0.25), { BackgroundColor3 = Colors.SystemCyan })
@@ -402,9 +520,18 @@ syncRemote.OnClientEvent:Connect(
 				TweenService:Create(chestFrame, TweenInfo.new(0.4), { BackgroundColor3 = C.Chest }):Play()
 			end)
 			pop:Play()
+		elseif notice and not notice.ok then
+			followButton.Visible = false
+			followAction = nil
+			local reason = notice.text
+			if reason:find("still gathering", 1, true) then
+				reason = collectHint(payload)
+			elseif reason:find("coin ledger", 1, true) then
+				reason = "Your Won balance is loading. Try Collect again shortly."
+			end
+			showHint(reason)
 		elseif notice then
-			noticeText.Text = notice.text
-			noticeText.TextColor3 = if notice.ok then C.Navy else C.MutedInk
+			showHint((notice.text:gsub("of spoils", "of rewards")))
 		end
 		render()
 	end
@@ -414,6 +541,9 @@ collectButton.Activated:Connect(function()
 	local s = snapshot
 	if s and currentPot(s).seconds >= s.minCollectSeconds then
 		actionRemote:FireServer(StageRemotes.Actions.Collect)
+		if refreshTickets then
+			refreshTickets()
+		end
 	end
 end)
 

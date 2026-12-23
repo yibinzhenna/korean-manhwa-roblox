@@ -298,10 +298,12 @@ define("IdleSpoils", function(): Entry
 			`Every {num(StageConfig.CYCLE_SECONDS)} seconds adds Coins and Hero XP. Higher stages pay more: Stage 1 gives {num(
 				StageConfig.coinsPerCycle(1)
 			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
-			`Spoils cap at {hours(StageConfig.IDLE_CAP_SECONDS)}. Return after {num(OfflineGainsConfig.RETURN_MIN_DAYS)} days for {num(
-				OfflineGainsConfig.RETURN_GEMS_PER_DAY
-			)} Gems per day away, up to {num(OfflineGainsConfig.RETURN_MAX_DAYS)} days.`,
-			`Prestige Seals make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
+			`Idle Rewards cap at {hours(StageConfig.IDLE_CAP_SECONDS)}. Return after {num(
+				OfflineGainsConfig.RETURN_MIN_DAYS
+			)} days for {num(OfflineGainsConfig.RETURN_GEMS_PER_DAY)} Gems per day away, up to {num(
+				OfflineGainsConfig.RETURN_MAX_DAYS
+			)} days.`,
+			`Prestige Seals make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of rewards at once, over the limit, once a day (midnight UTC).`,
 		},
 		tip = `Claim the chest before it fills or you reset. A day's first chest of {num(
 			StageConfig.ENCOUNTER_MIN_SECONDS / 60

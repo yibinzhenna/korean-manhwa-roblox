@@ -127,7 +127,7 @@ local NODES: { Node } = {
 	},
 	{
 		id = "myriad_treasures",
-		name = "Double Spoils",
+		name = "Double Rewards",
 		hanzi = "萬寶",
 		effect = "idleSpoils",
 		perRank = 1.00,

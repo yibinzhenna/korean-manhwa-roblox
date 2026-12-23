@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
+local RewardFollowUp = require(ReplicatedStorage.Shared.RewardFollowUp)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RemotesModule = require(ReplicatedStorage.Shared.Remotes)
@@ -745,10 +746,22 @@ local function summonButton(
 	return b, sub
 end
 
-local singleButton, singleCaption =
-	summonButton("SingleSummon", UDim.new(0, 0), SummoningConfig.SINGLE_COUNT, "Summon ×1", "—", "dark")
-local multiButton, multiCaption =
-	summonButton("MultiSummon", UDim.new(0.5, 6), SummoningConfig.MULTI_COUNT, "Summon ×10", "—", "system")
+local singleButton, singleCaption = summonButton(
+	"SingleSummon",
+	UDim.new(0, 0),
+	SummoningConfig.SINGLE_COUNT,
+	"Summon ×1",
+	"Check again shortly",
+	"dark"
+)
+local multiButton, multiCaption = summonButton(
+	"MultiSummon",
+	UDim.new(0.5, 6),
+	SummoningConfig.MULTI_COUNT,
+	"Summon ×10",
+	"Check again shortly",
+	"system"
+)
 bindSpring(standardTab, true)
 bindSpring(limitedTab, true)
 bindSpring(singleButton, false)
@@ -835,7 +848,8 @@ local function showNotice(notice: Notice)
 	text = text:gsub("(%d+) Recruitment Edicts?%f[%W]", function(amount)
 		return amount .. (if tonumber(amount) == 1 then " Summon Ticket" else " Summon Tickets")
 	end)
-	toast.Text = text:gsub("%f[%a]Edicts%f[%A]", "Tickets")
+	text = text:gsub("%f[%a]Edicts%f[%A]", "Tickets")
+	toast.Text = if notice.ok then text else RewardFollowUp.summonFailure(text)
 	toast.TextColor3 = if notice.ok then WColors.CaptionAccent else WColors.ImpactBright
 	toastStroke.Color = if notice.ok then WColors.CaptionAccent else WColors.Impact
 	local fadeInfo = WebtoonPanel.tweenInfo()
@@ -921,8 +935,8 @@ local function updateRotationText()
 	if not state or not banner then
 		rotationBox.BackgroundColor3 = WColors.CaptionBg
 		rotationStatus.TextColor3 = WColors.TextLightMuted
-		rotationStatus.Text = if state then "No Limited rotation is active." else "Loading banner…"
-		featureAvailability.Text = if state then "Pulls unavailable" else ""
+		rotationStatus.Text = if state then "Limited is closed. Pick Standard." else "Loading banner…"
+		featureAvailability.Text = if state then "Pick Standard" else ""
 		return
 	end
 	local startsAt = banner.startsAt
@@ -938,7 +952,7 @@ local function updateRotationText()
 		else
 			rotationBox.BackgroundColor3 = WColors.Impact
 			rotationStatus.TextColor3 = WColors.Border
-			featureAvailability.Text = "Rotation ended"
+			featureAvailability.Text = "Ended · Pick Standard"
 			rotationStatus.Text = `Rotation ended · {windowText}`
 		end
 	else
@@ -980,9 +994,9 @@ render = function()
 	if not state then
 		limitedTab.Text = "Limited"
 	elseif not limitedState then
-		limitedTab.Text = "Limited · Unavailable"
+		limitedTab.Text = "Limited closed\nPick Standard"
 	elseif not available(limitedState) then
-		limitedTab.Text = "Limited · Ended"
+		limitedTab.Text = "Limited ended\nPick Standard"
 	else
 		limitedTab.Text = `Limited\nPity {limitedState.pity}/{limitedState.pityThreshold}`
 	end
@@ -1041,39 +1055,39 @@ render = function()
 
 		local destined = if type(state.wishHeroId) == "string" then HeroRoster.getHero(state.wishHeroId) else nil
 		wishButton.Text = if showLimited
-			then "Wish: Standard Banner Only"
+			then "Pick Standard to set a wish"
 			elseif destined then `Wish Target: {destined.name}`
 			else WISH_NONE
 
 		if not bannerOpen then
-			singleCaption.Text = "Rotation ended"
-			multiCaption.Text = "Rotation ended"
+			singleCaption.Text = "Ended · Pick Standard"
+			multiCaption.Text = "Ended · Pick Standard"
 		else
 			local singleCost = if cost == 1 then "1 Ticket" else `{cost} Tickets`
-			singleCaption.Text = if edicts < cost then `{singleCost}\nNeed {cost - edicts} more` else singleCost
+			singleCaption.Text = if edicts < cost then `{singleCost}\nWait for {cost - edicts} more` else singleCost
 			local multiCost = cost * SummoningConfig.MULTI_COUNT
 			multiCaption.Text = if edicts < multiCost
-				then `{multiCost} Tickets\nNeed {multiCost - edicts} more`
+				then `{multiCost} Tickets\nWait for {multiCost - edicts} more`
 				elseif banner.firstMultiSpread then `{multiCost} Tickets\n1st batch: {banner.pityRarity}+`
 				else `{multiCost} Tickets\n{banner.multiFloorRarity}+ assured`
 		end
 	elseif state then
 		featureTag.Text = "LIMITED BANNER"
 		featureTag.TextColor3 = WColors.ImpactBright
-		featureName.Text = "Rotation unavailable"
+		featureName.Text = "Limited closed"
 		featureDetail.Text = "Switch to Standard to recruit."
 		if guaranteeBox.tag then
 			guaranteeBox.tag.Text = "LIMITED PITY"
 		end
 		guaranteeBox.text.Text = "Limited pity is separate from Standard and carries into the next rotation."
 		pityStripLabel.Text = "LIMITED PITY · SEPARATE COUNTER"
-		pityHeadline.Text = "Limited Rotation unavailable"
+		pityHeadline.Text = "Pick Standard to summon"
 		pityFill.Size = UDim2.fromScale(0, 1)
 		pityCount.Text = ""
 		totalLabel.Text = ""
-		wishButton.Text = "Wish: Standard Banner Only"
-		singleCaption.Text = "Unavailable"
-		multiCaption.Text = "Unavailable"
+		wishButton.Text = "Pick Standard to set a wish"
+		singleCaption.Text = "Pick Standard"
+		multiCaption.Text = "Pick Standard"
 		for _, rateLabel in rateLabels do
 			rateLabel.Text = "—"
 		end
