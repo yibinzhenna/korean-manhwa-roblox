@@ -15,6 +15,7 @@ local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+local RewardFollowUp = require(ReplicatedStorage.Shared.RewardFollowUp)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
@@ -393,12 +394,6 @@ end
 local function totalGold(): number
 	local reserve = if snapshot then snapshot.reserveGold else 0
 	return (storyCoins or 0) + reserve
-end
-
-local function canTrain(state: HeroLineupRemotes.HeroView?, won: number): boolean
-	return state ~= nil
-		and state.level < HeroRoster.getLevelCap(state.stars, state.ascension)
-		and won >= HeroRoster.getLevelCost(state.level)
 end
 
 local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?, paper: boolean?): Frame
@@ -810,7 +805,8 @@ local toast = new("TextLabel", {
 	Name = "Toast",
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, HEADER_HEIGHT + 8),
-	Size = UDim2.fromOffset(520, 36),
+	Size = UDim2.fromOffset(520, 44),
+	TextWrapped = true,
 	BackgroundColor3 = C.Lacquer,
 	BackgroundTransparency = 1,
 	TextTransparency = 1,
@@ -826,7 +822,40 @@ local toastStroke = stroke(toast, C.Gold, 1.5, 1)
 local function showNotice(notice: Notice)
 	noticeToken += 1
 	local token = noticeToken
-	toast.Text = notice.text
+	local message = notice.text:gsub("%f[%a]Coins%f[%A]", "Won")
+	if not notice.ok then
+		if message:find("No deployed hero", 1, true) then
+			message = "Deploy a fighter who can train, or raise a level cap with Ascend or Star Up."
+		elseif message:find("costs", 1, true) and message:find("Won", 1, true) then
+			message ..= " Claim Idle Rewards for more Won."
+		elseif message:find("Jade Gems", 1, true) then
+			message = "Need more Gems. Recruit with Won instead."
+		elseif
+			message:find("needs ", 1, true)
+				and message:find("shards", 1, true)
+				and not message:find("reserved", 1, true)
+			or message:find("Star Up needs", 1, true)
+			or message:match("^Need %d+ .- shards")
+		then
+			message ..= " Get shards from Recruit or Archive chests."
+		elseif message:match("^Need %d+ .- from Act 6") then
+			message ..= " Play Act 6 to earn more."
+		elseif message:find("after Storyline stage", 1, true) then
+			message ..= " Clear it in Campaign."
+		elseif message:find("Every acupoint", 1, true) or message:find("complete", 1, true) then
+			message ..= " Train a fighter next."
+		elseif
+			message:find("already", 1, true)
+			or message:find("has mastered", 1, true)
+			or message:find("final ascension", 1, true)
+			or message:find("does not have an Awakening", 1, true)
+			or message:find("shards to exchange", 1, true)
+			or message:find("shards reserved for Awakening", 1, true)
+		then
+			message ..= " Pick another fighter."
+		end
+	end
+	toast.Text = message
 	toast.TextColor3 = if notice.ok then UITheme.webtoonTextOn("dark") else rgb(255, 190, 170)
 	toastStroke.Color = if notice.ok then C.Gold else C.Crimson
 	TweenService:Create(toast, FADE, { BackgroundTransparency = 0.08, TextTransparency = 0 }):Play()
@@ -1436,14 +1465,13 @@ local function renderSlots()
 			remove.TextColor3 = Color3.new(1, 1, 1)
 			rim(remove, C.Brass, UITheme.Webtoon.Sizes.Border)
 		else
-			label(holder, "+", {
+			label(holder, "Empty\nTap + on a fighter", {
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0.5, 0, 0, 84),
-				Size = UDim2.fromOffset(30, 30),
+				Size = UDim2.new(1, -8, 0, 56),
 				TextXAlignment = Enum.TextXAlignment.Center,
-				TextTransparency = 0.1,
-				FontFace = NUMBERS,
-				TextSize = TS.Heading,
+				FontFace = SANS_BOLD,
+				TextSize = TS.Caption,
 				ZIndex = 2,
 			}, "dark")
 		end
@@ -1604,7 +1632,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 			TextSize = TS.Badge,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextWrapped = false,
-			Visible = canTrain(state, totalGold()),
+			Visible = RewardFollowUp.canTrain(state, totalGold()),
 			ZIndex = 6,
 		}, "dark", "accent")
 	end
@@ -1881,7 +1909,7 @@ local function renderFormations()
 		}, "paper", if active then "accent" else "soft")
 		local use = button(
 			row,
-			if active then "In use" elseif unlocked then "Use" else `Stage {formation.stage}`,
+			if active then "In use" elseif unlocked then "Use" else `Clear Stage {formation.stage}`,
 			if active then C.LacquerSoft elseif unlocked then C.JadeButton else C.LacquerSoft,
 			if compact then UDim2.new(1, -24, 0, touch(38)) else UDim2.fromOffset(150, touch(38)),
 			if compact then UDim2.fromOffset(12, 62) else UDim2.new(1, -160, 0.5, -touch(38) / 2),
@@ -2158,7 +2186,7 @@ local function skillMedallions(
 				ZIndex = 3,
 			})
 			round(lock)
-			label(lock, `LOCKED\n{skill.tag}`, {
+			label(lock, `Train to\nLv {skill.unlock}`, {
 				TextXAlignment = Enum.TextXAlignment.Center,
 				FontFace = SANS_BOLD,
 				TextSize = TS.Caption,
@@ -2248,7 +2276,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 	trainButton.TextSize = TS.Caption
 	local pulseTrain = WebtoonPanel.bindReadyPulse(trainButton, C.Brass)
 	local function refreshTrain()
-		pulseTrain(canTrain(state, totalGold()))
+		pulseTrain(RewardFollowUp.canTrain(state, totalGold()))
 	end
 	refreshTrain()
 	refreshTrainingAccent = refreshTrain
@@ -3068,7 +3096,7 @@ local function renderMeridians()
 	local nextPoint = MeridianConfig.describeNext(opened)
 	meridianLabel.Text = `{MeridianConfig.describe(opened)}{if nextPoint then `. Next: {nextPoint}` else ""}`
 	if not cost then
-		meridianButton.Text = "Training complete"
+		meridianButton.Text = "Complete · Train fighters"
 		return
 	end
 	local needed = MeridianConfig.stageNeeded(point)
@@ -3131,18 +3159,18 @@ local function renderBeast()
 		then BeastConfig.describe(index, level)
 		else `No spirit beast. Bond {level} / {BeastConfig.MAX_LEVEL}.`
 	beastSwapButton.Text = if nextBeast == 0
-		then `Stage {first.stage}`
+		then `Clear Stage {first.stage}`
 		elseif beast and nextBeast ~= index then "Change"
-		elseif beast then "Only one"
+		elseif beast then "Clear stages"
 		else "Bring out"
 	local cost = BeastConfig.cost(level + 1)
 	if not cost then
-		beastFeedButton.Text = "Bond complete"
+		beastFeedButton.Text = "Bond complete · Train fighters"
 		return
 	end
 	local needed = BeastConfig.stageNeeded(level + 1)
 	if not beast then
-		beastFeedButton.Text = "Feed"
+		beastFeedButton.Text = "Bring out a beast first"
 	elseif needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
 		beastFeedButton.Text = `Opens after stage {needed}`
 	else
@@ -3757,7 +3785,7 @@ task.spawn(function()
 					local portrait = card:FindFirstChild("Portrait")
 					local badge = if portrait then portrait:FindFirstChild("TrainReady") else nil
 					if badge and badge:IsA("TextLabel") then
-						badge.Visible = canTrain(getHeroState(card.Name), won)
+						badge.Visible = RewardFollowUp.canTrain(getHeroState(card.Name), won)
 					end
 				end
 			end
