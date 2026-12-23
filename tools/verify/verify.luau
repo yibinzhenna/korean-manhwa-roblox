@@ -585,6 +585,7 @@ tool("return gift", "lune", { "run", "tools/verify/returngift.luau" }, lastLines
 tool("agenda", "lune", { "run", "tools/verify/agenda.luau" }, lastLines(2))
 tool("seasonal arc", "lune", { "run", "tools/verify/seasonalarc.luau" }, lastLines(2))
 tool("de-murim UI", "lune", { "run", "tools/verify/demurimui.luau" }, lastLines(1))
+tool("legacy panels", "lune", { "run", "tools/verify/legacypanels.luau" }, lastLines(1))
 tool("webtoon juice", "lune", { "run", "tools/verify/webtoonjuice.luau" }, lastLines(1))
 tool("gear sets", "lune", { "run", "tools/verify/gearsets.luau" }, lastLines(2))
 tool("herald", "lune", { "run", "tools/verify/herald.luau" }, lastLines(2))

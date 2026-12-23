@@ -30,8 +30,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local requestRemote = LeaderboardRemotes.getRemote(LeaderboardRemotes.REQUEST)
 local syncRemote = LeaderboardRemotes.getRemote(LeaderboardRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 
 local PANEL_NAME = LeaderboardRemotes.PANEL_NAME
@@ -49,9 +50,9 @@ local LIST_TOP = CAPTION_TOP + 26
 local FOOTER_HEIGHT = 44
 local ROW_HEIGHT = 32
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local snapshots: { [string]: Snapshot } = {}
 local selected = LeaderboardConfig.Boards[1]
@@ -101,8 +102,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
@@ -136,25 +137,26 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "RankingsShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board =
+	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
 board.Name = "RankingsBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -180,11 +182,7 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Rankings")
@@ -193,31 +191,37 @@ InfoTip.attachBeside(closeButton, "Rankings")
 
 local tabs: { [string]: TextButton } = {}
 local boardCount = #LeaderboardConfig.Boards
-local TAB_GAP = 8
-for index, entry in LeaderboardConfig.Boards do
+local function layoutTabs(narrow: boolean)
+	local inset = if narrow then 8 else 16
+	local gap = if narrow then 4 else 8
+	local deduction = (2 * inset + gap * (boardCount - 1)) / boardCount
+	for index, entry in LeaderboardConfig.Boards do
+		local tab = tabs[entry.id]
+		tab.Size = UDim2.new(1 / boardCount, -deduction, 0, TAB_HEIGHT)
+		tab.Position = UDim2.new((index - 1) / boardCount, inset + (index - 1) * (gap - deduction), 0, TAB_TOP)
+	end
+end
+
+for _, entry in LeaderboardConfig.Boards do
 	local tab = Instance.new("TextButton")
 	tab.Name = `Tab_{entry.id}`
 	tab.AutoButtonColor = false
-	tab.Size = UDim2.new(1 / boardCount, -(32 + TAB_GAP * (boardCount - 1)) / boardCount, 0, TAB_HEIGHT)
-	tab.Position = UDim2.new(
-		(index - 1) / boardCount,
-		16 + (index - 1) * (TAB_GAP - (32 + TAB_GAP * (boardCount - 1)) / boardCount),
-		0,
-		TAB_TOP
-	)
-	tab.BackgroundColor3 = Colors.LacquerLight
-	tab.FontFace = Faces.Button
+	tab.TextWrapped = true
+	tab.BackgroundColor3 = MurimFrame.ROSEWOOD
+	tab.FontFace = Faces.Action
 	tab.TextSize = TextSize.Small
 	tab.TextColor3 = DIM
 	tab.Text = entry.title
 	tab.Parent = board
 	corner(tab, UITheme.Sizes.CornerRadiusSmall)
-	stroke(tab, Colors.GoldMuted, 0.6)
+	stroke(tab, ICE, 0.6)
 	tabs[entry.id] = tab
 end
+layoutTabs(false)
 
 local caption = label(board, "", {
 	Name = "Caption",
+	TextWrapped = true,
 	Position = UDim2.fromOffset(20, CAPTION_TOP),
 	Size = UDim2.new(1, -40, 0, 20),
 	TextXAlignment = Enum.TextXAlignment.Center,
@@ -231,16 +235,16 @@ local list = Instance.new("ScrollingFrame")
 list.Name = "Rows"
 list.Position = UDim2.fromOffset(16, LIST_TOP)
 list.Size = UDim2.new(1, -32, 1, -(LIST_TOP + FOOTER_HEIGHT + 22))
-list.BackgroundColor3 = Colors.LacquerLight
+list.BackgroundColor3 = MurimFrame.ROSEWOOD
 list.BackgroundTransparency = 0.4
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
-list.ScrollBarImageColor3 = Colors.GoldMuted
+list.ScrollBarImageColor3 = ICE
 list.ScrollingDirection = Enum.ScrollingDirection.Y
 list.CanvasSize = UDim2.fromOffset(0, 0)
 list.Parent = board
 corner(list, UITheme.Sizes.CornerRadiusSmall)
-stroke(list, Colors.GoldMuted, 0.6)
+stroke(list, ICE, 0.6)
 
 local emptyLabel = label(list, "", {
 	Name = "Empty",
@@ -286,15 +290,16 @@ local function rowAt(index: number): RowLabels
 end
 
 local footer =
-	frame(board, UDim2.new(1, -32, 0, FOOTER_HEIGHT), UDim2.new(0, 16, 1, -(FOOTER_HEIGHT + 14)), Colors.LacquerLight)
+	frame(board, UDim2.new(1, -32, 0, FOOTER_HEIGHT), UDim2.new(0, 16, 1, -(FOOTER_HEIGHT + 14)), MurimFrame.ROSEWOOD)
 footer.Name = "Yours"
 corner(footer, UITheme.Sizes.CornerRadiusSmall)
-stroke(footer, Colors.GoldMuted, 0.6)
+stroke(footer, ICE, 0.6)
 local yoursLabel = label(footer, "", {
 	Name = "Value",
+	TextWrapped = true,
 	Position = UDim2.fromOffset(12, 0),
 	Size = UDim2.new(1, -24, 1, 0),
-	TextColor3 = GOLD,
+	TextColor3 = ICE,
 	TextSize = TextSize.Small,
 })
 
@@ -313,8 +318,8 @@ end
 local function render()
 	for id, tab in tabs do
 		local active = id == selected.id
-		tab.BackgroundColor3 = if active then Colors.Cinnabar else Colors.LacquerLight
-		tab.TextColor3 = if active then CREAM else DIM
+		tab.BackgroundColor3 = if active then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		tab.TextColor3 = if active then LIGHT else DIM
 	end
 	renderCaption()
 
@@ -323,10 +328,10 @@ local function render()
 	local yourRank: number? = nil
 	for index, data in rows do
 		local row = rowAt(index)
-		local color = if data.you then GOLD else CREAM
+		local color = if data.you then ICE else LIGHT
 		row.root.Visible = true
 		row.rank.Text = `{data.rank}`
-		row.rank.TextColor3 = if data.rank <= 3 then GOLD else DIM
+		row.rank.TextColor3 = if data.rank <= 3 then ICE else DIM
 		row.name.Text = data.name
 		row.name.TextColor3 = color
 		row.score.Text = LeaderboardConfig.formatScore(selected, data.score)
@@ -342,7 +347,7 @@ local function render()
 
 	emptyLabel.Visible = #rows == 0
 	if not s then
-		emptyLabel.Text = "Unrolling the scroll..."
+		emptyLabel.Text = "Loading rankings..."
 	elseif not s.available then
 		emptyLabel.Text = "The rankings cannot be read right now. Try again in a little while."
 	else
@@ -386,10 +391,13 @@ local function setOpen(open: boolean)
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		render()
@@ -415,18 +423,21 @@ prizeNotice.Name = "RankingPrize"
 prizeNotice.AutoButtonColor = false
 prizeNotice.AnchorPoint = Vector2.new(0.5, 0)
 prizeNotice.Position = UDim2.new(0.5, 0, 0, 96)
-prizeNotice.Size = UDim2.fromOffset(340, 64)
-prizeNotice.BackgroundColor3 = Colors.Lacquer
-prizeNotice.FontFace = Faces.Serif
+prizeNotice.Size = UDim2.new(1, -16, 0, 64)
+prizeNotice.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
+prizeNotice.FontFace = Faces.Action
 prizeNotice.TextSize = TextSize.Small
-prizeNotice.TextColor3 = GOLD
+prizeNotice.TextColor3 = ICE
 prizeNotice.TextWrapped = true
 prizeNotice.Text = ""
 prizeNotice.Visible = false
 prizeNotice.ZIndex = 20
 prizeNotice.Parent = screenGui
+local prizeSize = Instance.new("UISizeConstraint")
+prizeSize.MaxSize = Vector2.new(340, 64)
+prizeSize.Parent = prizeNotice
 corner(prizeNotice, UITheme.Sizes.CornerRadiusSmall)
-stroke(prizeNotice, Colors.GoldMuted, 0.15, 2)
+stroke(prizeNotice, ICE, 0.15, 2)
 local prizePadding = Instance.new("UIPadding")
 prizePadding.PaddingLeft = UDim.new(0, 12)
 prizePadding.PaddingRight = UDim.new(0, 12)
@@ -484,9 +495,20 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	layoutTabs(narrow)
+	caption.Position = UDim2.fromOffset(20, CAPTION_TOP - (if narrow then 4 else 0))
+	caption.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
+	return size
+end
+
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,

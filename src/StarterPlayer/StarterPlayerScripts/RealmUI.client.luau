@@ -32,8 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = RealmRemotes.getRemote(RealmRemotes.ACTION)
 local syncRemote = RealmRemotes.getRemote(RealmRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = RealmRemotes.Actions
 
@@ -52,9 +53,9 @@ local ROWS_TOP = 112
 local FLOOR_HEIGHT = 72
 local RELIC_HEIGHT = Viewport.TOUCH_MIN + 8
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -106,8 +107,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
@@ -147,25 +148,26 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "RealmShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board =
+	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
 board.Name = "RealmBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -187,6 +189,7 @@ local title = label(board, PANEL_TITLE, {
 })
 MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
+	TextWrapped = true,
 	Name = "Subtitle",
 	Position = UDim2.fromOffset(20, 78),
 	Size = UDim2.new(1, -40, 0, 20),
@@ -199,23 +202,19 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Realm")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
+local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
 rule.BackgroundTransparency = 0.3
 
 -- The next floor: "Floor 4 of 9 · <guardian>" with its state on the right, its power and reward underneath.
-local floorStrip = frame(board, UDim2.new(1, -32, 0, FLOOR_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), Colors.LacquerLight)
+local floorStrip = frame(board, UDim2.new(1, -32, 0, FLOOR_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), MurimFrame.ROSEWOOD)
 floorStrip.Name = "Floor"
 corner(floorStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(floorStrip, Colors.GoldMuted, 0.6)
+stroke(floorStrip, ICE, 0.6)
 local floorName = label(floorStrip, "", {
 	Name = "Guardian",
 	Position = UDim2.fromOffset(12, 6),
@@ -243,6 +242,7 @@ local floorDetail = label(floorStrip, "", {
 local RELICS_TOP = ROWS_TOP + FLOOR_HEIGHT + ROW_GAP
 local relicCaption = label(board, "", {
 	Name = "RelicCaption",
+	TextWrapped = true,
 	Position = UDim2.fromOffset(20, RELICS_TOP),
 	Size = UDim2.new(1, -40, 0, 20),
 	TextColor3 = DIM,
@@ -255,42 +255,43 @@ for index = 1, RealmConfig.OFFER_COUNT do
 	button.AutoButtonColor = false
 	button.Size = UDim2.new(1, -32, 0, RELIC_HEIGHT)
 	button.Position = UDim2.fromOffset(16, RELICS_TOP + 24 + (index - 1) * (RELIC_HEIGHT + ROW_GAP))
-	button.BackgroundColor3 = Colors.LacquerLight
-	button.FontFace = Faces.Button
+	button.BackgroundColor3 = MurimFrame.ROSEWOOD
+	button.FontFace = Faces.Action
 	button.TextSize = TextSize.Small
 	button.TextColor3 = DIM
 	button.TextWrapped = true
 	button.Text = ""
 	button.Parent = board
 	corner(button, UITheme.Sizes.CornerRadiusSmall)
-	stroke(button, Colors.GoldMuted, 0.4)
+	stroke(button, ICE, 0.4)
 	relicButtons[index] = button
 end
 
 local INFO_TOP = RELICS_TOP + 24 + RealmConfig.OFFER_COUNT * (RELIC_HEIGHT + ROW_GAP)
--- One "caption ........ value" line on a slightly lighter lacquer strip.
+-- One "caption ........ value" line on a contrasting strip.
 local function row(index: number, caption: string): TextLabel
 	local strip = frame(
 		board,
 		UDim2.new(1, -32, 0, ROW_HEIGHT),
 		UDim2.fromOffset(16, INFO_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	strip.Name = `Row{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
+	stroke(strip, ICE, 0.6)
 	label(strip, caption, {
 		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(0, 132, 1, 0),
+		Size = UDim2.new(0.5, -16, 1, 0),
+		TextWrapped = true,
 		TextColor3 = DIM,
 		TextSize = TextSize.Small,
 	})
 	return label(strip, "", {
 		Name = "Value",
-		Position = UDim2.fromOffset(148, 0),
-		Size = UDim2.new(1, -160, 1, 0),
+		Position = UDim2.new(0.5, 0, 0, 0),
+		Size = UDim2.new(0.5, -12, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = CREAM,
+		TextColor3 = LIGHT,
 		TextSize = TextSize.Body,
 		TextWrapped = true,
 	})
@@ -305,10 +306,10 @@ attemptButton.Name = "Attempt"
 attemptButton.AutoButtonColor = false
 attemptButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
 attemptButton.Position = UDim2.fromOffset(16, INFO_TOP + 3 * (ROW_HEIGHT + ROW_GAP) + 8)
-attemptButton.BackgroundColor3 = Colors.Cinnabar
-attemptButton.FontFace = Faces.Button
+attemptButton.BackgroundColor3 = Colors.SystemCyanDeep
+attemptButton.FontFace = Faces.Action
 attemptButton.TextSize = TextSize.Button
-attemptButton.TextColor3 = CREAM
+attemptButton.TextColor3 = LIGHT
 attemptButton.Text = "Enter"
 attemptButton.Parent = board
 corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
@@ -337,8 +338,8 @@ end
 
 local function setAttempt(text: string, ready: boolean)
 	attemptButton.Text = text
-	attemptButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-	attemptButton.TextColor3 = if ready then CREAM else DIM
+	attemptButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	attemptButton.TextColor3 = if ready then LIGHT else DIM
 end
 
 local function renderClock()
@@ -379,12 +380,12 @@ local function renderRelics(s: Snapshot?)
 	relicCaption.Text = if offers
 		then `Floor {choice} cleared: pick one relic for the rest of the run`
 		else "Clear a floor to be offered three relics"
-	relicCaption.TextColor3 = if offers then GOLD else DIM
+	relicCaption.TextColor3 = if offers then ICE else DIM
 	for index, button in relicButtons do
 		local relic = if offers then offers[index] else nil
 		button.Text = if relic then `{relic.name}\n{RealmConfig.describeRelic(relic)}` else "-"
-		button.BackgroundColor3 = if relic then Colors.LacquerHover else Colors.LacquerLight
-		button.TextColor3 = if relic then CREAM else DIM
+		button.BackgroundColor3 = if relic then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		button.TextColor3 = if relic then LIGHT else DIM
 	end
 end
 
@@ -404,9 +405,9 @@ local function render()
 		floorName.Text = `Floor {floor.floor} of {RealmConfig.FLOOR_COUNT} · {floor.bossName}{if floor.weakness
 			then ` · {floor.weakness}`
 			else ""}`
-		floorName.TextColor3 = if index then CREAM else DIM
+		floorName.TextColor3 = if index then LIGHT else DIM
 		floorState.Text = if index then "Next" else "Won"
-		floorState.TextColor3 = if index then GOLD else Colors.JadePale
+		floorState.TextColor3 = if index then ICE else Colors.SystemCyan
 		floorDetail.Text = `Power {formatNumber(floor.power)}\nWin: {RealmConfig.formatReward(floor.reward)}`
 	end
 	renderClock()
@@ -421,7 +422,7 @@ local function showNotice(notice: RealmRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	subtitle.Text = notice.message
-	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else ICE
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			showSubtitle()
@@ -438,10 +439,13 @@ local function setOpen(open: boolean)
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		lastResync = os.clock()
@@ -523,9 +527,21 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
+	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
+	relicCaption.Position = UDim2.fromOffset(20, RELICS_TOP - (if narrow then 6 else 0))
+	relicCaption.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
+	return size
+end
+
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,

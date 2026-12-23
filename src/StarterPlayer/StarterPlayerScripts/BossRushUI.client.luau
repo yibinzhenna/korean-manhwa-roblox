@@ -32,8 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = BossRushRemotes.getRemote(BossRushRemotes.ACTION)
 local syncRemote = BossRushRemotes.getRemote(BossRushRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = BossRushRemotes.Actions
 
@@ -51,9 +52,9 @@ local ROW_GAP = 6
 local ROWS_TOP = 112
 local RUNG_HEIGHT = 72
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -105,8 +106,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
@@ -146,25 +147,26 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "BossRushShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board =
+	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
 board.Name = "BossRushBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -186,6 +188,7 @@ local title = label(board, PANEL_TITLE, {
 })
 MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
+	TextWrapped = true,
 	Name = "Subtitle",
 	Position = UDim2.fromOffset(20, 78),
 	Size = UDim2.new(1, -40, 0, 20),
@@ -198,16 +201,12 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "BossRush")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
+local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
 rule.BackgroundTransparency = 0.3
 
 -- One boss: "Rung 1 · <boss>" with its state on the right, and its power and reward underneath.
@@ -218,11 +217,11 @@ for index = 1, BossRushConfig.RUNG_COUNT do
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (RUNG_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	strip.Name = `Rung{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
+	stroke(strip, ICE, 0.6)
 	rungRows[index] = {
 		name = label(strip, "", {
 			Name = "Boss",
@@ -250,29 +249,30 @@ for index = 1, BossRushConfig.RUNG_COUNT do
 end
 
 local INFO_TOP = ROWS_TOP + BossRushConfig.RUNG_COUNT * (RUNG_HEIGHT + ROW_GAP)
--- One "caption ........ value" line on a slightly lighter lacquer strip.
+-- One "caption ........ value" line on a contrasting strip.
 local function row(index: number, caption: string): TextLabel
 	local strip = frame(
 		board,
 		UDim2.new(1, -32, 0, ROW_HEIGHT),
 		UDim2.fromOffset(16, INFO_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	strip.Name = `Row{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
+	stroke(strip, ICE, 0.6)
 	label(strip, caption, {
 		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(0, 132, 1, 0),
+		Size = UDim2.new(0.5, -16, 1, 0),
+		TextWrapped = true,
 		TextColor3 = DIM,
 		TextSize = TextSize.Small,
 	})
 	return label(strip, "", {
 		Name = "Value",
-		Position = UDim2.fromOffset(148, 0),
-		Size = UDim2.new(1, -160, 1, 0),
+		Position = UDim2.new(0.5, 0, 0, 0),
+		Size = UDim2.new(0.5, -12, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = CREAM,
+		TextColor3 = LIGHT,
 		TextSize = TextSize.Body,
 		TextWrapped = true,
 	})
@@ -286,10 +286,11 @@ attemptButton.Name = "Attempt"
 attemptButton.AutoButtonColor = false
 attemptButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
 attemptButton.Position = UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
-attemptButton.BackgroundColor3 = Colors.Cinnabar
-attemptButton.FontFace = Faces.Button
+attemptButton.BackgroundColor3 = Colors.SystemCyanDeep
+attemptButton.FontFace = Faces.Action
 attemptButton.TextSize = TextSize.Button
-attemptButton.TextColor3 = CREAM
+attemptButton.TextColor3 = LIGHT
+attemptButton.TextWrapped = true
 attemptButton.Text = "Fight"
 attemptButton.Parent = board
 corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
@@ -310,8 +311,8 @@ end
 
 local function setAttempt(text: string, ready: boolean)
 	attemptButton.Text = text
-	attemptButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-	attemptButton.TextColor3 = if ready then CREAM else DIM
+	attemptButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	attemptButton.TextColor3 = if ready then LIGHT else DIM
 end
 
 local function renderClock()
@@ -361,9 +362,9 @@ local function render()
 		local rung = BossRushConfig.getRung(s.dayId, index, s.highestStage)
 		local won = index <= s.cleared
 		rungRow.name.Text = `{index}. {rung.bossName}{if rung.weakness then ` · {rung.weakness}` else ""}`
-		rungRow.name.TextColor3 = if won then DIM else CREAM
+		rungRow.name.TextColor3 = if won then DIM else LIGHT
 		rungRow.state.Text = if won then "Won" elseif index == s.cleared + 1 then "Next" else "Waiting"
-		rungRow.state.TextColor3 = if won then Colors.JadePale elseif index == s.cleared + 1 then GOLD else DIM
+		rungRow.state.TextColor3 = if won then Colors.SystemCyan elseif index == s.cleared + 1 then ICE else DIM
 		rungRow.detail.Text = `Power {formatNumber(rung.power)}\nWin: {BossRushConfig.formatReward(
 			FestivalConfig.scale(Workspace:GetServerTimeNow(), "rush", rung.reward)
 		)}`
@@ -380,7 +381,7 @@ local function showNotice(notice: BossRushRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	subtitle.Text = notice.message:gsub("Murim Chronicles", "Legacy Campaign")
-	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else ICE
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			showSubtitle()
@@ -397,10 +398,13 @@ local function setOpen(open: boolean)
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		lastResync = os.clock()
@@ -473,9 +477,19 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
+	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
+	return size
+end
+
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,
