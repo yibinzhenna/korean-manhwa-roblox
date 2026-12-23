@@ -343,11 +343,11 @@ local function ornaments(layer: Frame, edge: number, zIndex: number)
 		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
 		Rotation = -5,
-		Text = "武",
+		Text = "◆",
 		ZIndex = zIndex,
 	}, art)
 	make("UICorner", { CornerRadius = UDim.new(0, 5) }, stamp)
-	UITheme.applyHanzi(stamp, UITheme.TextSize.HanziMin)
+	MurimFrame.title(stamp, UITheme.TextSize.Heading)
 	stamp.TextTransparency = 0.15
 end
 
@@ -601,7 +601,7 @@ end
 
 local WebtoonPanel = require(script.Parent.WebtoonPanel)
 local dockTheme = UITheme.Webtoon
-local DOCK_COUNT = 7
+local DOCK_COUNT = 5
 local DOCK_TILE = Vector2.new(104, 56)
 local DOCK_GAP = Viewport.GAP_MIN
 local DOCK_PAD = 12
@@ -613,10 +613,10 @@ local DOCK_SLOTS = {
 	Stages = 1,
 	Bounty = 2,
 	Tower = 3,
-	Shop = 4,
-	ManhwaIndex = 5,
-	Rebirth = 6,
-	Today = 7,
+	Shop = false,
+	ManhwaIndex = 4,
+	Rebirth = false,
+	Today = 5,
 }
 
 local dockBoard: Frame? = nil
@@ -633,7 +633,7 @@ local function layoutDock()
 		return
 	end
 	local safe = Viewport.safeSize()
-	local columns = if safe.X < 360 and safe.Y >= 300 then 3 else 4
+	local columns = if safe.X >= 560 then DOCK_COUNT elseif safe.X < 360 and safe.Y >= 300 then 3 else 4
 	local rows = math.ceil(DOCK_COUNT / columns)
 	local widthPadding = DOCK_PAD * 2 + DOCK_GAP * (columns - 1)
 	local heightPadding = DOCK_HEADER + DOCK_PAD + DOCK_GAP * (rows - 1)
@@ -791,16 +791,22 @@ function MurimFrame.dockButton(
 	caption: string
 ): TextButton
 	local slot = DOCK_SLOTS[slotName]
-	assert(slot, `unknown dock slot {slotName}`)
+	assert(slot ~= nil, `unknown dock slot {slotName}`)
 	local board = ensureDockBoard(playerGui)
 
 	local button: TextButton = make("TextButton", {
 		Name = slotName .. "Button",
 		Text = caption,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+		Visible = slot ~= false,
 		ZIndex = 3,
-	}, board)
+	}, if slot then board else board.Parent)
 	button:SetAttribute("MurimDock", true)
+	-- Primary routes still return their named opener for the owning panel to register.
+	if not slot then
+		button.Selectable = false
+		return button
+	end
 	WebtoonPanel.button(button, { surface = "dark", textSize = 18, minTouch = false, radius = 6 })
 	WebtoonPanel.bindPress(button, dockTheme.Colors.SystemCyan)
 	button.SelectionGained:Connect(function()

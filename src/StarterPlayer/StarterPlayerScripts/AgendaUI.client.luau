@@ -259,6 +259,10 @@ local function makeRow(
 end
 
 local visibleItems: { [string]: boolean } = {}
+local function displayCopy(text: string): string
+	return (text:gsub("Sect Trials", "Faction Trials"):gsub("Murim Chronicles", "Legacy Campaign"))
+end
+
 for _, group in { DAILY_ROWS, CHALLENGE_ROWS } do
 	for _, id in group do
 		visibleItems[id] = true
@@ -266,7 +270,7 @@ for _, group in { DAILY_ROWS, CHALLENGE_ROWS } do
 end
 for index, entry in AgendaConfig.build({}) do
 	if visibleItems[entry.id] then
-		local view = makeRow(entry.id, "Row" .. index, entry.name, "Go", "Open", true)
+		local view = makeRow(entry.id, "Row" .. index, displayCopy(entry.name), "Go", "Open", true)
 		view.go.Activated:Connect(function()
 			PanelRouter.open(entry.panel)
 		end)
@@ -486,7 +490,7 @@ local function render()
 		local view = rows[entry.id]
 		if view then
 			table.insert(items, entry)
-			view.text.Text = entry.text
+			view.text.Text = displayCopy(entry.text)
 			view.text.TextColor3 = if entry.alert then ICE else DIM
 			styleAction(view.go, true, entry.alert)
 		end

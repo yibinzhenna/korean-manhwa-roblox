@@ -81,7 +81,7 @@ local STAMP_HEIGHT = 54
 local FLOURISH_STYLES: { [string]: { color: Color3, ring: boolean, petals: boolean, glyph: string } } = {
 	heal = { color = rgb(143, 224, 164), ring = false, petals = true, glyph = "" },
 	shield = { color = Colors.Gold, ring = true, petals = false, glyph = "" },
-	stun = { color = rgb(168, 132, 214), ring = true, petals = false, glyph = "雷" },
+	stun = { color = rgb(168, 132, 214), ring = true, petals = false, glyph = "!" },
 	-- Shattered seal of a broken boss cast: the gold ring with its shards flying apart.
 	interrupt = { color = Colors.Gold, ring = true, petals = true, glyph = "" },
 }
@@ -416,7 +416,8 @@ local function buildMark(parent: Frame): Mark
 		Text = "",
 		ZIndex = 8,
 	}, holder)
-	UITheme.applyHanzi(glyph, UITheme.TextSize.Hanzi)
+	glyph.FontFace = UITheme.Webtoon.Faces.Action
+	glyph.TextSize = UITheme.Webtoon.TextSize.Impact
 	make("UIStroke", { Color = Colors.InkStroke, Thickness = 2 }, glyph)
 	return { holder = holder, scale = scale, ring = ring, line = line, petals = petals, glyph = glyph }
 end

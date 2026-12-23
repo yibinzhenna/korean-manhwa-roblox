@@ -174,7 +174,9 @@ local function show(summary: Summary)
 
 	label(body, {
 		Name = "Title",
-		Text = summary.title,
+		Text = summary.title
+			:gsub("The sect welcomes you back", "Welcome back")
+			:gsub("You cultivated in seclusion", "Welcome back"),
 		Size = UDim2.new(1, -8, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextSize = UITheme.Webtoon.TextSize.Heading,
@@ -183,7 +185,10 @@ local function show(summary: Summary)
 	})
 	label(body, {
 		Name = "Text",
-		Text = summary.text,
+		Text = summary.text
+			:gsub("Your meridians gathered ([%d,.]+) Qi", "Your squad earned %1 training points while you were away")
+			:gsub("seclusion is limited to", "offline training is limited to")
+			:gsub("The sect welcomes you back after (%d+) days with", "Your %1-day return gift is"),
 		Size = UDim2.new(1, -8, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextColor3 = Colors.InkMuted,

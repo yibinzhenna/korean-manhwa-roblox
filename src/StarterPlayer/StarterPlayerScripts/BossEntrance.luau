@@ -1,7 +1,7 @@
 --!strict
 
 -- Boss entrance for Storyline boss stages: the screen dims, a crimson-lacquer nameplate slams down with the
--- boss's hanzi epithet, name and title under their pixel sprite, and the arena gives one small shake.
+-- boss’s name and title under their pixel sprite, and the arena gives one small shake.
 -- Each act's final boss adds a flourish of their own: blood-lotus petals for Bai Wuchen, drifting bamboo
 -- leaves for Yan Wuying, violet poison mist for Tang Ruo, an opening blood lotus for Yin Furong,
 -- falling seal talismans for Gu Canghai, nine bronze bells for Regent Long Zhenhai,
@@ -236,7 +236,7 @@ local function build(): Refs
 	local plateScale = new("UIScale", {}, plate)
 
 	local hanzi = label(plate, "Hanzi", 12, 48)
-	UITheme.applyHanzi(hanzi, HANZI_SIZE)
+	MurimFrame.title(hanzi, HANZI_SIZE)
 	local name = label(plate, "BossName", 60, 46)
 	MurimFrame.title(name, NAME_SIZE)
 	local title = label(plate, "BossTitle", 108, 28)
@@ -731,7 +731,7 @@ function BossEntrance.play(boss: StorylineConfig.Boss): boolean
 	rescale(ui)
 	local still = CombatVFX.isReducedMotion()
 
-	ui.hanzi.Text = boss.hanzi
+	ui.hanzi.Text = "◆"
 	ui.name.Text = boss.name
 	ui.title.Text = boss.title
 	ui.sprite:ClearAllChildren()
@@ -767,8 +767,7 @@ function BossEntrance.play(boss: StorylineConfig.Boss): boolean
 	return skipped
 end
 
--- The card before an act's last stage: the act's hanzi with the boss's epithet, on the same crimson
--- plaque, with no sprite. It cannot be skipped in its first second. Under reduced motion it fades in
+-- The card before an act's last stage uses the same crimson plaque without a sprite. It cannot be skipped in its first second. Under reduced motion it fades in
 -- at rest instead of slamming.
 function BossEntrance.finaleCard(act: StorylineConfig.Act, boss: StorylineConfig.Boss): boolean
 	if playing or not boss.hanzi then
@@ -780,7 +779,7 @@ function BossEntrance.finaleCard(act: StorylineConfig.Act, boss: StorylineConfig
 	rescale(ui)
 	local still = CombatVFX.isReducedMotion()
 
-	ui.hanzi.Text = `{act.glyph} · {boss.hanzi}`
+	ui.hanzi.Text = "◆"
 	ui.name.Text = `Act {act.numeral} Finale`
 	ui.title.Text = `{act.title} · {boss.name}, {boss.title}`
 	ui.sprite:ClearAllChildren()

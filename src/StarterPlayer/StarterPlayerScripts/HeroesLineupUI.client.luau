@@ -2891,7 +2891,7 @@ local archiveFooter = frame(archiveInner, {
 	BackgroundTransparency = 1,
 })
 
--- 經脈 Meridians: the bonus so far and the next acupoint, with the button that opens it for Coins.
+-- Stat training shows team bonuses and the next node available for Won.
 local MERIDIAN_BUTTON_WIDTH = 240
 local meridianRow = frame(archiveInner, {
 	Name = "Meridians",
@@ -2922,7 +2922,7 @@ local function renderMeridians()
 	local nextPoint = MeridianConfig.describeNext(opened)
 	meridianLabel.Text = `{MeridianConfig.describe(opened)}{if nextPoint then `. Next: {nextPoint}` else ""}`
 	if not cost then
-		meridianButton.Text = "Every acupoint open"
+		meridianButton.Text = "Training complete"
 		return
 	end
 	local needed = MeridianConfig.stageNeeded(point)
@@ -2930,7 +2930,7 @@ local function renderMeridians()
 	if needed > 0 and not (typeof(cleared) == "number" and cleared >= needed) then
 		meridianButton.Text = `Opens after stage {needed}`
 	else
-		meridianButton.Text = `Open · {formatNumber(cost)} Won`
+		meridianButton.Text = `Train · {formatNumber(cost)} Won`
 	end
 end
 

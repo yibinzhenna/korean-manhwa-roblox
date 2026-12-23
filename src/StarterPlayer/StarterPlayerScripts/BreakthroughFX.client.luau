@@ -2,7 +2,7 @@
 
 --[[
 	Client-side cinematic for a realm breakthrough, about three seconds long: ink spreads from the centre
-	of the screen, the realm's name is brushed over it (hanzi + English), golden Qi rises and a gong
+	of the screen, a diamond and the realm name appear over it, golden sparks rise and a gong
 	sounds. Heavenly Tribulation adds lightning and thunder. A tap anywhere skips it, and the layer that
 	catches that tap is destroyed when the moment ends, so it can never block input afterwards.
 
@@ -35,18 +35,6 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 local Colors = UITheme.Colors
-
-type RealmMark = { title: string, seal: string }
-
--- Classical names and single-glyph seals per major realm; minor stages share their realm's mark.
-local REALM_MARKS: { [string]: RealmMark } = {
-	qi_condensation = { title = "煉氣", seal = "氣" },
-	foundation_establishment = { title = "築基", seal = "基" },
-	core_formation = { title = "結丹", seal = "丹" },
-	nascent_soul = { title = "元嬰", seal = "嬰" },
-	heavenly_tribulation = { title = "渡劫", seal = "劫" },
-}
-local DEFAULT_MARK: RealmMark = { title = "境界", seal = "道" }
 
 -- Timeline, in seconds from the breakthrough. The whole moment is over at FADE_AT + FADE_SECONDS (3s).
 local SPREAD_SECONDS = 0.6
@@ -89,11 +77,6 @@ end
 
 local function familyOf(realmId: string): string
 	return (string.gsub(realmId, "_%d+$", ""))
-end
-
-local function markFor(realmIndex: number): RealmMark
-	local realm = Realms[realmIndex]
-	return if realm then REALM_MARKS[familyOf(realm.id)] or DEFAULT_MARK else DEFAULT_MARK
 end
 
 local function isMajorBreakthrough(fromIndex: number, toIndex: number): boolean
@@ -252,8 +235,8 @@ local function lightning(parent: Instance, viewport: Vector2, still: boolean)
 	end
 end
 
--- Realm name in brush calligraphy with the English name beneath; fades in as one group.
-local function buildTitle(parent: Instance, realmName: string, mark: RealmMark): CanvasGroup
+-- The realm name and diamond badge fade in as one group.
+local function buildTitle(parent: Instance, realmName: string): CanvasGroup
 	local title = Instance.new("CanvasGroup")
 	title.Name = "RealmTitle"
 	title.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -269,9 +252,11 @@ local function buildTitle(parent: Instance, realmName: string, mark: RealmMark):
 	hanzi.Name = "Hanzi"
 	hanzi.BackgroundTransparency = 1
 	hanzi.Size = UDim2.new(1, 0, 0, 96)
-	hanzi.Text = mark.title
+	hanzi.Text = "◆"
+	hanzi.FontFace = UITheme.Faces.Title
+	hanzi.TextColor3 = Colors.Gold
+	hanzi.TextSize = HANZI_SIZE
 	hanzi.Parent = title
-	UITheme.applyHanzi(hanzi, HANZI_SIZE)
 
 	local rule = makeFrame(title, "Rule", Colors.GoldMuted, 0.35, 40)
 	rule.AnchorPoint = Vector2.new(0.5, 0)
@@ -284,7 +269,7 @@ local function buildTitle(parent: Instance, realmName: string, mark: RealmMark):
 	english.Position = UDim2.fromOffset(0, 114)
 	english.Size = UDim2.new(1, 0, 0, 36)
 	english.FontFace = UITheme.Faces.Serif
-	english.Text = realmName
+	english.Text = BreakthroughCinematicFX.displayRankName(realmName)
 	english.TextColor3 = Colors.Gold
 	english.TextSize = ENGLISH_SIZE
 	english.TextTruncate = Enum.TextTruncate.AtEnd
@@ -311,7 +296,6 @@ local function playBreakthrough(fromIndex: number, toIndex: number, realmName: s
 	end
 
 	local gui = getScreenGui()
-	local mark = markFor(toIndex)
 	local major = isMajorBreakthrough(fromIndex, toIndex)
 	local accent = if major then MurimVFX.Colors.Gold else MurimVFX.Colors.Jade
 	local realm = Realms[toIndex]
@@ -351,7 +335,7 @@ local function playBreakthrough(fromIndex: number, toIndex: number, realmName: s
 	stage.ZIndex = 10
 	stage.Parent = content
 
-	local title = buildTitle(content, realmName, mark)
+	local title = buildTitle(content, realmName)
 	local titleRest = UDim2.fromScale(0.5, CENTRE_Y)
 	title.Position = if still then titleRest else titleRest + UDim2.fromOffset(0, 14)
 

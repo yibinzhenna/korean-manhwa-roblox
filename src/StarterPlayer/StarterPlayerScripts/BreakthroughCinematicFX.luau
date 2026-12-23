@@ -4,7 +4,7 @@
 	Heavenly Tribulation breakthrough cinematic (天劫), the drawing half. Shared/BreakthroughCinematic turns
 	the two realms into a timeline of beats; this module plays those beats on one full-screen ScreenGui:
 	storm-ink sky, clouds rolling in from the top, branching lightning, a Qi vortex, a golden burst with
-	a fan of gold light, the realm's hanzi slamming in over a crimson-lacquer plaque with its English name
+	a fan of gold light, a diamond seal slamming in over a crimson plaque with the realm name
 	and stat gains, then gold motes and a fade back to the game. With ReduceMotion it is a calm fade of a
 	still gold disc, the seal and the plaque only.
 
@@ -36,6 +36,16 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 
 local BreakthroughCinematicFX = {}
+
+function BreakthroughCinematicFX.displayRankName(name: string): string
+	return (
+		name:gsub("^Qi Condensation ", "Rookie Rank ")
+			:gsub("^Foundation Establishment$", "Fighter Rank")
+			:gsub("^Core Formation$", "Elite Rank")
+			:gsub("^Nascent Soul$", "Master Rank")
+			:gsub("^Heavenly Tribulation$", "Legend Rank")
+	)
+end
 
 BreakthroughCinematicFX.GUI_NAME = "BreakthroughCinematic"
 -- Above every panel, dialogue and the summon reveal.
@@ -252,7 +262,7 @@ local function build(playerGui: Instance): Scene
 
 	local safe = frame(stage, "Safe", nil, 6)
 
-	local seal = text(safe, "SealHanzi", Faces.Hanzi, 7)
+	local seal = text(safe, "SealHanzi", Faces.Title, 7)
 	seal.AnchorPoint = Vector2.new(0.5, 0.5)
 	seal.TextTransparency = 1
 	local sealScale: UIScale = make("UIScale", {}, seal)
@@ -363,8 +373,8 @@ local function layout(view: Scene, spec: Cinematic.Spec, phone: boolean)
 	local plaqueWidth = math.min(if phone then PLAQUE_WIDTH.phone else PLAQUE_WIDTH.desktop, safeSize.X - 24)
 	local top = -(sealHeight + SEAL_GAP + plaqueHeight) / 2
 
-	view.seal.Text = spec.seal.hanzi
-	UITheme.applyHanzi(view.seal, spec.seal.size)
+	view.seal.Text = "◆"
+	MurimFrame.title(view.seal, spec.seal.size)
 	view.seal.Size = UDim2.new(1, 0, 0, sealHeight)
 	view.seal.Position = UDim2.new(0.5, 0, 0.5, top + sealHeight / 2)
 	view.seal.TextTransparency = 1
@@ -373,7 +383,7 @@ local function layout(view: Scene, spec: Cinematic.Spec, phone: boolean)
 	view.plaque.Size = UDim2.fromOffset(plaqueWidth, plaqueHeight)
 	view.plaque.Position = UDim2.new(0.5, 0, 0.5, top + sealHeight + SEAL_GAP)
 	view.plaque.GroupTransparency = 1
-	view.name.Text = spec.seal.english
+	view.name.Text = BreakthroughCinematicFX.displayRankName(spec.seal.english)
 	view.name.TextSize = spec.text.name
 	view.name.Position = UDim2.fromOffset(12, PLAQUE_PAD)
 	view.name.Size = UDim2.new(1, -24, 0, nameHeight)

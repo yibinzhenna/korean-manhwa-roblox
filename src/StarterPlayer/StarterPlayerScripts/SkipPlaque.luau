@@ -36,7 +36,7 @@ export type Plaque = {
 	destroy: () -> (),
 }
 
-SkipPlaque.HANZI = "跳過"
+SkipPlaque.HANZI = "SKIP"
 SkipPlaque.LABEL = "Hold to Skip"
 -- The whole plaque is the touch target: never under 44px on either axis.
 SkipPlaque.WIDTH = 214
@@ -195,7 +195,7 @@ function SkipPlaque.create(options: Options): Plaque
 			ZIndex = 3,
 			Active = false,
 		}, button)
-		UITheme.applyHanzi(hanzi, UITheme.TextSize.HanziMin)
+		MurimFrame.title(hanzi, UITheme.TextSize.HanziMin)
 	end
 
 	local labelLeft = if webtoon then 14 else 78

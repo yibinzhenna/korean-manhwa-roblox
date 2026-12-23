@@ -38,13 +38,13 @@ local TextSize = UITheme.TextSize
 local Actions = SectTrialRemotes.Actions
 
 local PANEL_NAME = SectTrialRemotes.PANEL_NAME
-local PANEL_TITLE = "Sect Trials"
+local PANEL_TITLE = "Faction Trials"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
-local PLACEHOLDER_TRIAL_BANNER = "試煉"
+local PLACEHOLDER_TRIAL_BANNER = "TR"
 local BOARD_SIZE = Vector2.new(460, 588)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
@@ -178,7 +178,7 @@ local titleSeal = label(board, PLACEHOLDER_TRIAL_BANNER, {
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),
@@ -354,7 +354,7 @@ local function render()
 	for _, trial in SectTrialConfig.Trials do
 		local strip = strips[trial.id]
 		if not s or not unlocked then
-			strip.name.Text = `{trial.hanzi} {trial.name}`
+			strip.name.Text = trial.name
 			strip.name.TextColor3 = DIM
 			strip.state.Text = if s then "Locked" else "..."
 			strip.state.TextColor3 = DIM
@@ -364,7 +364,7 @@ local function render()
 		local index = nextFloor(s, trial.id)
 		local left = winsLeft(s, trial.id)
 		local floor = SectTrialConfig.getFloor(index or SectTrialConfig.FLOOR_COUNT)
-		strip.name.Text = `{trial.hanzi} {trial.name} · Floor {floor.floor} of {SectTrialConfig.FLOOR_COUNT}`
+		strip.name.Text = `{trial.name} · Floor {floor.floor} of {SectTrialConfig.FLOOR_COUNT}`
 		strip.name.TextColor3 = if index then CREAM else DIM
 		strip.state.Text = if not index then "Conquered" elseif left > 0 then `{left} left today` else "Done today"
 		strip.state.TextColor3 = if not index then Colors.JadePale elseif left > 0 then GOLD else DIM
@@ -376,14 +376,14 @@ local function render()
 end
 
 local function showSubtitle()
-	subtitle.Text = "Each trial favours its own sect. Other heroes fight at half strength."
+	subtitle.Text = "Match the trial’s faction for full power. Other heroes fight at half strength."
 	subtitle.TextColor3 = DIM
 end
 
 local function showNotice(notice: SectTrialRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
-	subtitle.Text = notice.message
+	subtitle.Text = notice.message:gsub("Sect Trials", PANEL_TITLE)
 	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then

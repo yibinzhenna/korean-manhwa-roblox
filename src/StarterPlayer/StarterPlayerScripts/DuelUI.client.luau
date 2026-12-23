@@ -44,7 +44,7 @@ local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
-local PLACEHOLDER_DUEL_BANNER = "論劍"
+local PLACEHOLDER_DUEL_BANNER = "VS"
 local LOG_LINE_HEIGHT = 18
 local LOG_HEIGHT = 30 + DuelConfig.LOG_SHOWN * LOG_LINE_HEIGHT
 local BOARD_SIZE = Vector2.new(460, 516 + LOG_HEIGHT + 6)
@@ -180,7 +180,7 @@ local titleSeal = label(board, PLACEHOLDER_DUEL_BANNER, {
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),
@@ -510,7 +510,7 @@ local function showSubtitle()
 	local s = snapshot
 	subtitle.Text = if s and s.power > 0
 		then `Your power {formatNumber(s.power)}. Their teams fight without them.`
-		else "Fight the teams other cultivators have built."
+		else "Challenge teams built by other players."
 	subtitle.TextColor3 = DIM
 end
 

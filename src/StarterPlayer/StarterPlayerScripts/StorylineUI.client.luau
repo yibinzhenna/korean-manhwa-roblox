@@ -345,7 +345,7 @@ local legacyCampaignTab: TextButton = new("TextButton", {
 	LayoutOrder = 2,
 	FontFace = SANS_BOLD,
 	TextSize = 15,
-	Text = "Murim Chronicles",
+	Text = "Legacy Campaign",
 }, campaignBar)
 styleButton(legacyCampaignTab)
 legacyCampaignTab.Activated:Connect(function()
@@ -1389,7 +1389,7 @@ onChallenge = function(index: number)
 		PanelRouter.open(PANEL_NAME)
 	end
 	if not result then
-		showNotice("The mountain is silent. Try again in a moment.")
+		showNotice("The challenge did not start. Try again in a moment.")
 	elseif result.outcome == "victory" then
 		local rewards = result.rewards
 		local victoryLines = { stage.victory }
@@ -1413,7 +1413,7 @@ onChallenge = function(index: number)
 		end
 		-- A mode opening matters more than the next act, whose tab is already selected.
 		if opened then
-			showNotice(opened, UNLOCK_NOTICE_SECONDS)
+			showNotice(opened:gsub("Sect Trials", "Faction Trials"), UNLOCK_NOTICE_SECONDS)
 		end
 	else
 		local needed = if hard

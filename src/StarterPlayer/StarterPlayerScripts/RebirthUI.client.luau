@@ -121,7 +121,7 @@ screenGui.DisplayOrder = 6
 
 -- Button ----------------------------------------------------------------------------------------------
 
-local toggle = MurimFrame.dockButton(screenGui, playerGui, "Rebirth", "道", "Prestige")
+local toggle = MurimFrame.dockButton(screenGui, playerGui, "Rebirth", "", "Prestige")
 
 local readyDot = frame(toggle, UDim2.fromOffset(12, 12), UDim2.new(1, -2, 0, 2), Webtoon.Colors.SystemCyan)
 readyDot.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -491,6 +491,7 @@ local function render()
 end
 
 local function showNotice(notice: RebirthRemotes.Notice)
+	-- Normalize legacy server copy before displaying it.
 	noticeToken += 1
 	local token = noticeToken
 	noticeActive = true

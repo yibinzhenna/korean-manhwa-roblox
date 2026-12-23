@@ -44,7 +44,7 @@ local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 20
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
-local PLACEHOLDER_ALLIANCE_BANNER = "同盟"
+local PLACEHOLDER_ALLIANCE_BANNER = "AL"
 local ROW_HEIGHT = Viewport.TOUCH_MIN
 local ROW_GAP = 6
 local ROWS_TOP = 112
@@ -189,7 +189,7 @@ local titleSeal = label(board, PLACEHOLDER_ALLIANCE_BANNER, {
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),

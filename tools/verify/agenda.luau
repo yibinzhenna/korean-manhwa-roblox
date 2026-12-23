@@ -887,7 +887,7 @@ do
 	for _, hidden in
 		{
 			"Secret Realm",
-			"Sect Trials",
+			'"trials",',
 			"Alliance",
 			"Sworn Companions",
 			"RealmRemotes",
@@ -989,10 +989,12 @@ do
 			.. section("local DAILY_ROWS =", "local state:")
 			.. "local campaignProgress\n"
 			.. section("campaignButton.Activated:Connect", "type RowView")
+			.. section("local function displayCopy", "for _, group in")
 			.. section("local compact = Viewport.isPhone()", "local function fitScale")
 			.. [[
 				return {
 					measure = measure,
+					displayCopy = displayCopy,
 					show = function(progress)
 						campaignProgress = progress
 						renderCampaign()
@@ -1035,6 +1037,12 @@ do
 			},
 		}
 	)()
+	equal(fixture.displayCopy("Sect Trials"), "Faction Trials", "Today displays the English trials label")
+	equal(
+		fixture.displayCopy(Raid.UNLOCK_HINT),
+		`Clear Eleceed Act 2 or Legacy Campaign Stage {Raid.UNLOCK_STAGE}`,
+		"Today displays the English campaign label in the Raid requirement"
+	)
 	launch()
 	equal(destination, "Storyline", "Today opens the campaign panel")
 	equal(campaignTab, "tower", "Storyline consumes the first activation's intent")

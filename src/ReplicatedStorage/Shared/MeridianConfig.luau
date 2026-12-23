@@ -15,18 +15,18 @@ export type Bonus = { ATK: number, HP: number, DEF: number }
 local MeridianConfig = {
 	-- The twelve regular meridians, in the order Qi travels them.
 	NAMES = {
-		"Lung",
-		"Large Intestine",
-		"Stomach",
-		"Spleen",
-		"Heart",
-		"Small Intestine",
-		"Bladder",
-		"Kidney",
-		"Pericardium",
-		"Triple Burner",
-		"Gallbladder",
-		"Liver",
+		"Tier 1",
+		"Tier 2",
+		"Tier 3",
+		"Tier 4",
+		"Tier 5",
+		"Tier 6",
+		"Tier 7",
+		"Tier 8",
+		"Tier 9",
+		"Tier 10",
+		"Tier 11",
+		"Tier 12",
 	},
 	POINTS_PER_MERIDIAN = 6,
 	-- Acupoints cycle through these stats, one each.
@@ -101,7 +101,7 @@ local function percent(share: number): string
 	return tostring(math.floor(share * 1000 + 0.5) / 10)
 end
 
--- "Meridians 7 / 72 · +3% ATK, +2% HP, +2% DEF"
+-- "Stat Training 7 / 72 · +3% ATK, +2% HP, +2% DEF"
 function MeridianConfig.describe(opened: unknown): string
 	local count = MeridianConfig.sanitize(opened)
 	local bonus = MeridianConfig.bonus(count) :: any
@@ -109,10 +109,10 @@ function MeridianConfig.describe(opened: unknown): string
 	for _, stat in MeridianConfig.STATS do
 		table.insert(parts, `+{percent(bonus[stat])}% {stat}`)
 	end
-	return `Meridians {count} / {MeridianConfig.MAX_POINTS} · {table.concat(parts, ", ")}`
+	return `Stat Training {count} / {MeridianConfig.MAX_POINTS} · {table.concat(parts, ", ")}`
 end
 
--- What the next acupoint is and gives: "Stomach Meridian, acupoint 2: +1% HP"; nil when all are open.
+-- Next training node and its bonus, or nil when all are open.
 function MeridianConfig.describeNext(opened: unknown): string?
 	local point = MeridianConfig.sanitize(opened) + 1
 	if point > MeridianConfig.MAX_POINTS then
@@ -121,7 +121,7 @@ function MeridianConfig.describeNext(opened: unknown): string?
 	local meridian = MeridianConfig.meridianOf(point)
 	local within = (point - 1) % MeridianConfig.POINTS_PER_MERIDIAN + 1
 	local stat = MeridianConfig.STATS[(point - 1) % #MeridianConfig.STATS + 1]
-	return `{MeridianConfig.NAMES[meridian]} Meridian, acupoint {within}: +{percent(MeridianConfig.BONUS_PER_POINT)}% {stat}`
+	return `{MeridianConfig.NAMES[meridian]} · Node {within}: +{percent(MeridianConfig.BONUS_PER_POINT)}% {stat}`
 end
 
 return MeridianConfig

@@ -44,7 +44,7 @@ local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
-local PLACEHOLDER_RUSH_BANNER = "群雄戰"
+local PLACEHOLDER_RUSH_BANNER = "BR"
 local BOARD_SIZE = Vector2.new(460, 516)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
@@ -177,7 +177,7 @@ local titleSeal = label(board, PLACEHOLDER_RUSH_BANNER, {
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),
@@ -352,7 +352,10 @@ local function render()
 			rungRow.name.TextColor3 = DIM
 			rungRow.state.Text = if s then "Locked" else "..."
 			rungRow.state.TextColor3 = DIM
-			rungRow.detail.Text = if not s then "..." elseif index == 1 then BossRushConfig.UNLOCK_HINT else ""
+			rungRow.detail.Text = if not s
+				then "..."
+				elseif index == 1 then BossRushConfig.UNLOCK_HINT:gsub("Murim Chronicles", "Legacy Campaign")
+				else ""
 			continue
 		end
 		local rung = BossRushConfig.getRung(s.dayId, index, s.highestStage)
@@ -369,14 +372,14 @@ local function render()
 end
 
 local function showSubtitle()
-	subtitle.Text = "Three stronger bosses from Murim Chronicles. New challengers every day."
+	subtitle.Text = "Face three boosted bosses from the Legacy Campaign. New lineup daily."
 	subtitle.TextColor3 = DIM
 end
 
 local function showNotice(notice: BossRushRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
-	subtitle.Text = notice.message
+	subtitle.Text = notice.message:gsub("Murim Chronicles", "Legacy Campaign")
 	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then

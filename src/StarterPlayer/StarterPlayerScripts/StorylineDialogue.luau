@@ -235,10 +235,12 @@ local function drawSilhouette(holder: Frame, key: string, portrait: StorylineCon
 		Size = UDim2.fromOffset(34, 34),
 		BackgroundColor3 = C.Seal,
 		BorderSizePixel = 0,
-		Text = portrait.glyph,
+		Text = "◆",
+		FontFace = UITheme.Faces.Title,
+		TextSize = TextSize.Heading,
+		TextColor3 = C.GoldPale,
 	}, bust)
 	corner(seal, 5)
-	UITheme.applyHanzi(seal, TextSize.HanziMin)
 	holder:SetAttribute("Portrait", key)
 end
 

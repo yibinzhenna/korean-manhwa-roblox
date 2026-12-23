@@ -40,7 +40,7 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
 -- no asset ids.
-local PLACEHOLDER_FEAT_BANNER = "功績"
+local PLACEHOLDER_FEAT_BANNER = "FT"
 local CLAIM_WIDTH = 88
 local ROW_GAP = 6
 local TABS_TOP = 112
@@ -161,7 +161,7 @@ local titleSeal = label(board, PLACEHOLDER_FEAT_BANNER, {
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),
