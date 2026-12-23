@@ -63,6 +63,7 @@ export type World = {
 	order: number, -- 1..7
 	code: string,
 	name: string,
+	heroSeries: string,
 	shortName: string,
 	tierLabel: string,
 	synopsis: string,
@@ -96,6 +97,7 @@ TowerCampaignConfig.WORLD_COUNT = 7
 TowerCampaignConfig.TOTAL_ACTS = 42
 TowerCampaignConfig.MAX_MATERIAL_COUNT = 1e6
 TowerCampaignConfig.QUICK_CLEAR_ROUNDS = 8
+TowerCampaignConfig.MATCHING_SERIES_ATK_PERCENT = 5
 -- Published by StorylineService from the contiguous Normal clears, independent of legacy Storyline.
 TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE = "ManhwaClearedThrough"
 
@@ -151,6 +153,7 @@ type WorldSpec = {
 	order: number,
 	code: string,
 	name: string,
+	heroSeries: string,
 	shortName: string,
 	tierLabel: string,
 	synopsis: string,
@@ -168,6 +171,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 1,
 		code = "W1",
 		name = "The Boxer",
+		heroSeries = "The Boxer",
 		shortName = "Boxer",
 		tierLabel = "Street Tier · Boxing Ring",
 		synopsis = "Step into the championship ring from rookie sparring bouts to the untouchable monster.",
@@ -232,6 +236,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 2,
 		code = "W2",
 		name = "Lookism",
+		heroSeries = "Lookism",
 		shortName = "Lookism",
 		tierLabel = "Gang Tier · Four Major Crews",
 		synopsis = "Crew Tag-In gives surviving crew members 15% more damage in the round after their boss falls.",
@@ -296,6 +301,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 3,
 		code = "W3",
 		name = "unOrdinary",
+		heroSeries = "unOrdinary",
 		shortName = "unOrdinary",
 		tierLabel = "Ability Tier · Wellston Turf",
 		synopsis = "Ability Surge gives the boss 25 Energy once when a hit leaves it at 75% health or less.",
@@ -360,6 +366,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 4,
 		code = "W4",
 		name = "Eleceed",
+		heroSeries = "Eleceed",
 		shortName = "Eleceed",
 		tierLabel = "Awakener Tier · Force Control",
 		synopsis = "Lightning Step gives the boss +20 Speed when turn order is set in rounds 1 and 3.",
@@ -424,6 +431,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 5,
 		code = "W5",
 		name = "The Beginning After the End",
+		heroSeries = "The Beginning After the End",
 		shortName = "TBATE",
 		tierLabel = "Mana & Aether · Dicathen",
 		synopsis = "Aether Lattice absorbs 15% of the first direct hit against the boss in rounds 2 and 4.",
@@ -488,6 +496,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 6,
 		code = "W6",
 		name = "Omniscient Reader's Viewpoint",
+		heroSeries = "Omniscient Reader's Viewpoint",
 		shortName = "ORV",
 		tierLabel = "Constellation Tier · Star Stream",
 		synopsis = "In round 1, Scenario Directive makes the boss aim basic attacks at the lowest-HP target.",
@@ -552,6 +561,7 @@ local WORLD_SPECS: { WorldSpec } = {
 		order = 7,
 		code = "W7",
 		name = "Solo Leveling",
+		heroSeries = "Solo Leveling",
 		shortName = "Solo Leveling",
 		tierLabel = "Cosmic Tier · Monarch's Gate",
 		synopsis = "Enter the Red Gate, challenge Jeju Island, and face the Army of Shadows at the apex of the Tower.",
@@ -721,6 +731,7 @@ for _, spec in WORLD_SPECS do
 		order = spec.order,
 		code = spec.code,
 		name = spec.name,
+		heroSeries = spec.heroSeries,
 		shortName = spec.shortName,
 		tierLabel = spec.tierLabel,
 		synopsis = spec.synopsis,
