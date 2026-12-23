@@ -1606,6 +1606,7 @@ function arenaHud.openCampaign()
 end
 
 do
+	local GoalTracker = require(ReplicatedStorage.Shared.GoalTracker)
 	local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 	local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
 	local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
@@ -1672,6 +1673,7 @@ do
 	local prestigeReady, summonReady, campaignReady = false, false, false
 	local trainHero: string? = nil
 	local route = "Story"
+	local showingPin = false
 	local guide: ScreenGui? = nil
 	local ceremony: ScreenGui? = nil
 
@@ -1684,7 +1686,15 @@ do
 			and not dialogue.Visible
 			and not (guide and guide.Enabled)
 			and not (ceremony and ceremony.Enabled)
-		if prestigeReady then
+		local pin = GoalTracker.getPin()
+		local won = if coins ~= nil then coins + (if roster then roster.reserveGold else 0) else nil
+		local goal = if pin then GoalTracker.evaluate(roster, won, pin) else nil
+		showingPin = goal ~= nil and goal.status ~= "complete"
+		goalCaption.TextWrapped = showingPin
+		if goal and showingPin then
+			goalCaption.Text = goal.summary
+			route = goal.panel
+		elseif prestigeReady then
 			goalCaption.Text, route = "Prestige ready", "Rebirth"
 		elseif summonReady then
 			goalCaption.Text, route = "Summon ready", "SummoningHall"
@@ -1737,12 +1747,14 @@ do
 		if route == StorylineRemotes.PANEL_NAME then
 			arenaHud.openCampaign()
 		else
-			if route == "Heroes" and trainHero then
+			if route == "Heroes" and trainHero and not showingPin then
 				playerGui:SetAttribute(OnboardingConfig.RECRUIT_FOCUS_ATTRIBUTE, trainHero)
 			end
 			PanelRouter.open(route)
 		end
 	end)
+
+	GoalTracker.onChanged(refresh)
 
 	local function watchOverlay(child: Instance)
 		if child:IsA("ScreenGui") and (child.Name == "Onboarding" or child.Name == "RebirthCinematic") then
