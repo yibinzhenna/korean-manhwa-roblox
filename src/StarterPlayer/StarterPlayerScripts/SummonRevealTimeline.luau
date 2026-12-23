@@ -2,24 +2,34 @@
 
 local Timeline = {}
 
-local SEAL_TIME = 0.42
-local CARD_TIME = 0.20
-local STAGGER = 0.075
+local RIFT_FLASH = 0.11
+local SEAL_TIME = 0.21
+local CARD_TIME = 0.15
+local STAGGER = 0.043
 
 export type Plan = {
 	sealTime: number,
+	flashTime: number,
+	peakTime: number,
+	summaryTime: number,
 	duration: number,
 	starts: { number },
 }
 
 function Timeline.plan(count: number, instant: boolean): Plan
 	local starts: { number } = {}
+	local animated = not instant and count > 0
 	for index = 1, count do
 		starts[index] = if instant then 0 else SEAL_TIME + (index - 1) * STAGGER
 	end
+	local peakTime = if animated then starts[count] + CARD_TIME else 0
+	local summaryTime = if not animated then 0 elseif count > 1 then peakTime + 0.12 else 0.49
 	return {
 		sealTime = if instant then 0 else SEAL_TIME,
-		duration = if instant or count == 0 then 0 else starts[count] + CARD_TIME,
+		flashTime = if animated then RIFT_FLASH else 0,
+		peakTime = peakTime,
+		summaryTime = summaryTime,
+		duration = if animated then summaryTime + 0.045 else 0,
 		starts = starts,
 	}
 end
