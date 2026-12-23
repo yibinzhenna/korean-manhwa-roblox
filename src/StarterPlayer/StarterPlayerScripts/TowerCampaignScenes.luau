@@ -277,6 +277,20 @@ function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 			text = "Wooin gets +20 Speed when turn order is set in rounds 1 and 3."
 				.. " A fast ally can still act ahead of him. A durable frontline helps absorb early basic attacks.",
 		})
+	elseif stage.id == "world_tbate_1" then
+		table.insert(panels, {
+			kind = "caption",
+			title = "Aether Lattice",
+			text = "In rounds 2 and 4, the first direct hit on the boss deals 15% less damage."
+				.. " The lattice resets at the start of each of those rounds.",
+		})
+	elseif stage.id == "world_orv_1" then
+		table.insert(panels, {
+			kind = "caption",
+			title = "Scenario Directive",
+			text = "In round 1, the boss aims basic attacks at the ally with the lowest current HP."
+				.. " Keep your weakest hero shielded or healed.",
+		})
 	elseif stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
 		table.insert(panels, { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.beforeBoss })
 		table.insert(panels, { kind = "dialogue", speaker = stage.boss.name, text = scene.bossReply })

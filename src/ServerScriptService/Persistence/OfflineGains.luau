@@ -1,7 +1,7 @@
 --!strict
 
--- Server-side offline cultivation: passive Qi at reduced efficiency for time spent away, capped.
--- The Dao Tree (profile.rebirth.dao) raises the passive rate and the cap.
+-- Server-side offline gains award passive Energy at reduced efficiency up to the time cap.
+-- The Growth Tree raises the passive rate and the cap.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -18,7 +18,7 @@ export type Summary = OfflineGainsConfig.Summary
 
 local OfflineGains = {
 	MAX_SECONDS = OfflineGainsConfig.MAX_SECONDS,
-	-- The most the Dao Tree may add to the cap.
+	-- The most the Growth Tree may add to the cap.
 	MAX_EXTRA_SECONDS = 16 * 60 * 60,
 	EFFICIENCY = OfflineGainsConfig.EFFICIENCY,
 	MIN_SUMMARY_SECONDS = OfflineGainsConfig.MIN_SUMMARY_SECONDS,
@@ -33,8 +33,8 @@ function OfflineGains.getMaxSeconds(profile: ProfileSchema.Profile): number
 	return OfflineGains.MAX_SECONDS + math.clamp(treeEffects(profile).offlineCap, 0, OfflineGains.MAX_EXTRA_SECONDS)
 end
 
--- Mirrors CultivationService's passive rate: realm passive Qi/s * best manual * companion bonus * Dao Tree,
--- plus the flat Qi/s from assigned sect disciples.
+-- Mirrors the online passive Energy rate with progression, equipment, companions, and Growth Tree bonuses,
+-- plus the flat bonus from assigned allies.
 function OfflineGains.getQiPerSecond(profile: ProfileSchema.Profile): number
 	local realm = Realms[profile.realm] or Realms[1]
 	local bestManualMultiplier = 1.0
@@ -48,7 +48,7 @@ function OfflineGains.getQiPerSecond(profile: ProfileSchema.Profile): number
 	return passive * (1 + math.max(0, treeEffects(profile).qiRate)) + SectConfig.getQiPerSecond(profile.sect)
 end
 
--- Returns (qiGained, elapsedSeconds, capSeconds). A profile that has never been saved earns nothing.
+-- Returns Energy gained, elapsed seconds, and the time cap. A profile that has never been saved earns nothing.
 function OfflineGains.compute(profile: ProfileSchema.Profile, now: number): (number, number, number)
 	local cap = OfflineGains.getMaxSeconds(profile)
 	if profile.lastSeen <= 0 then
@@ -59,8 +59,7 @@ function OfflineGains.compute(profile: ProfileSchema.Profile, now: number): (num
 	return qiGained, elapsed, cap
 end
 
--- 歸來 Return gift for this profile at `now`: (gems, days counted). Uses the whole time away, not the
--- seclusion cap. A profile that has never been saved gets nothing.
+-- Returns Gems and days counted at `now` using the full time away. A profile that has never been saved gets nothing.
 function OfflineGains.returnGift(profile: ProfileSchema.Profile, now: number): (number, number)
 	if profile.lastSeen <= 0 then
 		return 0, 0
@@ -81,16 +80,16 @@ function OfflineGains.buildSummary(
 		return nil
 	end
 	local capped = elapsed >= cap
-	local capNote = if capped then ` (seclusion is limited to {OfflineGainsConfig.formatDuration(cap)})` else ""
+	local capNote = if capped then ` (offline gains count up to {OfflineGainsConfig.formatDuration(cap)})` else ""
 	local away = OfflineGainsConfig.formatDuration(elapsed)
 	local gathered = OfflineGainsConfig.formatNumber(qiGained)
 	local days = giftDays or 0
 	local giftNote = if gems > 0
-		then ` The sect welcomes you back after {days} days with {OfflineGainsConfig.formatNumber(gems)} Gems.`
+		then ` You returned after {days} days with {OfflineGainsConfig.formatNumber(gems)} Gems waiting for you.`
 		else ""
 	return {
-		title = if gems > 0 then "The sect welcomes you back" else "You cultivated in seclusion",
-		text = `Away {away}{capNote}. Your meridians gathered {gathered} Qi.{giftNote}`,
+		title = if gems > 0 then "Welcome back" else "You cultivated in seclusion",
+		text = `You earned {gathered} Energy over {away} of idle time{capNote}.{giftNote}`,
 		elapsedSeconds = elapsed,
 		qiGained = qiGained,
 		capped = capped,

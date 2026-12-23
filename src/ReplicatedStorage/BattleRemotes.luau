@@ -83,6 +83,10 @@ export type StartPayload = {
 export type CrewTagInPhase = "pending" | "active"
 export type AbilitySurgeCue = { targetUid: string, energyGained: number }
 export type LightningStepCue = { targetUid: string, speedBonus: number }
+-- The living TBATE boss's first-hit reduction in round 2 or 4, including whether it was spent.
+export type AetherLatticeCue = { targetUid: string, round: number, absorbed: boolean }
+-- The living ORV boss and its current weakest eligible ally for basic attacks in round 1.
+export type ScenarioDirectiveCue = { bossUid: string, targetUid: string }
 
 export type RoundPayload = {
 	id: number,
@@ -90,6 +94,9 @@ export type RoundPayload = {
 	crewTagIn: CrewTagInPhase?,
 	-- The living Eleceed boss receives this bonus when this round's turn order is set.
 	lightningStep: LightningStepCue?,
+	-- Current campaign cues, including on a resync. Absence clears their presentation.
+	aetherLattice: AetherLatticeCue?,
+	scenarioDirective: ScenarioDirectiveCue?,
 }
 
 -- Presentation hints for CombatVFX; the authoritative numbers stay in `action`.
@@ -114,6 +121,9 @@ export type ActionPayload = {
 	crewTagIn: CrewTagInPhase?,
 	-- A threshold crossing during this action. The capped Energy gain may be zero.
 	abilitySurge: AbilitySurgeCue?,
+	-- Current campaign cues after the action. Absence clears their presentation.
+	aetherLattice: AetherLatticeCue?,
+	scenarioDirective: ScenarioDirectiveCue?,
 }
 
 export type EndPayload = {

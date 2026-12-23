@@ -461,13 +461,27 @@ local function runBattle(
 	local pendingAbilitySurge: BattleRemotes.AbilitySurgeCue? = nil
 	local getCrewTagIn
 	local getLightningStep
+	local cueGetters: CampaignBattleRules.CueGetters = {}
 	if encounter and encounter.ruleId then
 		local onAbilitySurge = if encounter.ruleId == "unordinary_ability_surge"
 			then function(cue: BattleRemotes.AbilitySurgeCue)
 				pendingAbilitySurge = cue
 			end
 			else nil
-		getCrewTagIn, getLightningStep = CampaignBattleRules.attach(battle, encounter.ruleId, onAbilitySurge)
+		local campaignStage = if encounter.campaignStageId
+			then TowerCampaignConfig.getStage(encounter.campaignStageId)
+			else nil
+		local publishCues = campaignStage
+			and (
+				(campaignStage.worldId == "world_tbate" and encounter.ruleId == "tbate_aether_lattice")
+				or (campaignStage.worldId == "world_orv" and encounter.ruleId == "orv_scenario_directive")
+			)
+		getCrewTagIn, getLightningStep = CampaignBattleRules.attach(
+			battle,
+			encounter.ruleId,
+			onAbilitySurge,
+			if publishCues then cueGetters else nil
+		)
 	end
 	local roundCap = if mode == "story" then BattleConfig.STORY_ROUND_CAP else BattleConfig.IDLE_ROUND_CAP
 	local wave = state.wave
@@ -521,6 +535,8 @@ local function runBattle(
 			round = math.max(1, battle.round),
 			crewTagIn = crewTagIn(),
 			lightningStep = if getLightningStep then getLightningStep() else nil,
+			aetherLattice = if cueGetters.aetherLattice then cueGetters.aetherLattice() else nil,
+			scenarioDirective = if cueGetters.scenarioDirective then cueGetters.scenarioDirective() else nil,
 		}
 	end
 
@@ -549,6 +565,8 @@ local function runBattle(
 			charging = chargingBosses(battle),
 			crewTagIn = crewTagIn(),
 			abilitySurge = abilitySurge,
+			aetherLattice = if cueGetters.aetherLattice then cueGetters.aetherLattice() else nil,
+			scenarioDirective = if cueGetters.scenarioDirective then cueGetters.scenarioDirective() else nil,
 		}
 		remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
 		return pause(player, state, BattleConfig.ACTION_SECONDS)

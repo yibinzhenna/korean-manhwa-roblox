@@ -314,6 +314,26 @@ local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
 			local orb = prop(sky, x - 0.015, 0.14 + (index % 2) * 0.15, 0.065, 0.06, accent, 0.68, 45)
 			gradient(orb, 90, nil, NumberSequence.new(0.4, 1))
 		end
+		for _, x in { 0.075, 0.925 } do
+			local cluster = frame(sky, UDim2.fromOffset(76, 58), UDim2.fromScale(x, 0.97), nil, 3)
+			cluster.Name = "ManaCrystals"
+			cluster.AnchorPoint = Vector2.new(0.5, 1)
+			for index, height in { 31, 55, 37 } do
+				local tilt = (index - 2) * 20
+				local shard =
+					frame(cluster, UDim2.fromOffset(13, height), UDim2.new(0, 12 + index * 13, 1, -5), accent, 2)
+				shard.AnchorPoint = Vector2.new(0.5, 1)
+				shard.Rotation = tilt
+				shard.BackgroundTransparency = 0.52
+				gradient(shard, 90, ColorSequence.new(accent, dark))
+				local tip = frame(shard, UDim2.fromOffset(9, 9), UDim2.fromScale(0.5, 0), accent, 2)
+				tip.AnchorPoint = Vector2.new(0.5, 0.5)
+				tip.Rotation = 45
+				tip.BackgroundTransparency = 0.54
+				local facet = prop(shard, 0.16, 0.09, 0.25, 0.62, P.Paper, 0.64)
+				facet.Name = "CrystalFacet"
+			end
+		end
 	elseif theme.kind == "stars" then
 		prop(sky, 0.3, 0.44, 0.4, 0.56, dark, 0)
 		prop(sky, 0.33, 0.48, 0.34, 0.52, rgb(3, 4, 10), 0)
@@ -332,6 +352,34 @@ local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
 			prop(sky, x, 0.25, 0.002, 0.55, accent, 0.65)
 			for index = 1, 3 do
 				prop(sky, x - 0.003, 0.25 + (index - 1) * 0.27, 0.008, 0.012, accent, 0.1)
+			end
+		end
+		local points = { Vector2.new(5, 28), Vector2.new(33, 12), Vector2.new(68, 26), Vector2.new(101, 5) }
+		for _, x in { 0.17, 0.83 } do
+			local path = frame(sky, UDim2.fromOffset(106, 34), UDim2.fromScale(x, 0.79), nil, 3)
+			path.Name = "ConstellationPath"
+			path.AnchorPoint = Vector2.new(0.5, 0.5)
+			path.Rotation = if x < 0.5 then -8 else 12
+			for index, point in points do
+				local node = frame(path, UDim2.fromOffset(5, 5), UDim2.fromOffset(point.X, point.Y), accent, 3)
+				node.AnchorPoint = Vector2.new(0.5, 0.5)
+				node.Rotation = 45
+				node.BackgroundTransparency = 0.36
+				local nextPoint = points[index + 1]
+				if nextPoint then
+					local delta = nextPoint - point
+					local middle = point + delta / 2
+					local link = frame(
+						path,
+						UDim2.fromOffset(delta.Magnitude, 1),
+						UDim2.fromOffset(middle.X, middle.Y),
+						accent,
+						2
+					)
+					link.AnchorPoint = Vector2.new(0.5, 0.5)
+					link.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+					link.BackgroundTransparency = 0.68
+				end
 			end
 		end
 	elseif theme.kind == "shadow" then

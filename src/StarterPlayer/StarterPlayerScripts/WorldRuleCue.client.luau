@@ -1,0 +1,212 @@
+--!strict
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+script.Parent:WaitForChild("ArenaScenery")
+local ArenaScenery = require(script.Parent.ArenaScenery)
+
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local INK = Color3.fromRGB(23, 25, 40)
+local TBATE_ACCENT = Color3.fromRGB(133, 245, 217)
+local ORV_ACCENT = Color3.fromRGB(189, 210, 255)
+local LATTICE_READY = "Aether Lattice ready · -15%"
+local LATTICE_SPENT = "Aether Lattice spent"
+
+type CuePayload = {
+	id: number,
+	round: number,
+	aetherLattice: BattleRemotes.AetherLatticeCue?,
+	scenarioDirective: BattleRemotes.ScenarioDirectiveCue?,
+}
+
+type ActiveBattle = {
+	id: number,
+	worldId: "world_tbate" | "world_orv",
+	allyNames: { [string]: string },
+	cueState: CuePayload?,
+}
+
+local latestId = 0
+local current: ActiveBattle? = nil
+local fallbackGui: ScreenGui? = nil
+local badge: Frame? = nil
+local caption: TextLabel? = nil
+local outline: UIStroke? = nil
+local flash: Tween? = nil
+
+local function stopFlash()
+	if flash then
+		flash:Cancel()
+		flash:Destroy()
+		flash = nil
+	end
+end
+
+local function clearBadge()
+	stopFlash()
+	if badge then
+		badge:Destroy()
+		badge, caption, outline = nil, nil, nil
+	end
+end
+
+local function showCue(active: ActiveBattle, payload: CuePayload)
+	-- Defer mounting until the arena has handled the current batch of battle events.
+	if current ~= active or active.cueState ~= payload then
+		return
+	end
+	local lattice = payload.aetherLattice
+	local directive = payload.scenarioDirective
+	local text: string
+	local targetUid: string? = nil
+	local accent: Color3
+	if active.worldId == "world_tbate" and lattice and lattice.round == payload.round then
+		text = if lattice.absorbed then LATTICE_SPENT else LATTICE_READY
+		accent = TBATE_ACCENT
+	elseif active.worldId == "world_orv" and directive and payload.round == 1 then
+		text = "Scenario target"
+		targetUid = directive.targetUid
+		accent = ORV_ACCENT
+	else
+		clearBadge()
+		return
+	end
+
+	local arena = playerGui:FindFirstChild("MurimArena")
+	local root = if arena and arena:IsA("ScreenGui") then arena:FindFirstChild("Root") else nil
+	local field = if root then root:FindFirstChild("Field") else nil
+	local unit = if targetUid and field then field:FindFirstChild(targetUid) else nil
+	local marker = if unit and unit:IsA("Frame") and unit.Visible then unit else nil
+	if targetUid and not marker then
+		text ..= ": " .. (active.allyNames[targetUid] or "Ally " .. targetUid)
+	end
+
+	local stagePanel = if root then root:FindFirstChild("StagePanel") else nil
+	local markerOffset = -10
+	if marker and stagePanel and stagePanel:IsA("GuiObject") then
+		local unitTopLeft, unitSize = marker.AbsolutePosition, marker.AbsoluteSize
+		local panelTopLeft, panelSize = stagePanel.AbsolutePosition, stagePanel.AbsoluteSize
+		local centerX = unitTopLeft.X + unitSize.X / 2
+		local nearHeader = centerX + unitSize.X > panelTopLeft.X
+			and centerX < panelTopLeft.X + panelSize.X
+			and unitTopLeft.Y + unitSize.Y < panelTopLeft.Y + panelSize.Y + 26
+		if nearHeader then
+			markerOffset = 14
+		end
+	end
+	local parent: Instance? = marker or stagePanel or arena
+	if not parent then
+		if not fallbackGui then
+			local gui = Instance.new("ScreenGui")
+			gui.Name = "WorldRuleCues"
+			gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+			gui.DisplayOrder = 2
+			gui.ResetOnSpawn = false
+			gui.Parent = playerGui
+			fallbackGui = gui
+		end
+		parent = fallbackGui
+	end
+
+	if not badge or badge.Parent ~= parent then
+		clearBadge()
+		local mount = Instance.new("Frame")
+		mount.Name = "WorldRuleCue"
+		mount.BackgroundTransparency = 1
+		mount.AnchorPoint = Vector2.new(0.5, if marker then 1 else 0)
+		mount.Size = if marker then UDim2.fromOffset(178, 30) else UDim2.fromOffset(248, 26)
+		mount.ZIndex = 35
+
+		local shadow = Instance.new("Frame")
+		shadow.BackgroundColor3 = INK
+		shadow.BorderSizePixel = 0
+		shadow.Position = UDim2.fromOffset(3, 3)
+		shadow.Size = UDim2.fromScale(1, 1)
+		shadow.ZIndex = 35
+		shadow.Parent = mount
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundColor3 = accent
+		label.BorderSizePixel = 0
+		label.Font = Enum.Font.GothamBold
+		label.TextColor3 = INK
+		label.TextSize = if marker then 22 else 15
+		label.TextTruncate = Enum.TextTruncate.AtEnd
+		label.ZIndex = 36
+		label.Parent = mount
+
+		local stroke = Instance.new("UIStroke")
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Color = INK
+		stroke.Thickness = 2
+		stroke.Parent = label
+		mount.Parent = parent
+		badge, caption, outline = mount, label, stroke
+	end
+
+	if badge then
+		badge.Position = if marker
+			then UDim2.new(0.5, 0, 1, markerOffset)
+			elseif stagePanel then UDim2.new(0.5, 0, 0, 114)
+			else UDim2.new(0.5, 0, 0, 124)
+	end
+	if caption and outline then
+		local reduced = WebtoonPanel.isReducedMotion()
+		if reduced then
+			stopFlash()
+			outline.Color = INK
+		elseif caption.Text == LATTICE_READY and text == LATTICE_SPENT then
+			stopFlash()
+			outline.Color = Color3.new(1, 1, 1)
+			local animation = TweenService:Create(outline, TweenInfo.new(0.18), { Color = INK })
+			flash = animation
+			animation:Play()
+		end
+		caption.Text = text
+	end
+end
+
+BattleRemotes.get(BattleRemotes.BattleStart).OnClientEvent:Connect(function(payload: BattleRemotes.StartPayload)
+	if payload.id < latestId or (payload.id == latestId and not current) then
+		return
+	end
+	latestId = payload.id
+	current = nil
+	clearBadge()
+	if payload.storyline ~= true or payload.mode ~= "story" then
+		return
+	end
+	local worldId = payload.worldId
+		or ArenaScenery.worldIdForBattle(payload.mode, payload.storyline, payload.stage, payload.stageName, nil)
+	if worldId ~= "world_tbate" and worldId ~= "world_orv" then
+		return
+	end
+	local allyNames = {}
+	for _, ally in payload.allies do
+		allyNames[ally.uid] = ally.name
+	end
+	current = { id = payload.id, worldId = worldId, allyNames = allyNames, cueState = nil }
+end)
+
+local function updateCue(payload: CuePayload)
+	local active = current
+	if not active or payload.id ~= active.id or (active.cueState and payload.round < active.cueState.round) then
+		return
+	end
+	active.cueState = payload
+	task.defer(showCue, active, payload)
+end
+
+BattleRemotes.get(BattleRemotes.BattleRound).OnClientEvent:Connect(updateCue)
+BattleRemotes.get(BattleRemotes.BattleAction).OnClientEvent:Connect(updateCue)
+BattleRemotes.get(BattleRemotes.BattleEnd).OnClientEvent:Connect(function(payload: BattleRemotes.EndPayload)
+	if current and payload.id == current.id then
+		current = nil
+		clearBadge()
+	end
+end)

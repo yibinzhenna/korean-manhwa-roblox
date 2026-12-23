@@ -25,9 +25,32 @@ local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 type CrewTagInPhase = "pending" | "active"
 type AbilitySurgeCue = { targetUid: string, energyGained: number }
+export type CueGetters = {
+	aetherLattice: (() -> { targetUid: string, round: number, absorbed: boolean }?)?,
+	scenarioDirective: (() -> { bossUid: string, targetUid: string }?)?,
+}
 
 local function isLivingCrewEscort(unit: BattleConfig.Unit): boolean
 	return unit.side == "enemy" and unit.slot > 1 and not unit.isBoss and unit.hp > 0
+end
+
+local function weakestLivingAlly(battle: BattleConfig.Battle): BattleConfig.Unit?
+	local canTarget = if battle.hooks then battle.hooks.canTarget else nil
+	local weakest: BattleConfig.Unit? = nil
+	local targetable: BattleConfig.Unit? = nil
+	-- BattleConfig visits allies in squad order and keeps the first slot on ties.
+	for _, unit in battle.units do
+		if unit.side == "ally" and unit.hp > 0 then
+			if not weakest or unit.hp < weakest.hp then
+				weakest = unit
+			end
+			if (not canTarget or canTarget(unit)) and (not targetable or unit.hp < targetable.hp) then
+				targetable = unit
+			end
+		end
+	end
+	-- Basic targeting falls back to all living allies if every ally is excluded.
+	return targetable or weakest
 end
 
 local function attachCrewTagIn(battle: BattleConfig.Battle, boss: BattleConfig.Unit): () -> CrewTagInPhase?
@@ -68,7 +91,8 @@ end
 function CampaignBattleRules.attach(
 	battle: BattleConfig.Battle,
 	ruleId: RuleId?,
-	onAbilitySurge: ((AbilitySurgeCue) -> ())?
+	onAbilitySurge: ((AbilitySurgeCue) -> ())?,
+	cueGetters: CueGetters?
 )
 	if
 		ruleId ~= "boxer_ring_tempo"
@@ -91,15 +115,24 @@ function CampaignBattleRules.attach(
 		if string.sub(boss.id, 1, 4) ~= "orv_" then
 			return
 		end
+		local function directiveActive(): boolean
+			return battle.round == 1
+		end
 		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
 		local preferWeakest = hooks.preferWeakestBasicTarget
 		hooks.preferWeakestBasicTarget = function(actor)
 			if preferWeakest and preferWeakest(actor) then
 				return true
 			end
-			return actor == boss and battle.round == 1
+			return actor == boss and directiveActive()
 		end
 		battle.hooks = hooks
+		if cueGetters then
+			cueGetters.scenarioDirective = function()
+				local target = if boss.hp > 0 and directiveActive() then weakestLivingAlly(battle) else nil
+				return if target then { bossUid = boss.uid, targetUid = target.uid } else nil
+			end
+		end
 		return
 	end
 	if ruleId == "tbate_aether_lattice" then
@@ -109,15 +142,26 @@ function CampaignBattleRules.attach(
 		local hooks: BattleConfig.CombatHooks = battle.hooks or {}
 		local modifyDamage = hooks.modifyDamage
 		local absorbedRound = 0
+		local function latticeRound(round: number): boolean
+			return round == 2 or round == 4
+		end
 		hooks.modifyDamage = function(actor, target, amount, isSkill)
 			local round = battle.round
-			if target == boss and actor.side == "ally" and absorbedRound ~= round and (round == 2 or round == 4) then
+			if target == boss and actor.side == "ally" and absorbedRound ~= round and latticeRound(round) then
 				absorbedRound = round
 				amount *= AETHER_LATTICE_DAMAGE_MULTIPLIER
 			end
 			return if modifyDamage then modifyDamage(actor, target, amount, isSkill) else amount
 		end
 		battle.hooks = hooks
+		if cueGetters then
+			cueGetters.aetherLattice = function()
+				local round = battle.round
+				return if boss.hp > 0 and latticeRound(round)
+					then { targetUid = boss.uid, round = round, absorbed = absorbedRound == round }
+					else nil
+			end
+		end
 		return
 	end
 	if ruleId == "eleceed_lightning_step" then
