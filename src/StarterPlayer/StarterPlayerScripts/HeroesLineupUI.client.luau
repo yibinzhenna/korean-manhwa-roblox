@@ -21,6 +21,7 @@ local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local BeastConfig = require(ReplicatedStorage.Shared.BeastConfig)
 local FormationConfig = require(ReplicatedStorage.Shared.FormationConfig)
+local LineupPreview = require(ReplicatedStorage.Shared.LineupPreview)
 local MeridianConfig = require(ReplicatedStorage.Shared.MeridianConfig)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
@@ -111,10 +112,23 @@ function SeriesUI.color(series: string?): Color3
 	return (series and SeriesUI.colors[series]) or C.RosterBorder
 end
 
-local PANEL_SIZE = Vector2.new(1000, 620)
+local PreviewUI = {
+	height = 58,
+	selected = nil :: string?,
+	hover = nil :: GuiButton?,
+	focus = nil :: GuiButton?,
+	pending = { serial = 0, entries = {} } :: LineupPreview.PendingState,
+	switchingTo = nil :: number?,
+}
+PreviewUI.space = PreviewUI.height + 8
+
+local PANEL_SIZE = Vector2.new(1000, 620 + PreviewUI.space)
 local HEADER_HEIGHT = 52
 local PHONE_WIDTH = 648
 local Narrow = {
+	sectionHeight = 544,
+	sectionGap = 12,
+	phoneTabLift = Viewport.TOUCH_MIN - 34,
 	original = {} :: { [Instance]: { [string]: any } },
 	controls = {} :: { GuiObject },
 	width = 0,
@@ -838,6 +852,79 @@ local render: () -> ()
 local resizePanel: () -> ()
 local setOpen: (boolean) -> ()
 
+function PreviewUI.clear()
+	PreviewUI.selected = nil
+	PreviewUI.hover = nil
+	PreviewUI.focus = nil
+end
+
+function PreviewUI.candidate(heroId: string?): LineupPreview.Preview?
+	if
+		heroId
+		and not PreviewUI.switchingTo
+		and #PreviewUI.pending.entries == 0
+		and LineupPreview.hasActiveTeam(snapshot)
+	then
+		return LineupPreview.forHero(snapshot, heroId)
+	end
+	return nil
+end
+
+function PreviewUI.strip(parent: Instance, position: UDim2, size: UDim2): Frame
+	local strip = frame(parent, {
+		Name = "LineupChangePreview",
+		Position = position,
+		Size = size,
+		BackgroundColor3 = C.RosterDark,
+		Visible = false,
+	})
+	corner(strip, 6)
+	stroke(strip, C.Brass, 1, 0.15)
+	for index = 1, 3 do
+		label(strip, "", {
+			Name = tostring(index),
+			Position = UDim2.fromOffset(9, 5 + (index - 1) * 17),
+			Size = UDim2.new(1, -18, 0, 17),
+			FontFace = if index == 1 then SANS_BOLD else SANS,
+			TextSize = TS.Caption,
+			TextColor3 = C.Shell,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, "dark")
+	end
+	return strip
+end
+
+function PreviewUI.show(strip: Frame, preview: LineupPreview.Preview?)
+	local lines = if preview then LineupPreview.describe(preview) else {}
+	for index = 1, 3 do
+		local row = strip:FindFirstChild(tostring(index)) :: TextLabel
+		row.Text = lines[index] or ""
+	end
+	strip.Visible = preview ~= nil
+end
+
+function PreviewUI.commit(preview: LineupPreview.Preview, action: string, argument: string | number)
+	if actionRemote and not PreviewUI.switchingTo then
+		local serial, pending = LineupPreview.begin(PreviewUI.pending, snapshot, preview)
+		PreviewUI.pending = pending
+		if serial then
+			PreviewUI.clear()
+			render()
+		end
+		send(action, argument)
+	end
+end
+
+function PreviewUI.commitHero(heroId: string)
+	local slot = table.find(getActiveTeam(), heroId)
+	PreviewUI.commit(
+		LineupPreview.forHero(snapshot, heroId),
+		if slot then Actions.RemoveSlot else Actions.Deploy,
+		slot or heroId
+	)
+end
+
 local function setView(name: string)
 	view = name
 	render()
@@ -861,6 +948,7 @@ local function openDetail(heroId: string)
 	RecruitFocus.pending = nil
 	hideNotice()
 	selectedHeroId = heroId
+	PreviewUI.selected = heroId
 	selectedSkill = 0
 	detailTab = "Upgrade"
 	setView("detail")
@@ -1011,6 +1099,42 @@ Narrow.bondGrid = new("UIGridLayout", {
 	CellPadding = UDim2.fromOffset(8, 6),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, bondPills)
+
+PreviewUI.lineupStrip = PreviewUI.strip(leftPanel, UDim2.fromOffset(0, 552), UDim2.new(1, 0, 0, PreviewUI.height))
+
+function PreviewUI.update()
+	local control = PreviewUI.hover or PreviewUI.focus
+	local heroId = if control then control:GetAttribute("PreviewHero") :: string else PreviewUI.selected
+	PreviewUI.show(PreviewUI.lineupStrip, PreviewUI.candidate(heroId))
+end
+
+function PreviewUI.bind(control: GuiButton, heroId: string)
+	control:SetAttribute("PreviewHero", heroId)
+	local function enter()
+		if not Viewport.isPhone() then
+			PreviewUI.hover = control
+			PreviewUI.update()
+		end
+	end
+	local function leave()
+		if PreviewUI.hover == control then
+			PreviewUI.hover = nil
+			PreviewUI.update()
+		end
+	end
+	control.MouseEnter:Connect(enter)
+	control.MouseLeave:Connect(leave)
+	control.SelectionGained:Connect(function()
+		PreviewUI.focus = control
+		PreviewUI.update()
+	end)
+	control.SelectionLost:Connect(function()
+		if PreviewUI.focus == control then
+			PreviewUI.focus = nil
+			PreviewUI.update()
+		end
+	end)
+end
 
 local rightPanel = frame(lineupView, {
 	Position = UDim2.fromOffset(502, 12),
@@ -1202,7 +1326,12 @@ local function renderTeamTabs()
 		local active = snapshot ~= nil and snapshot.activeTeam == index
 		local size = if Narrow.width > 0 then UDim2.new(0.25, -5, 0, touch(34)) else UDim2.fromOffset(113, touch(34))
 		local tab = plaqueTab(teamTabs, `Team {index}`, active, size, function()
-			send(Actions.SetActiveTeam, index)
+			if actionRemote then
+				PreviewUI.clear()
+				PreviewUI.switchingTo = index
+				PreviewUI.update()
+				send(Actions.SetActiveTeam, index)
+			end
 		end)
 		tab.LayoutOrder = index
 	end
@@ -1297,9 +1426,11 @@ local function renderSlots()
 					else UDim2.fromOffset(28, 28),
 				if Viewport.isPhone() then UDim2.new(1, -Viewport.TOUCH_MIN, 0, 0) else UDim2.new(1, -28, 0, 0),
 				function()
-					send(Actions.RemoveSlot, slot)
+					PreviewUI.commit(LineupPreview.forRemove(snapshot, slot), Actions.RemoveSlot, slot)
 				end
 			)
+			PreviewUI.bind(open, heroId)
+			PreviewUI.bind(remove, heroId)
 			remove.ZIndex = 7
 			remove.TextSize = TS.Small
 			remove.TextColor3 = Color3.new(1, 1, 1)
@@ -1531,22 +1662,17 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 				then UDim2.new(1, -5 - actionSize, 0, PORTRAIT_HEIGHT + 5 - actionSize)
 				else UDim2.fromOffset(CARD_SIZE.X - 5 - actionSize, PORTRAIT_HEIGHT + 5 - actionSize),
 			function()
-				if inTeam then
-					local slot = table.find(getActiveTeam(), hero.id)
-					if slot then
-						send(Actions.RemoveSlot, slot)
-					end
-				else
-					send(Actions.Deploy, hero.id)
-				end
+				PreviewUI.commitHero(hero.id)
 			end
 		)
+		PreviewUI.bind(action, hero.id)
 		action.Name = if inTeam then "RemoveFromTeam" else "DeployToTeam"
 		action.ZIndex = 8
 		action.TextSize = TS.Heading
 		rim(action, C.Brass, UITheme.Webtoon.Sizes.Border)
 	end
 
+	PreviewUI.bind(card, hero.id)
 	card.Activated:Connect(function()
 		openDetail(hero.id)
 	end)
@@ -1582,6 +1708,9 @@ local function sortedHeroes(filter: (Hero) -> boolean): { Hero }
 end
 
 local function renderGrid()
+	PreviewUI.hover = nil
+	PreviewUI.focus = nil
+	PreviewUI.update()
 	clear(grid)
 	clear(rosterFlow)
 	local list = sortedHeroes(function(hero)
@@ -1977,7 +2106,13 @@ local function statBox(parent: Instance, stat: string, value: number, x: number,
 	}, "dark")
 end
 
-local function skillMedallions(parent: Instance, hero: Hero, level: number, narrowWidth: number?): number
+local function skillMedallions(
+	parent: Instance,
+	hero: Hero,
+	level: number,
+	narrowWidth: number?,
+	offset: number
+): number
 	local skills = {
 		{ name = hero.active.name, description = hero.active.description, unlock = 0, tag = "Active" },
 	}
@@ -1993,7 +2128,7 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number, narr
 		local unlocked = level >= skill.unlock
 		local columnWidth = if narrowWidth then math.floor((narrowWidth - 6) / 2) else 142
 		local x = if narrowWidth then ((index - 1) % 2) * (columnWidth + 6) else 20 + (index - 1) * 150
-		local y = if narrowWidth then 348 + ((index - 1) // 2) * 114 else 176
+		local y = offset + (if narrowWidth then 348 + ((index - 1) // 2) * 114 else 176)
 		local medallion = new("TextButton", {
 			Position = UDim2.fromOffset(x + (columnWidth - 66) / 2, y),
 			Size = UDim2.fromOffset(66, 66),
@@ -2053,7 +2188,7 @@ local function skillMedallions(parent: Instance, hero: Hero, level: number, narr
 		end)
 	end
 	local chosen = skills[selectedSkill + 1]
-	local descriptionY = if narrowWidth then 348 + math.ceil(#skills / 2) * 114 else 280
+	local descriptionY = offset + (if narrowWidth then 348 + math.ceil(#skills / 2) * 114 else 280)
 	local descriptionHeight = if narrowWidth then 98 else 48
 	local descBox = frame(parent, {
 		Position = UDim2.fromOffset(0, descriptionY),
@@ -2631,7 +2766,7 @@ local function renderDetail()
 	local info = frame(detailView, {
 		Name = "Info",
 		Position = UDim2.fromOffset(356, 12),
-		Size = UDim2.fromOffset(narrowWidth or 630, 544),
+		Size = UDim2.fromOffset(narrowWidth or 630, 544 + PreviewUI.space),
 		BackgroundTransparency = 1,
 	})
 	label(info, shown.name, {
@@ -2688,27 +2823,30 @@ local function renderDetail()
 			UDim2.fromOffset(narrowWidth or 150, touch(32)),
 			UDim2.fromOffset(if narrowWidth then 0 else 480, if narrowWidth then 168 else 82 - touch(32) / 2),
 			function()
-				if inTeam then
-					local slot = table.find(getActiveTeam(), hero.id)
-					if slot then
-						send(Actions.RemoveSlot, slot)
-					end
-				else
-					send(Actions.Deploy, hero.id)
-				end
+				PreviewUI.commitHero(hero.id)
 			end
 		)
 		teamAction.Name = if inTeam then "RemoveFromTeam" else "Deploy"
 	end
 
+	local preview = PreviewUI.candidate(hero.id)
+	local previewOffset = if state then PreviewUI.space else 0
+	if state then
+		local strip = PreviewUI.strip(
+			info,
+			UDim2.fromOffset(0, if narrowWidth then 216 else 106),
+			UDim2.fromOffset(narrowWidth or 630, PreviewUI.height)
+		)
+		PreviewUI.show(strip, preview)
+	end
 	for index, stat in HeroRoster.STAT_ORDER do
 		local statWidth = if narrowWidth then math.floor((narrowWidth - 8) / 2) else 146
 		local x = if narrowWidth then ((index - 1) % 2) * (statWidth + 8) else (index - 1) * 161
-		local y = if narrowWidth then 218 + ((index - 1) // 2) * 64 else 108
+		local y = previewOffset + (if narrowWidth then 218 + ((index - 1) // 2) * 64 else 108)
 		statBox(info, stat, stats[stat], x, y, statWidth)
 	end
-	local skillsBottom = skillMedallions(info, shown, level, narrowWidth)
-	local tabsY = if narrowWidth then skillsBottom + 8 else 336
+	local skillsBottom = skillMedallions(info, shown, level, narrowWidth, previewOffset)
+	local tabsY = if narrowWidth then skillsBottom + 8 else 336 + previewOffset
 	local tabsHeight = if narrowWidth and state then 2 * touch(30) + 6 else touch(30)
 	local contentY = tabsY + (if narrowWidth and not state then 0 else tabsHeight + 6)
 
@@ -2757,7 +2895,7 @@ local function renderDetail()
 			}
 		)
 	end
-	local ascendY = if narrowWidth then contentY + Narrow.stackDetail(content, narrowWidth) + 8 else 336
+	local ascendY = if narrowWidth then contentY + Narrow.stackDetail(content, narrowWidth) + 8 else 336 + previewOffset
 	renderAscendPanel(info, hero, state, narrowWidth, ascendY)
 	if narrowWidth then
 		Narrow.detailHeight = ascendY + (if state then 208 else 232)
@@ -3192,10 +3330,6 @@ local TITLES = { lineup = "Heroines", detail = "Hero Detail", archive = "Archive
 -- Lineup: the formation board on top, the whole roster (two columns of cards, as tall as it needs) below it.
 -- Detail: the hero stage over the info page. Archive: one narrow page, five portraits to a row.
 -- Every static button is given its phone size here; the rebuilt ones use touch() where they are made.
-local SECTION_HEIGHT = 544
-local SECTION_GAP = 12
-local PHONE_TAB_LIFT = Viewport.TOUCH_MIN - 34
-
 local function archiveGridHeight(): number
 	local columns = if Narrow.width > 0
 		then math.max(1, math.floor((Narrow.width - 60 + ARCHIVE_GAP.X) / (ARCHIVE_CELL.X + ARCHIVE_GAP.X)))
@@ -3240,10 +3374,10 @@ function Narrow.layout(width: number): Vector2
 		local stage = detailView:FindFirstChild("Stage") :: GuiObject?
 		local info = detailView:FindFirstChild("Info") :: GuiObject?
 		if stage and info then
-			stage.Position = UDim2.fromOffset(8, SECTION_GAP)
-			local infoTop = SECTION_GAP * 2 + stage.Size.Y.Offset
+			stage.Position = UDim2.fromOffset(8, Narrow.sectionGap)
+			local infoTop = Narrow.sectionGap * 2 + stage.Size.Y.Offset
 			info.Position = UDim2.fromOffset(8, infoTop)
-			height = infoTop + Narrow.detailHeight + SECTION_GAP
+			height = infoTop + Narrow.detailHeight + Narrow.sectionGap
 		end
 	elseif view == "archive" then
 		local gridTop = 172
@@ -3254,10 +3388,10 @@ function Narrow.layout(width: number): Vector2
 		local rewardTop, rewardHeight = Narrow.archiveRewardBounds()
 		local footerHeight = rewardTop + rewardHeight + 8
 		local pageHeight = footerTop + footerHeight + 16
-		height = SECTION_GAP * 2 + pageHeight
+		height = Narrow.sectionGap * 2 + pageHeight
 		Narrow.set(
 			archiveFrame,
-			{ Position = UDim2.fromOffset(8, SECTION_GAP), Size = UDim2.fromOffset(inner, pageHeight) }
+			{ Position = UDim2.fromOffset(8, Narrow.sectionGap), Size = UDim2.fromOffset(inner, pageHeight) }
 		)
 		Narrow.set(Narrow.archiveTitle, { Size = UDim2.new(1, -92, 0, 32) })
 		Narrow.set(archiveCounter, { Position = UDim2.new(1, -84, 0, 12) })
@@ -3285,16 +3419,17 @@ function Narrow.layout(width: number): Vector2
 	else
 		local extraBondHeight = math.max(0, Narrow.activeBondCount - 2) * (row + 6)
 		local boardHeight = 602 + extraBondHeight
-		local boardTop = SECTION_GAP + PHONE_TAB_LIFT
-		local rosterTop = boardTop + boardHeight + SECTION_GAP
+		local boardTop = Narrow.sectionGap + Narrow.phoneTabLift
+		local rosterTop = boardTop + boardHeight + Narrow.sectionGap
 		local filterColumns = math.max(1, math.floor((inner - 14) / 92))
 		local filtersHeight = math.ceil((#BondConfig.SeriesBonds + 2) / filterColumns) * (row + 6) - 6
-		local flowTop = 118 + filtersHeight
+		local previewTop = 118 + filtersHeight
+		local flowTop = previewTop + PreviewUI.space
 		local flowHeight = rosterFlowHeight()
 		local rosterHeight = flowTop + flowHeight + 10
-		height = rosterTop + rosterHeight + SECTION_GAP
+		height = rosterTop + rosterHeight + Narrow.sectionGap
 		Narrow.set(leftPanel, { Position = UDim2.fromOffset(8, boardTop), Size = UDim2.fromOffset(inner, boardHeight) })
-		Narrow.set(teamTabs, { Position = UDim2.fromOffset(0, -PHONE_TAB_LIFT), Size = UDim2.new(1, 0, 0, row) })
+		Narrow.set(teamTabs, { Position = UDim2.fromOffset(0, -Narrow.phoneTabLift), Size = UDim2.new(1, 0, 0, row) })
 		Narrow.set(map, { Size = UDim2.new(1, 0, 0, MAP_SIZE.Y) })
 		for _, holder in slotHolders do
 			Narrow.set(holder, { Size = UDim2.fromOffset(math.min(112, math.floor(inner * 0.30)), 124) })
@@ -3331,6 +3466,11 @@ function Narrow.layout(width: number): Vector2
 		Narrow.set(Narrow.rosterGrid, {
 			CellSize = UDim2.fromOffset(math.min(CARD_SIZE.X, math.floor((inner - 16 - CARD_GAP.X) / 2)), CARD_SIZE.Y),
 		})
+		Narrow.set(PreviewUI.lineupStrip, {
+			Parent = rightPanel,
+			Position = UDim2.fromOffset(8, previewTop),
+			Size = UDim2.new(1, -16, 0, PreviewUI.height),
+		})
 		Narrow.set(rosterFlow, { Position = UDim2.fromOffset(8, flowTop), Size = UDim2.new(1, -16, 0, flowHeight) })
 	end
 	local size = Vector2.new(width, HEADER_HEIGHT + height)
@@ -3344,7 +3484,7 @@ local function layoutPanel(): Vector2
 	end
 	local stacked = Viewport.isPhone()
 	local size = PANEL_SIZE
-	local second = SECTION_GAP * 2 + SECTION_HEIGHT
+	local second = Narrow.sectionGap * 2 + Narrow.sectionHeight
 
 	-- Header and bonds popup.
 	walletLabel.Visible = not stacked
@@ -3356,20 +3496,20 @@ local function layoutPanel(): Vector2
 	bondsClose.Position = if stacked then UDim2.new(1, -Viewport.TOUCH_MIN - 2, 0, 1) else UDim2.new(1, -40, 0, 7)
 
 	-- Lineup: taller team tabs and touch-height tools and series filters on a phone.
-	local lift = if stacked then PHONE_TAB_LIFT else 0
+	local lift = if stacked then Narrow.phoneTabLift else 0
 	local rowHeight = if stacked then Viewport.TOUCH_MIN else 34
 	local rowTop = if stacked then 8 else 10
 	teamTabs.Size = UDim2.new(1, 0, 0, 34 + lift)
 	teamTabs.Position = UDim2.fromOffset(0, -lift)
 	leftPanel.Position = if stacked
-		then UDim2.fromOffset((PHONE_WIDTH - 476) / 2, SECTION_GAP + lift)
-		else UDim2.fromOffset(14, SECTION_GAP)
-	local rosterTop = second + lift
+		then UDim2.fromOffset((PHONE_WIDTH - 476) / 2, Narrow.sectionGap + lift)
+		else UDim2.fromOffset(14, Narrow.sectionGap)
+	local rosterTop = second + lift + PreviewUI.space
 	local rosterHeight = PHONE_ROSTER_TOP + rosterFlowHeight() + 10
 	rightPanel.Position = if stacked
 		then UDim2.fromOffset((PHONE_WIDTH - 484) / 2, rosterTop)
-		else UDim2.fromOffset(502, SECTION_GAP)
-	rightPanel.Size = UDim2.fromOffset(484, if stacked then rosterHeight else SECTION_HEIGHT)
+		else UDim2.fromOffset(502, Narrow.sectionGap)
+	rightPanel.Size = UDim2.fromOffset(484, if stacked then rosterHeight else Narrow.sectionHeight)
 	rosterFlow.Size = UDim2.new(1, -16, 0, rosterFlowHeight())
 	searchStrip.Size = UDim2.fromOffset(144, rowHeight)
 	searchStrip.Position = UDim2.fromOffset(10, rowTop)
@@ -3388,14 +3528,14 @@ local function layoutPanel(): Vector2
 	local stage = detailView:FindFirstChild("Stage")
 	if stage and stage:IsA("GuiObject") then
 		stage.Position = if stacked
-			then UDim2.fromOffset((PHONE_WIDTH - 330) / 2, SECTION_GAP)
-			else UDim2.fromOffset(14, SECTION_GAP)
+			then UDim2.fromOffset((PHONE_WIDTH - 330) / 2, Narrow.sectionGap)
+			else UDim2.fromOffset(14, Narrow.sectionGap)
 	end
 	local info = detailView:FindFirstChild("Info")
 	if info and info:IsA("GuiObject") then
 		info.Position = if stacked
 			then UDim2.fromOffset((PHONE_WIDTH - 630) / 2, second)
-			else UDim2.fromOffset(356, SECTION_GAP)
+			else UDim2.fromOffset(356, Narrow.sectionGap)
 	end
 
 	-- Archive: on a phone the progress track and chest drop to a second row and the footer stacks.
@@ -3427,12 +3567,12 @@ local function layoutPanel(): Vector2
 	if stacked then
 		local height: number
 		if view == "archive" then
-			height = SECTION_GAP * 2 + archiveHeight
+			height = Narrow.sectionGap * 2 + archiveHeight
 		elseif view == "detail" then
 			-- The extra gaps leave room for the taller tabs and Unlock / Recruit box at the foot of the info page.
-			height = SECTION_GAP * 6 + SECTION_HEIGHT * 2
+			height = Narrow.sectionGap * 6 + Narrow.sectionHeight * 2 + PreviewUI.space
 		else
-			height = rosterTop + rosterHeight + SECTION_GAP
+			height = rosterTop + rosterHeight + Narrow.sectionGap
 		end
 		size = Vector2.new(PHONE_WIDTH, HEADER_HEIGHT + height)
 	end
@@ -3546,6 +3686,9 @@ setOpen = function(open: boolean)
 			render()
 		end
 	else
+		PreviewUI.clear()
+		PreviewUI.pending = { serial = PreviewUI.pending.serial, entries = {} }
+		PreviewUI.switchingTo = nil
 		RecruitFocus.pending = nil
 		bondsOverlay.Visible = false
 		Narrow.bonds = false
@@ -3646,10 +3789,10 @@ end
 
 task.spawn(function()
 	local syncRemote = HeroLineupRemotes.getRemote(HeroLineupRemotes.SYNC)
-	syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot, notice: Notice?)
+	syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot?, notice: Notice?)
 		local previous = snapshot
 		snapshot = nextSnapshot
-		if previous and nextSnapshot.awakened then
+		if previous and nextSnapshot and nextSnapshot.awakened then
 			for heroId, awakened in nextSnapshot.awakened do
 				if awakened == true and (not previous.awakened or previous.awakened[heroId] ~= true) then
 					AudioConfig.cue("hero_awakening")
@@ -3659,6 +3802,19 @@ task.spawn(function()
 		end
 		if selectedHeroId and view == "detail" and not HeroRoster.getHero(selectedHeroId) then
 			view = "lineup"
+		end
+		local reconciliation = LineupPreview.reconcile(PreviewUI.pending, nextSnapshot, notice ~= nil and not notice.ok)
+		local finished = #reconciliation.stillPending.entries < #PreviewUI.pending.entries
+		PreviewUI.pending = reconciliation.stillPending
+		if not nextSnapshot or nextSnapshot.activeTeam == PreviewUI.switchingTo then
+			PreviewUI.switchingTo = nil
+		end
+		if
+			finished
+			or not LineupPreview.hasActiveTeam(nextSnapshot)
+			or (previous and nextSnapshot and previous.activeTeam ~= nextSnapshot.activeTeam)
+		then
+			PreviewUI.clear()
 		end
 		if not RecruitFocus.apply() then
 			render()
