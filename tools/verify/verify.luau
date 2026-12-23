@@ -601,6 +601,7 @@ tool("secttrials", "lune", { "run", "tools/verify/secttrials.luau" }, lastLines(
 tool("alliance", "lune", { "run", "tools/verify/alliance.luau" }, lastLines(2))
 tool("crew", "lune", { "run", "tools/verify/crew.luau" }, lastLines(2))
 tool("crew defenders", "lune", { "run", "tools/verify/crewdefenders.luau" }, lastLines(2))
+tool("crew battles", "lune", { "run", "tools/verify/crewbattles.luau" }, lastLines(2))
 tool("playtime", "lune", { "run", "tools/verify/playtime.luau" }, lastLines(2))
 tool("signin", "lune", { "run", "tools/verify/signin.luau" }, lastLines(2))
 tool("swift", "lune", { "run", "tools/verify/swift.luau" }, lastLines(2))
