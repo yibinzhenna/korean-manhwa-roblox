@@ -26,6 +26,7 @@ local Economy = require(script.Parent.Economy)
 local Gear = require(script.Parent.Gear)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
+local OfflineGainsConfig = require(script.Parent.OfflineGainsConfig)
 local PlaytimeConfig = require(script.Parent.PlaytimeConfig)
 local SignInConfig = require(script.Parent.SignInConfig)
 local ExpeditionConfig = require(script.Parent.ExpeditionConfig)
@@ -319,7 +320,9 @@ define("IdleSpoils", function(): Entry
 				StageConfig.coinsPerCycle(1)
 			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
 			`Every {num(StageConfig.IRON_CYCLES_PER_CACHE)}th time also adds a cache of Spirit Iron.`,
-			`The chest stops filling after {hours(StageConfig.IDLE_CAP_SECONDS)}.`,
+			`Spoils cap at {hours(StageConfig.IDLE_CAP_SECONDS)}. Return after {num(OfflineGainsConfig.RETURN_MIN_DAYS)} days for {num(
+				OfflineGainsConfig.RETURN_GEMS_PER_DAY
+			)} Gems per day away, up to {num(OfflineGainsConfig.RETURN_MAX_DAYS)} days.`,
 			`Prestige Seals make it fill faster. Swift Hunt adds {hours(StageConfig.SWIFT_SECONDS)} of spoils at once, over the limit, once a day (midnight UTC).`,
 		},
 		tip = `Claim the chest before it fills or you reset. A day's first chest of {num(
