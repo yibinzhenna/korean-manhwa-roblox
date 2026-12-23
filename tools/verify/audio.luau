@@ -7,6 +7,7 @@
 	gate stays shut through the prologue and Elder Shen's welcome and opens afterwards, that every arena
 	cue is gated while UI and prologue cues are not, that the hit sound has pitch-varied variants with a
 	cooldown, and that every asset id in use is recorded in AudioConfig.Library with a name and creator.
+	Exercises the campaign and awakening cue dispatches and the route-scoped world music selection.
 	The live wiring (Arena SoundGroup volume during the real intro) is covered by smoke.luau.
 ]]
 
@@ -24,9 +25,23 @@ local function check(condition: any, message: string)
 	end
 end
 
-local function loadModule(path: string, environment: { [string]: any }): any
-	return luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+local function readSource(path: string): string
+	local source = string.gsub(fs.readFile(path), "\r\n", "\n")
+	return source
 end
+
+local function loadModule(path: string, environment: { [string]: any }): any
+	return luau.load(readSource(path), { debugName = path, environment = environment })()
+end
+
+local function sourceBetween(source: string, startText: string, endText: string): string
+	local first = assert(string.find(source, startText, 1, true), startText)
+	local last = assert(string.find(source, endText, first + #startText, true), endText)
+	return string.sub(source, first, last - 1)
+end
+
+local CLIENT = "src/StarterPlayer/StarterPlayerScripts/"
+local audioManager = readSource(CLIENT .. "AudioManager.client.luau")
 
 -- Intro gate ----------------------------------------------------------------------------------------
 
@@ -124,6 +139,9 @@ local ARENA = {
 	"thunder",
 	"breakthrough",
 	"webtoon_panel_open",
+	"campaign_panel_flip",
+	"campaign_comic_impact",
+	"hero_awakening",
 }
 for _, name in ARENA do
 	local cue = AudioConfig.Cues[name]
@@ -146,7 +164,7 @@ local bossClear = AudioConfig.Cues.boss_clear
 check(wave ~= bossClear and bossClear.minInterval == 2, "wave clears must not share the boss-clear cooldown")
 check(wave.minInterval > 0 and wave.minInterval <= 1.6 / 3, "wave cue must allow the 3x idle wave cadence")
 check(wave.maxVoices == 1 and #waveIds > 0, "wave cue needs a default sample and a one-voice cap")
-local combatFX = fs.readFile("src/StarterPlayer/StarterPlayerScripts/CombatFeelFX.luau")
+local combatFX = readSource(CLIENT .. "CombatFeelFX.luau")
 check(
 	string.find(combatFX, 'if kind == "wave" then\n\t\tAudioConfig.cue("wave_clear")', 1, true) ~= nil,
 	"idle victory stamps must dispatch the dedicated wave cue"
@@ -184,6 +202,31 @@ for _, name in FOLEY do
 end
 
 local clickId = AudioConfig.Cues.ui_click.id
+for name, fallback in
+	{
+		campaign_panel_flip = "webtoon_panel_open",
+		campaign_comic_impact = "crit_impact",
+		hero_awakening = "summon_reveal",
+	}
+do
+	local settings, ids = AudioConfig.resolve(name)
+	local existing = AudioConfig.Cues[fallback]
+	check(settings.id == "" and #settings.variants == 0, `{name} needs an empty primary slot`)
+	check(settings.maxVoices == 1 and settings.minInterval > 0, `{name} needs a cooldown and one voice`)
+	check(settings.fallback == fallback and #ids == 1 and ids[1] == existing.id, `{name} needs the existing fallback`)
+	local function namedOverride(candidate: string): string?
+		return if candidate == name then clickId else nil
+	end
+	local _, loaded = AudioConfig.resolve(name, namedOverride, function()
+		return true
+	end)
+	check(#loaded == 1 and loaded[1] == clickId, `{name} needs its own loaded override`)
+	local _, failed = AudioConfig.resolve(name, namedOverride, function(id)
+		return id == existing.id
+	end)
+	check(#failed == 1 and failed[1] == existing.id, `{name} must fall back when its override fails`)
+end
+
 local scrollId = AudioConfig.Cues.scroll_open.id
 local overrideId = "rbxasset://sounds/unsheath.wav"
 local function scrollOverride(name: string): string?
@@ -227,6 +270,11 @@ for _, route in { "Tower", "Battle", "Storyline", "SummoningHall", "" } do
 				AudioConfig.shouldPlayHubBgm(route, introOpen, muted) == (route == "Tower" and introOpen and not muted),
 				`wrong hub BGM gate: route={route}, introOpen={introOpen}, muted={muted}`
 			)
+			check(
+				AudioConfig.shouldPlayWorldBgm(route, introOpen, muted)
+					== (route == "Battle" and introOpen and not muted),
+				`wrong world BGM gate: route={route}, introOpen={introOpen}, muted={muted}`
+			)
 		end
 	end
 end
@@ -247,6 +295,47 @@ for _, step in AudioConfig.AMBIENT.pattern do
 end
 check(beats == 8, "the synth loop must fill two four-beat bars")
 
+local worlds = {
+	"world_boxer",
+	"world_lookism",
+	"world_unordinary",
+	"world_eleceed",
+	"world_tbate",
+	"world_orv",
+	"world_sololeveling",
+}
+local worldCount = 0
+for _ in AudioConfig.WORLD_BGM do
+	worldCount += 1
+end
+check(worldCount == #worlds, "world BGM must have exactly the canonical world keys")
+for _, world in worlds do
+	check(AudioConfig.WORLD_BGM[world] and AudioConfig.WORLD_BGM[world].id == "", `{world} needs an empty primary id`)
+end
+
+do
+	local function override(name: string): string?
+		return if name == "world_boxer" then " " .. clickId else nil
+	end
+	local function available(_: string): boolean
+		return true
+	end
+	check(AudioConfig.worldBgmId(nil, override, available) == nil, "legacy fights must leave Battle music silent")
+	check(AudioConfig.worldBgmId("unknown", override, available) == nil, "unknown worlds must stay silent")
+	check(AudioConfig.worldBgmId("world_lookism", override, available) == nil, "empty worlds must stay silent")
+	local boxer = AudioConfig.WORLD_BGM.world_boxer
+	local primary = AudioConfig.Cues.summon_reveal.id
+	boxer.id = primary
+	check(AudioConfig.worldBgmId("world_boxer", override, available) == clickId, "the loaded world override wins")
+	check(AudioConfig.worldBgmId("world_boxer", override, function(id)
+		return id == primary
+	end) == primary, "the loaded world primary wins when its override fails")
+	check(AudioConfig.worldBgmId("world_boxer", override, function()
+		return false
+	end) == nil, "failed world assets must stay silent")
+	boxer.id = ""
+end
+
 -- Every numeric asset id in use is a recorded Library entry (name and creator from the Creator Store).
 local known: { [string]: boolean } = {}
 local libraryCount = 0
@@ -257,6 +346,7 @@ for key, asset in AudioConfig.Library do
 	check(type(asset.creator) == "string" and asset.creator ~= "", `Library.{key}: missing creator`)
 	known[`rbxassetid://{asset.id}`] = true
 end
+check(libraryCount == 13, "the verified audio library must keep its existing size")
 local function checkId(where: string, value: string)
 	local id = AudioConfig.normalizeId(value)
 	if id and string.find(id, "^rbxassetid://") then
@@ -275,33 +365,422 @@ for name, cue in AudioConfig.Cues do
 end
 
 do
-	local source = fs.readFile("src/StarterPlayer/StarterPlayerScripts/AudioManager.client.luau")
-	local first = assert(string.find(source, "local function fallbackRoot", 1, true))
-	local last = assert(string.find(source, "local function buildToggle", first, true))
-	local changed: () -> () = function() end
-	local phone = true
-	local camera = { ViewportSize = roblox.Vector2.new(844, 390) }
-	local fallback = luau.load(string.sub(source, first, last - 1) .. "return fallbackRoot", {
-		debugName = "Audio fallback scale",
-		environment = {
-			Enum = roblox.Enum,
-			Instance = roblox.Instance,
-			UDim2 = roblox.UDim2,
-			Vector2 = roblox.Vector2,
-			REF_HEIGHT = 720,
-			MIN_WIDTH = 1280,
-			playerGui = roblox.Instance.new("Folder"),
-			Workspace = { CurrentCamera = camera },
-			Viewport = {
-				isPhone = function()
-					return phone
+	local scenes = {}
+	local buttons = {}
+	local cues = {}
+	local elapsed = 0
+	local step: () -> ()
+	local function newInstance()
+		local instance = fakePlayer()
+		function instance:Destroy()
+			self.Parent = nil
+		end
+		return instance
+	end
+	local function press(name: string, expectedCue: string?)
+		local button = buttons[name]
+		check(
+			button:GetAttribute(AudioConfig.BUTTON_CUE_ATTRIBUTE) == expectedCue,
+			`{name} ({button.Text}) has the wrong automatic click setting`
+		)
+		button.activate()
+	end
+	luau.load(
+		sourceBetween(
+			readSource(CLIENT .. "TowerCampaignScenes.luau"),
+			"function TowerCampaignScenes.play",
+			"return TowerCampaignScenes"
+		),
+		{
+			debugName = "Campaign scene audio",
+			environment = {
+				TowerCampaignScenes = scenes,
+				SCENE_TIMEOUT = 24,
+				AudioConfig = {
+					BUTTON_CUE_ATTRIBUTE = AudioConfig.BUTTON_CUE_ATTRIBUTE,
+					cue = function(name)
+						table.insert(cues, name)
+					end,
+				},
+				audioLoaded = true,
+				UserInputService = {
+					InputBegan = {
+						Connect = function()
+							return { Disconnect = function() end }
+						end,
+					},
+				},
+				Instance = { new = newInstance },
+				Color3 = roblox.Color3,
+				Enum = roblox.Enum,
+				UDim = roblox.UDim,
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				renderPanel = newInstance,
+				WebtoonPanel = { reveal = function() end },
+				makeButton = function(_, name, text)
+					local button = newInstance()
+					button.Text = text
+					button.Activated = {
+						Connect = function(_, callback)
+							button.activate = callback
+						end,
+					}
+					buttons[name] = button
+					return button
 				end,
-				onChanged = function(callback: () -> ())
-					changed = callback
+				os = {
+					clock = function()
+						return elapsed
+					end,
+				},
+				task = {
+					wait = function()
+						elapsed += 1
+						step()
+					end,
+				},
+				warn = error,
+			},
+		}
+	)()
+	local panels = { { kind = "caption" }, { kind = "entrance" } }
+	step = function()
+		press("Advance", if elapsed == 1 then "none" else nil)
+	end
+	scenes.play({}, panels, roblox.Color3.new(), "Finish")
+	check(elapsed == 2, "Advance dismisses the last campaign card")
+	check(table.concat(cues, ",") == "campaign_panel_flip,campaign_comic_impact", "only rendered cards dispatch cues")
+
+	table.clear(cues)
+	step = function()
+		press("Skip", nil)
+	end
+	scenes.play({}, panels, roblox.Color3.new(), "Finish")
+	check(#cues == 1 and cues[1] == "campaign_panel_flip", "Skip dismisses the scene without another card cue")
+
+	table.clear(cues)
+	step = function()
+		press("Advance", nil)
+	end
+	scenes.play({}, { panels[1] }, roblox.Color3.new(), "Finish")
+	check(#cues == 1 and cues[1] == "campaign_panel_flip", "a single-card scene keeps its finish click")
+end
+
+do
+	local heroes = readSource(CLIENT .. "HeroesLineupUI.client.luau")
+	local sync = sourceBetween(heroes, "syncRemote.OnClientEvent:Connect", "\n\t\tif selectedHeroId")
+	local _, awakeningDispatches = string.gsub(heroes, 'AudioConfig%.cue%("hero_awakening"%)', "")
+	check(awakeningDispatches == 1, "awakening audio must be confined to the snapshot handler")
+	local awakenings = 0
+	local event = {
+		Connect = function(_, callback)
+			return callback
+		end,
+	}
+	local apply = luau.load("local snapshot\nreturn " .. sync .. "\nend)", {
+		debugName = "Heroes snapshot audio",
+		environment = {
+			syncRemote = { OnClientEvent = event },
+			AudioConfig = {
+				cue = function(name)
+					check(name == "hero_awakening", "snapshot handler must dispatch the awakening cue")
+					awakenings += 1
 				end,
 			},
 		},
 	})()
+	apply({ awakened = { first = true } })
+	check(awakenings == 0, "the first confirmed snapshot is silent")
+	apply({ awakened = { first = true, second = true, third = true } })
+	check(awakenings == 1, "multiple newly confirmed awakenings produce one cue per sync")
+	apply({ awakened = { first = true, second = true, third = true } })
+	check(awakenings == 1, "retrying the same snapshot is silent")
+	apply({})
+	apply({ awakened = { fourth = true } })
+	check(awakenings == 2, "an absent previous awakened map is treated as empty")
+end
+
+do
+	local scenery = loadModule(CLIENT .. "ArenaScenery.luau", {
+		game = {
+			GetService = function()
+				return {}
+			end,
+		},
+		script = { Parent = { WaitForChild = function() end } },
+		require = function()
+			return { Palette = { Cyan = roblox.Color3.new() } }
+		end,
+		Color3 = roblox.Color3,
+		ColorSequence = roblox.ColorSequence,
+	})
+	local player = fakePlayer()
+	local arena = readSource(CLIENT .. "MurimArenaUI.client.luau")
+	local start = sourceBetween(arena, "local worldId = ArenaScenery.worldIdForBattle", "\n\tlocal farmWorld")
+	local resume = sourceBetween(arena, "local previous = current", "\n\tlocal reuse")
+	local finish = sourceBetween(arena, "local function onEnd(", "\n\tarenaHud.setRound(active, active.round, nil)")
+	local startBattle, endBattle = luau.load(
+		"local current\nlocal function onStart(payload)\n"
+			.. resume
+			.. "\n"
+			.. start
+			.. "\nend\n"
+			.. finish
+			.. "\nend\nreturn onStart, onEnd",
+		{
+			debugName = "Arena battle audio publication",
+			environment = {
+				ArenaScenery = scenery,
+				AudioConfig = AudioConfig,
+				player = player,
+				scenery = { setWorld = function() end },
+			},
+		}
+	)()
+
+	local routeAttr = "ActivePanel"
+	local bgmMuteAttr = AudioConfig.BGM_MUTED_ATTRIBUTE
+	local sfxMuteAttr = AudioConfig.SFX_MUTED_ATTRIBUTE
+	player:SetAttribute(routeAttr, "Battle")
+	local hubId = AudioConfig.Cues.seal_stamp.id
+	local boxerId = AudioConfig.Cues.ui_click.id
+	local lookismId = AudioConfig.Cues.summon_reveal.id
+	local overrides = {
+		[AudioConfig.HUB_BGM_CUE] = { SoundId = hubId, Volume = 0.3 },
+		world_boxer = { SoundId = boxerId, Volume = 0.3 },
+		world_lookism = { SoundId = lookismId, Volume = 0.3 },
+	}
+	local status = { [hubId] = "ok", [lookismId] = "ok" }
+	local preloadCallbacks = {}
+	local fadeTrack, fadeSynth
+	local starts = 0
+	local bgm = { IsPlaying = false, TimePosition = 0, SoundId = "" }
+	function bgm:Play()
+		starts += 1
+		self.IsPlaying = true
+	end
+	function bgm:Pause()
+		self.IsPlaying = false
+	end
+	function bgm:Stop()
+		self:Pause()
+		self.TimePosition = 0
+	end
+	bgm.Resume = bgm.Play
+	local synth = false
+	local sfxStops = 0
+	local arenaGroup = { Volume = 0 }
+	luau.load(
+		"local ambientActive, ambientFadingOut, ambientToken = false, false, 0\nlocal ambientVoices = {}\n"
+			.. sourceBetween(audioManager, "local function setAmbient", "local function isBgmOverride")
+			.. sourceBetween(audioManager, "local lastPanel = PanelRouter.current()", "-- SFX / BGM toggle"),
+		{
+			debugName = "AudioManager world BGM selection",
+			environment = {
+				AudioConfig = AudioConfig,
+				PanelRouter = {
+					ATTRIBUTE = routeAttr,
+					current = function()
+						return player:GetAttribute(routeAttr)
+					end,
+				},
+				IntroGate = IntroGate,
+				player = player,
+				bgm = bgm,
+				BGM_MUTED = bgmMuteAttr,
+				SFX_MUTED = sfxMuteAttr,
+				arenaGroup = arenaGroup,
+				voices = { { sound = {
+					Stop = function()
+						sfxStops += 1
+					end,
+				} } },
+				playCue = function() end,
+				AMBIENT = AudioConfig.AMBIENT,
+				ambientLoop = function()
+					check(not bgm.IsPlaying, "synth cannot start over an uploaded track")
+					synth = true
+				end,
+				task = {
+					spawn = function(callback, token)
+						callback(token)
+					end,
+				},
+				fadeAmbient = function(_, _, onDone)
+					fadeSynth = if onDone
+						then function()
+							synth = false
+							onDone()
+						end
+						else nil
+				end,
+				fadeBgm = function(_, _, onDone)
+					check(not synth, "uploaded track cannot start over the synth")
+					fadeTrack = onDone
+				end,
+				overrideSound = function(name)
+					return overrides[name]
+				end,
+				overrideId = function(name)
+					return overrides[name] and overrides[name].SoundId
+				end,
+				preload = function(id, onDone)
+					if status[id] == nil or status[id] == "pending" then
+						status[id] = "pending"
+						preloadCallbacks[id] = onDone
+					end
+				end,
+				status = status,
+			},
+		}
+	)()
+	local battleAttr = AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE
+	local worldAttr = AudioConfig.ACTIVE_WORLD_ID_ATTRIBUTE
+	player:SetAttribute(IntroGate.ATTRIBUTE, true)
+	startBattle({ id = 1, mode = "story", stage = 1, stageName = "Legacy challenge" })
+	check(
+		player:GetAttribute(battleAttr) == 1 and player:GetAttribute(worldAttr) == nil,
+		"legacy fight publishes nil world"
+	)
+	check(starts == 0 and not synth, "legacy fight leaves Battle music silent")
+	local campaign = { id = 2, mode = "story", storyline = true, stage = 1, stageName = "W1 Act 1" }
+	startBattle(campaign)
+	check(player:GetAttribute(worldAttr) == "world_boxer" and starts == 0, "campaign fight waits for its world music")
+	player:SetAttribute(routeAttr, "Tower")
+	check(bgm.IsPlaying and bgm.SoundId == hubId, "Tower selects the hub override during a Manhwa battle")
+	status[boxerId] = "ok"
+	preloadCallbacks[boxerId]()
+	check(
+		starts == 1 and bgm.IsPlaying and bgm.SoundId == hubId and fadeTrack == nil,
+		"late preload respects the route"
+	)
+	player:SetAttribute(routeAttr, "Battle")
+	check(starts == 1 and fadeTrack ~= nil, "the hub track fades out before world music starts")
+	fadeTrack()
+	check(bgm.IsPlaying and bgm.SoundId == boxerId, "Battle selects the campaign world track")
+	bgm.TimePosition = 0.5
+	local startsBeforeResend, positionBeforeResend, idBeforeResend = starts, bgm.TimePosition, bgm.SoundId
+	startBattle(campaign)
+	check(
+		player:GetAttribute(battleAttr) == campaign.id
+			and bgm.IsPlaying
+			and bgm.SoundId == idBeforeResend
+			and starts == startsBeforeResend
+			and bgm.TimePosition == positionBeforeResend,
+		"resending the same battle keeps the world track playing at the same position"
+	)
+
+	startBattle({ id = 3, mode = "idle", stage = 1, stageName = "World encounter", worldId = "world_lookism" })
+	endBattle({ id = 2 })
+	check(
+		player:GetAttribute(battleAttr) == 3 and player:GetAttribute(worldAttr) == "world_lookism",
+		"stale end keeps the replacement world"
+	)
+	fadeTrack()
+	check(
+		bgm.IsPlaying and bgm.SoundId == lookismId,
+		"a different encounter at the same stage can select another world"
+	)
+	endBattle({ id = 3 })
+	fadeTrack()
+	check(
+		player:GetAttribute(battleAttr) == nil and player:GetAttribute(worldAttr) == nil,
+		"matching end clears battle and world"
+	)
+	check(not bgm.IsPlaying and not synth, "matching end returns the Battle route to silence")
+
+	local encounters = {
+		{ gate = bgmMuteAttr, blocked = true, id = AudioConfig.Cues.scroll_open.id },
+		{ gate = IntroGate.ATTRIBUTE, blocked = false, id = AudioConfig.Cues.ui_confirm.id },
+	}
+	player:SetAttribute(sfxMuteAttr, true)
+	check(sfxStops == 1, "SFX mute stops pooled effects")
+	for index, encounter in encounters do
+		overrides.world_lookism.SoundId = encounter.id
+		local battleId = 3 + index
+		startBattle({
+			id = battleId,
+			mode = "idle",
+			stage = 1,
+			stageName = "World encounter",
+			worldId = "world_lookism",
+		})
+		player:SetAttribute(encounter.gate, encounter.blocked)
+		local startsBeforeLoad = starts
+		status[encounter.id] = "ok"
+		preloadCallbacks[encounter.id]()
+		check(starts == startsBeforeLoad and not bgm.IsPlaying, `late preload respects {encounter.gate}`)
+		player:SetAttribute(encounter.gate, not encounter.blocked)
+		check(bgm.IsPlaying and bgm.SoundId == encounter.id, "world music starts with SFX muted when its gate opens")
+		local startsBeforeSfxToggle = starts
+		player:SetAttribute(sfxMuteAttr, false)
+		check(
+			bgm.IsPlaying and starts == startsBeforeSfxToggle and fadeTrack == nil,
+			"SFX toggle leaves world music playing"
+		)
+		player:SetAttribute(encounter.gate, encounter.blocked)
+		fadeTrack()
+		check(not bgm.IsPlaying and sfxStops == index, `{encounter.gate} silences world music without muting SFX`)
+		endBattle({ id = battleId })
+		player:SetAttribute(encounter.gate, not encounter.blocked)
+		player:SetAttribute(sfxMuteAttr, true)
+	end
+
+	overrides.world_lookism.SoundId = AudioConfig.Cues.summon_reveal.id
+	overrides[AudioConfig.HUB_BGM_CUE] = nil
+	player:SetAttribute(routeAttr, "Tower")
+	check(synth, "Tower uses the synth when the hub override is absent")
+	startBattle({ id = 6, mode = "idle", stage = 1, stageName = "World encounter", worldId = "world_lookism" })
+	player:SetAttribute(routeAttr, "Battle")
+	check(not bgm.IsPlaying and fadeSynth ~= nil, "the synth fades out before world music starts")
+	fadeSynth()
+	check(bgm.IsPlaying and bgm.SoundId == lookismId, "world music starts once the synth stops")
+
+	local pendingBoxerId = AudioConfig.Cues.thunder.id
+	overrides.world_boxer.SoundId = pendingBoxerId
+	startBattle({ id = 7, mode = "idle", stage = 1, stageName = "World encounter", worldId = "world_boxer" })
+	check(fadeTrack ~= nil, "a pending replacement track fades out the previous world")
+	startBattle({ id = 8, mode = "idle", stage = 1, stageName = "World encounter", worldId = "world_lookism" })
+	check(fadeTrack == nil, "returning to the current track cancels its fade-out")
+	local startsBeforeReplacementLoad = starts
+	status[pendingBoxerId] = "ok"
+	preloadCallbacks[pendingBoxerId]()
+	check(
+		bgm.IsPlaying and bgm.SoundId == lookismId and starts == startsBeforeReplacementLoad and fadeTrack == nil,
+		"late preload respects the replacement battle"
+	)
+end
+
+do
+	local changed: () -> () = function() end
+	local phone = true
+	local camera = { ViewportSize = roblox.Vector2.new(844, 390) }
+	local fallback = luau.load(
+		sourceBetween(audioManager, "local function fallbackRoot", "local function buildToggle")
+			.. "return fallbackRoot",
+		{
+			debugName = "Audio fallback scale",
+			environment = {
+				Enum = roblox.Enum,
+				Instance = roblox.Instance,
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				REF_HEIGHT = 720,
+				MIN_WIDTH = 1280,
+				playerGui = roblox.Instance.new("Folder"),
+				Workspace = { CurrentCamera = camera },
+				Viewport = {
+					isPhone = function()
+						return phone
+					end,
+					onChanged = function(callback: () -> ())
+						changed = callback
+					end,
+				},
+			},
+		}
+	)()
 	local root = fallback()
 	local scale = root:FindFirstChildOfClass("UIScale")
 	check(scale.Scale == 1, "phone fallback preserves a 44px logical touch target in rendered pixels")

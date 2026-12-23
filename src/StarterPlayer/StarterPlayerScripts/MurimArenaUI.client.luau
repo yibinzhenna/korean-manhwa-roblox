@@ -2421,6 +2421,11 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		bossUid = bossUid,
 	}
 	current = active
+	if not resumed and type(AudioConfig) == "table" then
+		-- AudioManager refreshes on the battle id change, once the world is set.
+		player:SetAttribute(AudioConfig.ACTIVE_WORLD_ID_ATTRIBUTE, worldId)
+		player:SetAttribute(AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE, payload.id)
+	end
 	local farmWorld = if worldId and not payload.storyline then TowerCampaignConfig.getWorld(worldId) else nil
 	arenaHud.setHeader(payload.mode, if farmWorld and payload.mode == "idle" then farmWorld.shortName else nil)
 	arenaHud.renderRound(active)
@@ -2653,6 +2658,10 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 	local active = current
 	if not active or active.id ~= payload.id then
 		return
+	end
+	if type(AudioConfig) == "table" and player:GetAttribute(AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE) == payload.id then
+		player:SetAttribute(AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE, nil)
+		player:SetAttribute(AudioConfig.ACTIVE_WORLD_ID_ATTRIBUTE, nil)
 	end
 	active.ended = true
 	arenaHud.setRound(active, active.round, nil)
