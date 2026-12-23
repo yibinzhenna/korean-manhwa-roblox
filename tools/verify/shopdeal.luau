@@ -279,7 +279,7 @@ do
 	end
 	equal(#sends, 0, "loading purchases emit no requests")
 	render()
-	equal(balance.Text, "60 Gems   ·   750 Coins", "Shop uses the server balance")
+	equal(balance.Text, "60 Gems   ·   750 Won", "Shop uses the server balance")
 	local today = Economy.dailyDeal(TODAY)
 	for _, item in items do
 		local offer = byId[item.id]

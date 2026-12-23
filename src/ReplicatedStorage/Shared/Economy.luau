@@ -38,21 +38,21 @@ local Economy = {
 	SECONDS_PER_DAY = 86400,
 }
 
-Economy.CategoryOrder = { "Coin Pouches", "Summon Tickets" }
+Economy.CategoryOrder = { "Won Packs", "Summon Tickets" }
 
 Economy.ShopItems = {
 	{
 		id = "coin_pouch_small",
-		category = "Coin Pouches",
-		name = "Silk Coin Pouch",
-		description = "A merchant's pouch of copper and silver.",
+		category = "Won Packs",
+		name = "Won Pouch",
+		description = "A small pouch filled with Won.",
 		gemCost = 20,
 		grant = { coins = 400 },
 	},
 	{
 		id = "coin_pouch_large",
-		category = "Coin Pouches",
-		name = "Imperial Coin Chest",
+		category = "Won Packs",
+		name = "Won Chest",
 		description = "Lacquered chest stamped with the treasury seal.",
 		gemCost = 90,
 		grant = { coins = 2200 },
@@ -133,7 +133,7 @@ end
 function Economy.describeGrant(grant: ShopGrant): string
 	local parts = {}
 	if grant.coins then
-		table.insert(parts, `{grant.coins} Coins`)
+		table.insert(parts, `{grant.coins} Won`)
 	end
 	if grant.spiritStones then
 		table.insert(parts, `{grant.spiritStones} Spirit Stones`)

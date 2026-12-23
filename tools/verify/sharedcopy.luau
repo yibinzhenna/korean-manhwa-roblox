@@ -3,6 +3,8 @@
 -- Selene's Roblox standard library does not recognize Lune's string module paths.
 -- selene: allow(incorrect_standard_library_use)
 local fs = require("@lune/fs")
+-- selene: allow(incorrect_standard_library_use)
+local luau = require("@lune/luau")
 
 -- Model literal and escape handling on remainingpanels.luau.
 local function scanStrings(source: string, check: (string, number, string) -> ())
@@ -154,6 +156,8 @@ local configs = {
 	"BondConfig",
 	"Shared/FestivalConfig",
 	"Shared/BadgeConfig",
+	"Shared/Economy",
+	"HeroRoster",
 }
 
 -- Exact values of non-rendered glyph and hanzi fields.
@@ -180,10 +184,72 @@ local allowedCjk: { [string]: { [string]: boolean } } = {
 	},
 }
 
+-- Match both the exact roster value and its metadata field.
+local rosterHanziFields: { [string]: string } = {
+	["華"] = "hanzi",
+	["武"] = "hanzi",
+	["唐"] = "hanzi",
+	["血"] = "hanzi",
+	["令"] = "hanzi",
+	["疾"] = "hanzi",
+	["盾"] = "hanzi",
+	["玄"] = "hanzi",
+	["兵"] = "hanzi",
+	["衣"] = "hanzi",
+	["符"] = "hanzi",
+	["林梅"] = "chineseName",
+	["雲長老"] = "chineseName",
+	["白松"] = "chineseName",
+	["華仙"] = "chineseName",
+	["沈長老"] = "chineseName",
+	["張清"] = "chineseName",
+	["宋遠"] = "chineseName",
+	["風羽"] = "chineseName",
+	["鶴嵐"] = "chineseName",
+	["唐蓮"] = "chineseName",
+	["唐鋼"] = "chineseName",
+	["唐瑤"] = "chineseName",
+	["唐門主"] = "chineseName",
+	["唐繡"] = "chineseName",
+	["魏將軍"] = "chineseName",
+	["血影"] = "chineseName",
+	["魔骨"] = "chineseName",
+	["血魔"] = "chineseName",
+	["梅蘭"] = "chineseName",
+	["阿語"] = "chineseName",
+	["白無塵"] = "chineseName",
+	["羅鏡"] = "chineseName",
+	["喬仁"] = "chineseName",
+	["二十四梅花"] = "techniqueHanzi",
+	["雲海陣"] = "techniqueHanzi",
+	["松根樁"] = "techniqueHanzi",
+	["梅雨劍陣"] = "techniqueHanzi",
+	["太極雲手"] = "techniqueHanzi",
+	["山門掃"] = "techniqueHanzi",
+	["北斗陣"] = "techniqueHanzi",
+	["梯雲縱"] = "techniqueHanzi",
+	["白鶴亮翅"] = "techniqueHanzi",
+	["暴雨梨花"] = "techniqueHanzi",
+	["縛鐵網"] = "techniqueHanzi",
+	["百草霧"] = "techniqueHanzi",
+	["封天武庫"] = "techniqueHanzi",
+	["繡花針"] = "techniqueHanzi",
+	["血旗衝鋒"] = "techniqueHanzi",
+	["赤月斬"] = "techniqueHanzi",
+	["白骨牢"] = "techniqueHanzi",
+	["血海掌"] = "techniqueHanzi",
+	["玉瓣護心"] = "techniqueHanzi",
+	["據實"] = "techniqueHanzi",
+	["還蓮掌"] = "techniqueHanzi",
+	["八門解印"] = "techniqueHanzi",
+	["橫江護陣"] = "techniqueHanzi",
+}
+
 local internalIds: { [string]: { [string]: boolean } } = {
 	BountyConfig = { spoils = true, collect_spoils = true },
 	["Shared/HeraldConfig"] = { JianghuHerald = true },
 	["Shared/RedeemConfig"] = { MURIM = true },
+	["Shared/Economy"] = { MurimCoins = true },
 }
 
 local retiredTerms = {
@@ -209,13 +275,11 @@ local function audit(config: string)
 	local source = fs.readFile(path)
 	local cjkExceptions = allowedCjk[config]
 	local idExceptions = internalIds[config]
-	local shopGrantStart, shopGrantEnd
 	if config == "Shared/InfoContent" then
-		-- Economy labels the grant at runtime, so check the interpolation as well as the literal copy.
-		shopGrantStart, shopGrantEnd =
-			source:find('{string.gsub(Economy.describeGrant(item.grant), "%f[%a]Coins%f[%A]", "Won")}', 1, true)
-		if not shopGrantStart then
-			table.insert(problems, `{path}: Shop help must convert the grant description to Won`)
+		local shopHelp = source:match('define%("Shop".-\nend%)')
+		local grantLine = "`{item.name}: {Economy.describeGrant(item.grant)} for {num(item.gemCost)} Gems.`"
+		if not shopHelp or not shopHelp:find(grantLine, 1, true) or shopHelp:find("gsub", 1, true) then
+			table.insert(problems, `{path}: Shop help must display the catalog grant description directly`)
 		end
 	end
 
@@ -224,7 +288,13 @@ local function audit(config: string)
 		local _, newlines = source:sub(1, position - 1):gsub("\n", "")
 		local location = `{path}:{newlines + 1}`
 
-		if delimiter == "`" or not (cjkExceptions and cjkExceptions[value]) then
+		local allowedCjkValue = cjkExceptions and cjkExceptions[value]
+		if config == "HeroRoster" and rosterHanziFields[value] and (delimiter == '"' or delimiter == "'") then
+			local field = source:sub(1, position - 2):match("([%a_][%w_]*)%s*=%s*$")
+			allowedCjkValue = field == rosterHanziFields[value]
+		end
+
+		if delimiter == "`" or not allowedCjkValue then
 			-- Inspect valid UTF-8 sequences even if another byte in the literal is invalid.
 			for sequence in value:gmatch("[\194-\244][\128-\191]*") do
 				local lead = string.byte(sequence)
@@ -242,13 +312,6 @@ local function audit(config: string)
 		if delimiter ~= "`" and idExceptions and idExceptions[value] then
 			return
 		end
-		if shopGrantStart and shopGrantEnd and position > shopGrantStart and position < shopGrantEnd then
-			-- The replacement pattern names the retired word so it can remove it from display copy.
-			if value == "%f[%a]Coins%f[%A]" then
-				return
-			end
-		end
-
 		local lower = value:lower()
 		for _, term in retiredTerms do
 			local matched = lower:match("%f[%w_]" .. term .. "%f[^%w_]")
@@ -256,7 +319,39 @@ local function audit(config: string)
 				table.insert(problems, `{location}: retired copy {string.format("%q", matched)}`)
 			end
 		end
+		if config == "HeroRoster" then
+			local matched = lower:match("%f[%w_]clans?%f[^%w_]") or lower:match("%f[%w_]meridians?%f[^%w_]")
+			if matched then
+				table.insert(problems, `{location}: retired copy {string.format("%q", matched)}`)
+			end
+		end
 	end)
+
+	if config == "Shared/Economy" then
+		local catalog = luau.load(source, {
+			debugName = path,
+			environment = {
+				script = { Parent = { Summons = { SINGLE_COST = 50, MULTI_COST = 450 } } },
+				require = function(module)
+					return module
+				end,
+			},
+		})()
+		assert(catalog.describeGrant({ coins = 400 }) == "400 Won", "Coin grants must be displayed as Won")
+		assert(catalog.describeGrant({ edicts = 1 }) == "1 Summon Ticket", "A single ticket needs a singular label")
+		assert(table.find(catalog.CategoryOrder, "Won Packs"), "The shop must list Won Packs")
+		assert(not table.find(catalog.CategoryOrder, "Coin Pouches"), "The shop still lists Coin Pouches")
+		local pouch = catalog.getShopItem("coin_pouch_small")
+		local chest = catalog.getShopItem("coin_pouch_large")
+		assert(
+			pouch and pouch.name == "Won Pouch" and pouch.category == "Won Packs",
+			"The shop must list the Won Pouch"
+		)
+		assert(
+			chest and chest.name == "Won Chest" and chest.category == "Won Packs",
+			"The shop must list the Won Chest"
+		)
+	end
 end
 
 for _, config in configs do
