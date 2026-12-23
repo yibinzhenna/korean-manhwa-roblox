@@ -743,13 +743,39 @@ WebtoonPanel.shadow(panel, panelScale)
 
 local GoalUI = {
 	current = nil :: GoalTracker.Goal?,
+	buttonHeight = 0,
 	controlsHeight = 0,
 	tabs = { level = "Upgrade", star = "Star Up", ascend = "Ascend", awaken = "Star Up" },
 	targets = { Heroes = "Heroes", SummoningHall = "Recruit", IdleSpoils = "Idle Rewards", Storyline = "Campaign" },
 }
 
 function GoalUI.stripHeight(): number
-	return if GoalUI.current then touch(44) + 8 else 0
+	return if GoalUI.current then GoalUI.buttonHeight + 8 else 0
+end
+
+function GoalUI.captionHeight(text: string, width: number, textSize: number): number
+	local columns = math.max(1, math.floor(width / (0.5 * textSize)))
+	local lines = 0
+	for paragraph in text:gmatch("[^\n]+") do
+		lines += 1
+		local used = 0
+		for word in paragraph:gmatch("%S+") do
+			local length = utf8.len(word) or #word
+			if used > 0 then
+				if used + 1 + length > columns then
+					lines += 1
+					used = 0
+				else
+					used += 1
+				end
+			end
+			-- A word wider than the caption can itself span several lines.
+			local extra = math.floor((length - 1) / columns)
+			lines += extra
+			used += length - extra * columns
+		end
+	end
+	return lines * (textSize + 5)
 end
 
 function GoalUI.extraHeight(): number
@@ -1001,13 +1027,15 @@ function GoalUI.openDetail(heroId: string, tab: string?)
 end
 
 do
+	local stripInset = 16
+	local jumpInset = 84
 	local strip = frame(panel, {
 		Name = "PinnedGoalStrip",
 		Position = UDim2.fromOffset(8, HEADER_HEIGHT + 4),
 		BackgroundTransparency = 1,
 		Visible = false,
 	})
-	local jump = button(strip, "", C.RosterDark, UDim2.new(1, -84, 1, 0), UDim2.new(), function()
+	local jump = button(strip, "", C.RosterDark, UDim2.new(1, -jumpInset, 1, 0), UDim2.new(), function()
 		local goal = GoalUI.current
 		if not goal then
 			return
@@ -1051,8 +1079,14 @@ do
 		local goal = if pin then GoalTracker.evaluate(snapshot, totalGold(), pin) else nil
 		GoalUI.current = goal
 		strip.Visible = goal ~= nil
-		strip.Size = UDim2.new(1, -16, 0, touch(44))
 		jump.Text = if goal then `{goal.summary}\nOpen {GoalUI.targets[goal.panel]}` else ""
+		local height = touch(44)
+		if goal and Narrow.width > 0 then
+			local jumpWidth = Narrow.width - stripInset - jumpInset
+			height = math.max(height, GoalUI.captionHeight(jump.Text, jumpWidth, jump.TextSize))
+		end
+		GoalUI.buttonHeight = height
+		strip.Size = UDim2.new(1, -stripInset, 0, height)
 		body.Position = UDim2.fromOffset(0, HEADER_HEIGHT + GoalUI.stripHeight())
 		body.Size = UDim2.new(1, 0, 1, -body.Position.Y.Offset)
 		toast.Position = UDim2.new(0.5, 0, 0, body.Position.Y.Offset + 8)
@@ -3545,7 +3579,7 @@ function Narrow.layout(width: number): Vector2
 	local height = 0
 	Narrow.set(walletLabel, { Visible = false })
 	Narrow.set(backButton, { Size = UDim2.fromOffset(96, row), Position = UDim2.fromOffset(12, 4) })
-	Narrow.set(titleLabel, { Position = UDim2.fromOffset(110, 0), Size = UDim2.new(1, -164, 1, 0) })
+	Narrow.set(titleLabel, { Position = UDim2.fromOffset(110, 0), Size = UDim2.new(1, -164, 1, 0), TextSize = 24 })
 	Narrow.set(toast, { Size = UDim2.new(1, -16, 0, 62), TextWrapped = true })
 	if Narrow.bonds then
 		local rowsHeight = 0
@@ -3961,7 +3995,11 @@ task.spawn(function()
 		storyGems = economy.gems
 		if isOpen then
 			walletLabel.Text = walletText()
+			local stripHeight = GoalUI.stripHeight()
 			GoalUI.refreshStrip()
+			if GoalUI.stripHeight() ~= stripHeight then
+				resizePanel()
+			end
 			if coinsChanged and view == "detail" and refreshTrainingAccent then
 				refreshTrainingAccent()
 			elseif coinsChanged and view == "lineup" then

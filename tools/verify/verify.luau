@@ -598,6 +598,7 @@ tool("reward states", "lune", { "run", "tools/verify/rewardstates.luau" }, lastL
 tool("goal tracker", "lune", { "run", "tools/verify/goaltracker.luau" }, lastLines(1))
 tool("awakening sources", "lune", { "run", "tools/verify/awakeningsources.luau" }, lastLines(1))
 tool("campaign replay", "lune", { "run", "tools/verify/campaignreplay.luau" }, lastLines(1))
+tool("heroes storyline portrait", "lune", { "run", "tools/verify/heroesstoryportrait.luau" }, lastLines(1))
 tool("beasts", "lune", { "run", "tools/verify/beasts.luau" }, lastLines(2))
 tool("counters", "lune", { "run", "tools/verify/counters.luau" }, lastLines(2))
 tool("mastery", "lune", { "run", "tools/verify/mastery.luau" }, lastLines(2))
