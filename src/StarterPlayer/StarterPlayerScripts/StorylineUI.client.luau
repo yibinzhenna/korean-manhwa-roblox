@@ -1692,15 +1692,29 @@ end
 watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
+local function layoutCaptions()
+	local buttonTextSize = UITheme.Webtoon.TextSize
+	local size = if narrowStoryline then buttonTextSize.Caption else buttonTextSize.Button
+	for _, button in { retryButton, editLineupButton, dismissResult } do
+		button.TextSize = size
+		button.TextWrapped = narrowStoryline
+	end
+	for _, tab in difficultyTabs do
+		tab.TextSize = size
+	end
+end
+
 render()
 gui.Parent = playerGui
 measureStoryline(if Viewport.isPhone() then PhoneSheet.room() else Viewport.safeSize())
+layoutCaptions()
 PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
 	measure = function(room)
 		layoutResults(room, Viewport.isPhone())
 		local size = measureStoryline(room)
+		layoutCaptions()
 		seal.Visible = towerResult == nil and not narrowStoryline
 		return size
 	end,
