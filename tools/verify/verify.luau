@@ -595,6 +595,7 @@ tool("formations", "lune", { "run", "tools/verify/formations.luau" }, lastLines(
 tool("lineup change preview", "lune", { "run", "tools/verify/lineuppreview.luau" }, lastLines(1))
 tool("reward states", "lune", { "run", "tools/verify/rewardstates.luau" }, lastLines(1))
 tool("goal tracker", "lune", { "run", "tools/verify/goaltracker.luau" }, lastLines(1))
+tool("awakening sources", "lune", { "run", "tools/verify/awakeningsources.luau" }, lastLines(1))
 tool("campaign replay", "lune", { "run", "tools/verify/campaignreplay.luau" }, lastLines(1))
 tool("beasts", "lune", { "run", "tools/verify/beasts.luau" }, lastLines(2))
 tool("counters", "lune", { "run", "tools/verify/counters.luau" }, lastLines(2))
