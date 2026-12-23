@@ -588,6 +588,7 @@ tool("de-murim UI", "lune", { "run", "tools/verify/demurimui.luau" }, lastLines(
 tool("legacy panels", "lune", { "run", "tools/verify/legacypanels.luau" }, lastLines(1))
 tool("core panels", "lune", { "run", "tools/verify/corepanels.luau" }, lastLines(1))
 tool("remaining panels", "lune", { "run", "tools/verify/remainingpanels.luau" }, lastLines(1))
+tool("shared copy", "lune", { "run", "tools/verify/sharedcopy.luau" }, lastLines(1))
 tool("webtoon juice", "lune", { "run", "tools/verify/webtoonjuice.luau" }, lastLines(1))
 tool("gear sets", "lune", { "run", "tools/verify/gearsets.luau" }, lastLines(2))
 tool("herald", "lune", { "run", "tools/verify/herald.luau" }, lastLines(2))

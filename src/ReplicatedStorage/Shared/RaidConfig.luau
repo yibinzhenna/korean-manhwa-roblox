@@ -63,7 +63,7 @@ local RaidConfig = {
 	BOARD_ID = "raid",
 	UNLOCK_STAGE = LEGACY_UNLOCK_STAGE,
 	MANHWA_UNLOCK_STAGE = MANHWA_MILESTONE.globalOrder,
-	UNLOCK_HINT = `Clear Eleceed Act {MANHWA_MILESTONE.actNumber} or Murim Chronicles Stage {LEGACY_UNLOCK_STAGE}`,
+	UNLOCK_HINT = `Clear Eleceed Act {MANHWA_MILESTONE.actNumber} or Legacy Campaign Stage {LEGACY_UNLOCK_STAGE}`,
 	ATTEMPTS_PER_DAY = 2,
 	HP_SCALE = 100,
 	-- Share of the boss's stage Coins and Spirit Iron paid per fight.
@@ -186,11 +186,11 @@ function RaidConfig.readDamage(damage: unknown, boss: Boss): number
 	return readCount(damage, boss.hp)
 end
 
--- "600 Coins · 10 Gems · 45 Spirit Iron"
+-- "600 Won · 10 Gems · 45 Spirit Iron"
 function RaidConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins > 0 then
-		table.insert(parts, `{reward.coins} Coins`)
+		table.insert(parts, `{reward.coins} Won`)
 	end
 	if reward.gems > 0 then
 		table.insert(parts, `{reward.gems} Gems`)

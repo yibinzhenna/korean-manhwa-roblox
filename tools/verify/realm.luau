@@ -349,7 +349,7 @@ equal(Realm.getFloor(99, 50).floor, FLOORS, "a floor past the last clamps to it"
 equal(Realm.getFloor(0 / 0, 50).floor, 1, "a NaN floor clamps to 1")
 equal(
 	Realm.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-	"600 Coins · 15 Gems · 1 Ticket",
+	"600 Won · 15 Gems · 1 Ticket",
 	"formatReward"
 )
 

@@ -184,11 +184,11 @@ function RedeemConfig.redeem(save: SaveData, input: unknown, now: number, live: 
 	return outcome, entry
 end
 
--- "1000 Coins · 100 Gems · 2 Tickets"
+-- "1000 Won · 100 Gems · 2 Tickets"
 function RedeemConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins > 0 then
-		table.insert(parts, `{reward.coins} Coins`)
+		table.insert(parts, `{reward.coins} Won`)
 	end
 	if reward.gems > 0 then
 		table.insert(parts, `{reward.gems} Gems`)

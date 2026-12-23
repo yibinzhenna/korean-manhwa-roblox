@@ -760,12 +760,12 @@ do
 	equal(Tower.floorFormula(10).spiritIron, 90, "floor 10 formula spirit iron")
 	equal(
 		Tower.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-		"600 Coins · 15 Gems · 1 Ticket",
+		"600 Won · 15 Gems · 1 Ticket",
 		"formatReward"
 	)
 	equal(
 		Tower.formatReward({ coins = 5, gems = 0, edicts = 2, spiritIron = 0 }),
-		"5 Coins · 2 Tickets",
+		"5 Won · 2 Tickets",
 		"formatReward without gems"
 	)
 end

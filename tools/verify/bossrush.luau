@@ -400,7 +400,7 @@ do
 	equal(Rush.getRung(TODAY, 0 / 0, 50).rung, 1, "a NaN rung clamps to 1")
 	equal(
 		Rush.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-		"600 Coins · 15 Gems · 1 Ticket",
+		"600 Won · 15 Gems · 1 Ticket",
 		"formatReward"
 	)
 end

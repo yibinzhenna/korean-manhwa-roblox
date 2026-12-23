@@ -881,7 +881,7 @@ do
 	check(has(info, 'define("SectTrials"'), "no help entry")
 	local agenda = load(ReplicatedStorage.Shared.AgendaConfig)
 	local line = agenda.unlockNotice(Trials.UNLOCK_STAGE)
-	check(line ~= nil and has(line, "Sect Trials"), "clearing the unlock stage does not announce the trials")
+	check(line ~= nil and has(line, "Faction Trials"), "clearing the unlock stage does not announce the trials")
 end
 
 print(`secttrials: {#Trials.Trials} trials of {FLOORS} floors, {WINS} wins a day each, {checks} checks`)

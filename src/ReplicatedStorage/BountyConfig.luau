@@ -252,11 +252,11 @@ function BountyConfig.undoClaimAll(save: SaveData, claim: ClaimAll)
 	end
 end
 
--- "300 Coins · 15 Gems · 40 Spirit Iron"
+-- "300 Won · 15 Gems · 40 Spirit Iron"
 function BountyConfig.formatReward(reward: Reward): string
 	local parts = {}
 	if reward.coins and reward.coins > 0 then
-		table.insert(parts, `{reward.coins} Coins`)
+		table.insert(parts, `{reward.coins} Won`)
 	end
 	if reward.gems and reward.gems > 0 then
 		table.insert(parts, `{reward.gems} Gems`)
