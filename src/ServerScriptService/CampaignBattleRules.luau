@@ -25,10 +25,16 @@ local SHADOW_WAVE_DAMAGE_MULTIPLIER = 1.10
 
 type CrewTagInPhase = "pending" | "active"
 type AbilitySurgeCue = { targetUid: string, energyGained: number }
+type ShadowWaveCue = { round: number, active: boolean, escortUids: { string } }
 export type CueGetters = {
 	aetherLattice: (() -> { targetUid: string, round: number, absorbed: boolean }?)?,
 	scenarioDirective: (() -> { bossUid: string, targetUid: string }?)?,
+	shadowWave: (() -> ShadowWaveCue?)?,
 }
+
+local function isShadowWaveRound(round: number): boolean
+	return round == 3 or round == 6
+end
 
 local function isLivingCrewEscort(unit: BattleConfig.Unit): boolean
 	return unit.side == "enemy" and unit.slot > 1 and not unit.isBoss and unit.hp > 0
@@ -247,7 +253,7 @@ function CampaignBattleRules.attach(
 			end
 		elseif
 			ruleId == "solo_shadow_wave"
-			and (battle.round == 3 or battle.round == 6)
+			and isShadowWaveRound(battle.round)
 			and boss.hp > 0
 			and shadowEscorts[actor]
 			and actor.hp > 0
@@ -259,6 +265,27 @@ function CampaignBattleRules.attach(
 		return if modifyDamage then modifyDamage(actor, target, amount, isSkill) else amount
 	end
 	battle.hooks = hooks
+	if ruleId == "solo_shadow_wave" and cueGetters then
+		cueGetters.shadowWave = function()
+			local round = battle.round
+			local active = isShadowWaveRound(round)
+			-- Warn one round ahead. Both states require Jinwoo and at least one living escort.
+			if boss.hp <= 0 or not (active or isShadowWaveRound(round + 1)) then
+				return nil
+			end
+			local escortUids: { string } = {}
+			for _, unit in battle.units do
+				if shadowEscorts[unit] and unit.hp > 0 then
+					table.insert(escortUids, unit.uid)
+				end
+			end
+			if #escortUids == 0 then
+				return nil
+			end
+			local cue: ShadowWaveCue = { round = round, active = active, escortUids = escortUids }
+			return cue
+		end
+	end
 end
 
 return CampaignBattleRules
