@@ -860,7 +860,7 @@ farmWorldLabel.Name = "FarmWorld"
 farmWorldLabel.TextXAlignment = Enum.TextXAlignment.Left
 farmWorldLabel.TextScaled = true
 farmWorldLabel.TextTruncate = Enum.TextTruncate.AtEnd
-make("UITextSizeConstraint", { MinTextSize = 12, MaxTextSize = 19 }, farmWorldLabel)
+make("UITextSizeConstraint", { MinTextSize = UITheme.Webtoon.TextSize.Caption, MaxTextSize = 19 }, farmWorldLabel)
 
 local progressTrack = frame(idleHeader, UDim2.new(1, -36, 0, 5), UDim2.fromOffset(18, 47), HUD.Ink, 2)
 round(progressTrack, 3)
