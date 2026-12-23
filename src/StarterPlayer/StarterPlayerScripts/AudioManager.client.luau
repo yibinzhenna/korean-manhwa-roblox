@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	Tower hub music and a small pooled SFX player. Client-only and display-only;
+	Tower hub and world music, plus a small pooled SFX player. Client-only and display-only;
 	nothing is sent to the server and mute choices last for the session (no saved data).
 
 	Cues arrive through ReplicatedStorage.MurimAudioCue (see AudioConfig.cue), from any GuiButton click
@@ -86,7 +86,7 @@ local function preload(id: string, onDone: (() -> ())?)
 		local callback = onLoaded[id]
 		onLoaded[id] = nil
 		if callback then
-			callback()
+			task.defer(callback)
 		end
 	end)
 end
@@ -218,7 +218,7 @@ local function fadeBgm(volume: number, seconds: number, onDone: (() -> ())?)
 	local tween = TweenService:Create(bgm, TweenInfo.new(seconds, Enum.EasingStyle.Sine), { Volume = volume })
 	bgmTween = tween
 	tween.Completed:Once(function(state: Enum.PlaybackState)
-		if state == Enum.PlaybackState.Completed and onDone then
+		if bgmTween == tween and state == Enum.PlaybackState.Completed and onDone then
 			onDone()
 		end
 	end)
@@ -259,6 +259,7 @@ end
 
 local nextVoice = 1
 local ambientActive = false
+local ambientFadingOut = false
 local ambientToken = 0
 local ambientTween: Tween? = nil
 
@@ -339,11 +340,12 @@ local function fadeAmbient(volume: number, seconds: number, onDone: (() -> ())?)
 	tween:Play()
 end
 
-local function setAmbient(active: boolean)
+local function setAmbient(active: boolean, onStopped: () -> ())
 	if active == ambientActive then
 		return
 	end
 	ambientActive = active
+	ambientFadingOut = not active
 	ambientToken += 1
 	if active then
 		task.spawn(ambientLoop, ambientToken)
@@ -355,49 +357,74 @@ local function setAmbient(active: boolean)
 				for _, sound in ambientVoices do
 					sound:Stop()
 				end
+				ambientFadingOut = false
+				onStopped()
 			end
 		end)
 	end
 end
 
+local bgmFadingOut = false
+
 local function refreshBgm()
-	local active = AudioConfig.shouldPlayHubBgm(
-		PanelRouter.current(),
-		IntroGate.isOpen(player),
-		player:GetAttribute(BGM_MUTED) == true
-	)
+	local route = PanelRouter.current()
+	local introOpen = IntroGate.isOpen(player)
+	local muted = player:GetAttribute(BGM_MUTED) == true
+	local hub = AudioConfig.shouldPlayHubBgm(route, introOpen, muted)
 	local id: string? = nil
 	local volume = AudioConfig.BGM.volume
-	if active then
+
+	local function available(candidate: string): boolean
+		preload(candidate, refreshBgm)
+		return status[candidate] == "ok"
+	end
+
+	if hub then
 		for _, name in { AudioConfig.HUB_BGM_CUE, "bgm" } do
 			local override = overrideSound(name)
-			local candidate = if override then AudioConfig.normalizeId(override.SoundId) else nil
-			if candidate then
-				preload(candidate, refreshBgm)
-				if status[candidate] == "ok" then
+			if override then
+				local candidate = AudioConfig.normalizeId(override.SoundId)
+				if candidate and available(candidate) then
 					id = candidate
-					volume = (override :: Sound).Volume
+					volume = override.Volume
 					break
 				end
 			end
 		end
 		local default = AudioConfig.normalizeId(AudioConfig.BGM.id)
-		if not id and default then
-			preload(default, refreshBgm)
-			if status[default] == "ok" then
-				id = default
+		if not id and default and available(default) then
+			id = default
+		end
+	elseif
+		AudioConfig.shouldPlayWorldBgm(route, introOpen, muted)
+		and type(player:GetAttribute(AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE)) == "number"
+	then
+		local worldId = player:GetAttribute(AudioConfig.ACTIVE_WORLD_ID_ATTRIBUTE)
+		if type(worldId) == "string" then
+			id = AudioConfig.worldBgmId(worldId, overrideId, available)
+			local override = if id then overrideSound(worldId) else nil
+			if override and AudioConfig.normalizeId(override.SoundId) == id then
+				volume = override.Volume
 			end
 		end
 	end
-	setAmbient(AMBIENT.enabled and #AMBIENT.pattern > 0 and active and id == nil)
-	if not id then
-		if bgm.IsPlaying then
+	-- Fade out the current source before starting the next one. Re-read the route after the fade.
+	if bgm.IsPlaying and bgm.SoundId ~= id then
+		if not bgmFadingOut then
+			bgmFadingOut = true
 			fadeBgm(0, BGM_FADE_OUT, function()
 				bgm:Pause()
+				bgmFadingOut = false
+				refreshBgm()
 			end)
 		end
 		return
 	end
+	setAmbient(AMBIENT.enabled and #AMBIENT.pattern > 0 and hub and id == nil, refreshBgm)
+	if not id or ambientFadingOut then
+		return
+	end
+	bgmFadingOut = false
 	if bgm.SoundId ~= id then
 		bgm:Stop()
 		bgm.SoundId = id
@@ -416,7 +443,7 @@ end
 local function isBgmOverride(instance: Instance): boolean
 	local parent = instance.Parent
 	return instance:IsA("Sound")
-		and (instance.Name == AudioConfig.HUB_BGM_CUE or instance.Name == "bgm" or instance.Name == AudioConfig.AMBIENT_OVERRIDE)
+		and (instance.Name == AudioConfig.HUB_BGM_CUE or instance.Name == "bgm" or instance.Name == AudioConfig.AMBIENT_OVERRIDE or AudioConfig.WORLD_BGM[instance.Name] ~= nil)
 		and parent ~= nil
 		and parent.Name == AudioConfig.OVERRIDE_FOLDER
 		and parent.Parent == SoundService
@@ -492,6 +519,7 @@ player:GetAttributeChangedSignal(PanelRouter.ATTRIBUTE):Connect(function()
 end)
 
 player:GetAttributeChangedSignal(BGM_MUTED):Connect(refreshBgm)
+player:GetAttributeChangedSignal(AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE):Connect(refreshBgm)
 player:GetAttributeChangedSignal(SFX_MUTED):Connect(function()
 	if player:GetAttribute(SFX_MUTED) == true then
 		for _, voice in voices do

@@ -16,6 +16,7 @@ local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
+local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local BondConfig = require(ReplicatedStorage.BondConfig)
 local CollectionConfig = require(ReplicatedStorage.Shared.CollectionConfig)
 local BeastConfig = require(ReplicatedStorage.Shared.BeastConfig)
@@ -3646,7 +3647,16 @@ end
 task.spawn(function()
 	local syncRemote = HeroLineupRemotes.getRemote(HeroLineupRemotes.SYNC)
 	syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot, notice: Notice?)
+		local previous = snapshot
 		snapshot = nextSnapshot
+		if previous and nextSnapshot.awakened then
+			for heroId, awakened in nextSnapshot.awakened do
+				if awakened == true and (not previous.awakened or previous.awakened[heroId] ~= true) then
+					AudioConfig.cue("hero_awakening")
+					break
+				end
+			end
+		end
 		if selectedHeroId and view == "detail" and not HeroRoster.getHero(selectedHeroId) then
 			view = "lineup"
 		end

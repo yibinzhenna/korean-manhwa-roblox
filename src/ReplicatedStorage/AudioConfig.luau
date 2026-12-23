@@ -12,6 +12,7 @@
 
 	The Tower route loops a configured hub track or an original synth motif on a built-in Roblox tone.
 	A Sound named "bgm" is a legacy track override; "bgm_pluck" swaps the motif's sample.
+	The Battle route can loop a world track, overridden by a Sound named after its world id.
 
 	Intro gate: music and every cue marked `arena` stay silent until Shared/IntroGate reports that the
 	prologue and Elder Shen's welcome are over. The arena fights from the moment the player joins, so
@@ -81,9 +82,15 @@ AudioConfig.BUTTON_CUE_ATTRIBUTE = "AudioCue"
 AudioConfig.HUB_ROUTE = "Tower"
 AudioConfig.HUB_BGM_CUE = "tower_hub_bgm"
 AudioConfig.PANEL_OPEN_CUE = "webtoon_panel_open"
+AudioConfig.ACTIVE_BATTLE_ID_ATTRIBUTE = "AudioActiveBattleId"
+AudioConfig.ACTIVE_WORLD_ID_ATTRIBUTE = "AudioActiveWorldId"
 
 function AudioConfig.shouldPlayHubBgm(route: string, introOpen: boolean, muted: boolean): boolean
 	return route == AudioConfig.HUB_ROUTE and introOpen and not muted
+end
+
+function AudioConfig.shouldPlayWorldBgm(route: string, introOpen: boolean, muted: boolean): boolean
+	return route == "Battle" and introOpen and not muted
 end
 
 AudioConfig.MAX_VOLUME = 0.6
@@ -152,6 +159,16 @@ AudioConfig.BGM = {
 	fadeSeconds = 2,
 } :: Bgm
 
+AudioConfig.WORLD_BGM = {
+	world_boxer = { id = "" },
+	world_lookism = { id = "" },
+	world_unordinary = { id = "" },
+	world_eleceed = { id = "" },
+	world_tbate = { id = "" },
+	world_orv = { id = "" },
+	world_sololeveling = { id = "" },
+} :: { [string]: { id: string } }
+
 AudioConfig.AMBIENT_OVERRIDE = "bgm_pluck"
 
 AudioConfig.AMBIENT = {
@@ -204,6 +221,17 @@ AudioConfig.Cues = {
 		jitter = false,
 		arena = true,
 	}),
+	campaign_panel_flip = cue("", 0.2, 0.15, 1, {
+		fallback = AudioConfig.PANEL_OPEN_CUE,
+		pitch = 0.66,
+		jitter = false,
+		arena = true,
+	}),
+	campaign_comic_impact = cue("", 0.24, 0.25, 1, {
+		fallback = "crit_impact",
+		jitter = false,
+		arena = true,
+	}),
 	ui_click = cue("rbxasset://sounds/clickfast.wav", 0.22, 0.06, 2),
 	scroll_open = cue(asset("ScrollUnroll"), 0.16, 0.35, 1, { fallback = "ui_click", pitch = 1.2, jitter = false }),
 	ui_confirm = cue("rbxasset://sounds/electronicpingshort.wav", 0.16, 0.25, 1, {
@@ -242,6 +270,7 @@ AudioConfig.Cues = {
 	summon_reveal = cue("rbxasset://sounds/unsheath.wav", 0.26, 0.15, 2),
 	loot_collect = cue(asset("CoinDrop"), 0.22, 0.4, 1, { fallback = "ui_confirm", pitch = 1.12, jitter = false }),
 	breakthrough = cue("", 0.3, 2, 1, { fallback = "summon_reveal", pitch = 0.8, jitter = false, arena = true }),
+	hero_awakening = cue("", 0.3, 0.5, 1, { fallback = "summon_reveal", pitch = 0.8, jitter = false, arena = true }),
 	gong = cue(asset("Gong"), 0.34, 1.5, 1, { jitter = false, arena = true }),
 	crit_impact = cue(asset("LowThump"), 0.24, 0.25, 1, { pitch = 1.15, jitter = false, arena = true }),
 	thunder = cue(asset("ThunderCrack"), 0.24, 0.35, 2, { pitch = 1.15, jitter = false, arena = true }),
@@ -275,6 +304,23 @@ function AudioConfig.clampVolume(value: unknown): number
 		return 0
 	end
 	return math.clamp(value, 0, AudioConfig.MAX_VOLUME)
+end
+
+function AudioConfig.worldBgmId(
+	worldId: string?,
+	override: (string) -> string?,
+	isAvailable: (string) -> boolean
+): string?
+	local world = if worldId then AudioConfig.WORLD_BGM[worldId] else nil
+	if not world or not worldId then
+		return nil
+	end
+	local overridden = AudioConfig.normalizeId(override(worldId))
+	if overridden and isAvailable(overridden) then
+		return overridden
+	end
+	local id = AudioConfig.normalizeId(world.id)
+	return if id and isAvailable(id) then id else nil
 end
 
 -- Returns the asking cue's settings and the first available set of ids. A loaded override wins

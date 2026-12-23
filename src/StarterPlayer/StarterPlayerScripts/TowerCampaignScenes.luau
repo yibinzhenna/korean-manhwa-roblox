@@ -5,6 +5,9 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local audioLoaded, AudioConfig = pcall(function()
+	return require(ReplicatedStorage.AudioConfig)
+end)
 local CharacterDialogue = require(ReplicatedStorage.Shared.CharacterDialogue)
 local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
@@ -554,7 +557,15 @@ function TowerCampaignScenes.play(playerGui: Instance, panels: { Panel }, accent
 				if card then
 					card:Destroy()
 				end
-				card = renderPanel(sheet, panels[index], accent)
+				local panel = panels[index]
+				card = renderPanel(sheet, panel, accent)
+				if audioLoaded and type(AudioConfig) == "table" then
+					advance:SetAttribute(AudioConfig.BUTTON_CUE_ATTRIBUTE, if index < #panels then "none" else nil)
+					pcall(
+						AudioConfig.cue,
+						if panel.kind == "entrance" then "campaign_comic_impact" else "campaign_panel_flip"
+					)
+				end
 				advance.Text = if index == #panels then finishText else "Next panel"
 				shown = index
 			end
