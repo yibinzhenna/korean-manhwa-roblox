@@ -1,7 +1,6 @@
 --!strict
 
--- Idle Spoils: the arena's top-right chest button and panel. Shows the uncollected idle pot (Coins, Spirit Iron,
--- Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
+-- Idle Spoils: the arena's top-right chest button and panel. Shows the uncollected idle pot (Coins and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
 -- to collect. Display only: the server computes and grants every reward.
 -- Opens when LocalPlayer.ActivePanel == "IdleSpoils".
 
@@ -18,7 +17,6 @@ local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
-local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local OfflineGainsConfig = require(ReplicatedStorage.Shared.OfflineGainsConfig)
 local StageConfig = require(ReplicatedStorage.StageConfig)
 local StageRemotes = require(ReplicatedStorage.StageRemotes)
@@ -267,9 +265,8 @@ local function rewardRow(order: number, name: string): RewardRow
 end
 
 local coinRow = rewardRow(1, "Coins")
-local ironRow = rewardRow(2, EconomyConfig.CURRENCY_NAME)
-local xpRow = rewardRow(3, "Hero XP")
-local rewardRows = { coinRow, ironRow, xpRow }
+local xpRow = rewardRow(2, "Hero XP")
+local rewardRows = { coinRow, xpRow }
 
 local noticeText = label(body, "", UDim2.new(1, -40, 0, 54), UDim2.fromOffset(20, 228), 15, C.MutedInk, BODY_FONT, 23)
 noticeText.TextWrapped = true
@@ -348,8 +345,6 @@ local function render()
 		else `{OfflineGainsConfig.formatDuration(pot.seconds)} / {cap}`
 	coinRow.amount.Text = `+{formatNumber(rewards.coins)}`
 	coinRow.rate.Text = perHour(StageConfig.coinsPerCycle(s.stage))
-	ironRow.amount.Text = `+{formatNumber(rewards.spiritIron)}`
-	ironRow.rate.Text = perHour(StageConfig.spiritIronPerCache(s.stage) / StageConfig.IRON_CYCLES_PER_CACHE)
 	xpRow.amount.Text = `+{formatNumber(rewards.xp)}`
 	xpRow.rate.Text = perHour(StageConfig.xpPerCycle(s.stage))
 	collectButton.Active = ready
@@ -366,7 +361,6 @@ end
 local function showSummary(summary: StageRemotes.Summary)
 	local parts = {
 		`+{formatNumber(summary.coins)} Coins`,
-		`+{formatNumber(summary.spiritIron)} {EconomyConfig.CURRENCY_NAME}`,
 		`+{formatNumber(summary.xp)} Hero XP`,
 	}
 	local away = OfflineGainsConfig.formatDuration(summary.seconds)

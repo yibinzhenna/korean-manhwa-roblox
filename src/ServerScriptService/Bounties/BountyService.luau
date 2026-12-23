@@ -6,7 +6,7 @@
 -- Wiring:
 --   Systems report progress with `BountyProgress.record(player, kind, amount?)` (Bounties/BountyProgress) or
 --   ServerStorage.BountyBridge.RecordProgress:Fire(player, kind, amount?).
---   Coins/Gems are granted through ServerStorage.StoryEconomyBridge; Spirit Iron through GearService.
+--   Coins and Gems are granted through ServerStorage.StoryEconomyBridge.
 -- Saved as the profile key `bounties`.
 
 local Players = game:GetService("Players")
@@ -15,11 +15,9 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local BountyRemotes = require(ReplicatedStorage.BountyRemotes)
-local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local BountyProgress = require(script.Parent.BountyProgress)
-local GearService = require(script.Parent.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
 
 type SaveData = BountyConfig.SaveData
@@ -71,15 +69,12 @@ local function invokeEconomy(player: Player, bridgeFunction: string, amount: num
 	return ok and granted == true
 end
 
-local function isEconomyReady(player: Player, reward: BountyConfig.Reward): boolean
-	if (reward.spiritIron or 0) > 0 and player:GetAttribute(EconomyConfig.BALANCE_ATTRIBUTE) == nil then
-		return false
-	end
+local function isEconomyReady(reward: BountyConfig.Reward): boolean
 	local needsLedger = (reward.coins or 0) > 0 or (reward.gems or 0) > 0
 	return not needsLedger or ServerStorage:FindFirstChild("StoryEconomyBridge") ~= nil
 end
 
--- Grants in order Coins, Gems, Spirit Iron. Returns whether anything was granted; later refusals only warn so a
+-- Grants Coins and then Gems. Returns whether anything was granted; later refusals only warn so a
 -- claim that already paid out can never be repeated.
 local function grantReward(player: Player, reward: BountyConfig.Reward): boolean
 	local granted = false
@@ -99,14 +94,6 @@ local function grantReward(player: Player, reward: BountyConfig.Reward): boolean
 			return false
 		else
 			warn(`[BountyService] Gem grant refused for {player.UserId}`)
-		end
-	end
-	local iron = reward.spiritIron or 0
-	if iron > 0 then
-		if GearService.grantSpiritIron(player, iron) then
-			granted = true
-		elseif granted then
-			warn(`[BountyService] Spirit Iron grant refused for {player.UserId}`)
 		end
 	end
 	return granted
@@ -165,7 +152,7 @@ local function claimBounty(player: Player, save: SaveData, bountyId: unknown)
 		reply(player, false, "That bounty is not complete yet.")
 		return
 	end
-	if not isEconomyReady(player, bounty.reward) then
+	if not isEconomyReady(bounty.reward) then
 		reply(player, false, "The treasury is still opening. Try again shortly.")
 		return
 	end
@@ -202,7 +189,7 @@ local function claimChest(player: Player, save: SaveData, chestId: unknown)
 		reply(player, false, `Claim {chest.required} bounties today to open the {chest.title}.`)
 		return
 	end
-	if not isEconomyReady(player, chest.reward) then
+	if not isEconomyReady(chest.reward) then
 		reply(player, false, "The treasury is still opening. Try again shortly.")
 		return
 	end
@@ -232,7 +219,7 @@ local function claimAll(player: Player, save: SaveData)
 		reply(player, false, "Nothing is ready to claim yet.")
 		return
 	end
-	if not isEconomyReady(player, claim.reward) then
+	if not isEconomyReady(claim.reward) then
 		BountyConfig.undoClaimAll(save, claim)
 		reply(player, false, "The treasury is still opening. Try again shortly.")
 		return

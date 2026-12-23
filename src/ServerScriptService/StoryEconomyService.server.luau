@@ -9,7 +9,6 @@ local Gear = require(ReplicatedStorage.Shared.Gear)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
-local BountyProgress = require(script.Parent.Bounties.BountyProgress)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
 type Snapshot = StoryEconomyNet.Snapshot
@@ -32,7 +31,6 @@ type StoryEconomyState = {
 local STATE_VERSION = 1
 
 local RATE_LIMITS = {
-	[StoryEconomyNet.UpgradeGear] = 0.2,
 	[StoryEconomyNet.BuyShopItem] = 0.4,
 	[StoryEconomyNet.StoryEconomySync] = 1.0,
 }
@@ -222,57 +220,6 @@ local function passRateLimit(player: Player, action: string): boolean
 	return true
 end
 
-local function onUpgradeGear(player: Player, characterId: unknown, slotId: unknown, useScroll: unknown)
-	local state = playerStates[player]
-	if not state or typeof(characterId) ~= "string" or typeof(slotId) ~= "string" then
-		return
-	end
-	if not passRateLimit(player, StoryEconomyNet.UpgradeGear) then
-		return
-	end
-
-	local character = Gear.getCharacter(characterId)
-	local slot = Gear.getSlot(slotId)
-	local slotLevels = state.gearLevels[characterId]
-	if not character or not slot or not slotLevels then
-		return
-	end
-
-	local wantsScroll = useScroll == true
-	if wantsScroll and state.refinementScrolls <= 0 then
-		notify(player, "error", "No Scrolls", "You have no Refinement Scrolls.")
-		return
-	end
-
-	local currentLevel = slotLevels[slot.id] or 0
-	local cost = Gear.getUpgradeCost(slot.id, currentLevel, wantsScroll)
-	if not cost then
-		notify(player, "error", "Perfected", `{character.name}'s {slot.name} is at max level.`)
-		return
-	end
-	if state.coins < cost then
-		notify(player, "error", "Insufficient Coins", `Upgrading needs {cost} Coins.`)
-		return
-	end
-
-	state.coins -= cost
-	if wantsScroll then
-		state.refinementScrolls -= 1
-	end
-	slotLevels[slot.id] = currentLevel + 1
-	state.powerRating = Gear.computePowerRating(state.gearLevels)
-	BountyProgress.record(player, "forge")
-
-	local verb = if currentLevel == 0 then "Forged" else "Refined"
-	notify(
-		player,
-		"success",
-		verb,
-		`{character.name}'s {slot.name} is now Lv {currentLevel + 1}. Power {state.powerRating}.`
-	)
-	sync(player)
-end
-
 local function onBuyShopItem(player: Player, itemId: unknown)
 	local state = playerStates[player]
 	if not state or typeof(itemId) ~= "string" then
@@ -415,7 +362,6 @@ local function initialize()
 	remotes[StoryEconomyNet.ClearEpisode].OnServerEvent:Connect(function()
 		return
 	end)
-	remotes[StoryEconomyNet.UpgradeGear].OnServerEvent:Connect(onUpgradeGear)
 	remotes[StoryEconomyNet.BuyShopItem].OnServerEvent:Connect(onBuyShopItem)
 	remotes[StoryEconomyNet.StoryEconomySync].OnServerEvent:Connect(onSyncRequest)
 	spendCoins.OnInvoke = onSpendCoins

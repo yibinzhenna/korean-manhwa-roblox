@@ -1289,7 +1289,7 @@ do
 	equal(winRes.towerRequestId, nil, "a challenge from an older client omits the request ID")
 	equal(granted.gems, s1.firstClearRewards.gems, "W1 Act 1 first clear grants Gems")
 	equal(granted.coins, s1.firstClearRewards.coins, "W1 Act 1 first clear grants Coins")
-	equal(granted.spiritIron, s1.firstClearRewards.spiritIron, "W1 Act 1 first clear grants Spirit Iron")
+	equal(granted.spiritIron, 0, "W1 Act 1 first clear grants no retired Spirit Iron")
 	equal(granted.edicts, s1.firstClearRewards.edicts, "W1 Act 1 first clear grants Edicts")
 	equal(plr._attrs[StorylineConfig.STAGE_ATTRIBUTE], 0, "World clear does not mutate legacy StorylineStage attribute")
 
@@ -1312,7 +1312,7 @@ do
 	equal(granted.gems, gemsBeforeReplay, "re-clear grants 0 Gems")
 	equal(granted.edicts, edictsBeforeReplay, "re-clear grants 0 Edicts")
 	equal(granted.coins - coinsBeforeReplay, s1.reclearRewards.coins, "re-clear grants reduced Coins")
-	equal(granted.spiritIron - ironBeforeReplay, s1.reclearRewards.spiritIron, "re-clear grants reduced Spirit Iron")
+	equal(granted.spiritIron - ironBeforeReplay, 0, "re-clear grants no retired Spirit Iron")
 
 	nextRounds = 8
 	beforeResult = function()
@@ -1495,8 +1495,8 @@ do
 	equal(granted.coins - difficultyCoins, bossStage.reclearRewards.coins * 2, "higher tiers grant replay Coins")
 	equal(
 		granted.spiritIron - difficultyIron,
-		bossStage.reclearRewards.spiritIron * 2,
-		"higher tiers grant replay Iron"
+		0,
+		"higher tiers grant no retired replay Iron"
 	)
 	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 16, "hard")
 	local difficultySync = syncRemote._sent[#syncRemote._sent].payload

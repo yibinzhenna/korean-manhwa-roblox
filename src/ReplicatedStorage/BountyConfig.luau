@@ -71,15 +71,6 @@ BountyConfig.Bounties = {
 		reward = { gems = 15 },
 	},
 	{
-		id = "forge_gear",
-		kind = BountyConfig.Kinds.Forge,
-		title = "Forge or Refine 1 Gear",
-		description = "Visit the armory anvil.",
-		glyph = "鍛",
-		target = 1,
-		reward = { spiritIron = 40 },
-	},
-	{
 		id = "perform_summon",
 		kind = BountyConfig.Kinds.Summon,
 		title = "Perform 1 Summon",
@@ -109,8 +100,8 @@ BountyConfig.Chests = {
 	{
 		id = "chest_5",
 		title = "Imperial Chest",
-		required = 5,
-		reward = { gems = 30, spiritIron = 80 },
+		required = 4,
+		reward = { gems = 30 },
 	},
 } :: { Chest }
 

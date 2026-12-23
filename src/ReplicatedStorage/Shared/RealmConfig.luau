@@ -188,9 +188,6 @@ function RealmConfig.formatReward(reward: Reward): string
 	if reward.edicts > 0 then
 		table.insert(parts, `{reward.edicts} {if reward.edicts == 1 then "Edict" else "Edicts"}`)
 	end
-	if reward.spiritIron > 0 then
-		table.insert(parts, `{reward.spiritIron} Spirit Iron`)
-	end
 	return table.concat(parts, " · ")
 end
 

@@ -39,7 +39,6 @@ local HeroPassives = require(ReplicatedStorage.Shared.HeroPassives)
 local BountyProgress = require(ServerScriptService.Bounties.BountyProgress)
 local CampaignBattleRules = require(ServerScriptService.CampaignBattleRules)
 local CampaignLineupPerks = require(ServerScriptService.CampaignLineupPerks)
-local GearService = require(ServerScriptService.Gear.GearService)
 local StageService = require(ServerScriptService.Stages.StageService)
 
 type Unit = BattleConfig.Unit
@@ -634,7 +633,6 @@ local function runBattle(
 			rewards = applyIdleRewards(player, state, stage, wave, player:GetAttribute(CompanionConfig.COUNT_ATTRIBUTE))
 		end
 		levelUp = grantXp(state, (rewards :: BattleConfig.Rewards).xp)
-		GearService.grantArenaRewards(player, mode, stage, firstClear)
 		BountyProgress.record(player, if story then "boss" else "idleWave")
 	end
 

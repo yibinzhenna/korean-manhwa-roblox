@@ -29,9 +29,6 @@ local HeroSpriteAssets = require(ReplicatedStorage.HeroSpriteAssets)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 
-script.Parent:WaitForChild("GearPanel") -- sibling modules may be cloned after this script starts
-local GearPanel = require(script.Parent.GearPanel)
-
 type Hero = HeroRoster.Hero
 type Snapshot = HeroLineupRemotes.Snapshot
 type Notice = HeroLineupRemotes.Notice
@@ -1192,9 +1189,7 @@ local function heroCP(heroId: string): number
 	if not state then
 		return 0
 	end
-	return HeroRoster.computeCP(
-		HeroRoster.computeStats(heroId, fightLevel(state), state.stars, state.gear, state.ascension)
-	)
+	return HeroRoster.computeCP(HeroRoster.computeStats(heroId, fightLevel(state), state.stars, nil, state.ascension))
 end
 
 -- "Sword / Assassin" -> "Sword".
@@ -1896,7 +1891,7 @@ local STAT_TEXT: { [string]: Color3 } = {}
 for stat, color in STAT_COLORS do
 	STAT_TEXT[stat] = color:Lerp(C.InkLine, 0.35)
 end
-local DETAIL_TABS = { "Upgrade", "Gear", "Star Up", "Ascend", "Arts" }
+local DETAIL_TABS = { "Upgrade", "Star Up", "Ascend", "Arts" }
 
 local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: number, narrowWidth: number?)
 	local lift = if narrowWidth then 148 else 0
@@ -2168,76 +2163,12 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 	end
 end
 
-local function renderGearTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
-	local compact = Narrow.width > 0
-	for index, slot in HeroRoster.GearSlots do
-		local level = (state.gear :: any)[slot.id] :: number
-		local cost = HeroRoster.getGearCost(level)
-		local y = 8 + (index - 1) * (if compact then 100 else 54)
-		local seal = frame(content, {
-			Visible = not compact,
-			Position = UDim2.fromOffset(12, y + 4),
-			Size = UDim2.fromOffset(40, 40),
-			BackgroundColor3 = C.Lacquer,
-		})
-		round(seal)
-		stroke(seal, C.Gold, 1.5, 0.1)
-		label(seal, string.sub(slot.name, 1, 1), {
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = SANS_BOLD,
-			TextSize = TS.Body,
-		}, "dark")
-		label(content, `{slot.name}  +{level} / {HeroRoster.MAX_GEAR_LEVEL}`, {
-			Position = UDim2.fromOffset(62, y),
-			Size = UDim2.fromOffset(140, 18),
-			FontFace = SANS_BOLD,
-			TextSize = 15,
-		})
-		label(content, `{BondConfig.describeBonus(slot.bonus)} per level`, {
-			Position = UDim2.fromOffset(62, y + 18),
-			Size = UDim2.fromOffset(140, 16),
-			TextSize = 15,
-			TextColor3 = UITheme.webtoonTextOn("paper", "soft"),
-		})
-		label(content, GearPanel.getEquippedName(hero.id, slot.id), {
-			Position = UDim2.fromOffset(62, y + 34),
-			Size = UDim2.fromOffset(140, 16),
-			TextSize = 15,
-			TextColor3 = C.Maroon,
-			TextWrapped = false,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		})
-		button(
-			content,
-			"Armory",
-			C.Rosewood,
-			UDim2.fromOffset(62, touch(38)),
-			UDim2.fromOffset(204, if compact then y + 52 else y + 24 - touch(38) / 2),
-			function()
-				GearPanel.open(hero.id, slot.id)
-			end
-		).TextSize =
-			TS.Caption
-		button(
-			content,
-			if cost then `Upgrade {formatNumber(cost)}` else "MAX",
-			if cost then C.JadeButton else C.LacquerSoft,
-			UDim2.fromOffset(130, touch(38)),
-			UDim2.fromOffset(272, if compact then y + 52 else y + 24 - touch(38) / 2),
-			function()
-				send(Actions.Gear, hero.id, slot.id)
-			end
-		).TextSize =
-			TS.Caption
-	end
-end
-
 local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
 	local shown = AwakenUI.displayHero(hero)
 	local path = HeroRoster.getAwakening(hero.id)
 	local awakened = AwakenUI.isAwakened(hero.id)
 	local shardCost, goldCost = HeroRoster.getStarUpCost(state.stars)
-	local current = HeroRoster.computeStats(shown.id, fightLevel(state), state.stars, state.gear, state.ascension)
+	local current = HeroRoster.computeStats(shown.id, fightLevel(state), state.stars, nil, state.ascension)
 	if not shardCost or not goldCost then
 		label(content, `{shown.name} has reached {HeroRoster.MAX_STARS} stars.`, {
 			Position = UDim2.fromOffset(14, 8),
@@ -2246,8 +2177,7 @@ local function renderStarTab(content: Frame, hero: Hero, state: HeroLineupRemote
 			TextSize = 15,
 		})
 	else
-		local nextStats =
-			HeroRoster.computeStats(shown.id, fightLevel(state), state.stars + 1, state.gear, state.ascension)
+		local nextStats = HeroRoster.computeStats(shown.id, fightLevel(state), state.stars + 1, nil, state.ascension)
 		label(
 			content,
 			`{state.stars}★ → {state.stars + 1}★   ·   Cap {HeroRoster.getLevelCap(state.stars, state.ascension)} → {HeroRoster.getLevelCap(
@@ -2394,8 +2324,8 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 	end
 
 	local cap = HeroRoster.getLevelCap(state.stars, tier)
-	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, tier)
-	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, state.gear, tier + 1)
+	local current = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, nil, tier)
+	local nextStats = HeroRoster.computeStats(hero.id, fightLevel(state), state.stars, nil, tier + 1)
 	label(content, `Level cap {cap} → {HeroRoster.getLevelCap(state.stars, tier + 1)}`, {
 		Position = UDim2.fromOffset(14, 38),
 		Size = UDim2.fromOffset(200, 20),
@@ -2724,7 +2654,7 @@ local function renderDetail()
 		shown.id,
 		math.max(level, 1),
 		if state then state.stars else 1,
-		if state then state.gear else nil,
+		nil,
 		if state then state.ascension else nil
 	)
 	local shards = if snapshot then snapshot.shards[hero.id] or 0 else 0
@@ -2799,9 +2729,7 @@ local function renderDetail()
 				if narrowWidth then ((index - 1) // 3) * (touch(30) + 6) else 0
 			)
 		end
-		if detailTab == "Gear" then
-			renderGearTab(content, hero, state)
-		elseif detailTab == "Star Up" then
+		if detailTab == "Star Up" then
 			renderStarTab(content, hero, state)
 		elseif detailTab == "Ascend" then
 			renderAscendTab(content, hero, state)
@@ -3647,12 +3575,6 @@ local function onSync(nextSnapshot: Snapshot, notice: Notice?)
 		showNotice(notice)
 	end
 end
-
-GearPanel.onChanged(function()
-	if isOpen and view == "detail" and detailTab == "Gear" then
-		render()
-	end
-end)
 
 for _, attribute in { HeroLineupRemotes.Attributes.BattlePower, HeroLineupRemotes.Attributes.CP } do
 	player:GetAttributeChangedSignal(attribute):Connect(function()

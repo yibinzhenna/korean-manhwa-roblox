@@ -24,7 +24,6 @@ local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local Economy = require(ReplicatedStorage.Shared.Economy)
-local EconomyConfig = require(ReplicatedStorage.EconomyConfig)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local CharacterDialogue = require(ReplicatedStorage.Shared.CharacterDialogue)
@@ -762,7 +761,7 @@ local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 33
 
 -- Currency pills
 
-local wallet = frame(root, UDim2.fromOffset(440, 40), UDim2.new(1, -14, 0, 14))
+local wallet = frame(root, UDim2.fromOffset(234, 40), UDim2.new(1, -14, 0, 14))
 chrome(wallet)
 wallet.Name = "Wallet"
 wallet.AnchorPoint = Vector2.new(1, 0)
@@ -790,14 +789,6 @@ local function blueGemIcon(parent: Instance, z: number)
 	round(frame(gem, UDim2.fromOffset(7, 4), UDim2.fromOffset(4, 4), hex("#C9F2FF"), z + 1), 2)
 end
 
--- Spirit Iron: a grey ingot.
-local function ironIcon(parent: Instance, z: number)
-	local ingot = frame(parent, UDim2.fromOffset(28, 16), UDim2.new(0, -11, 0.5, -8), hex("#8FA0AA"), z)
-	round(ingot, 3)
-	stroke(ingot, C.Espresso, 2)
-	frame(ingot, UDim2.fromOffset(18, 3), UDim2.fromOffset(5, 3), hex("#D5DEE3"), z + 1)
-end
-
 local function currencyPill(order: number, icon: (Instance, number) -> ()): TextLabel
 	local pill = frame(wallet, UDim2.fromOffset(110, 40), UDim2.new(), HUD.Panel, 31)
 	pill.LayoutOrder = order
@@ -815,7 +806,6 @@ end
 
 local goldValue = currencyPill(1, wonIcon)
 local gemValue = currencyPill(2, blueGemIcon)
-local ironValue = currencyPill(3, ironIcon)
 
 -- Stage panel (idle) / VS header (story)
 
@@ -1590,7 +1580,7 @@ local function layoutChrome()
 	local gap = Viewport.GAP_MIN
 	local usableWidth = (root.Size.X.Offset - left - right) * scale
 	local badgeWidth = math.clamp(math.floor(usableWidth * 0.30), 96, 172)
-	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 6 * gap) / 3), 40, 106)
+	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 6 * gap) / #walletPills), 40, 106)
 
 	-- Name board
 	avatarRing.Visible = not compact
@@ -1630,16 +1620,16 @@ local function layoutChrome()
 		moreNav.button.Position = playerBadge.Position + UDim2.fromOffset(0, playerBadge.Size.Y.Offset + 14)
 	end
 
-	-- Wallet: three icon + number plaques
+	-- Wallet: two icon + number plaques
 	for _, pill in walletPills do
 		pill.Size = UDim2.fromOffset(if compact then pillWidth else 110, if compact then 36 else 40)
 	end
 	walletList.Padding = UDim.new(0, if compact then gap else 14)
 	if compact then
-		wallet.Size = UDim2.fromOffset(pillWidth * 3 + gap * 2, 40)
+		wallet.Size = UDim2.fromOffset(pillWidth * #walletPills + gap * (#walletPills - 1), 40)
 		wallet.Position = UDim2.new(1, -(right + gap * unit), 0, rowTwo * unit)
 	else
-		wallet.Size = UDim2.fromOffset(358, 40)
+		wallet.Size = UDim2.fromOffset(110 * #walletPills + 14 * (#walletPills - 1), 40)
 		wallet.Position = UDim2.new(1, -14 - right, 0, 14 + top)
 	end
 
@@ -1994,12 +1984,11 @@ local function formatBalance(value: number): string
 end
 
 -- The wallet shows the balances upgrades really spend: Coins and Gems from the purse (Shared/Economy
--- attributes, set by StoryEconomyService) and Spirit Iron for gear (EconomyConfig.BALANCE_ATTRIBUTE).
+-- attributes set by StoryEconomyService).
 for attribute, textLabel in
 	{
 		[Economy.COINS_ATTRIBUTE] = goldValue,
 		[Economy.GEMS_ATTRIBUTE] = gemValue,
-		[EconomyConfig.BALANCE_ATTRIBUTE] = ironValue,
 	} :: { [string]: TextLabel }
 do
 	local function show()

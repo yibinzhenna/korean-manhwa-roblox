@@ -253,7 +253,7 @@ do
 		equal(pot.seconds, Config.IDLE_CAP_SECONDS, `stage {stage}: the chest's time`)
 		near(pot.coins, 10 + cycles * Config.coinsPerCycle(stage), `stage {stage}: Coins over the limit`)
 		near(pot.xp, 20 + cycles * Config.xpPerCycle(stage), `stage {stage}: XP`)
-		near(pot.ironCaches, 3 + cycles / Config.IRON_CYCLES_PER_CACHE, `stage {stage}: caches`)
+		near(pot.ironCaches, 3, `stage {stage}: historical caches remain frozen`)
 		equal(full.coins, 10, "swiftPot must not change its argument")
 		-- The same as two hours of filling an empty chest.
 		local filled = Config.extendPot(Config.emptyPot(), stage, Config.SWIFT_SECONDS, 3)
@@ -299,7 +299,7 @@ equal(last().snapshot.swiftReady, false, "the hunt is used")
 equal(after.seconds, before.seconds, "the chest's time does not move")
 near(after.coins - before.coins, cycles * Config.coinsPerCycle(12), "Coins of the farm stage at the Dao Seal rate")
 near(after.xp - before.xp, cycles * Config.xpPerCycle(12), "XP of the farm stage")
-near(after.ironCaches - before.ironCaches, cycles / Config.IRON_CYCLES_PER_CACHE, "caches of the farm stage")
+near(after.ironCaches - before.ironCaches, 0, "Swift Hunt does not create retired caches")
 equal(events[#events], "SwiftHunt:12", "the hunt is recorded")
 equal(#events, 1, "one record")
 
@@ -380,7 +380,7 @@ do
 	local phone, elapsed = true, 0
 	local spoilsPanel: any = {}
 	local collect, swift = button(), button()
-	local rewardRows = { row(), row(), row() }
+	local rewardRows = { row(), row() }
 	local emitted: { { any } } = {}
 	local env = {
 		UDim2 = roblox.UDim2,
@@ -421,8 +421,7 @@ do
 		swiftButton = swift,
 		rewardRows = rewardRows,
 		coinRow = rewardRows[1],
-		ironRow = rewardRows[2],
-		xpRow = rewardRows[3],
+		xpRow = rewardRows[2],
 		formatNumber = tostring,
 		OfflineGainsConfig = { formatDuration = tostring },
 		C = { Collect = "collect", Swift = "swift", LightText = "light", Disabled = "disabled", MutedText = "muted" },
@@ -490,7 +489,6 @@ do
 	local rewards = Config.toRewards(pot, fixture.stage)
 	check(collect.Active and swift.Active, "the timer and sync make the actions ready")
 	equal(env.coinRow.amount.Text, `+{rewards.coins}`, "Coins preserve the original preview")
-	equal(env.ironRow.amount.Text, `+{rewards.spiritIron}`, "Spirit Iron preserves the original preview")
 	equal(env.xpRow.amount.Text, `+{rewards.xp}`, "Hero XP preserves the original preview")
 	collect.activate()
 	swift.activate()

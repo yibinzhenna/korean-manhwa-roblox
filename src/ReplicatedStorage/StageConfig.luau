@@ -119,10 +119,7 @@ function StageConfig.extendPot(
 		seconds = pot.seconds + live,
 		coins = math.min(pot.coins + cycles * StageConfig.coinsPerCycle(stage), StageConfig.MAX_POT_COINS),
 		xp = pot.xp + cycles * StageConfig.xpPerCycle(stage),
-		ironCaches = math.min(
-			pot.ironCaches + cycles / StageConfig.IRON_CYCLES_PER_CACHE,
-			StageConfig.MAX_POT_IRON_CACHES
-		),
+		ironCaches = pot.ironCaches,
 	}
 end
 
@@ -170,10 +167,7 @@ function StageConfig.swiftPot(pot: Pot, stage: number, multiplier: number?): Pot
 		seconds = math.max(pot.seconds, StageConfig.MIN_COLLECT_SECONDS),
 		coins = math.min(pot.coins + cycles * StageConfig.coinsPerCycle(stage), StageConfig.MAX_POT_COINS),
 		xp = pot.xp + cycles * StageConfig.xpPerCycle(stage),
-		ironCaches = math.min(
-			pot.ironCaches + cycles / StageConfig.IRON_CYCLES_PER_CACHE,
-			StageConfig.MAX_POT_IRON_CACHES
-		),
+		ironCaches = pot.ironCaches,
 	}
 end
 

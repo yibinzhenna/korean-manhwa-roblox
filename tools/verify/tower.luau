@@ -755,7 +755,7 @@ do
 	equal(Tower.floorFormula(10).spiritIron, 90, "floor 10 formula spirit iron")
 	equal(
 		Tower.formatReward({ coins = 600, gems = 15, edicts = 1, spiritIron = 45 }),
-		"600 Coins · 15 Gems · 1 Edict · 45 Spirit Iron",
+		"600 Coins · 15 Gems · 1 Edict",
 		"formatReward"
 	)
 	equal(
@@ -1011,7 +1011,7 @@ do
 		local expected = { coins = 0, gems = 0, edicts = 0, spiritIron = 0 }
 		for floor = 7, 13 do
 			for currency, amount in Tower.floorReward(floor) do
-				expected[currency] += amount
+				expected[currency] += if currency == "spiritIron" then 0 else amount
 			end
 		end
 		for _, currency in CURRENCIES do
@@ -1115,7 +1115,7 @@ do
 			send(player, Remotes.Actions.Attempt, 5)
 			equal(last(player).highestFloorThisWeek, 5, `floor 5 {case.what}`)
 			equal(granted.coins - before.coins, base.coins * case.factor, `Coins {case.what}`)
-			equal(granted.spiritIron - before.spiritIron, base.spiritIron * case.factor, `Spirit Iron {case.what}`)
+			equal(granted.spiritIron - before.spiritIron, 0, `No Spirit Iron {case.what}`)
 			equal(granted.gems - before.gems, base.gems, `Gems {case.what}`)
 			equal(granted.edicts - before.edicts, base.edicts, `Edicts {case.what}`)
 		end
@@ -1190,7 +1190,7 @@ do
 		check(notice and notice.ok == true, "the Swift Ascent notice is not ok")
 		local expected = Festival.scale(clock, "tower", Tower.sweepReward(0, 30 - MARGIN)) :: any
 		for key, amount in expected do
-			equal((granted :: any)[key] - (before :: any)[key], amount, `Swift Ascent paid: {key}`)
+			equal((granted :: any)[key] - (before :: any)[key], if key == "spiritIron" then 0 else amount, `Swift Ascent paid: {key}`)
 		end
 		equal(saved(player).highestFloorThisWeek, 30 - MARGIN, "saved floor after the Swift Ascent")
 
@@ -1209,7 +1209,7 @@ do
 		send(partial, Remotes.Actions.Sweep)
 		expected = Festival.scale(clock, "tower", Tower.sweepReward(10, 40 - MARGIN)) :: any
 		for key, amount in expected do
-			equal((granted :: any)[key] - (before :: any)[key], amount, `part-way Swift Ascent paid: {key}`)
+			equal((granted :: any)[key] - (before :: any)[key], if key == "spiritIron" then 0 else amount, `part-way Swift Ascent paid: {key}`)
 		end
 
 		-- Nothing on offer: within the margin, or no last week.

@@ -654,13 +654,12 @@ if not STATIC_ONLY then
 
 	if fs.isFile(BUILD_PATH) then
 		tool("boot smoke", "lune", { "run", "tools/verify/smoke.luau", BUILD_PATH }, lastLines(2))
-		-- Same run with the hero and gear servers never booting: every panel must still open.
+		-- Same run with the hero server never booting: every panel must still open.
 		tool("smoke, hero server down", "lune", {
 			"run",
 			"tools/verify/smoke.luau",
 			BUILD_PATH,
 			"--skip-server=HeroLineupService",
-			"--skip-server=Gear",
 		}, lastLines(2))
 		-- Phone and tablet: nothing registered as a panel may leave the viewport, and on the phone every
 		-- button on screen is at least 44x44.

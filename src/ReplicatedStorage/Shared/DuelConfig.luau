@@ -36,6 +36,7 @@ local DuelConfig = {
 	PUBLISH_SECONDS = 300,
 	POWER_STORE = "DuelPowerV1",
 	DEFENSE_STORE = "DuelDefenseV1",
+	DEFENSE_STATS_VERSION = 2,
 	-- 戰書 Challenge log: the newest LOG_MAX challenges per defender; the board shows LOG_SHOWN of them and
 	-- a server reads a player's list at most once every LOG_READ_SECONDS.
 	-- 守擂 Holding the ring: each challenge the saved team held pays the defender, a few times a day.
@@ -228,6 +229,14 @@ function DuelConfig.sanitizeDefense(raw: unknown): Defense?
 		level = DuelConfig.sanitizeLevel(data.level),
 		lineup = lineup,
 	}
+end
+
+-- Older published teams include gear bonuses that cannot be subtracted from their flat stats.
+function DuelConfig.sanitizePublishedDefense(raw: unknown): Defense?
+	if type(raw) ~= "table" or (raw :: { statsVersion: unknown }).statsVersion ~= DuelConfig.DEFENSE_STATS_VERSION then
+		return nil
+	end
+	return DuelConfig.sanitizeDefense(raw)
 end
 
 -- The team as the arena fights it.

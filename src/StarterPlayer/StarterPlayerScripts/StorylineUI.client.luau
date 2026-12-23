@@ -152,7 +152,6 @@ local function rewardText(rewards: StorylineConfig.Rewards): string
 	local currencies: { { amount: number?, label: string } } = {
 		{ amount = rewards.coins, label = "Coins" },
 		{ amount = rewards.gems, label = "Gems" },
-		{ amount = rewards.spiritIron, label = "Spirit Iron" },
 	}
 	for _, currency in currencies do
 		local amount = currency.amount
@@ -178,9 +177,6 @@ local function towerRewardText(rewards: TowerCampaignConfig.Rewards): string
 	end
 	if rewards.coins > 0 then
 		table.insert(parts, `{formatNumber(rewards.coins)} Coins`)
-	end
-	if rewards.spiritIron > 0 then
-		table.insert(parts, `{formatNumber(rewards.spiritIron)} Spirit Iron`)
 	end
 	local matId = rewards.awakeningMaterialId
 	if matId and rewards.awakeningMaterialAmount > 0 then

@@ -464,7 +464,7 @@ do
 		equal(last(sync, hero).hardStage, 0, "Normal: hardStage")
 		equal(hero.attributes[Storyline.STAGE_ATTRIBUTE], 21, "the stage attribute after a clear")
 		equal(granted.spiritIron, 0, "Normal paid Spirit Iron outside the story cache")
-		equal(#storyCache, if Storyline.getStage(21).rewards.spiritIron then 1 else 0, "Normal: story cache grants")
+		equal(#storyCache, 0, "Normal: retired cache is never granted")
 	end
 
 	-- Hard cannot skip ahead, and bad stage numbers are ignored.
@@ -510,7 +510,7 @@ do
 		expected.coins += reward.coins
 		expected.gems += reward.gems
 		expected.edicts += reward.edicts
-		expected.spiritIron += reward.spiritIron
+		-- Spirit Iron is a retired gear material.
 		local outcome = last(result, hero)
 		equal(outcome.stage, index, `Hard {index}: result stage`)
 		equal(outcome.hard, true, `Hard {index}: result hard`)

@@ -29,7 +29,6 @@ local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local HeroUpgradeConfig = require(ReplicatedStorage.HeroUpgradeConfig)
 
 local AnalyticsHook = require(ServerScriptService.Analytics.AnalyticsHook)
-local GearService = require(ServerScriptService.Gear.GearService)
 local RebirthBonus = require(ServerScriptService.Rebirth.RebirthBonus)
 local LineupBattleSquad = require(ServerScriptService.Lineup.LineupBattleSquad)
 local LineupSaveData = require(ServerScriptService.Lineup.LineupSaveData)
@@ -434,7 +433,7 @@ local function heroCP(heroId: string, hero: HeroState, passed: number, awakened:
 		end
 	end
 	return HeroRoster.computeCP(
-		HeroRoster.computeStats(id, math.max(hero.level, passed), hero.stars, hero.gear, hero.ascension)
+		HeroRoster.computeStats(id, math.max(hero.level, passed), hero.stars, nil, hero.ascension)
 	)
 end
 
@@ -494,13 +493,11 @@ local function publishTeam(player: Player, state: PlayerState)
 				heroId = effId,
 				level = math.max(hero.level, passed),
 				stars = hero.stars,
-				gear = hero.gear,
 				ascension = hero.ascension,
 			})
 		end
 	end
 	local result = BondConfig.computeTeam(entries)
-	GearService.applyToTeam(player, result)
 	CollectionConfig.applyToTeam(result, countOwned(state))
 	MeridianConfig.applyToTeam(result, state.meridians)
 	FormationConfig.applyToTeam(result, state.formation, team)
@@ -777,38 +774,6 @@ local function trainTeam(player: Player, state: PlayerState)
 		AnalyticsHook.record(player, "TeamTrain", gained)
 		reply(player, true, `The team trained: +{gained} levels.`)
 	end
-end
-
-local function upgradeGear(player: Player, state: PlayerState, heroId: unknown, gearSlotId: unknown)
-	if typeof(heroId) ~= "string" or typeof(gearSlotId) ~= "string" then
-		return
-	end
-	local hero = state.heroes[heroId]
-	if not hero then
-		return
-	end
-	local slotDef: HeroRoster.GearSlot? = nil
-	for _, candidate in HeroRoster.GearSlots do
-		if candidate.id == gearSlotId then
-			slotDef = candidate
-		end
-	end
-	if not slotDef then
-		return
-	end
-	local gear = hero.gear :: any
-	local current = gear[slotDef.id] :: number
-	local cost = HeroRoster.getGearCost(current)
-	if not cost then
-		reply(player, false, `{slotDef.name} is already at max level.`)
-		return
-	end
-	if not spendGold(player, state, cost) then
-		reply(player, false, `Not enough Coins. {slotDef.name} upgrade costs {cost} Coins.`)
-		return
-	end
-	gear[slotDef.id] = current + 1
-	reply(player, true, `{heroName(heroId)}'s {slotDef.name} is now +{current + 1}.`)
 end
 
 local function starUp(player: Player, state: PlayerState, heroId: unknown)
@@ -1210,7 +1175,6 @@ local handlers: { [string]: (Player, PlayerState, ...any) -> () } = {
 	[Actions.Auto] = autoDeploy,
 	[Actions.Level] = levelUp,
 	[Actions.TrainTeam] = trainTeam,
-	[Actions.Gear] = upgradeGear,
 	[Actions.StarUp] = starUp,
 	[Actions.Awaken] = awaken,
 	[Actions.Exchange] = exchange,
@@ -1310,12 +1274,6 @@ end)
 createRemotes()
 createBridge()
 SummonTransaction.registerGrant(prepareHallGrant)
-GearService.bindHeroes(function(player: Player, heroId: string): boolean
-	local state = states[player]
-	return state ~= nil and state.heroes[heroId] ~= nil
-end, function(player: Player)
-	sync(player)
-end)
 RebirthBonus.onChanged(function(player: Player)
 	sync(player)
 end)

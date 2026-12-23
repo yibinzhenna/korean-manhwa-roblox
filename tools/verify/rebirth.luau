@@ -226,9 +226,9 @@ do
 	end
 	local service = fs.readFile("src/ServerScriptService/Stages/StageService.luau")
 	check(
-		string.find(service, "GearService.grantIdleCaches(player, stage, rewards.ironCaches)", 1, true) ~= nil
+		string.find(service, "GearService.grantIdleCaches", 1, true) == nil
 			and string.find(service, "for _ = 1, rewards.ironCaches", 1, true) == nil,
-		"StageService.collect does not grant its Spirit Iron caches in one call"
+		"StageService.collect still grants the retired gear material"
 	)
 	check(
 		string.find(stageSource, "readNumber(data.coins, 0, 0, StageConfig.MAX_POT_COINS)", 1, true) ~= nil,

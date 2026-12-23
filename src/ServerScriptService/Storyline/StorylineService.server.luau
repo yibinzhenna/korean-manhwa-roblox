@@ -14,7 +14,7 @@
 -- ServerStorage.ArenaBattleBridge.RunStoryline (AutoBattleService), which streams the fight to the client with
 -- the BattleConfig combat rules and the arena squad, and returns the outcome. Progress and rewards are decided here. First clears grant Recruitment Edicts through
 -- ServerStorage.SummoningBridge.GrantEdicts and hero shards through HeroLineupBridge.GrantSummons;
--- Act II-XXIV first clears pay Coins/Gems through StoryEconomyBridge and Spirit Iron through GearService.
+-- Act II-XXIV first clears pay Coins/Gems through StoryEconomyBridge.
 -- Each act's stages are rejected until every stage of the previous act is cleared (StorylineConfig.isActUnlocked).
 -- Progress saves as the optional profile key `storyline` (highest stage cleared + episodes seen).
 
@@ -31,7 +31,6 @@ local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig
 
 local BountyProgress = require(script.Parent.Parent.Bounties.BountyProgress)
 local CampaignBattleRules = require(script.Parent.Parent.CampaignBattleRules)
-local GearService = require(script.Parent.Parent.Gear.GearService)
 local AnalyticsHook = require(script.Parent.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Parent.Feats.FeatProgress)
 local PlayerData = require(script.Parent.Parent.Persistence.PlayerData)
@@ -271,16 +270,9 @@ local function invokeEconomy(player: Player, bridgeFunction: string, amount: num
 	end
 end
 
--- `hard` rewards carry Spirit Iron as a plain amount; a Normal first clear pays it from the story cache.
-local function grantRewards(player: Player, stageIndex: number, rewards: StorylineConfig.Rewards, hard: boolean)
+local function grantRewards(player: Player, rewards: StorylineConfig.Rewards)
 	invokeEconomy(player, "GrantCoins", rewards.coins)
 	invokeEconomy(player, "GrantGems", rewards.gems)
-	local spiritIron = rewards.spiritIron
-	if hard and spiritIron and spiritIron > 0 then
-		GearService.grantSpiritIron(player, spiritIron)
-	elseif not hard and spiritIron then
-		GearService.grantArenaRewards(player, "story", stageIndex, true)
-	end
 
 	local summoning = ServerStorage:FindFirstChild("SummoningBridge")
 	local grantEdicts = if summoning then summoning:FindFirstChild("GrantEdicts") else nil
@@ -313,9 +305,6 @@ local function grantTowerRewards(player: Player, rewards: TowerCampaignConfig.Re
 	end
 	if rewards.gems > 0 then
 		invokeEconomy(player, "GrantGems", rewards.gems)
-	end
-	if rewards.spiritIron > 0 then
-		GearService.grantSpiritIron(player, rewards.spiritIron)
 	end
 	if rewards.edicts > 0 then
 		local summoning = ServerStorage:FindFirstChild("SummoningBridge")
@@ -405,11 +394,11 @@ local function onChallenge(player: Player, state: Progress, stageIndex: unknown,
 		state.hardStage = stageIndex
 		FeatProgress.reach(player, "hard", stageIndex)
 		AnalyticsHook.record(player, "HardClear", stageIndex)
-		grantRewards(player, stageIndex, rewards, true)
+		grantRewards(player, rewards)
 	elseif firstClear then
 		state.highestStage = stageIndex
 		player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, stageIndex)
-		grantRewards(player, stageIndex, rewards, false)
+		grantRewards(player, rewards)
 	end
 
 	local result: StorylineRemotes.Result = {

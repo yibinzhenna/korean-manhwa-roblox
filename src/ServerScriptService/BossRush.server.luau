@@ -25,7 +25,6 @@ local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local AnalyticsHook = require(script.Parent.Analytics.AnalyticsHook)
 local FeatProgress = require(script.Parent.Feats.FeatProgress)
-local GearService = require(script.Parent.Gear.GearService)
 local PlayerData = require(script.Parent.Persistence.PlayerData)
 
 local SECTION_NAME = "bossRush"
@@ -119,9 +118,6 @@ end
 local function grantReward(player: Player, reward: BossRushConfig.Reward)
 	invokeEconomy(player, "GrantCoins", reward.coins)
 	invokeEconomy(player, "GrantGems", reward.gems)
-	if reward.spiritIron > 0 then
-		GearService.grantSpiritIron(player, reward.spiritIron)
-	end
 	if reward.edicts > 0 then
 		local summoning = ServerStorage:FindFirstChild("SummoningBridge")
 		local grantEdicts = if summoning then summoning:FindFirstChild("GrantEdicts") else nil

@@ -150,13 +150,13 @@ end
 -- Wiring -----------------------------------------------------------------------------------------------
 
 local service = fs.readFile("src/ServerScriptService/HeroLineupService.server.luau")
-local gearAt = string.find(service, "GearService.applyToTeam(player, result)", 1, true)
+local teamAt = string.find(service, "local result = BondConfig.computeTeam(entries)", 1, true)
 local collectionAt = string.find(service, "CollectionConfig.applyToTeam(result, countOwned(state))", 1, true)
 local rebirthAt = string.find(service, "RebirthBonus.applyToTeam(player, result)", 1, true)
 check(collectionAt ~= nil, "HeroLineupService must apply the bonus from its own count of owned heroes")
 check(
-	gearAt ~= nil and collectionAt ~= nil and rebirthAt ~= nil and gearAt < collectionAt and collectionAt < rebirthAt,
-	"the bonus must sit after gear and before Rebirth, whose stat ceiling stays last"
+	teamAt ~= nil and collectionAt ~= nil and rebirthAt ~= nil and teamAt < collectionAt and collectionAt < rebirthAt,
+	"the bonus must sit after base team power and before Rebirth, whose stat ceiling stays last"
 )
 local ui = fs.readFile("src/StarterPlayer/StarterPlayerScripts/HeroesLineupUI.client.luau")
 check(string.find(ui, "CollectionConfig.describe(owned)", 1, true) ~= nil, "the Hero Archive must show the bonus")
