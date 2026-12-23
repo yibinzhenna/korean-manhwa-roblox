@@ -6,8 +6,10 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
@@ -18,6 +20,7 @@ local BattleConfig = require(ReplicatedStorage.BattleConfig)
 local HeroRoster = require(ReplicatedStorage.HeroRoster)
 local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
+local BossClearFeedback = require(ReplicatedStorage.Shared.BossClearFeedback)
 local CampaignObjectives = require(ReplicatedStorage.Shared.CampaignObjectives)
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 script.Parent:WaitForChild("StorylineDialogue") -- sibling modules may be cloned after this script starts
@@ -628,6 +631,105 @@ local resultDetails: ScrollingFrame = new("ScrollingFrame", {
 }, resultCard)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, resultDetails)
 
+local resultBorder = resultCard:FindFirstChildOfClass("UIStroke") :: UIStroke
+local resultBorderThickness = resultBorder.Thickness
+local bossClearBanner = new("Frame", {
+	Name = "BossClearBanner",
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 64),
+	BackgroundTransparency = 1,
+	Visible = false,
+}, resultCard)
+local bossClearBadge = text(bossClearBanner, {
+	FontFace = SANS_BOLD,
+	TextSize = UITheme.Webtoon.TextSize.Tag,
+	Size = UDim2.new(1, 0, 0, 22),
+	TextTruncate = Enum.TextTruncate.None,
+})
+local bossClearSubtitle = text(bossClearBanner, {
+	Position = UDim2.fromOffset(0, 22),
+	Size = UDim2.new(1, 0, 0, 42),
+	TextSize = UITheme.Webtoon.TextSize.Caption,
+	TextWrapped = true,
+	TextTruncate = Enum.TextTruncate.None,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+
+local bossClearState: { result: Result?, tween: Tween? } = {}
+
+local function stopBossClearTween()
+	local tween = bossClearState.tween
+	if tween then
+		bossClearState.tween = nil
+		tween:Cancel()
+		tween:Destroy()
+	end
+end
+
+local function resetBossClear()
+	stopBossClearTween()
+	bossClearBanner.Visible = false
+	resultBorder.Color = C.Border
+	resultBorder.Thickness = resultBorderThickness
+	resultDetails.Position = UDim2.fromOffset(12, 8)
+	resultDetails.Size = UDim2.new(1, -24, 1, -Viewport.TOUCH_MIN - 22)
+end
+
+local function clearAttemptResult()
+	towerResult = nil
+	bossClearState.result = nil
+	resetBossClear()
+end
+
+local function renderBossClear(result: Result, stage: TowerStage)
+	local milestone = BossClearFeedback.evaluate(result, stage, WebtoonPanel.isReducedMotion())
+	if busy then
+		resetBossClear()
+		return
+	end
+	if bossClearState.result == result then
+		if not milestone then
+			resetBossClear()
+		elseif bossClearBanner.Visible and not milestone.animate then
+			stopBossClearTween()
+			resultBorder.Thickness = milestone.strokeThickness
+		end
+		return
+	end
+
+	resetBossClear()
+	bossClearState.result = result
+	if not milestone then
+		return
+	end
+
+	bossClearBadge.Text = milestone.badgeText
+	bossClearSubtitle.Text = milestone.subtitle
+	bossClearBanner.Visible = true
+	local bannerSpace = bossClearBanner.Size.Y.Offset + 4
+	resultDetails.Position = UDim2.fromOffset(12, 8 + bannerSpace)
+	resultDetails.Size = UDim2.new(1, -24, 1, -Viewport.TOUCH_MIN - 22 - bannerSpace)
+	resultBorder.Color = milestone.accent
+	resultBorder.Thickness = milestone.strokeThickness
+	if milestone.animate then
+		resultBorder.Thickness = milestone.strokeThickness + 1
+		local tween = TweenService:Create(
+			resultBorder,
+			TweenInfo.new(0.22, Enum.EasingStyle.Quad),
+			{ Thickness = milestone.strokeThickness }
+		)
+		bossClearState.tween = tween
+		tween.Completed:Once(function()
+			if bossClearState.tween == tween then
+				bossClearState.tween = nil
+				tween:Destroy()
+			end
+		end)
+		tween:Play()
+	end
+	AudioConfig.cue(milestone.audioCue)
+end
+
 local function resultLine(lineOrder: number, size: number, color: Color3): TextLabel
 	return text(resultDetails, {
 		LayoutOrder = lineOrder,
@@ -679,11 +781,12 @@ editLineupButton.Activated:Connect(function()
 	end
 	selectedWorld = attempt.stage.worldOrder
 	selectedDifficulty = attempt.difficulty
+	resetBossClear()
 	PanelRouter.open("Heroes")
 end)
 
 dismissResult.Activated:Connect(function()
-	towerResult = nil
+	clearAttemptResult()
 	render()
 end)
 
@@ -1337,7 +1440,7 @@ local function focusRequestedWorld(): boolean
 	selectedWorld = world.order
 	lastWorldStripWidth = 0
 	towerList.CanvasPosition = Vector2.zero
-	towerResult = nil
+	clearAttemptResult()
 	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, nil)
 	return true
 end
@@ -1421,6 +1524,7 @@ renderAttemptResult = function(s: Snapshot?)
 		return
 	end
 	local result, stage, difficulty = attempt.result, attempt.stage, attempt.difficulty
+	renderBossClear(result, stage)
 	local difficultyName = CampaignObjectives.DIFFICULTY_NAMES[difficulty or "normal"]
 	resultTitle.Text = `Act {stage.actNumber} · {stage.name} · {difficultyName}`
 	local outcome = if result.outcome == "victory"
@@ -1671,7 +1775,7 @@ end)
 
 resultRemote.OnClientEvent:Connect(function(payload: Result)
 	-- Filter before storing so a delayed result cannot replace the pending attempt's result.
-	if payload.towerRequestId == pendingTowerRequestId then
+	if type(payload) == "table" and payload.towerRequestId == pendingTowerRequestId then
 		latestResult = payload
 	end
 end)
@@ -1738,7 +1842,7 @@ PanelRouter.register(PANEL_NAME, {
 	end,
 	onClose = function()
 		if setOpen(false) then
-			towerResult = nil
+			clearAttemptResult()
 			notice.Text = ""
 			PanelRouter.hide(shade)
 			popPanel(false, function()
