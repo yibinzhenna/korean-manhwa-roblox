@@ -6,7 +6,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
@@ -76,7 +75,6 @@ local NARROW_ACTION_Y = 132
 -- result must arrive within FIGHT_TIMEOUT of that (15 rounds at 1x speed run a little over a minute).
 local START_TIMEOUT = 10
 local FIGHT_TIMEOUT = 240
-local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 local snapshot: Snapshot? = nil
 local fightStarted = false
@@ -215,7 +213,7 @@ local shade: TextButton = new("TextButton", {
 	AutoButtonColor = false,
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = C.Backdrop,
-	BackgroundTransparency = 1,
+	BackgroundTransparency = 0.45,
 	BorderSizePixel = 0,
 	Active = true,
 }, gui)
@@ -224,7 +222,6 @@ local panel: CanvasGroup = new("CanvasGroup", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	BackgroundTransparency = 1,
-	GroupTransparency = 1,
 	Active = true,
 }, gui)
 local panelScale = new("UIScale", {}, panel)
@@ -238,6 +235,7 @@ local body = WebtoonPanel.frame(panel, {
 	radius = 18,
 })
 body.BackgroundColor3 = C.Canvas
+WebtoonPanel.shadow(body)
 
 local seal = new("Frame", {
 	Name = "ChapterBadge",
@@ -1162,14 +1160,18 @@ showNotice = function(message: string, seconds: number?)
 	end)
 end
 
-local function rescale()
+local function fitScale(): number
 	if Viewport.isPhone() then
-		panelScale.Scale = 1
-		return
+		return 1
 	end
 	local camera = Workspace.CurrentCamera
 	local viewport = if camera then camera.ViewportSize else PANEL_SIZE
-	panelScale.Scale = math.clamp(math.min(viewport.X / (PANEL_SIZE.X + 40), viewport.Y / (PANEL_SIZE.Y + 40)), 0.5, 1)
+	return math.clamp(math.min(viewport.X / (PANEL_SIZE.X + 40), viewport.Y / (PANEL_SIZE.Y + 40)), 0.5, 1)
+end
+
+local popPanel = WebtoonPanel.bindPop(panel, panelScale, fitScale)
+local function rescale()
+	panelScale.Scale = fitScale()
 end
 
 local function focusTowerProgress(s: Snapshot)
@@ -1213,11 +1215,12 @@ local function setOpen(open: boolean)
 		rescale()
 		render()
 		send(Actions.Sync)
-		TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
-		TweenService:Create(panel, FADE, { GroupTransparency = 0 }):Play()
+		popPanel(true)
 	else
-		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(panel, FADE, { GroupTransparency = 1 }):Play()
+		PanelRouter.hide(shade)
+		popPanel(false, function()
+			PanelRouter.hide(panel)
+		end)
 	end
 end
 
@@ -1485,7 +1488,7 @@ send(Actions.Sync)
 PanelRouter.register(PANEL_NAME, {
 	roots = { shade, panel },
 	close = { closeButton, shade },
-	closeDelay = FADE.Time,
+	closeDelay = WebtoonPanel.PopCloseTime,
 	onOpen = function()
 		setOpen(true)
 	end,

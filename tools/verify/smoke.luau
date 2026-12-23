@@ -2421,6 +2421,63 @@ do
 			end
 		end
 
+		local goal = childPath(arena, "GoalTracker")
+		if not goal or not isShown(goal) then
+			fail(where, "returning players should see the Goal Tracker on the arena HUD")
+		else
+			local caption = childPath(goal, "GoalAction")
+			local routes = {
+				["Prestige ready"] = "Rebirth",
+				["Summon ready"] = "SummoningHall",
+				["Train a fighter"] = "Heroes",
+				["Next Campaign act"] = "Storyline",
+				["Challenge the Boss"] = "Story",
+				["Keep fighting"] = "Story",
+			}
+			local route = caption and routes[caption.Text]
+			if not route then
+				fail(where, "Goal Tracker has no routed action label")
+			else
+				if LAYOUT then
+					checkRail({ goal })
+					local box = layoutOf(goal)
+					local limits = childOfClass(caption, "UITextSizeConstraint")
+					if not limits or limits.MinTextSize * layoutOf(caption).scale < 14.95 then
+						fail(where, "Goal Tracker action must render at 15px or more")
+					end
+					for _, path in
+						{
+							"Wallet",
+							"StagePanel",
+							"StagePanel/ChallengeBoss",
+							"AudioToggle",
+							"BottomNav",
+							"More",
+							"Summon",
+							"Controls",
+						}
+					do
+						local obstacle = childPath(arena, path)
+						if obstacle and overlaps(box, layoutOf(obstacle)) then
+							fail(where, `Goal Tracker overlaps {path}`)
+						end
+					end
+				end
+				press(goal)
+				checkPanels(where, route)
+				if isShown(goal) then
+					fail(where, "Goal Tracker stayed visible over a routed panel")
+				end
+				if route == "Storyline" then
+					checkWorlds("Goal Tracker")
+				end
+				asClient(function()
+					METHODS.SetAttribute(player, "ActivePanel", "Battle")
+				end)
+				ltask.wait(SETTLE)
+			end
+		end
+
 		local guiService = game:GetService("GuiService")
 		asClient(function()
 			guiService.SelectedObject = more

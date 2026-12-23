@@ -34,6 +34,7 @@ local MurimVFX = require(ReplicatedStorage.Shared.MurimVFX)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local BreakthroughCinematicFX = {}
 
@@ -578,7 +579,8 @@ function BEATS.burst(view, params)
 end
 
 function BEATS.seal(view, params)
-	if params.slam then
+	WebtoonPanel.comicImpact(view.content, GOLD_LIGHT, 8)
+	if params.slam and not reducedMotion() then
 		view.sealScale.Scale = 2.4
 		tween(view.sealScale, params.seconds, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	else

@@ -13,6 +13,7 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local UITheme = require(script.Parent.UITheme)
 local Viewport = require(script.Parent.Viewport)
@@ -520,6 +521,342 @@ function WebtoonPanel.bindPress(target: GuiButton, color: Color3?)
 	target.Destroying:Connect(function()
 		fade:Destroy()
 	end)
+end
+
+-- A sibling under the face keeps the ink offset out of its input area.
+function WebtoonPanel.shadow(target: GuiObject, faceScale: UIScale?)
+	local ink = Instance.new("Frame")
+	ink.Name = target.Name .. "Shadow"
+	ink.BackgroundColor3 = WColors.Shadow
+	ink.BorderSizePixel = 0
+	ink.Active = false
+	local corner = target:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner:Clone().Parent = ink
+	end
+	local inkScale: UIScale? = nil
+	if faceScale then
+		local scale = Instance.new("UIScale")
+		scale.Parent = ink
+		inkScale = scale
+	end
+	local function refresh()
+		local factor = if faceScale then faceScale.Scale else 1
+		ink.AnchorPoint = target.AnchorPoint
+		ink.Position = target.Position + UDim2.fromOffset(4 * factor, 4 * factor)
+		ink.Size = target.Size
+		ink.ZIndex = target.ZIndex - 1
+		ink.Visible = target.Visible
+		if inkScale then
+			inkScale.Scale = factor
+		end
+		ink.Parent = target.Parent
+	end
+	for _, property in { "AnchorPoint", "Position", "Size", "ZIndex", "Visible", "Parent" } do
+		target:GetPropertyChangedSignal(property):Connect(refresh)
+	end
+	if faceScale then
+		faceScale:GetPropertyChangedSignal("Scale"):Connect(refresh)
+	end
+	target.Destroying:Connect(function()
+		ink:Destroy()
+	end)
+	refresh()
+end
+
+local function watchReducedMotion(refresh: () -> ()): () -> ()
+	local player = Players.LocalPlayer
+	local attribute = if player
+		then player:GetAttributeChangedSignal(WebtoonPanel.REDUCE_MOTION_ATTRIBUTE):Connect(refresh)
+		else nil
+	local ok, setting = pcall(function()
+		return GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(refresh)
+	end)
+	return function()
+		if attribute then
+			attribute:Disconnect()
+		end
+		if ok then
+			setting:Disconnect()
+		end
+	end
+end
+
+WebtoonPanel.PopCloseTime = 0.12
+
+-- Animate the panel's existing fit scale so the same surface works in a phone sheet.
+function WebtoonPanel.bindPop(panel: GuiObject, scale: UIScale, fitScale: () -> number): (boolean, (() -> ())?) -> ()
+	local opening = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local closing = TweenInfo.new(WebtoonPanel.PopCloseTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local running: Tween? = nil
+	local settle: (() -> ())? = nil
+	local function cancel()
+		local previous = running
+		running = nil
+		if previous then
+			previous:Destroy()
+		end
+	end
+	local disconnect = watchReducedMotion(function()
+		if WebtoonPanel.isReducedMotion() and settle then
+			settle()
+		end
+	end)
+	panel.Destroying:Connect(function()
+		cancel()
+		disconnect()
+	end)
+	return function(open, hide)
+		local start = if open and not running then fitScale() * 0.94 else scale.Scale
+		cancel()
+		panel.Interactable = open
+		local function finish()
+			settle = nil
+			cancel()
+			if not open and hide then
+				hide()
+			end
+			scale.Scale = fitScale()
+		end
+		settle = finish
+		if WebtoonPanel.isReducedMotion() then
+			finish()
+			return
+		end
+		scale.Scale = start
+		local animation = TweenService:Create(scale, if open then opening else closing, {
+			Scale = fitScale() * (if open then 1 else 0.94),
+		})
+		running = animation
+		animation.Completed:Once(function(state)
+			if running == animation and state == Enum.PlaybackState.Completed then
+				finish()
+			end
+		end)
+		animation:Play()
+	end
+end
+
+-- The primary nav springs its icon, preserving the button's hit area and position.
+function WebtoonPanel.bindNavFeedback(
+	button: GuiButton,
+	visual: GuiObject,
+	accent: Color3,
+	neutral: Color3
+): (boolean) -> ()
+	local rim = ensureBorderStroke(button, neutral, 1.5)
+	local scale = Instance.new("UIScale")
+	scale.Parent = visual
+	local hovered, focused, selected = false, false, false
+	local pressed: InputObject? = nil
+	local running: Tween? = nil
+	local function refresh()
+		local down = pressed ~= nil
+		local bright = down or hovered or focused or selected
+		rim.Color = if bright then accent else neutral
+		rim.Thickness = if down or selected then 3 elseif bright then 2.5 else 1.5
+		rim.Transparency = if down then 0.32 else 0
+		if running then
+			running:Destroy()
+			running = nil
+		end
+		if WebtoonPanel.isReducedMotion() then
+			scale.Scale = 1
+			return
+		end
+		local size = if down then 0.96 elseif hovered or focused then 1.05 else 1
+		if scale.Scale ~= size then
+			local info = if down
+				then TweenInfo.new(0.07, Enum.EasingStyle.Quad)
+				else TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			local animation = TweenService:Create(scale, info, { Scale = size })
+			running = animation
+			animation:Play()
+		end
+	end
+	button.MouseEnter:Connect(function()
+		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+			hovered = true
+			refresh()
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		hovered = false
+		refresh()
+	end)
+	button.SelectionGained:Connect(function()
+		focused = true
+		refresh()
+	end)
+	button.SelectionLost:Connect(function()
+		focused = false
+		refresh()
+	end)
+	button.InputBegan:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			pressed = input
+			refresh()
+		end
+	end)
+	local gamepadPress = UserInputService.InputBegan:Connect(function(input)
+		if focused and input.KeyCode == Enum.KeyCode.ButtonA then
+			pressed = input
+			refresh()
+		end
+	end)
+	local release = UserInputService.InputEnded:Connect(function(input)
+		if pressed == input then
+			pressed = nil
+			refresh()
+		end
+	end)
+	local disconnect = watchReducedMotion(refresh)
+	button.Destroying:Connect(function()
+		gamepadPress:Disconnect()
+		release:Disconnect()
+		disconnect()
+		if running then
+			running:Destroy()
+		end
+	end)
+	return function(active)
+		if selected ~= active then
+			selected = active
+			refresh()
+		end
+	end
+end
+
+-- Each ready control owns one breathing accent. Visibility follows the full GUI ancestry.
+function WebtoonPanel.bindReadyPulse(target: GuiObject, color: Color3): (boolean) -> ()
+	local accent = Instance.new("Frame")
+	accent.Name = "ReadyAccent"
+	accent.Position = UDim2.new(0.18, 0, 0, 3)
+	accent.Size = UDim2.new(0.64, 0, 0, 2)
+	accent.BackgroundColor3 = color
+	accent.BorderSizePixel = 0
+	accent.ZIndex = target.ZIndex + 1
+	accent.Visible = false
+	accent.Parent = target
+	local pulse = TweenService:Create(
+		accent,
+		TweenInfo.new(1.15, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ BackgroundTransparency = 0.68 }
+	)
+	local ready, playing = false, false
+	local visibility: { RBXScriptConnection } = {}
+	local function refresh()
+		local node: Instance? = target
+		local shown = ready and target:IsDescendantOf(game)
+		while shown and node do
+			if node:IsA("GuiObject") then
+				shown = node.Visible
+			elseif node:IsA("LayerCollector") then
+				shown = node.Enabled
+			end
+			node = node.Parent
+		end
+		accent.Visible = shown
+		local animate = shown and not WebtoonPanel.isReducedMotion()
+		if playing ~= animate then
+			playing = animate
+			if animate then
+				pulse:Play()
+			else
+				pulse:Cancel()
+				accent.BackgroundTransparency = 0.18
+			end
+		end
+	end
+	accent.BackgroundTransparency = 0.18
+	local function clearVisibility()
+		for _, connection in visibility do
+			connection:Disconnect()
+		end
+		table.clear(visibility)
+	end
+	local function watchVisibility()
+		clearVisibility()
+		local node: Instance? = target
+		while node do
+			if node:IsA("GuiObject") then
+				table.insert(visibility, node:GetPropertyChangedSignal("Visible"):Connect(refresh))
+			elseif node:IsA("LayerCollector") then
+				table.insert(visibility, node:GetPropertyChangedSignal("Enabled"):Connect(refresh))
+			end
+			node = node.Parent
+		end
+		refresh()
+	end
+	local ancestry = target.AncestryChanged:Connect(watchVisibility)
+	local disconnect = watchReducedMotion(refresh)
+	target.Destroying:Connect(function()
+		ancestry:Disconnect()
+		disconnect()
+		clearVisibility()
+		pulse:Destroy()
+	end)
+	watchVisibility()
+	return function(active)
+		ready = active
+		refresh()
+	end
+end
+
+-- A single peripheral impact. Keep the centre clear for the result and the still frame legible.
+function WebtoonPanel.comicImpact(parent: Instance, accent: Color3, zIndex: number)
+	local previous = parent:FindFirstChild("ComicImpact")
+	if previous then
+		previous:Destroy()
+	end
+	local impact = Instance.new("CanvasGroup")
+	impact.Name = "ComicImpact"
+	impact.BackgroundTransparency = 1
+	impact.Interactable = false
+	impact.Size = UDim2.fromScale(1, 1)
+	impact.ZIndex = zIndex
+	impact.Parent = parent
+
+	local still = WebtoonPanel.isReducedMotion()
+	local border = Instance.new("Frame")
+	border.Position = UDim2.fromScale(0.025, 0.045)
+	border.Size = UDim2.fromScale(0.95, 0.91)
+	border.BackgroundTransparency = 1
+	border.Parent = impact
+	ensureBorderStroke(border, accent, if still then 2 else 5).Transparency = if still then 0.45 else 0.12
+	if still then
+		task.delay(0.55, function()
+			impact:Destroy()
+		end)
+		return
+	end
+
+	for _, side in { -1, 1 } do
+		for index = 1, 4 do
+			local cut = Instance.new("Frame")
+			cut.AnchorPoint = Vector2.new(0.5, 0.5)
+			cut.Position = UDim2.fromScale(0.5 + side * (0.36 + index % 2 * 0.035), 0.12 + index * 0.15)
+			cut.Size = UDim2.new(0.075 + index % 2 * 0.035, 0, 0, if index % 2 == 0 then 3 else 5)
+			cut.Rotation = side * (24 - index * 10)
+			cut.BackgroundColor3 = accent
+			cut.BackgroundTransparency = 0.14
+			cut.BorderSizePixel = 0
+			cut.Parent = impact
+		end
+	end
+	local fade = TweenService:Create(impact, TweenInfo.new(0.22, Enum.EasingStyle.Quad), { GroupTransparency = 1 })
+	impact.Destroying:Connect(function()
+		fade:Destroy()
+	end)
+	fade.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed then
+			impact:Destroy()
+		end
+	end)
+	fade:Play()
 end
 
 -- Captions ----------------------------------------------------------------------------------------------

@@ -622,6 +622,8 @@ local DOCK_SLOTS = {
 local dockBoard: Frame? = nil
 local dockBackdrop: TextButton? = nil
 local dockClose: TextButton? = nil
+local dockPop: ((boolean, (() -> ())?) -> ())? = nil
+local dockRims: { [TextButton]: (boolean) -> () } = {}
 local dockOpen = false
 local dockFocus: GuiObject? = nil
 local dockButtons: { [number]: TextButton } = {}
@@ -663,15 +665,16 @@ local function layoutDock()
 end
 
 function MurimFrame.setDockOpen(open: boolean)
-	local board, backdrop = dockBoard, dockBackdrop
-	if dockOpen == open or not board or not backdrop then
+	local board, backdrop, pop = dockBoard, dockBackdrop, dockPop
+	if dockOpen == open or not board or not backdrop or not pop then
 		return
 	end
 	local selected = GuiService.SelectedObject
 	dockOpen = open
-	board.Visible = open
 	backdrop.Visible = open
 	if open then
+		board.Visible = true
+		pop(true)
 		dockFocus = if selected and not selected:IsDescendantOf(board) then selected else nil
 		if selected then
 			GuiService.SelectedObject = dockButtons[1] or dockClose
@@ -681,6 +684,9 @@ function MurimFrame.setDockOpen(open: boolean)
 			GuiService.SelectedObject = if dockFocus and dockFocus.Parent then dockFocus else nil
 		end
 		dockFocus = nil
+		pop(false, function()
+			board.Visible = false
+		end)
 	end
 	for _, listener in dockListeners do
 		task.spawn(listener, open)
@@ -739,6 +745,12 @@ local function ensureDockBoard(playerGui: Instance): Frame
 	}, gui)
 	WebtoonPanel.dress(board, { surface = "dark", borderColor = DOCK_BORDER, radius = 8 })
 	board.BackgroundColor3 = DOCK_SURFACE
+	local scale = Instance.new("UIScale")
+	scale.Parent = board
+	WebtoonPanel.shadow(board, scale)
+	dockPop = WebtoonPanel.bindPop(board, scale, function()
+		return 1
+	end)
 	make("TextLabel", {
 		Name = "Title",
 		Size = UDim2.new(1, -80, 0, 56),
@@ -774,11 +786,10 @@ end
 
 local function refreshDockButton(button: TextButton)
 	local active = button:GetAttribute("DockActive") == true
-	local focused = GuiService.SelectedObject == button
 	button.BackgroundColor3 = if active then dockTheme.Colors.SystemCyanDeep else DOCK_TILE_COLOR
-	local border = button:FindFirstChildOfClass("UIStroke")
-	if border then
-		border.Color = if focused then dockTheme.Colors.SystemCyan else DOCK_BORDER
+	local rim = dockRims[button]
+	if rim then
+		rim(active)
 	end
 end
 
@@ -809,11 +820,9 @@ function MurimFrame.dockButton(
 	end
 	WebtoonPanel.button(button, { surface = "dark", textSize = 18, minTouch = false, radius = 6 })
 	WebtoonPanel.bindPress(button, dockTheme.Colors.SystemCyan)
-	button.SelectionGained:Connect(function()
-		refreshDockButton(button)
-	end)
-	button.SelectionLost:Connect(function()
-		refreshDockButton(button)
+	dockRims[button] = WebtoonPanel.bindNavFeedback(button, button, dockTheme.Colors.SystemCyan, DOCK_BORDER)
+	button.Destroying:Connect(function()
+		dockRims[button] = nil
 	end)
 	dockButtons[slot] = button
 	refreshDockButton(button)

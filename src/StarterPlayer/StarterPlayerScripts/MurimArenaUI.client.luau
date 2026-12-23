@@ -291,7 +291,6 @@ field.ZIndex = 5
 -- Warrior figures -----------------------------------------------------------------------------------
 
 local FIG_W, FIG_H = 110, 150
-CombatVFX.mount(field, FIG_H, field)
 CombatFeelFX.mount(field, FIG_H, rootScale)
 
 local function shade(color: Color3, amount: number): Color3
@@ -829,6 +828,7 @@ do
 	board.Name = "StageBoard"
 	round(board, 18)
 	stroke(board, HUD.Border, 1.5)
+	WebtoonPanel.shadow(board)
 	make("UIGradient", {
 		Rotation = 24,
 		Color = ColorSequence.new(hex("#E1F7FF"), hex("#617CAD")),
@@ -1564,17 +1564,8 @@ local function primaryButton(parent: Instance, name: string, text: string, accen
 	bar.Visible = false
 	round(bar, 2)
 	WebtoonPanel.bindPress(button, accent)
-	local border = button:FindFirstChildOfClass("UIStroke")
-	if border then
-		local default = border.Color
-		button.SelectionGained:Connect(function()
-			border.Color = accent
-		end)
-		button.SelectionLost:Connect(function()
-			border.Color = default
-		end)
-	end
-	return { button = button, selected = bar, icon = icon, caption = caption }
+	local selectRim = WebtoonPanel.bindNavFeedback(button, icon, accent, HUD.Border)
+	return { button = button, selected = bar, icon = icon, caption = caption, selectRim = selectRim }
 end
 
 local campaignNav = primaryButton(nav, "Campaign", "Campaign", Color3.fromRGB(120, 180, 255))
@@ -1614,6 +1605,242 @@ local function onboardingStep(): OnboardingConfig.Step?
 	return if type(index) == "number" then OnboardingConfig.getStep(index) else nil
 end
 
+function arenaHud.openCampaign()
+	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
+	PanelRouter.open(StorylineRemotes.PANEL_NAME)
+end
+
+do
+	local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
+	local SummoningRemotes = require(ReplicatedStorage.Shared.SummoningRemotes)
+	local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
+	local HeroRoster = require(ReplicatedStorage.HeroRoster)
+	local RebirthRemotes = require(ReplicatedStorage.RebirthRemotes)
+	local RebirthPreview = require(ReplicatedStorage.RebirthPreview)
+
+	local function bossReady(): boolean
+		local battle = syncState
+		return battle ~= nil and battle.wavesCleared >= battle.wavesPerStage
+	end
+
+	local goalLayout = { width = 220, height = Viewport.TOUCH_MIN, fits = false }
+	local goalTracker: TextButton = make("TextButton", {
+		Name = "GoalTracker",
+		Size = UDim2.fromOffset(goalLayout.width, goalLayout.height),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		ZIndex = 35,
+	}, root)
+	local goalScale: UIScale = make("UIScale", {}, goalTracker)
+	WebtoonPanel.dress(goalTracker, { surface = "paper", borderColor = HUD.Border, radius = 12 })
+	WebtoonPanel.shadow(goalTracker, goalScale)
+	WebtoonPanel.bindNavFeedback(
+		goalTracker,
+		label(
+			goalTracker,
+			"NEXT",
+			UDim2.new(0, 54, 1, 0),
+			UDim2.fromOffset(5, 0),
+			UITheme.Webtoon.TextSize.Min,
+			HUD.Action,
+			UITheme.Webtoon.Faces.Caption,
+			36
+		),
+		HUD.Active,
+		HUD.Border
+	)
+	local goalCaption = label(
+		goalTracker,
+		"Keep fighting",
+		UDim2.new(1, -68, 1, 0),
+		UDim2.fromOffset(61, 0),
+		UITheme.Webtoon.TextSize.Button,
+		HUD.Ink,
+		UITheme.Webtoon.Faces.Action,
+		36
+	)
+	goalCaption.Name = "GoalAction"
+	goalCaption.TextXAlignment = Enum.TextXAlignment.Left
+	goalCaption.TextScaled = true
+	make("UITextSizeConstraint", {
+		MinTextSize = UITheme.Webtoon.TextSize.Min,
+		MaxTextSize = UITheme.Webtoon.TextSize.Button,
+	}, goalCaption)
+
+	local pulseBoss = WebtoonPanel.bindReadyPulse(challengeButton, HUD.Active)
+	local pulseGoal = WebtoonPanel.bindReadyPulse(goalTracker, HUD.Action)
+	local prestige: RebirthRemotes.Snapshot? = nil
+	local roster: HeroLineupRemotes.Snapshot? = nil
+	local coins: number? = nil
+	local prestigeReady, summonReady, campaignReady = false, false, false
+	local trainHero: string? = nil
+	local route = "Story"
+	local guide: ScreenGui? = nil
+	local ceremony: ScreenGui? = nil
+
+	local function refresh()
+		local atHome = PanelRouter.current() == PanelRouter.NONE and not MurimFrame.isDockOpen()
+		local ready = bossReady()
+		pulseBoss(atHome and ready)
+		goalTracker.Visible = goalLayout.fits
+			and atHome
+			and not dialogue.Visible
+			and not (guide and guide.Enabled)
+			and not (ceremony and ceremony.Enabled)
+		if prestigeReady then
+			goalCaption.Text, route = "Prestige ready", "Rebirth"
+		elseif summonReady then
+			goalCaption.Text, route = "Summon ready", "SummoningHall"
+		elseif trainHero then
+			goalCaption.Text, route = "Train a fighter", "Heroes"
+		elseif campaignReady then
+			goalCaption.Text, route = "Next Campaign act", StorylineRemotes.PANEL_NAME
+		else
+			goalCaption.Text, route = if ready then "Challenge the Boss" else "Keep fighting", "Story"
+		end
+		pulseGoal(route ~= "Story" or ready)
+	end
+
+	local function refreshPrestige()
+		local state = prestige
+		local cleared = player:GetAttribute("BattleHighestStage")
+		prestigeReady = state ~= nil
+			and RebirthPreview.build({
+				daoSeals = state.daoSeals,
+				bestStage = state.bestStage,
+				runStart = state.runStart,
+				ranks = state.ranks,
+				cleared = if typeof(cleared) == "number" then cleared else state.highestCleared,
+			}).eligible
+		refresh()
+	end
+
+	local function refreshTraining()
+		trainHero = nil
+		local state = roster
+		if state and coins ~= nil then
+			local won = coins + state.reserveGold
+			local bestCost = math.huge
+			for id, hero in state.heroes do
+				local cost = HeroRoster.getLevelCost(hero.level)
+				if
+					hero.level < HeroRoster.getLevelCap(hero.stars, hero.ascension)
+					and won >= cost
+					and (cost < bestCost or (cost == bestCost and trainHero ~= nil and id < trainHero))
+				then
+					trainHero, bestCost = id, cost
+				end
+			end
+		end
+		refresh()
+	end
+
+	goalTracker.Activated:Connect(function()
+		MurimFrame.setDockOpen(false)
+		if route == StorylineRemotes.PANEL_NAME then
+			arenaHud.openCampaign()
+		else
+			if route == "Heroes" and trainHero then
+				playerGui:SetAttribute(OnboardingConfig.RECRUIT_FOCUS_ATTRIBUTE, trainHero)
+			end
+			PanelRouter.open(route)
+		end
+	end)
+
+	local function watchOverlay(child: Instance)
+		if child:IsA("ScreenGui") and (child.Name == "Onboarding" or child.Name == "RebirthCinematic") then
+			if child.Name == "Onboarding" then
+				guide = child
+			else
+				ceremony = child
+			end
+			child:GetPropertyChangedSignal("Enabled"):Connect(refresh)
+			child.Destroying:Connect(function()
+				if guide == child then
+					guide = nil
+				elseif ceremony == child then
+					ceremony = nil
+				end
+				refresh()
+			end)
+			refresh()
+		end
+	end
+	for _, child in playerGui:GetChildren() do
+		watchOverlay(child)
+	end
+	playerGui.ChildAdded:Connect(watchOverlay)
+	dialogue:GetPropertyChangedSignal("Visible"):Connect(refresh)
+	player:GetAttributeChangedSignal("BattleHighestStage"):Connect(refreshPrestige)
+
+	-- Other screens request their snapshots. The tracker only listens.
+	task.spawn(function()
+		RebirthRemotes.getRemote(RebirthRemotes.SYNC).OnClientEvent:Connect(function(state: RebirthRemotes.Snapshot)
+			prestige = state
+			refreshPrestige()
+		end)
+	end)
+	task.spawn(function()
+		SummoningRemotes.getRemote(SummoningRemotes.SYNC).OnClientEvent
+			:Connect(function(state: SummoningRemotes.Snapshot)
+				summonReady = state.edicts >= state.standard.costPerPull
+				refresh()
+			end)
+	end)
+	task.spawn(function()
+		HeroLineupRemotes.getRemote(HeroLineupRemotes.SYNC).OnClientEvent
+			:Connect(function(state: HeroLineupRemotes.Snapshot)
+				roster = state
+				refreshTraining()
+			end)
+	end)
+	task.spawn(function()
+		StoryEconomyNet.getRemote(StoryEconomyNet.StoryEconomySync).OnClientEvent
+			:Connect(function(state: StoryEconomyNet.Snapshot)
+				coins = state.coins
+				refreshTraining()
+			end)
+	end)
+	task.spawn(function()
+		StorylineRemotes.getRemote(StorylineRemotes.SYNC).OnClientEvent
+			:Connect(function(state: StorylineRemotes.Snapshot)
+				local progress = state.towerCampaign
+				campaignReady = progress ~= nil
+					and TowerCampaignConfig.totalCleared(progress) < TowerCampaignConfig.TOTAL_ACTS
+				refresh()
+			end)
+	end)
+	arenaHud.refreshGoal = refresh
+
+	function arenaHud.layoutGoal(
+		scale: number,
+		gutterStart: Vector2,
+		rail: Vector2,
+		controlsTop: number,
+		navTop: number,
+		stageBottom: number
+	)
+		local unit = 1 / scale
+		local gap = Viewport.GAP_MIN
+		goalScale.Scale = unit
+		local gutterWidth = math.floor((rail.Y - gutterStart.X) * scale - gap - 4)
+		local besideStrip = gutterWidth >= 200
+		local goalWidth = if besideStrip then math.min(goalLayout.width, gutterWidth) else goalLayout.width
+		goalTracker.Size = UDim2.fromOffset(goalWidth, goalLayout.height)
+		if besideStrip then
+			goalTracker.Position = UDim2.fromOffset(gutterStart.X + (gap + goalWidth / 2) * unit, gutterStart.Y)
+			goalLayout.fits = gutterStart.Y + goalLayout.height * unit <= navTop
+		else
+			local goalY = controlsTop - (goalLayout.height + gap) * unit
+			goalTracker.Position = UDim2.fromOffset((rail.X + rail.Y) / 2, goalY)
+			goalLayout.fits = rail.Y - rail.X >= goalLayout.width * unit and goalY >= stageBottom + gap * unit
+		end
+		refresh()
+	end
+end
+
 local function refreshNav()
 	local activePanel = PanelRouter.current()
 	local dockOpen = MurimFrame.isDockOpen()
@@ -1621,13 +1848,16 @@ local function refreshNav()
 		local selected = activePanel == entry.panel
 		entry.control.button.BackgroundColor3 = if selected then HUD.PanelActive else HUD.Panel
 		entry.control.selected.Visible = selected
+		entry.control.selectRim(selected)
 	end
 	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
 	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
 	moreNav.button.BackgroundColor3 = if dockOpen then HUD.PanelActive else HUD.Panel
 	moreNav.selected.Visible = dockOpen
+	moreNav.selectRim(dockOpen)
 	local step = onboardingStep()
 	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story" and activePanel == PanelRouter.NONE
+	arenaHud.refreshGoal()
 end
 
 -- Responsive HUD layout -------------------------------------------------------------------------------
@@ -1806,6 +2036,19 @@ local function layoutChrome()
 		selection.NextSelectionUp = if index > columns then order[index - columns].button else nil
 		selection.NextSelectionDown = if index + columns <= navCount then order[index + columns].button else nil
 	end
+
+	-- Use the right gutter beside the strip when it fits, or the space above the bottom controls.
+	local stageRight = (root.Size.X.Offset + stageWidth * k) / 2 + stageCenter
+	local navTop = root.Size.Y.Offset - barBottom - navHeight * k
+	local controlsTop = math.min(navTop, root.Size.Y.Offset - controlBottom - controlHeight * k)
+	arenaHud.layoutGoal(
+		scale,
+		Vector2.new(stageRight, stageTop),
+		Vector2.new(from, to),
+		controlsTop,
+		navTop,
+		stageTop + (stagePanel.Size.Y.Offset + (if compact then 0 else 50)) * k
+	)
 
 	local clearance = math.max(navHeight + gap, if split then navHeight + controlHeight + gap * 2 else 0)
 	dialogueScale.Scale = if phone then k * math.min(1, available * scale / 760) else 1
@@ -2476,8 +2719,7 @@ campaignNav.button.Activated:Connect(function()
 		PanelRouter.close(StorylineRemotes.PANEL_NAME)
 		return
 	end
-	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
-	PanelRouter.open(StorylineRemotes.PANEL_NAME)
+	arenaHud.openCampaign()
 end)
 -- StoryEconomyUI registers this same panel with the router.
 PanelRouter.opener(shopNav.button, "Shop")
@@ -2524,5 +2766,8 @@ BattleRemotes.get(BattleRemotes.BattleStart).OnClientEvent:Connect(onStart)
 BattleRemotes.get(BattleRemotes.BattleRound).OnClientEvent:Connect(onRound)
 BattleRemotes.get(BattleRemotes.BattleAction).OnClientEvent:Connect(onAction)
 BattleRemotes.get(BattleRemotes.BattleEnd).OnClientEvent:Connect(onEnd)
-BattleRemotes.get(BattleRemotes.BattleSync).OnClientEvent:Connect(onSync)
+BattleRemotes.get(BattleRemotes.BattleSync).OnClientEvent:Connect(function(payload: BattleRemotes.SyncPayload)
+	onSync(payload)
+	arenaHud.refreshGoal()
+end)
 BattleRemotes.get(BattleRemotes.RequestSync):FireServer()

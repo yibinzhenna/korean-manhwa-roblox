@@ -727,17 +727,15 @@ WebtoonPanel.dress(panel, {
 panel.BackgroundColor3 = C.Shell
 local panelScale = new("UIScale", {}, panel)
 
-local function updateScale()
+WebtoonPanel.shadow(panel, panelScale)
+
+local function fitScale(): number
 	local camera = Workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	if Viewport.isPhone() then
-		panelScale.Scale = 1
-		return
+	if not camera or Viewport.isPhone() then
+		return 1
 	end
 	local viewport = camera.ViewportSize
-	panelScale.Scale = math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 24) / PANEL_SIZE.Y)
+	return math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 24) / PANEL_SIZE.Y)
 end
 
 local header = frame(panel, {
@@ -2073,6 +2071,8 @@ end
 
 local RESET_CONFIRM_SECONDS = 4
 
+local refreshTrainingAccent: (() -> ())? = nil
+
 local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
 	local cap = HeroRoster.getLevelCap(state.stars, state.ascension)
 	local headroom = cap - state.level
@@ -2099,7 +2099,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 			TextSize = 15,
 		}
 	)
-	button(
+	local trainButton = button(
 		content,
 		`Level +1\n{formatNumber(nextCost)} Won`,
 		C.JadeButton,
@@ -2108,8 +2108,14 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		function()
 			send(Actions.Level, hero.id, 1)
 		end
-	).TextSize =
-		TS.Caption
+	)
+	trainButton.TextSize = TS.Caption
+	local pulseTrain = WebtoonPanel.bindReadyPulse(trainButton, C.Brass)
+	local function refreshTrain()
+		pulseTrain(canTrain(state, totalGold()))
+	end
+	refreshTrain()
+	refreshTrainingAccent = refreshTrain
 	button(
 		content,
 		`Level +10\n{formatNumber(tenCost)} Won`,
@@ -2607,6 +2613,7 @@ function Narrow.stackDetail(content: Frame, width: number): number
 end
 
 local function renderDetail()
+	refreshTrainingAccent = nil
 	clear(detailView)
 	local heroId = selectedHeroId
 	local hero = if heroId then HeroRoster.getHero(heroId) else nil
@@ -3530,7 +3537,7 @@ setOpen = function(open: boolean)
 	end
 	isOpen = open
 	if open then
-		updateScale()
+		panelScale.Scale = fitScale()
 		view = "lineup"
 		selectedHeroId = nil
 		send(Actions.Sync)
@@ -3553,7 +3560,9 @@ end)
 do
 	local camera = Workspace.CurrentCamera
 	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			panelScale.Scale = fitScale()
+		end)
 	end
 end
 
@@ -3562,19 +3571,6 @@ Viewport.onChanged(function()
 		render()
 	end
 end)
-
-local function onSync(nextSnapshot: Snapshot, notice: Notice?)
-	snapshot = nextSnapshot
-	if selectedHeroId and view == "detail" and not HeroRoster.getHero(selectedHeroId) then
-		view = "lineup"
-	end
-	if not RecruitFocus.apply() then
-		render()
-	end
-	if notice and isOpen then
-		showNotice(notice)
-	end
-end
 
 for _, attribute in { HeroLineupRemotes.Attributes.BattlePower, HeroLineupRemotes.Attributes.CP } do
 	player:GetAttributeChangedSignal(attribute):Connect(function()
@@ -3608,7 +3604,9 @@ task.spawn(function()
 		storyGems = economy.gems
 		if isOpen then
 			walletLabel.Text = walletText()
-			if coinsChanged and view == "lineup" then
+			if coinsChanged and view == "detail" and refreshTrainingAccent then
+				refreshTrainingAccent()
+			elseif coinsChanged and view == "lineup" then
 				local visibleGrid = if grid.Visible then grid else rosterFlow
 				local won = totalGold()
 				for _, card in visibleGrid:GetChildren() do
@@ -3625,20 +3623,40 @@ task.spawn(function()
 	economySync:FireServer()
 end)
 
-PanelRouter.register(PANEL_NAME, {
-	roots = { backdrop, panel },
-	close = { closeButton, backdrop },
-	onOpen = function()
-		setOpen(true)
-	end,
-	onClose = function()
-		setOpen(false)
-	end,
-})
+do
+	local popPanel = WebtoonPanel.bindPop(panel, panelScale, fitScale)
+	PanelRouter.register(PANEL_NAME, {
+		roots = { backdrop, panel },
+		close = { closeButton, backdrop },
+		closeDelay = WebtoonPanel.PopCloseTime,
+		onOpen = function()
+			setOpen(true)
+			popPanel(true)
+		end,
+		onClose = function()
+			setOpen(false)
+			PanelRouter.hide(backdrop)
+			popPanel(false, function()
+				PanelRouter.hide(panel)
+			end)
+		end,
+	})
+end
 
 task.spawn(function()
 	local syncRemote = HeroLineupRemotes.getRemote(HeroLineupRemotes.SYNC)
-	syncRemote.OnClientEvent:Connect(onSync)
+	syncRemote.OnClientEvent:Connect(function(nextSnapshot: Snapshot, notice: Notice?)
+		snapshot = nextSnapshot
+		if selectedHeroId and view == "detail" and not HeroRoster.getHero(selectedHeroId) then
+			view = "lineup"
+		end
+		if not RecruitFocus.apply() then
+			render()
+		end
+		if notice and isOpen then
+			showNotice(notice)
+		end
+	end)
 	actionRemote = HeroLineupRemotes.getRemote(HeroLineupRemotes.ACTION)
 	send(Actions.Sync)
 end)

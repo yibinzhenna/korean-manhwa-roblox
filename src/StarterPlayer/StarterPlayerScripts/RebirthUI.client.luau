@@ -5,7 +5,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Economy = require(ReplicatedStorage.Shared.Economy)
@@ -51,7 +50,6 @@ local SUCCESS = rgb(130, 226, 195)
 local PANEL_NAME = "Rebirth"
 local PRESTIGE_HERO_ID = "char_0100"
 local STAGE_ATTRIBUTE = "BattleHighestStage"
-local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 3
 local CONFIRM_SECONDS = 5
 
@@ -153,7 +151,7 @@ local shade = Instance.new("TextButton")
 shade.Name = "RebirthShade"
 shade.Size = UDim2.fromScale(1, 1)
 shade.BackgroundColor3 = PANEL
-shade.BackgroundTransparency = 1
+shade.BackgroundTransparency = 0.45
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
@@ -176,6 +174,8 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / SCROLL_SIZE.Y, (viewport.X - 32) / SCROLL_SIZE.X)
 end
 
+local popPanel = WebtoonPanel.bindPop(scroll, scrollScale, fitScale)
+
 local body = WebtoonPanel.frame(scroll, {
 	name = "PrestigeBody",
 	size = UDim2.new(1, -20, 1, -20),
@@ -187,6 +187,7 @@ local body = WebtoonPanel.frame(scroll, {
 	active = true,
 })
 body.BackgroundColor3 = PANEL
+WebtoonPanel.shadow(body)
 
 local function card(size: UDim2, position: UDim2, fill: Color3, name: string): Frame
 	local panel = WebtoonPanel.frame(body, {
@@ -356,6 +357,7 @@ rebirthButton.Position = UDim2.fromOffset(16, 596)
 rebirthButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
 rebirthButton.Parent = body
 WebtoonPanel.button(rebirthButton, { surface = "system", textSize = 20, radius = 4, borderThickness = 1 })
+local pulsePrestige = WebtoonPanel.bindReadyPulse(rebirthButton, ICE)
 
 local subtitle = label(body, "", {
 	Name = "PrestigeStatus",
@@ -451,6 +453,7 @@ local function render()
 	local eligible = s ~= nil and view.eligible
 
 	readyDot.Visible = eligible
+	pulsePrestige(eligible and not confirming)
 	sealsLabel.Text = if s then `{seals} Prestige Seals` else "Prestige Seals"
 	bonusLabel.Text = if s then `{RebirthConfig.formatBonus(seals)} Team Power & Idle Spoils` else ""
 	countLabel.Text = if s then `Prestiges: {s.count}` else ""
@@ -549,18 +552,16 @@ local function setOpen(open: boolean)
 	isOpen = open
 	tooltip.Visible = false
 	confirming = false
+	shade.Interactable = open
 	if open then
-		local scale = fitScale()
-		local animateScale = not Viewport.isPhone() and not WebtoonPanel.isReducedMotion()
-		scrollScale.Scale = if animateScale then scale * 0.98 else scale
-		TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
-		if animateScale then
-			TweenService:Create(scrollScale, FADE, { Scale = scale }):Play()
-		end
+		popPanel(true)
 		actionRemote:FireServer(Actions.Sync)
 		render()
 	else
-		TweenService:Create(shade, FADE, { BackgroundTransparency = 1 }):Play()
+		pulsePrestige(false)
+		popPanel(false, function()
+			PanelRouter.hide(shade)
+		end)
 	end
 end
 
@@ -570,7 +571,12 @@ syncRemote.OnClientEvent:Connect(
 		render()
 		-- 輪迴: the server granted a rebirth; play the ceremony for it (display only).
 		if summary then
-			RebirthCinematicFX.play(summary, newSnapshot.runStart)
+			if RebirthCinematicFX.play(summary, newSnapshot.runStart) then
+				local ceremony = playerGui:FindFirstChild(RebirthCinematicFX.GUI_NAME)
+				if ceremony and ceremony:IsA("ScreenGui") and ceremony.Enabled then
+					WebtoonPanel.comicImpact(ceremony, ICE, 10)
+				end
+			end
 		end
 		if notice and isOpen then
 			showNotice(notice)
@@ -615,7 +621,7 @@ PanelRouter.register(PANEL_NAME, {
 	roots = { shade },
 	button = toggle,
 	close = { closeButton, shade },
-	closeDelay = FADE.Time,
+	closeDelay = WebtoonPanel.PopCloseTime,
 	onOpen = function()
 		setOpen(true)
 	end,
