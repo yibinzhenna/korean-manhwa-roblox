@@ -161,7 +161,6 @@ BattleConfig.CRIT_CHANCE = 0.12
 BattleConfig.CRIT_MULTIPLIER = 1.5
 BattleConfig.SUPPORT_HEAL_THRESHOLD = 0.6
 
-BattleConfig.LEVEL_STAT_GROWTH = 1.11
 BattleConfig.STAGE_ENEMY_GROWTH = 1.16
 
 -- Hero order doubles as formation: slots 1-2 are the front line, 3-5 the back line.
@@ -642,8 +641,8 @@ function BattleConfig.getStoryStage(stage: number): StoryStage
 	}
 end
 
-function BattleConfig.levelMultiplier(level: number): number
-	return BattleConfig.LEVEL_STAT_GROWTH ^ (math.max(1, level) - 1)
+function BattleConfig.levelMultiplier(_level: number): number
+	return 1
 end
 
 function BattleConfig.xpToNext(level: number): number
@@ -696,14 +695,13 @@ local function makeUnit(template: UnitTemplate, side: Side, slot: number, scale:
 	}
 end
 
-function BattleConfig.buildSquad(templates: { UnitTemplate }, level: number): { Unit }
-	local scale = BattleConfig.levelMultiplier(level)
+function BattleConfig.buildSquad(templates: { UnitTemplate }, _level: number?): { Unit }
 	local squad = {}
 	for slot, template in templates do
 		if slot > BattleConfig.MAX_SQUAD then
 			break
 		end
-		table.insert(squad, makeUnit(template, "ally", slot, scale, false))
+		table.insert(squad, makeUnit(template, "ally", slot, 1, false))
 	end
 	return squad
 end

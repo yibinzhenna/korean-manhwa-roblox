@@ -563,7 +563,11 @@ do
 				if hero then
 					equal(hero.series, world, `{context}: foe belongs to this world`)
 					equal(template.name, hero.name, `{context}: canonical foe name`)
-					equal(Sprites.GetExactKey(template.name), hero.artKey, `{context}: the Arena resolves the uploaded art`)
+					equal(
+						Sprites.GetExactKey(template.name),
+						hero.artKey,
+						`{context}: the Arena resolves the uploaded art`
+					)
 					check(Sprites.Sprites[hero.artKey] ~= nil, `{context}: art is uploaded`)
 				end
 				equal(template.id, sameWeek.templates[slot].id, `{context}: foe does not change between trial cycles`)
@@ -603,12 +607,12 @@ do
 	equal(Tower.floorEnemy(7).templates[1].id, base.templates[1].id, "Sect Trials keeps its original squad")
 	equal(Tower.floorEnemy(7).power, base.power, "weekEnemy preserves the base floor's power")
 
-	local function fight(templates, level, salt)
+	local function fight(templates, lineup, salt)
 		local enemies = Battle.buildSquad(templates, 1)
 		for slot, unit in enemies do
 			unit.side, unit.uid, unit.isBoss = "enemy", `e{slot}`, false
 		end
-		local battle = Battle.newBattle(Battle.buildSquad(Battle.StarterSquad, level), enemies)
+		local battle = Battle.newBattle(Battle.buildSquad(lineup, 1), enemies)
 		local state = salt
 		local function random()
 			state = (state * 48271) % 2147483647
@@ -633,11 +637,13 @@ do
 		return Battle.outcome(battle) or "timeout", battle.round, table.concat(remaining, ",")
 	end
 
-	local starterPower = 0
-	for _, unit in Battle.buildSquad(Battle.StarterSquad, 1) do
-		starterPower += Battle.unitPower(unit)
-	end
+	local LineupBattleSquad = load(ServerScriptService.Lineup.LineupBattleSquad)
 	for _, floor in { 1, 15, 16, 30, 31, 44, 45, 58, 59, 72, 73, 86, 87, 100 } do
+		local heroStats = {}
+		for _, id in Heroes.RIFT_STARTERS do
+			heroStats[id] = Heroes.computeStats(id, floor * 2, 5)
+		end
+		local lineup = LineupBattleSquad.build(Heroes.RIFT_STARTERS, heroStats)
 		for week = THIS_WEEK, THIS_WEEK + count - 1 do
 			local trial = Tower.weekTrial(week)
 			local updated = Tower.weekEnemy(floor, week)
@@ -648,9 +654,8 @@ do
 				unit.def = math.max(0, math.floor(unit.def * trial.def))
 				unit.spd = math.max(1, math.floor(unit.spd * trial.spd))
 			end
-			local level = math.max(1, math.floor(math.log(updated.power / starterPower) / math.log(Battle.LEVEL_STAT_GROWTH)) + 1)
-			local outcome, rounds, remaining = fight(baseline, level, floor * 7919)
-			local newOutcome, newRounds, newRemaining = fight(updated.templates, level, floor * 7919)
+			local outcome, rounds, remaining = fight(baseline, lineup, floor * 7919)
+			local newOutcome, newRounds, newRemaining = fight(updated.templates, lineup, floor * 7919)
 			equal(newOutcome, outcome, `{trial.id} floor {floor}: original seeded outcome`)
 			equal(newRounds, rounds, `{trial.id} floor {floor}: original round count`)
 			equal(newRemaining, remaining, `{trial.id} floor {floor}: original final HP and Energy`)
@@ -1190,7 +1195,11 @@ do
 		check(notice and notice.ok == true, "the Swift Ascent notice is not ok")
 		local expected = Festival.scale(clock, "tower", Tower.sweepReward(0, 30 - MARGIN)) :: any
 		for key, amount in expected do
-			equal((granted :: any)[key] - (before :: any)[key], if key == "spiritIron" then 0 else amount, `Swift Ascent paid: {key}`)
+			equal(
+				(granted :: any)[key] - (before :: any)[key],
+				if key == "spiritIron" then 0 else amount,
+				`Swift Ascent paid: {key}`
+			)
 		end
 		equal(saved(player).highestFloorThisWeek, 30 - MARGIN, "saved floor after the Swift Ascent")
 
@@ -1209,7 +1218,11 @@ do
 		send(partial, Remotes.Actions.Sweep)
 		expected = Festival.scale(clock, "tower", Tower.sweepReward(10, 40 - MARGIN)) :: any
 		for key, amount in expected do
-			equal((granted :: any)[key] - (before :: any)[key], if key == "spiritIron" then 0 else amount, `part-way Swift Ascent paid: {key}`)
+			equal(
+				(granted :: any)[key] - (before :: any)[key],
+				if key == "spiritIron" then 0 else amount,
+				`part-way Swift Ascent paid: {key}`
+			)
 		end
 
 		-- Nothing on offer: within the margin, or no last week.
@@ -1387,7 +1400,11 @@ do
 		state.highestFloorThisWeek, state.nextFloor = nextFloor - 1, nextFloor
 		render(state)
 		local world, first, last = Tower.encounterBand(nextFloor)
-		equal(nodes.EncounterBand.Text, `{world} · Floors {first}–{last}`, "the band is based on the next floor, not the last clear")
+		equal(
+			nodes.EncounterBand.Text,
+			`{world} · Floors {first}–{last}`,
+			"the band is based on the next floor, not the last clear"
+		)
 	end
 	state.highestFloorThisWeek, state.nextFloor, state.sweepFloor = 100, nil, nil
 	render(state)

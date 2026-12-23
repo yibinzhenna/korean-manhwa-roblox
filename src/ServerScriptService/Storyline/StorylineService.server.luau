@@ -50,7 +50,6 @@ type UnitTemplate = BattleConfig.UnitTemplate
 local SECTION_NAME = "storyline"
 local ACTION_COOLDOWN = 0.5
 local CHALLENGE_COOLDOWN = 1.5
-local MAX_SQUAD_LEVEL = 10000
 
 local Actions = StorylineRemotes.Actions
 
@@ -164,16 +163,8 @@ local function readLineup(player: Player): { UnitTemplate }
 	return BattleConfig.StarterSquad
 end
 
-local function readSquadLevel(player: Player): number
-	local level = player:GetAttribute("BattleSquadLevel")
-	if type(level) == "number" and level == level then
-		return math.clamp(math.floor(level), 1, MAX_SQUAD_LEVEL)
-	end
-	return 1
-end
-
 local function buildAllies(player: Player): { Unit }
-	return BattleConfig.buildSquad(readLineup(player), readSquadLevel(player))
+	return BattleConfig.buildSquad(readLineup(player), 1)
 end
 
 local function buildEnemies(stageIndex: number, hard: boolean): { Unit }

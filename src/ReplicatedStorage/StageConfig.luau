@@ -4,7 +4,7 @@
 -- clients only use these helpers to preview the pot between syncs.
 --
 -- Idle spoils: while the squad farms its current stage (highestCleared + 1), one mob cycle every
--- CYCLE_SECONDS adds Coins and Hero (squad) XP, and every IRON_CYCLES_PER_CACHE cycles adds one Spirit Iron
+-- CYCLE_SECONDS adds Coins and XP, and every IRON_CYCLES_PER_CACHE cycles adds one Spirit Iron
 -- cache worth one idle-wave Spirit Iron drop. Accrual runs from a saved os.time() mark, so time offline counts,
 -- and the whole uncollected pot is capped at IDLE_CAP_SECONDS.
 
@@ -24,12 +24,12 @@ export type Pot = {
 -- Saved as the optional profile key `stages`.
 export type SaveData = {
 	highestCleared: number,
-	squadLevel: number,
-	squadXp: number,
+	squadLevel: number, -- Archived for backward compatibility.
+	squadXp: number, -- Archived for backward compatibility.
 	idleMark: number, -- os.time() the live accrual runs from; 0 = not started yet
 	bank: Pot, -- spoils accrued at earlier stages (settled whenever the farm stage advances)
 	swiftDay: number, -- UTC day of the last Swift Hunt; 0 = never
-	fateDay: number, -- 奇遇 UTC day of the last chance encounter; 0 = never
+	fateDay: number, -- UTC day of the last chance encounter; 0 = never
 }
 
 -- 奇遇 One chance encounter: `minutes` of the farm stage's Coins, and some Gems for the rarer ones.

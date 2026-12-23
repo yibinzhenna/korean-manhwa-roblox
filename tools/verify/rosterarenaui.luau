@@ -168,7 +168,7 @@ local reducedMotion = false
 local idleHeader = { Visible = true, GroupTransparency = 0 }
 local vsHeader = { Visible = false, GroupTransparency = 1 }
 local challengeButton = { Visible = true }
-local xpFill, progressFill, waveFill = fill(0), fill(0), fill(1)
+local progressFill, waveFill = fill(0), fill(1)
 local squadFill, bossFill = fill(1), fill(1)
 local current = { mode = "idle", bossUid = "e1" }
 local boss = { hp = 90, alive = true, snapshot = { maxHp = 100, isBoss = true, side = "enemy" } }
@@ -194,14 +194,12 @@ local hud = luau.load(
 			idleHeader = idleHeader,
 			vsHeader = vsHeader,
 			challengeButton = challengeButton,
-			xpFill = xpFill,
 			progressFill = progressFill,
 			waveFill = waveFill,
 			squadFill = squadFill,
 			bossFill = bossFill,
 			speedButton = {},
 			cpValue = {},
-			ribbonText = {},
 			stageTitle = stageTitle,
 			farmWorldLabel = farmWorldLabel,
 			roundText = roundText,
@@ -300,9 +298,6 @@ assert(roundText.Text == "Round 3/15", "an ended fight cannot restore the cue")
 local sync = {
 	speed = 1,
 	teamPower = 100,
-	level = 2,
-	xp = 0,
-	xpNext = 100,
 	currentStage = 1,
 	wavesCleared = 0,
 	wavesPerStage = 5,
@@ -319,49 +314,52 @@ assert(farmWorldLabel.Text == "Eleceed" and #animations == 0, "a farm world chan
 hud.header("idle")
 assert(farmWorldLabel.Text == "" and stageTitle.Size == roblox.UDim2.fromScale(1, 1))
 
-sync.xp, sync.wavesCleared, enemyHp = 50, 2, 40
+sync.wavesCleared, enemyHp = 2, 40
 hud.sync(sync)
 for _ = 1, 100 do
 	hud.sync(sync)
 end
-assert(#animations == 3 and cancels == 0, "three distinct HUD ratios tween once, even while they are in flight")
+assert(#animations == 2 and cancels == 0, "two distinct HUD ratios tween once, even while they are in flight")
 assert(
 	waveText.Text == "Wave 3/5" and waveHp.Text == "40 HP",
 	"wave progress and current enemy health render separately"
 )
-sync.xp, enemyHp = 60, 35
+enemyHp = 35
 hud.sync(sync)
-assert(#animations == 5 and cancels == 2, "only the XP and HP animations are replaced")
-assert(animations[1].destroyed and animations[3].destroyed and not animations[2].destroyed)
-for _, index in { 2, 4, 5 } do
+assert(#animations == 3 and cancels == 1, "only the HP animation is replaced")
+assert(animations[2].destroyed and not animations[1].destroyed)
+for _, index in { 1, 3 } do
 	animations[index]:finish()
 end
-assert(xpFill.Size == fill(0.6).Size and progressFill.Size == fill(0.4).Size and waveFill.Size == fill(0.35).Size)
+assert(progressFill.Size == fill(0.4).Size and waveFill.Size == fill(0.35).Size)
 
 hud.header("story")
 for _ = 1, 100 do
 	hud.header("story")
 end
-assert(#animations == 7 and cancels == 2 and not challengeButton.Visible)
-local obsoleteFade = animations[7].callback
+assert(#animations == 5 and cancels == 1 and not challengeButton.Visible)
+local obsoleteFade = animations[5].callback
 idleHeader.GroupTransparency, vsHeader.GroupTransparency = 0.4, 0.6
 hud.header("idle")
-assert(#animations == 9 and cancels == 4, "reversing the header cancels each old fade before creating new fades")
-animations[8]:finish()
-animations[9]:finish()
+assert(#animations == 7 and cancels == 3, "reversing the header cancels each old fade before creating new fades")
+animations[6]:finish()
+animations[7]:finish()
 obsoleteFade(playback.Completed)
 assert(idleHeader.Visible and idleHeader.GroupTransparency == 0 and not vsHeader.Visible and challengeButton.Visible)
 
 hud.header("story")
-sync.xp = 80
+sync.wavesCleared = 4
 hud.sync(sync)
-assert(#animations == 12 and cancels == 4)
+assert(#animations == 10 and cancels == 3)
 reducedMotion = true
 hud.header("story")
 hud.sync(sync)
-assert(#animations == 12 and cancels == 7, "reduced motion settles the in-flight mode and ratio without new tweens")
+assert(#animations == 10 and cancels == 6, "reduced motion settles the in-flight mode and ratio without new tweens")
 assert(
-	vsHeader.Visible and vsHeader.GroupTransparency == 0 and not idleHeader.Visible and xpFill.Size == fill(0.8).Size
+	vsHeader.Visible
+		and vsHeader.GroupTransparency == 0
+		and not idleHeader.Visible
+		and progressFill.Size == fill(0.8).Size
 )
 
 reducedMotion = false
@@ -369,12 +367,12 @@ current.mode = "story"
 for _ = 1, 100 do
 	hud.sync(sync)
 end
-assert(#animations == 14 and cancels == 7, "the VS header animates each changed ratio once")
+assert(#animations == 12 and cancels == 6, "the VS header animates each changed ratio once")
 boss.hp = 70
 hud.sync(table.clone(sync))
-assert(#animations == 15 and cancels == 8, "a boss HP change replaces only the boss fill")
+assert(#animations == 13 and cancels == 7, "a boss HP change replaces only the boss fill")
+animations[11]:finish()
 animations[13]:finish()
-animations[15]:finish()
 assert(squadFill.Size == fill(0.75).Size and bossFill.Size == fill(0.7).Size)
 
 sync.wavesCleared = sync.wavesPerStage
