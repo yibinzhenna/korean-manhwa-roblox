@@ -42,6 +42,7 @@ type ReplayDifficulty = TowerCampaignConfig.ReplayDifficulty
 type TowerState = TowerProgress & {
 	bestStars: TowerCampaignConfig.BestStars,
 	difficultyStars: DifficultyStars,
+	difficulties: TowerCampaignConfig.DifficultyProgress,
 }
 type Unit = BattleConfig.Unit
 type UnitTemplate = BattleConfig.UnitTemplate
@@ -252,22 +253,24 @@ end
 
 -- Rewards ----------------------------------------------------------------------------------------
 
-local function invokeEconomy(player: Player, bridgeFunction: string, amount: number?)
+local function invokeEconomy(player: Player, bridgeFunction: string, amount: number?): boolean
 	if not amount or amount <= 0 then
-		return
+		return false
 	end
 	local bridge = ServerStorage:FindFirstChild("StoryEconomyBridge")
 	local grant = if bridge then bridge:FindFirstChild(bridgeFunction) else nil
 	if not (grant and grant:IsA("BindableFunction")) then
 		warn(`[StorylineService] StoryEconomyBridge.{bridgeFunction} missing; reward skipped`)
-		return
+		return false
 	end
 	local ok, granted = pcall(function(): unknown
 		return grant:Invoke(player, amount)
 	end)
 	if not ok or granted ~= true then
 		warn(`[StorylineService] StoryEconomyBridge.{bridgeFunction} failed; reward skipped`)
+		return false
 	end
+	return true
 end
 
 local function grantRewards(player: Player, rewards: StorylineConfig.Rewards)
@@ -319,8 +322,8 @@ end
 
 -- Remotes ----------------------------------------------------------------------------------------
 
-local function copyDifficultyStars(stars: DifficultyStars): DifficultyStars
-	return { hard = table.clone(stars.hard), nightmare = table.clone(stars.nightmare) }
+local function copyDifficultyMaps(maps: DifficultyStars): DifficultyStars
+	return { hard = table.clone(maps.hard), nightmare = table.clone(maps.nightmare) }
 end
 
 local function sync(player: Player)
@@ -343,7 +346,8 @@ local function sync(player: Player)
 			awakeningMaterials = table.clone(towerState.awakeningMaterials),
 		},
 		towerCampaignBestStars = table.clone(towerState.bestStars),
-		towerCampaignDifficultyStars = copyDifficultyStars(towerState.difficultyStars),
+		towerCampaignDifficultyStars = copyDifficultyMaps(towerState.difficultyStars),
+		towerCampaignDifficulties = copyDifficultyMaps(towerState.difficulties),
 		towerSupportsRequestId = true,
 	}
 	syncRemote:FireClient(player, snapshot)
@@ -454,6 +458,7 @@ local function runTowerChallenge(
 	end
 
 	local firstClear = difficulty == nil and outcome == "victory" and not towerState.clearedStages[stage.id]
+	local tierFirstClear: boolean? = nil
 	local paidRewards: TowerCampaignConfig.Rewards? = nil
 	local attemptStars: number? = nil
 	if outcome == "victory" then
@@ -470,21 +475,30 @@ local function runTowerChallenge(
 		if difficulty then
 			local best = towerState.difficultyStars[difficulty]
 			best[stage.id] = math.max(best[stage.id] or 0, earned)
+			local playheads = towerState.difficulties[difficulty]
+			if stage.actNumber > (playheads[world.id] or 0) then
+				tierFirstClear = true
+				playheads[world.id] = stage.actNumber
+				local coins = TowerCampaignConfig.difficultyFirstClearCoins(stage, difficulty)
+				if invokeEconomy(player, "GrantCoins", coins) then
+					paidRewards = { coins = coins, gems = 0, edicts = 0, spiritIron = 0, awakeningMaterialAmount = 0 }
+				end
+			end
 		else
 			towerState.bestStars[stage.id] =
 				math.max(TowerCampaignConfig.getBestStars(towerState, towerState.bestStars, stage.id), earned)
-		end
-		paidRewards = TowerCampaignConfig.getRewardsForClear(stage.id, firstClear)
-		if paidRewards then
-			local materialId = paidRewards.awakeningMaterialId
-			if materialId and paidRewards.awakeningMaterialAmount > 0 then
-				local current = towerState.awakeningMaterials[materialId] or 0
-				towerState.awakeningMaterials[materialId] =
-					math.min(TowerCampaignConfig.MAX_MATERIAL_COUNT, current + paidRewards.awakeningMaterialAmount)
+			paidRewards = TowerCampaignConfig.getRewardsForClear(stage.id, firstClear)
+			if paidRewards then
+				local materialId = paidRewards.awakeningMaterialId
+				if materialId and paidRewards.awakeningMaterialAmount > 0 then
+					local current = towerState.awakeningMaterials[materialId] or 0
+					towerState.awakeningMaterials[materialId] =
+						math.min(TowerCampaignConfig.MAX_MATERIAL_COUNT, current + paidRewards.awakeningMaterialAmount)
+				end
 			end
 		end
 		recordStoryWin(player)
-		if paidRewards then
+		if not difficulty and paidRewards then
 			grantTowerRewards(player, paidRewards)
 		end
 	end
@@ -507,6 +521,7 @@ local function runTowerChallenge(
 		towerAttemptStars = attemptStars,
 		towerRequestId = requestId,
 		towerDifficulty = difficulty,
+		towerTierFirstClear = tierFirstClear,
 	}
 	resultRemote:FireClient(player, result)
 	sync(player)
@@ -537,7 +552,7 @@ local function onChallengeTower(
 		return
 	end
 	local unlocked = if difficulty
-		then TowerCampaignConfig.isReplayUnlocked(towerState, towerState.difficultyStars, stage.id, difficulty)
+		then TowerCampaignConfig.isReplayUnlocked(towerState, towerState.difficulties, stage.id, difficulty)
 		else TowerCampaignConfig.isStageUnlocked(towerState, stage.id)
 	if not unlocked then
 		return
@@ -605,7 +620,8 @@ local function writeProfile(player: Player, profile: PlayerData.Profile)
 			awakeningMaterials = table.clone(towerState.awakeningMaterials),
 		}
 		profile.towerCampaignBestStars = table.clone(towerState.bestStars)
-		profile.towerCampaignDifficultyStars = copyDifficultyStars(towerState.difficultyStars)
+		profile.towerCampaignDifficultyStars = copyDifficultyMaps(towerState.difficultyStars)
+		profile.towerCampaignDifficulties = copyDifficultyMaps(towerState.difficulties)
 	end
 end
 
@@ -619,11 +635,17 @@ local function onPlayerAdded(player: Player)
 	end
 	states[player] = StorylineConfig.sanitize(profile.storyline)
 	local progress = TowerCampaignConfig.sanitize(profile.towerCampaign)
+	local difficulties = TowerCampaignConfig.sanitizeDifficulties(profile.towerCampaignDifficulties, progress)
 	towerStates[player] = {
 		clearedStages = progress.clearedStages,
 		awakeningMaterials = progress.awakeningMaterials,
 		bestStars = TowerCampaignConfig.sanitizeBestStars(profile.towerCampaignBestStars, progress),
-		difficultyStars = TowerCampaignConfig.sanitizeDifficultyStars(profile.towerCampaignDifficultyStars, progress),
+		difficultyStars = TowerCampaignConfig.sanitizeDifficultyStars(
+			profile.towerCampaignDifficultyStars,
+			progress,
+			difficulties
+		),
+		difficulties = difficulties,
 	}
 	player:SetAttribute(StorylineConfig.STAGE_ATTRIBUTE, states[player].highestStage)
 	player:SetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE, TowerCampaignConfig.clearedThrough(progress))

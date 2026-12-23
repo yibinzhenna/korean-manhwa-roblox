@@ -548,6 +548,8 @@ do
 	equal(next(legacy.towerCampaignBestStars), nil, "old campaign has no recorded attempt scores")
 	equal(next(legacy.towerCampaignDifficultyStars.hard), nil, "old campaign has no Hard scores")
 	equal(next(legacy.towerCampaignDifficultyStars.nightmare), nil, "old campaign has no Nightmare scores")
+	equal(next(legacy.towerCampaignDifficulties.hard), nil, "old campaign defaults to no Hard clears")
+	equal(next(legacy.towerCampaignDifficulties.nightmare), nil, "old campaign defaults to no Nightmare clears")
 	equal(legacy.towerCampaign.clearedStages.world_boxer_1, true, "old campaign clear is kept")
 	local stored = {
 		towerCampaign = towerCampaign,
@@ -568,6 +570,8 @@ do
 	local difficultyStars = reloaded.towerCampaignDifficultyStars
 	equal(difficultyStars.hard.world_boxer_1, 2, "valid Hard score survives save and reload")
 	equal(difficultyStars.nightmare.world_boxer_1, 1, "valid Nightmare score survives save and reload")
+	equal(next(reloaded.towerCampaignDifficulties.hard), nil, "old Hard scores do not migrate to progress")
+	equal(next(reloaded.towerCampaignDifficulties.nightmare), nil, "old Nightmare scores do not migrate to progress")
 	equal(difficultyStars.hard.world_boxer_2, nil, "string Hard score is rejected")
 	equal(difficultyStars.nightmare.world_boxer_2, nil, "Nightmare cannot survive without valid Hard")
 	equal(difficultyStars.hard.world_boxer_4, nil, "Hard cannot survive without an actual Normal clear")
@@ -586,6 +590,54 @@ do
 		equal(clean.towerCampaignBestStars.world_boxer_1, nil, `invalid score {tostring(invalid)} is dropped`)
 		equal(clean.towerCampaignDifficultyStars.hard.world_boxer_1, nil, "invalid Hard scores are discarded")
 		equal(clean.towerCampaignDifficultyStars.nightmare.world_boxer_2, nil, "invalid Nightmare scores are discarded")
+	end
+end
+
+do
+	local clears = {}
+	local worlds = { "world_boxer", "world_lookism", "world_unordinary" }
+	for _, worldId in worlds do
+		for act = 1, 6 do
+			clears[`{worldId}_{act}`] = true
+		end
+	end
+	clears.world_eleceed_6 = true -- This orphaned Normal clear is discarded before validating tiers.
+	local towerCampaign = { clearedStages = clears }
+	local reloaded = Schema.migrate(Schema.clone(Schema.migrate({
+		coins = 1234,
+		towerCampaign = towerCampaign,
+		towerCampaignDifficulties = {
+			hard = { world_boxer = 6, world_lookism = 3, world_eleceed = 6, unknown = 6 },
+			nightmare = { world_boxer = 4, world_lookism = 1, world_unordinary = 1, unknown = 1 },
+		},
+		towerCampaignDifficultyStars = { nightmare = { world_boxer_4 = 3 } },
+	})))
+	local progress = reloaded.towerCampaignDifficulties
+	equal(progress.hard.world_boxer, 6, "full Hard playhead survives round-trip")
+	equal(progress.hard.world_lookism, 3, "partial Hard playhead survives round-trip")
+	equal(progress.nightmare.world_boxer, 4, "Nightmare playhead survives round-trip")
+	equal(
+		reloaded.towerCampaignDifficultyStars.nightmare.world_boxer_4,
+		3,
+		"a cleared Nightmare act retains its score when there is no corresponding Hard score"
+	)
+	equal(progress.hard.world_eleceed, nil, "Hard needs the sanitized Normal Act 6 clear")
+	equal(progress.nightmare.world_lookism, nil, "Nightmare needs a complete Hard playhead")
+	equal(progress.nightmare.world_unordinary, nil, "Nightmare needs a Hard playhead")
+	equal(progress.hard.unknown, nil, "unknown Hard world is discarded")
+	equal(progress.nightmare.unknown, nil, "unknown Nightmare world is discarded")
+	equal(reloaded.coins, 1234, "tier migration grants no Coins")
+	for _, invalid in { false, "6", 0, -1, 7, 4.5, math.huge, -math.huge, 0 / 0 } do
+		local migrated = Schema.migrate({
+			towerCampaign = towerCampaign,
+			towerCampaignDifficulties = {
+				hard = { world_boxer = invalid, world_lookism = 6 },
+				nightmare = { world_boxer = 6, world_lookism = invalid },
+			},
+		})
+		local tiers = migrated.towerCampaignDifficulties
+		equal(tiers.hard.world_boxer, nil, `invalid Hard playhead {tostring(invalid)} is discarded`)
+		equal(next(tiers.nightmare), nil, "invalid playheads cannot survive or unlock Nightmare")
 	end
 end
 
