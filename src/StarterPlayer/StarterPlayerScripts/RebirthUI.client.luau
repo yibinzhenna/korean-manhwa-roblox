@@ -342,7 +342,7 @@ end
 local resets = listCard(UDim.new(0, 16), "Resets", {
 	"Arena progress",
 	`Coins to {Economy.STARTING_COINS}`,
-	"Unclaimed spoils",
+	"Unclaimed rewards",
 }, WARNING)
 local kept = listCard(UDim.new(0.5, 5), "Kept", {
 	"Heroes & stars",
@@ -381,7 +381,7 @@ local function secondaryButton(name: string, text: string, x: UDim, route: strin
 	end)
 	return button
 end
-local spoilsButton = secondaryButton("OpenIdleSpoils", "Collect spoils", UDim.new(0, 16), "IdleSpoils")
+local spoilsButton = secondaryButton("OpenIdleSpoils", "Collect rewards", UDim.new(0, 16), "IdleSpoils")
 local treeButton = secondaryButton("OpenDaoTree", "Prestige Tree", UDim.new(0.5, 5), "DaoTree")
 
 local function measure(room: Vector2): Vector2
