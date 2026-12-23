@@ -126,6 +126,58 @@ sharedFake.StorylineConfig = StorylineConfig
 local StorylineRemotes = loadModule(`{SHARED}/StorylineRemotes.luau`, sharedEnv)
 sharedFake.StorylineRemotes = StorylineRemotes
 
+-- Idle farm themes use the campaign world IDs while retaining the independent Arena stage curve.
+do
+	local function sameCombatNumbers(actual, expected, context)
+		for _, stat in { "hp", "maxHp", "atk", "def", "spd" } do
+			equal(actual[stat], expected[stat], context .. " " .. stat)
+		end
+	end
+
+	local defaultWorld = TowerCampaign.Worlds[1].id
+	for _, stage in { 1, 6, 15, 30, 95 } do
+		local originalGate = BattleConfig.buildStoryEnemies(stage)
+		local defaultWave = BattleConfig.buildIdleWave(stage, 1, defaultWorld)
+		local unknownWave = BattleConfig.buildIdleWave(stage, 1, "unknown_world")
+		local initialWave = BattleConfig.buildIdleWave(stage, 1)
+		for slot, unit in defaultWave do
+			equal(initialWave[slot].id, unit.id, "missing world falls back to The Boxer")
+			equal(unknownWave[slot].id, unit.id, "unknown world falls back to The Boxer")
+		end
+
+		local worldBosses = {}
+		for _, world in TowerCampaign.Worlds do
+			local gate = BattleConfig.buildIdleBoss(stage, world.id)
+			equal(#gate, #originalGate, world.id .. " keeps the original farm gate party size")
+			local boss = gate[1]
+			check(boss and boss.isBoss and gate[1].role == "boss", world.id .. " leads with one boss")
+			check(not worldBosses[boss.id], world.id .. " has its own boss identity")
+			worldBosses[boss.id] = true
+			equal(boss.techniqueOverride, Techniques.get(originalGate[1].id, true), world.id .. " keeps the gate technique rules")
+			local move = Techniques.get(boss.id, true)
+			check(move and move.chargeTurns >= 1 and move.hanzi == "", world.id .. " has an English charged move")
+			for slot, enemy in gate do
+				sameCombatNumbers(enemy, originalGate[slot], world.id .. " farm gate")
+				equal(enemy.isBoss, slot == 1, world.id .. " only leads with one boss")
+				local visual = BattleConfig.getIdleFarmVisual(enemy.id)
+				equal(visual and visual.worldId, world.id, world.id .. " farm gate visual")
+			end
+
+			for wave = 1, BattleConfig.WAVES_PER_STAGE do
+				local baseline = BattleConfig.buildIdleWave(stage, wave, defaultWorld)
+				local themed = BattleConfig.buildIdleWave(stage, wave, world.id)
+				equal(#themed, BattleConfig.idleWaveSize(wave), world.id .. " retains farm wave size")
+				for slot, enemy in themed do
+					sameCombatNumbers(enemy, baseline[slot], world.id .. " farm wave")
+					local visual = BattleConfig.getIdleFarmVisual(enemy.id)
+					equal(visual and visual.worldId, world.id, world.id .. " farm wave visual")
+					check(not enemy.isBoss, world.id .. " does not place a boss in an automatic wave")
+				end
+			end
+		end
+	end
+end
+
 -- 1. 7 Worlds x 6 Acts power scaling, rewards, and sanitizer -----------------------------------
 
 do

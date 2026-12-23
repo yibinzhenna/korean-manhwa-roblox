@@ -124,6 +124,7 @@ local HeroRoster = loadModule(`{ROOT}/HeroRoster`)
 local BattleConfig = loadModule(`{ROOT}/BattleConfig`)
 local Techniques = loadModule(`{ROOT}/Shared/Techniques`)
 local CompanionConfig = loadModule(`{ROOT}/Shared/CompanionConfig`)
+local TowerCampaignConfig = loadModule(`{ROOT}/Shared/TowerCampaignConfig`)
 local HeroPassives = loadModule(`{ROOT}/Shared/HeroPassives`)
 local StorylineConfig = loadModule(`{ROOT}/Shared/StorylineConfig`)
 local BondConfig = loadModule(`{ROOT}/BondConfig`)
@@ -349,6 +350,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 			Techniques = Techniques,
 			HeroPassives = HeroPassives,
 			CompanionConfig = CompanionConfig,
+			TowerCampaignConfig = TowerCampaignConfig,
 		},
 	}
 
@@ -538,6 +540,7 @@ local function bootAutoBattle(initialSeed: number): Harness
 		removePlayer = removePlayer,
 		nextIdle = nextIdle,
 		syncPlayer = syncPlayer,
+		challengeStage = getRemote("ChallengeStage")._fireServer,
 		runStoryline = runStoryline,
 		setSeed = function(seed: number)
 			rngState = seed
@@ -1389,6 +1392,12 @@ do
 			buildFigure = function(_, spec)
 				return { Name = "Authored", hero = spec.name }
 			end,
+			BattleConfig = BattleConfig,
+			FarmEnemyFigures = {
+				build = function(_, worldId, variant)
+					return { Name = "FarmEnemy", worldId = worldId, variant = variant }
+				end,
+			},
 			CombatFeel = {
 				meterHeight = function()
 					return 4
@@ -1404,10 +1413,84 @@ do
 	})()
 	spawn(backup.allies[1])
 	check(views.a1.figure.Name == "BackupFigure", "backup ally draws a neutral silhouette")
-	for _, unit in { published.allies[1], nextStart.allies[1], campaignStart.allies[1], backup.enemies[1] } do
+	for _, unit in { published.allies[1], nextStart.allies[1], campaignStart.allies[1], campaignStart.enemies[1] } do
 		spawn(unit)
 		check(views[unit.uid].figure.hero == unit.name, "normal and campaign units keep the existing art lookup")
 	end
+	local farmEnemy = backup.enemies[1]
+	spawn(farmEnemy)
+	local farmFigure = views[farmEnemy.uid].figure
+	local farmVisual = assert(BattleConfig.getIdleFarmVisual(farmEnemy.farmVisualId))
+	check(
+		farmFigure.Name == "FarmEnemy"
+			and farmFigure.worldId == backup.worldId
+			and farmFigure.variant == farmVisual.variant,
+		"themed farm enemies use the server's stable visual ID"
+	)
+end
+
+-- Exercise the farm unlock and stage gate through the same remotes the Arena uses.
+do
+	local arena = bootAutoBattle(97)
+	local player, first = arena.addPlayer(1, {
+		{
+			id = "farm_test_ally",
+			name = "Ally",
+			faction = "test",
+			role = "guardian",
+			weapon = "fists",
+			hp = 1000000,
+			atk = 1000000,
+			def = 1000000,
+			spd = 1000000,
+		},
+	})
+	assert(first and first.enemies[1].farmVisualId, "initial themed idle wave is missing")
+	check(first.worldId == "world_boxer", "missing campaign progress starts in Boxer")
+	local clearedAttribute = TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE
+	player:SetAttribute(clearedAttribute, 5)
+	check(arena.syncPlayer(player).BattleSync[1].worldId == "world_boxer", "Act 5 keeps the Boxer farm")
+	player:SetAttribute(clearedAttribute, 6)
+	local sync = arena.syncPlayer(player)
+	local replay = sync.BattleStart[1]
+	check(sync.BattleSync[1].worldId == "world_lookism", "Act 6 unlocks the Lookism farm")
+	check(
+		replay.id == first.id
+			and replay.worldId == first.worldId
+			and replay.enemies[1].farmVisualId == first.enemies[1].farmVisualId,
+		"resync keeps the original farm world and enemy visual for the active battle"
+	)
+	local nextWave = arena.nextIdle().BattleStart[1]
+	check(nextWave.id ~= first.id and nextWave.worldId == "world_lookism", "the next wave starts in the unlocked world")
+
+	arena.challengeStage(player, 1, "world_sololeveling")
+	local gate = arena.nextIdle().BattleStart[1]
+	check(
+		gate.mode == "story" and not gate.storyline and gate.worldId == "world_lookism" and gate.enemies[1].isBoss,
+		"the Arena stage gate uses the server-selected farm world"
+	)
+	local afterGate = arena.nextIdle()
+	local result = afterGate.BattleEnd[1]
+	check(
+		result.id == gate.id
+			and result.result == "victory"
+			and result.firstClear
+			and result.rewards
+			and result.rewards.xp == BattleConfig.idleWaveRewards(1, 1).xp * 3,
+		"the themed Arena gate grants the existing first clear and XP"
+	)
+	local nextStage = afterGate.BattleStart[1]
+	check(nextStage.stage == 2 and nextStage.wave == 1, "the themed Arena gate advances the stage and resets the wave")
+
+	local _, _, encounter = arena.runStoryline(player, 1, "Campaign Act 1", BattleConfig.buildStoryEnemies(1))
+	local campaignStart = encounter.BattleStart[1]
+	check(
+		campaignStart.storyline
+			and campaignStart.worldId == nil
+			and campaignStart.enemies[1].farmVisualId == nil
+			and encounter.BattleEnd[1].rewards == nil,
+		"campaign encounters have their own presentation and rewards"
+	)
 end
 
 if #failures > 0 then

@@ -43,6 +43,7 @@ export type Unit = {
 	isBoss: boolean,
 	actions: number,
 	-- Signature technique state (Shared/Techniques). Lives only for the battle; never saved.
+	techniqueOverride: Techniques.Technique?,
 	energy: number,
 	shield: number,
 	stun: number,
@@ -96,6 +97,7 @@ export type Action = {
 	phase: number?,
 	casterId: string?,
 	techniqueId: string?,
+	techniqueKind: Techniques.Kind?,
 	-- This cast used reduced power after an earlier stagger.
 	weakened: boolean?,
 	results: { Techniques.Result }?,
@@ -280,6 +282,119 @@ BattleConfig.Mobs = {
 } :: { [string]: UnitTemplate }
 
 local MOB_ROTATION = { "mountain_bandit", "rogue_cultivator", "blood_acolyte", "poison_disciple", "shadow_assassin" }
+
+-- Farm opponents have their own identities and visuals. BattleConfig assigns the combat stats.
+export type FarmIdentity = {
+	id: string,
+	name: string,
+	weapon: Weapon,
+}
+
+export type FarmRoster = {
+	mobs: { FarmIdentity },
+	boss: FarmIdentity,
+}
+
+export type FarmVisual = {
+	worldId: string,
+	variant: number,
+}
+
+local function enemy(id: string, name: string, weapon: Weapon): FarmIdentity
+	return { id = id, name = name, weapon = weapon }
+end
+
+-- Mob order follows the five stat templates in BattleConfig's MOB_ROTATION.
+local rosters: { [string]: FarmRoster } = {
+	world_boxer = {
+		mobs = {
+			enemy("farm_boxer_gym_brawler", "Gym Brawler", "fists"),
+			enemy("farm_boxer_counterpuncher", "Counterpuncher", "fists"),
+			enemy("farm_boxer_heavyweight", "Heavyweight Sparrer", "fists"),
+			enemy("farm_boxer_outboxer", "Distance Boxer", "fists"),
+			enemy("farm_boxer_southpaw", "Southpaw Contender", "fists"),
+		},
+		boss = enemy("farm_boxer_boss", "Gym Champion", "fists"),
+	},
+	world_lookism = {
+		mobs = {
+			enemy("farm_lookism_turf_runner", "Turf Runner", "fists"),
+			enemy("farm_lookism_alley_scrapper", "Alley Scrapper", "fists"),
+			enemy("farm_lookism_crew_bouncer", "Crew Bouncer", "fists"),
+			enemy("farm_lookism_rooftop_scout", "Rooftop Scout", "fists"),
+			enemy("farm_lookism_affiliate_hitter", "Affiliate Hitter", "fists"),
+		},
+		boss = enemy("farm_lookism_boss", "Crew Captain", "fists"),
+	},
+	world_unordinary = {
+		mobs = {
+			enemy("farm_unordinary_aura_duelist", "Aura Duelist", "fists"),
+			enemy("farm_unordinary_phase_runner", "Phase Runner", "fists"),
+			enemy("farm_unordinary_barrier_guard", "Barrier Guard", "fists"),
+			enemy("farm_unordinary_beam_caster", "Beam Caster", "fan"),
+			enemy("farm_unordinary_volt_scout", "Volt Scout", "fan"),
+		},
+		boss = enemy("farm_unordinary_boss", "Elite Aura Duelist", "fists"),
+	},
+	world_eleceed = {
+		mobs = {
+			enemy("farm_eleceed_academy_sparrer", "Academy Sparrer", "fists"),
+			enemy("farm_eleceed_wind_runner", "Wind Runner", "fists"),
+			enemy("farm_eleceed_iron_awakened", "Iron Awakened", "fists"),
+			enemy("farm_eleceed_frost_caster", "Frost Caster", "fan"),
+			enemy("farm_eleceed_force_agent", "Force Agent", "fan"),
+		},
+		boss = enemy("farm_eleceed_boss", "Academy Ace", "fists"),
+	},
+	world_tbate = {
+		mobs = {
+			enemy("farm_tbate_dungeon_raider", "Dungeon Raider", "saber"),
+			enemy("farm_tbate_mana_duelist", "Mana Duelist", "sword"),
+			enemy("farm_tbate_relic_guard", "Relic Guard", "spear"),
+			enemy("farm_tbate_ember_mage", "Ember Mage", "fan"),
+			enemy("farm_tbate_canopy_archer", "Canopy Archer", "bow"),
+		},
+		boss = enemy("farm_tbate_boss", "Relic Guardian", "sword"),
+	},
+	world_orv = {
+		mobs = {
+			enemy("farm_orv_station_raider", "Station Raider", "staff"),
+			enemy("farm_orv_scenario_duelist", "Scenario Duelist", "sword"),
+			enemy("farm_orv_incarnation_guard", "Incarnation Guard", "spear"),
+			enemy("farm_orv_stigma_caster", "Stigma Caster", "fan"),
+			enemy("farm_orv_fable_hunter", "Fable Hunter", "bow"),
+		},
+		boss = enemy("farm_orv_boss", "Scenario Overlord", "sword"),
+	},
+	world_sololeveling = {
+		mobs = {
+			enemy("farm_sololeveling_gate_goblin", "Gate Goblin", "saber"),
+			enemy("farm_sololeveling_ice_elf_skirmisher", "Ice Elf Skirmisher", "sword"),
+			enemy("farm_sololeveling_dungeon_sentinel", "Dungeon Sentinel", "spear"),
+			enemy("farm_sololeveling_gate_shaman", "Gate Shaman", "fan"),
+			enemy("farm_sololeveling_ant_stalker", "Ant Stalker", "fists"),
+		},
+		boss = enemy("farm_sololeveling_boss", "Dungeon Commander", "sword"),
+	},
+}
+
+function BattleConfig.getIdleFarmRoster(worldId: string?): FarmRoster
+	return rosters[worldId or "world_boxer"] or rosters.world_boxer
+end
+
+local visuals: { [string]: FarmVisual } = {}
+for worldId, roster in rosters do
+	for variant, mob in roster.mobs do
+		local visual = { worldId = worldId, variant = variant }
+		visuals[mob.id] = visual
+	end
+	local visual = { worldId = worldId, variant = #roster.mobs + 1 }
+	visuals[roster.boss.id] = visual
+end
+
+function BattleConfig.getIdleFarmVisual(id: string?): FarmVisual?
+	return if id then visuals[id] else nil
+end
 
 local function boss(
 	id: string,
@@ -613,12 +728,45 @@ function BattleConfig.idleWaveSize(wave: number): number
 	return math.clamp(2 + math.ceil(wave / 2), 3, BattleConfig.MAX_SQUAD)
 end
 
-function BattleConfig.buildIdleWave(stage: number, wave: number): { Unit }
+local function makeFarmUnit(
+	base: UnitTemplate,
+	identity: FarmIdentity,
+	slot: number,
+	scale: number,
+	isBoss: boolean
+): Unit
+	local template = table.clone(base)
+	template.id = identity.id
+	template.name = identity.name
+	template.weapon = identity.weapon
+	return makeUnit(template, "enemy", slot, scale, isBoss)
+end
+
+function BattleConfig.buildIdleWave(stage: number, wave: number, worldId: string?): { Unit }
 	local scale = stageScale(stage) * (0.9 + 0.05 * (wave - 1))
+	local roster = BattleConfig.getIdleFarmRoster(worldId)
 	local enemies = {}
 	for slot = 1, BattleConfig.idleWaveSize(wave) do
-		local mobId = MOB_ROTATION[((stage + wave + slot - 3) % #MOB_ROTATION) + 1]
-		table.insert(enemies, makeUnit(BattleConfig.Mobs[mobId], "enemy", slot, scale, false))
+		local index = ((stage + wave + slot - 3) % #MOB_ROTATION) + 1
+		table.insert(
+			enemies,
+			makeFarmUnit(BattleConfig.Mobs[MOB_ROTATION[index]], roster.mobs[index], slot, scale, false)
+		)
+	end
+	return enemies
+end
+
+function BattleConfig.buildIdleBoss(stage: number, worldId: string?): { Unit }
+	local stageTemplate = BattleConfig.getStoryStage(stage)
+	local scale = stageScale(stage)
+	local roster = BattleConfig.getIdleFarmRoster(worldId)
+	local gateBoss = makeFarmUnit(stageTemplate.boss, roster.boss, 1, scale, true)
+	-- Keep the gate's original combat timing and targeting under the farm boss's name.
+	gateBoss.techniqueOverride = Techniques.get(stageTemplate.boss.id, true)
+	local enemies = { gateBoss }
+	for index, mobId in stageTemplate.minions do
+		local variant = assert(table.find(MOB_ROTATION, mobId), "Missing farm equivalent for " .. mobId)
+		table.insert(enemies, makeFarmUnit(BattleConfig.Mobs[mobId], roster.mobs[variant], index + 1, scale, false))
 	end
 	return enemies
 end
@@ -778,16 +926,20 @@ local function pickTarget(battle: Battle, actor: Unit, foes: { Unit }): Unit
 	return front
 end
 
+local function techniqueFor(unit: Unit): Techniques.Technique?
+	return unit.techniqueOverride or Techniques.get(unit.id, unit.isBoss)
+end
+
 -- Inner Energy only builds on units that have a technique to spend it on.
 local function charge(unit: Unit, amount: number)
-	if unit.hp > 0 and Techniques.get(unit.id, unit.isBoss) then
+	if unit.hp > 0 and techniqueFor(unit) then
 		unit.energy = Techniques.gain(unit.energy, amount)
 	end
 end
 
 -- Share of the unit's meter that is full (0..1); nil when it has no technique.
 function BattleConfig.energyRatio(unit: Unit): number?
-	local technique = Techniques.get(unit.id, unit.isBoss)
+	local technique = techniqueFor(unit)
 	return if technique then Techniques.ratio(unit.energy, technique.energyCost) else nil
 end
 
@@ -916,6 +1068,7 @@ local function cast(
 		hits = hits,
 		casterId = actor.uid,
 		techniqueId = actor.id,
+		techniqueKind = if actor.techniqueOverride then technique.kind else nil,
 		weakened = if weakened then true else nil,
 		results = results,
 	}
@@ -940,7 +1093,7 @@ function BattleConfig.act(battle: Battle, actor: Unit, random: () -> number): Ac
 	actor.stunGuard = math.max(0, actor.stunGuard - 1)
 	actor.actions += 1
 
-	local technique = Techniques.get(actor.id, actor.isBoss)
+	local technique = techniqueFor(actor)
 	if technique and technique.chargeTurns then
 		-- A boss gathers force for `chargeTurns` turns (attacking in none of them), then unleashes.
 		if actor.charging > 0 then

@@ -85,7 +85,16 @@ local WORLD_THEMES: { [string]: Theme } = {
 	},
 }
 
-function ArenaScenery.worldIdForBattle(mode: string, storyline: boolean?, stage: number, stageName: string): string?
+function ArenaScenery.worldIdForBattle(
+	mode: string,
+	storyline: boolean?,
+	stage: number,
+	stageName: string,
+	farmWorldId: string?
+): string?
+	if mode == "idle" or (mode == "story" and storyline ~= true) then
+		return if farmWorldId and WORLD_THEMES[farmWorldId] then farmWorldId else nil
+	end
 	if mode ~= "story" or storyline ~= true or stage < 1 or stage > 42 or stage % 1 ~= 0 then
 		return nil
 	end

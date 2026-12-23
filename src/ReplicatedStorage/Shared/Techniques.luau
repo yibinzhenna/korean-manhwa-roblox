@@ -246,6 +246,14 @@ Techniques.ByBoss = {
 	sword_saint_shade = boss("天劍雨", "Heavenly Sword Rain", "sweep", 0.95, 1),
 	demon_herald = boss("血月祭", "Blood Moon Rite", "rage", 1.6, 1),
 	demon_sovereign = boss("十獄橫掃", "Ten Hells Sweep", "sweep", 1.2, 2),
+	-- Farm boss presentation uses these names. BattleConfig supplies each gate's original tuning.
+	farm_boxer_boss = boss("", "Championship Hook", "strike", 2.4, 1),
+	farm_lookism_boss = boss("", "Crew Breaker", "strike", 2.4, 1),
+	farm_unordinary_boss = boss("", "Aura Break", "strike", 2.4, 1),
+	farm_eleceed_boss = boss("", "Force Burst", "strike", 2.4, 1),
+	farm_tbate_boss = boss("", "Mana Edge", "strike", 2.4, 1),
+	farm_orv_boss = boss("", "Scenario Verdict", "strike", 2.4, 1),
+	farm_sololeveling_boss = boss("", "Gate Cleaver", "strike", 2.4, 1),
 	-- Storyline Act I
 	steward_gou = boss("潑桶式", "Bucket Toss", "strike", 2.2, 1),
 	ding_the_elder = boss("借膽拳", "Borrowed Courage", "rage", 1.5, 1),
