@@ -317,7 +317,7 @@ type ShopOffer = {
 type ShopSection = { root: Frame, offers: { ShopOffer } }
 local shopSections: { ShopSection } = {}
 local SHOP_CATEGORY_LABELS: { [string]: string } = {
-	["Coin Pouches"] = "Coins",
+	["Won Packs"] = "Won",
 }
 local SHOP_ITEM_USES: { [string]: string } = {
 	["Summon Tickets"] = "Spend in the Summoning Hall",
@@ -468,7 +468,7 @@ local function renderShop()
 	if not state then
 		return
 	end
-	shopBalance.Text = `{formatNumber(state.gems)} Gems   ·   {formatNumber(state.coins)} Coins`
+	shopBalance.Text = `{formatNumber(state.gems)} Gems   ·   {formatNumber(state.coins)} Won`
 	local today = Economy.dayId(Workspace:GetServerTimeNow())
 	shopDeal.Text = if Economy.dealOpen(today, state.shopDealDay)
 		then "Daily Deal available · Resets at 00:00 UTC"

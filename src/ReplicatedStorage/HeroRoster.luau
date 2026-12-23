@@ -135,8 +135,8 @@ HeroRoster.FactionOrder = { "MountHua", "Wudang", "Tang", "Blood" }
 HeroRoster.Factions = {
 	MountHua = { id = "MountHua", name = "Mount Hua", short = "Mount Hua", hanzi = "華", color = rgb(61, 139, 104) },
 	Wudang = { id = "Wudang", name = "Wudang", short = "Wudang", hanzi = "武", color = rgb(58, 110, 165) },
-	Tang = { id = "Tang", name = "Tang Clan", short = "Tang", hanzi = "唐", color = rgb(185, 55, 40) },
-	Blood = { id = "Blood", name = "Blood Sect", short = "Blood", hanzi = "血", color = rgb(110, 59, 139) },
+	Tang = { id = "Tang", name = "Tang", short = "Tang", hanzi = "唐", color = rgb(185, 55, 40) },
+	Blood = { id = "Blood", name = "Blood", short = "Blood", hanzi = "血", color = rgb(110, 59, 139) },
 } :: { [string]: Faction }
 
 HeroRoster.RarityOrder = { "Rare", "Epic", "Legendary", "Mythic" }
@@ -717,7 +717,7 @@ HeroRoster.Heroes = {
 		},
 		passives = passives({
 			unlockLevel = 25,
-			name = "Clan Armory",
+			name = "Tang Armory",
 			description = "+8% HP.",
 			stat = "hp",
 			pct = 0.08,
@@ -815,8 +815,8 @@ HeroRoster.Heroes = {
 		},
 		passives = passives({
 			unlockLevel = 25,
-			name = "Clan Patriarch",
-			description = "Allies of the Tang Clan gain +8% SPD.",
+			name = "Tang Leadership",
+			description = "Allies of Tang gain +8% SPD.",
 			stat = "spd",
 			pct = 0.08,
 			scope = "faction",
@@ -860,7 +860,7 @@ HeroRoster.Heroes = {
 		base = { ATK = 98, HP = 880, DEF = 52, SPD = 104 },
 		active = {
 			name = "Embroidery Needles",
-			description = "Pins one enemy's meridians for 100% ATK and stuns it for 1 turn.",
+			description = "Pins one enemy with needles for 100% ATK and stuns it for 1 turn.",
 		},
 		passives = passives({
 			unlockLevel = 25,
@@ -916,7 +916,7 @@ HeroRoster.Heroes = {
 		passives = passives({
 			unlockLevel = 25,
 			name = "War Drums",
-			description = "Allies of the Blood Sect gain +6% HP.",
+			description = "Allies of Blood gain +6% HP.",
 			stat = "hp",
 			pct = 0.06,
 			scope = "faction",
@@ -1049,7 +1049,7 @@ HeroRoster.Heroes = {
 		chineseName = "血魔",
 		techniqueName = "Sea of Blood Palm",
 		techniqueHanzi = "血海掌",
-		title = "Sovereign of the Blood Sect",
+		title = "Sovereign of Blood",
 		faction = "Blood",
 		rarity = "Mythic",
 		roles = "Palm / Mage",
@@ -1074,7 +1074,7 @@ HeroRoster.Heroes = {
 		}, {
 			unlockLevel = 200,
 			name = "Heaven-Defying Art",
-			description = "ATK +30% when the team holds Blood Sect Dominion (4).",
+			description = "ATK +30% when the team holds Blood Dominion (4).",
 			effect = "dominion_atk",
 			value = 0.30,
 			threshold = 4,
@@ -1867,7 +1867,7 @@ addAwakening("char_0005", "Johan Seong (Legend)", rgb(166, 210, 255), 6, "legend
 addAwakening("char_0009", "Jay Hong (Systema)", rgb(189, 224, 211))
 addAwakening("char_0006", "Vasco (Justice)", rgb(240, 187, 111))
 addAwakening("char_0008", "Eli Jang (Hostel)", rgb(144, 224, 174))
-addAwakening("char_0010", "Warren Chae (Manager's Disciple)", rgb(155, 232, 234), 5)
+addAwakening("char_0010", "Warren Chae (Manager's Right Hand)", rgb(155, 232, 234), 5)
 addAwakening("char_0600", "Yu (Awakened)", rgb(132, 125, 238), 6)
 addAwakening("char_0004", "Daniel Park (Trained)", rgb(183, 218, 220), 6)
 addAwakening("char_0100", "Sung Jinwoo (Shadow Monarch)", rgb(168, 132, 255), 6)

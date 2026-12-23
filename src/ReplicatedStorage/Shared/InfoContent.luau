@@ -123,12 +123,7 @@ define("Shop", function(): Entry
 	for _, category in Economy.CategoryOrder do
 		for _, item in Economy.ShopItems do
 			if item.category == category then
-				table.insert(
-					how,
-					`{item.name}: {string.gsub(Economy.describeGrant(item.grant), "%f[%a]Coins%f[%A]", "Won")} for {num(
-						item.gemCost
-					)} Gems.`
-				)
+				table.insert(how, `{item.name}: {Economy.describeGrant(item.grant)} for {num(item.gemCost)} Gems.`)
 				break
 			end
 		end
