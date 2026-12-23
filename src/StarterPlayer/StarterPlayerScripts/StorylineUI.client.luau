@@ -1165,7 +1165,7 @@ local function renderTower(s: Snapshot?)
 			elseif difficulty and isCleared then "Replay: no reward"
 			elseif difficulty then `First clear: {formatNumber(
 				TowerCampaignConfig.difficultyFirstClearCoins(stage, difficulty)
-			)} {if difficulty == "nightmare" then "Coins" else "Won"}`
+			)} Won`
 			elseif isCleared then `Replay: {towerRewardText(stage.reclearRewards)}`
 			else `First clear: {towerRewardText(stage.firstClearRewards)}`
 		row.status.TextColor3 = if isCleared then WT.Colors.SystemCyan else WT.Colors.CaptionAccent
