@@ -319,7 +319,7 @@ do
 	local info = fs.readFile("src/ReplicatedStorage/Shared/InfoContent.luau")
 	local percent = math.floor(Config.BONUS_PER_COMPANION * 100 + 0.5)
 	check(
-		string.find(info, `adds {percent}% Coins to arena waves, up to {Config.MAX_COMPANIONS} friends`, 1, true) ~= nil,
+		string.find(info, `adds {percent}% Won to arena waves, up to {Config.MAX_COMPANIONS} friends`, 1, true) ~= nil,
 		"the Today help text does not match the companion bonus"
 	)
 end

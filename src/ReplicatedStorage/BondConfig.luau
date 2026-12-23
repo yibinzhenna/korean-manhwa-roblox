@@ -108,7 +108,7 @@ BondConfig.Bonds = {
 	},
 	{
 		id = "blood_sect_dominion",
-		name = "Blood Sect Dominion",
+		name = "Blood Dominion",
 		hanzi = "血",
 		kind = "Faction",
 		key = "Blood",

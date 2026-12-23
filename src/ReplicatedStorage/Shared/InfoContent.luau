@@ -123,14 +123,19 @@ define("Shop", function(): Entry
 	for _, category in Economy.CategoryOrder do
 		for _, item in Economy.ShopItems do
 			if item.category == category then
-				table.insert(how, `{item.name}: {Economy.describeGrant(item.grant)} for {num(item.gemCost)} Gems.`)
+				table.insert(
+					how,
+					`{item.name}: {string.gsub(Economy.describeGrant(item.grant), "%f[%a]Coins%f[%A]", "Won")} for {num(
+						item.gemCost
+					)} Gems.`
+				)
 				break
 			end
 		end
 	end
 	return {
 		title = "Shop",
-		what = "Spend Gems on Coins and Summon Tickets.",
+		what = "Spend Gems on Won and Summon Tickets.",
 		how = how,
 		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Look for the blue border.`,
 	}
@@ -161,7 +166,7 @@ define("Bounties", function(): Entry
 	end
 	return {
 		title = "Daily Bounties",
-		what = "A notice board of small daily jobs that pay Coins and Gems.",
+		what = "A notice board of small daily jobs that pay Won and Gems.",
 		how = {
 			`{num(#BountyConfig.Bounties)} bounties are posted each day, such as "{first.title}" for {BountyConfig.formatReward(
 				first.reward
@@ -195,7 +200,7 @@ define("Rebirth", function(): Entry
 		what = "Reset your Arena run to earn permanent Prestige Seals.",
 		how = {
 			`Unlock Prestige by clearing Arena Stage {num(RebirthConfig.REQUIRED_STAGE)}.`,
-			`Prestige resets stage progress, uncollected idle rewards, and any Coins above {num(Economy.STARTING_COINS)}. You keep your heroes and Gems.`,
+			`Prestige resets stage progress, uncollected idle rewards, and any Won above {num(Economy.STARTING_COINS)}. You keep your heroes and Gems.`,
 			`Each Prestige Seal multiplies your heroes' {listing(RebirthConfig.SCALED_STATS)}, and idle rewards, by +{percent(
 				RebirthConfig.BONUS_PER_SEAL
 			)}, for good. Seals stack on each other, so they keep growing.`,
@@ -224,14 +229,14 @@ define("Heroes", function(): Entry
 	local alliance = BondConfig.RiftAlliance
 	local low, high = alliance.tiers[1], alliance.tiers[#alliance.tiers]
 	local how = {
-		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Coins on their levels, lowest hero first. Your {num(
+		`Your team holds {num(HeroRoster.TEAM_SIZE)} heroes. Train spends Won on their levels, lowest hero first. Your {num(
 			HeroRoster.PASSING_MASTERS
 		)} highest heroes pass on power: every other hero fights at the level of the lowest of them.`,
 		`Deploy heroes from the same manhwa to activate their series bond. {alliance.name} gives {bonusText(low.bonus)} at {num(
 			low.count
 		)} different series, and {bonusText(high.bonus)} at {num(high.count)}.`,
 		`"!" marks a +{num(BattleConfig.COUNTER_BONUS * 100)}% faction counter: Mount Hua beats Blood, Blood beats Wudang, Wudang beats Tang, Tang beats Mount Hua.`,
-		`A hero at their level cap can Ascend for Coins, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
+		`A hero at their level cap can Ascend for Won, up to {num(HeroUpgradeConfig.MAX_ASCENSION)} times. Each time lifts the cap by {num(
 			HeroUpgradeConfig.ASCEND_LEVEL_BONUS
 		)} levels and ATK, HP and DEF by {percent(HeroUpgradeConfig.ASCEND_STAT_BONUS)}. Reset returns a hero to Lv 1 and refunds its levels.`,
 	}
@@ -295,9 +300,9 @@ define("IdleSpoils", function(): Entry
 		title = "Idle Rewards",
 		what = "A chest that fills while your squad farms its current stage, even when you are away.",
 		how = {
-			`Every {num(StageConfig.CYCLE_SECONDS)} seconds adds Coins and Hero XP. Higher stages pay more: Stage 1 gives {num(
+			`Every {num(StageConfig.CYCLE_SECONDS)} seconds adds Won and Hero XP. Higher stages pay more: Stage 1 gives {num(
 				StageConfig.coinsPerCycle(1)
-			)} Coins each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
+			)} Won each time, Stage 20 gives {num(StageConfig.coinsPerCycle(20))}.`,
 			`Idle Rewards cap at {hours(StageConfig.IDLE_CAP_SECONDS)}. Return after {num(
 				OfflineGainsConfig.RETURN_MIN_DAYS
 			)} days for {num(OfflineGainsConfig.RETURN_GEMS_PER_DAY)} Gems per day away, up to {num(
@@ -328,7 +333,7 @@ end)
 define("Redeem", function(): Entry
 	return {
 		title = "Gift Code",
-		what = "Codes shared with game updates. Each one pays a small gift of Coins, Gems or Tickets.",
+		what = "Codes shared with game updates. Each one pays a small gift of Won, Gems or Tickets.",
 		how = {
 			"Type the code and press Redeem. Capital letters and spaces do not matter.",
 			"Each code works once per player, and some stop working after a date.",
@@ -359,10 +364,10 @@ define("Alliance", function(): Entry
 		how = {
 			`It opens once you clear story stage {num(AllianceConfig.UNLOCK_STAGE)}. Join an alliance with a free seat, or found your own for {num(
 				AllianceConfig.CREATE_COINS
-			)} Coins.`,
+			)} Won.`,
 			`Story wins, Tower floors, Boss Rush, Duels, Demon Raids, Expeditions and a daily tribute (+{num(
 				AllianceConfig.TRIBUTE_COINS
-			)} Coins) earn alliance points. A member away for {num(AllianceConfig.IDLE_SECONDS / 86400)} days can be dismissed.`,
+			)} Won) earn alliance points. A member away for {num(AllianceConfig.IDLE_SECONDS / 86400)} days can be dismissed.`,
 			`Each milestone pays Gems once the alliance reaches it and you have earned your share of it (1/{num(
 				AllianceConfig.MAX_MEMBERS
 			)}). The last needs {num(last.points)} points.`,
@@ -499,10 +504,10 @@ define("Agenda", function(): Entry
 		how = {
 			"Each row is a mode: Storyline, Daily Bounties, Daily Deal, Tower, Boss Rush, Secret Realm, Faction Trials, Duels, Demon Raid, Alliance, Weekly Tasks, Season and Feats.",
 			"A gold row has a reward to claim or fights left today (they come back at midnight UTC). Go opens that mode.",
-			`Expedition sends the heroes outside your team away for {hours(ExpeditionConfig.DURATION_SECONDS)}. They return with Coins and Gems; more heroes bring more.`,
+			`Expedition sends the heroes outside your team away for {hours(ExpeditionConfig.DURATION_SECONDS)}. They return with Won and Gems; more heroes bring more.`,
 			`Play-time Gift pays Gems at {playtimeMarks()} minutes played each day. Daily Sign-in pays once a day, more each day of its {#SignInConfig.Rewards}-day cycle, and {SignInConfig.RETURN.gems} Gems more after {SignInConfig.RETURN_DAYS} days away.`,
 		},
-		tip = "Each Roblox friend in your server adds 10% Coins to arena waves, up to 3 friends. Invite them from this board.",
+		tip = "Each Roblox friend in your server adds 10% Won to arena waves, up to 3 friends. Invite them from this board.",
 	}
 end)
 

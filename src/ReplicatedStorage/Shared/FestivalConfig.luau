@@ -51,7 +51,7 @@ local festivals: { Festival } = {
 		id = "tower",
 		name = "Sword Tower Festival",
 		mode = "tower",
-		text = "Tower floors pay double Coins.",
+		text = "Tower floors pay double Won.",
 		bonus = { coins = 2 },
 	},
 	{
@@ -65,7 +65,7 @@ local festivals: { Festival } = {
 		id = "rush",
 		name = "Giant Slayer Festival",
 		mode = "rush",
-		text = "Boss Rush wins pay double Coins.",
+		text = "Boss Rush wins pay double Won.",
 		bonus = { coins = 2 },
 	},
 }
