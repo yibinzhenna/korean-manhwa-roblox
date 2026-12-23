@@ -79,10 +79,15 @@ for _, player in Players:GetPlayers() do
 end
 
 CrewRemotes.create(
-	function(player: Player, action: unknown, first: unknown, second: unknown, third: unknown): CrewConfig.Response
+	function(player: Player, action: unknown, first: unknown, second: unknown, third: unknown): CrewRemotes.Response
 		local state = states[player]
 		if not state or player.Parent ~= Players then
-			return { ok = false, message = "Crew membership is not ready. Try again." }
+			local defense: CrewRemotes.Defense = { state = "pending", revision = 0 }
+			return {
+				ok = false,
+				message = "Crew membership is not ready. Try again.",
+				defense = defense,
+			}
 		end
 		local now = os.clock()
 		state.credits = math.min(BURST, state.credits + (now - state.lastRequest) * REQUESTS_PER_SECOND)
@@ -114,6 +119,10 @@ CrewRemotes.create(
 			request = { action = "Join", crewCode = code, expectedGeneration = second :: number }
 		elseif action == "Leave" then
 			request = { action = "Leave", expectedGeneration = first :: number }
+		elseif action == "PublishDefense" then
+			if not CrewConfig.validGeneration(first) or not CrewConfig.validGeneration(second) then
+				return { ok = false, message = "Invalid Crew revisions. Refresh and try again." }
+			end
 		elseif action ~= "Sync" then
 			return { ok = false, message = "Unknown Crew action." }
 		end
@@ -126,12 +135,22 @@ CrewRemotes.create(
 			if request then
 				return store.mutate(player.UserId, player.Name, request)
 			end
+			if action == "PublishDefense" then
+				return store.publishDefense(player, first :: number, second :: number, function()
+					return states[player] == state and player.Parent == Players
+				end)
+			end
 			return store.sync(player.UserId)
 		end)
 		state.busy = false
 		if not ok then
 			warn("[Crews] Request failed:", response)
-			return { ok = false, message = "Crew data is temporarily unavailable. Refresh to try again." }
+			local defense: CrewRemotes.Defense = { state = "unavailable", revision = 0 }
+			return {
+				ok = false,
+				message = "Crew data is temporarily unavailable. Refresh to try again.",
+				defense = defense,
+			}
 		end
 		return response
 	end

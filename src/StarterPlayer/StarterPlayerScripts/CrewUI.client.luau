@@ -17,6 +17,8 @@ local GAP = 12
 local HEADER = 58
 local FOOTER = 58
 local PANE_HEIGHT = 168
+local DEFENSE_TEXT_HEIGHT = 62
+local DEFENSE_HEIGHT = DEFENSE_TEXT_HEIGHT + 4 + TOUCH
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "CrewUI"
@@ -139,6 +141,7 @@ end
 local createPane = pane("Create")
 local joinPane = pane("Join")
 local detailsPane = pane("Details")
+local defensePane = pane("Defender")
 local rosterPane = pane("Members")
 
 local preview = label(createPane, "", 0, 0, UDim2.new(1, 0, 0, 27))
@@ -195,6 +198,18 @@ label(detailsPane, "Share code", 0, 54, UDim2.new(1, 0, 0, 21))
 local shareCode = textBox(detailsPane, "ShareCode", 75, false)
 local leave = button(detailsPane, "Leave Crew", UDim2.fromOffset(0, 124), UDim2.new(1, -2, 0, TOUCH), "system")
 
+local defenseLabel = label(defensePane, "", 0, 0, UDim2.new(1, -2, 0, DEFENSE_TEXT_HEIGHT))
+defenseLabel.Name = "Readiness"
+defenseLabel.TextTruncate = Enum.TextTruncate.None
+defenseLabel.TextWrapped = true
+local publish = button(
+	defensePane,
+	"Publish Defender",
+	UDim2.fromOffset(0, DEFENSE_TEXT_HEIGHT + 4),
+	UDim2.new(1, -2, 0, TOUCH),
+	"system"
+)
+
 label(rosterPane, "Members", 0, 0, UDim2.new(1, 0, 0, 27))
 local roster = scroller(rosterPane, "Roster")
 roster.Position = UDim2.fromOffset(0, 27)
@@ -205,6 +220,10 @@ rosterLayout.SortOrder = Enum.SortOrder.LayoutOrder
 rosterLayout.Padding = UDim.new(0, 4)
 rosterLayout.Parent = roster
 
+local snapshot: CrewConfig.Snapshot? = nil
+local defense: CrewRemotes.Defense? = nil
+local pending = false
+
 local function layout()
 	local split = content.AbsoluteSize.X >= 644
 	local available = math.max(PANE_HEIGHT, content.AbsoluteSize.Y - 2)
@@ -212,16 +231,15 @@ local function layout()
 	createPane.Size = UDim2.new(width, UDim.new(0, PANE_HEIGHT))
 	joinPane.Size = createPane.Size
 	detailsPane.Size = createPane.Size
+	defensePane.Size = UDim2.new(width, UDim.new(0, DEFENSE_HEIGHT))
+	defensePane.Position = UDim2.fromOffset(0, if snapshot and snapshot.crew then PANE_HEIGHT + GAP else 0)
 	rosterPane.Size = UDim2.new(width, UDim.new(0, if split then available else PANE_HEIGHT))
 	local second = if split then UDim2.new(0.5, GAP / 2, 0, 0) else UDim2.fromOffset(0, PANE_HEIGHT + GAP)
 	joinPane.Position = second
-	rosterPane.Position = second
+	rosterPane.Position = if split then second else UDim2.fromOffset(0, PANE_HEIGHT + DEFENSE_HEIGHT + 2 * GAP)
 end
 content:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 layout()
-
-local snapshot: CrewConfig.Snapshot? = nil
-local pending = false
 
 local function setEnabled(item: TextButton, enabled: boolean)
 	item.Interactable = enabled
@@ -235,6 +253,14 @@ local function ownerBlocked(crew: CrewConfig.Crew?): boolean
 	return crew ~= nil and crew.ownerUserId == player.UserId and #crew.members > 1
 end
 
+local function canPublish(): boolean
+	return snapshot ~= nil
+		and snapshot.crew ~= nil
+		and not pending
+		and defense ~= nil
+		and (defense.state == "ready" or defense.state == "needs-publish")
+end
+
 local function render(message: string?, isError: boolean)
 	local crew = if snapshot then snapshot.crew else nil
 	local showGuest = snapshot ~= nil and crew == nil
@@ -242,6 +268,20 @@ local function render(message: string?, isError: boolean)
 	joinPane.Visible = showGuest
 	detailsPane.Visible = crew ~= nil
 	rosterPane.Visible = crew ~= nil
+	defensePane.Visible = crew ~= nil or (not showGuest and (pending or defense ~= nil))
+	if pending or not defense or defense.state == "pending" then
+		defenseLabel.Text = "Checking your defender..."
+	elseif defense.state == "unavailable" then
+		defenseLabel.Text = "Defender info unavailable. Refresh to try again."
+	elseif defense.state == "ready" then
+		local count = defense.unitCount
+		local heroes = if count == 1 then "hero" else "heroes"
+		defenseLabel.Text = `Defender ready: {count} {heroes}, week {defense.weekId}, preview power {defense.power}`
+	else
+		defenseLabel.Text = "No defender published for this week."
+	end
+	publish.Visible = crew ~= nil
+	setEnabled(publish, canPublish())
 	setEnabled(refresh, not pending)
 	setEnabled(create, showGuest and not pending)
 	setEnabled(join, showGuest and not pending)
@@ -255,6 +295,7 @@ end
 local function updateSnapshot(view: CrewConfig.Snapshot?)
 	local previous = if snapshot and snapshot.crew then snapshot.crew.code else nil
 	snapshot = view
+	layout()
 	local crew = if view then view.crew else nil
 	if not crew then
 		return
@@ -292,21 +333,28 @@ local function request(action: string, ...: any)
 	local args = table.pack(...)
 	task.spawn(function()
 		local remote = CrewRemotes.getRemote()
-		local ok, result = pcall(function(): CrewConfig.Response?
+		local ok, result = pcall(function(): CrewRemotes.Response?
 			return if remote then remote:InvokeServer(action, table.unpack(args, 1, args.n)) else nil
 		end)
 		pending = false
 		if not ok or not result then
+			defense = { state = "unavailable", revision = 0 }
 			updateSnapshot(nil)
 			render("Crew service is unavailable. Refresh to try again.", true)
 			return
 		end
+		defense = result.defense
 		updateSnapshot(result.snapshot)
 		if result.ok and action == "Join" then
 			joinCode.Text = ""
 		end
-		local departed = if action == "Leave" then "Crew membership ended." else "Crew membership updated."
-		local message = result.message or (if action ~= "Sync" then departed else nil)
+		local message = result.message
+		if result.ok and not message and action ~= "Sync" then
+			message = if action == "PublishDefense"
+				then "Defender published."
+				elseif action == "Leave" then "Crew membership ended."
+				else "Crew membership updated."
+		end
 		-- The owner restriction is already shown in the banner when the snapshot confirms it.
 		render(if message == CrewConfig.OWNER_BLOCKED and result.snapshot then nil else message, not result.ok)
 	end)
@@ -314,6 +362,11 @@ end
 
 refresh.Activated:Connect(function()
 	request("Sync")
+end)
+publish.Activated:Connect(function()
+	if canPublish() and snapshot and defense then
+		request("PublishDefense", snapshot.generation, defense.revision)
+	end
 end)
 create.Activated:Connect(function()
 	if snapshot and not snapshot.crew then

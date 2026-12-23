@@ -742,3 +742,649 @@ assert(remoteNames[Remotes.SYNC], "existing lineup sync published")
 assert(storage.HeroLineupBridge.GetCrewDefenseInput:IsA("BindableFunction"), "defense bridge stays in ServerStorage")
 
 print("crew defenders: authoritative capture, immutable validation, and writable lease checks passed")
+
+-- Independent Crew servers with one authoritative store and a real Stage 1 capture on each server.
+local function runSource(path: string, environment: any): any
+	return luau.load(fs.readFile(path), { debugName = path, environment = environment, injectGlobals = true })()
+end
+
+local function frozenCopy(value: any): any
+	if type(value) ~= "table" then
+		return value
+	end
+	local result = {}
+	for key, child in value do
+		result[key] = frozenCopy(child)
+	end
+	return table.freeze(result)
+end
+
+local function world(): any
+	local fake: any = { data = {}, attempts = 0, commits = 0, timestamp = now(), tick = 0, captures = 0, warnings = 0 }
+	function fake.outside()
+		assert(not fake.inTransform, "Crew callback called an external dependency")
+	end
+	function fake.get(key: string)
+		fake.outside()
+		if fake.failedRead == key then
+			error("read unavailable")
+		end
+		return copy(fake.data[key])
+	end
+	function fake.apply(callback: (any) -> any, row: any): any
+		local thread = coroutine.create(callback)
+		fake.inTransform = true
+		local ok, result = coroutine.resume(thread, frozenCopy(row))
+		fake.inTransform = false
+		assert(ok, tostring(result))
+		equal(coroutine.status(thread), "dead", "Crew callback does not yield")
+		return result
+	end
+	function fake.update(key: string, callback: (any) -> any)
+		fake.outside()
+		fake.attempts += 1
+		if fake.before then
+			fake.before(key, callback)
+		end
+		local row = fake.data[key]
+		local result = fake.apply(callback, row)
+		same(fake.apply(callback, row), result, "repeated Crew callback")
+		if result ~= nil then
+			fake.data[key] = copy(result)
+			fake.commits += 1
+		end
+		if fake.after then
+			fake.after(key, callback, result)
+		end
+		return copy(result)
+	end
+	return fake
+end
+
+local function onWrite(fake: any, phase: string, key: string, action: (...any) -> ())
+	fake[phase] = function(writtenKey: string, ...: any)
+		if key == writtenKey then
+			fake[phase] = nil
+			action(...)
+		end
+	end
+end
+
+local function peer(fake: any, serverId: number): any
+	local localPlayers = {
+		PlayerAdded = signal(),
+		PlayerRemoving = signal(),
+		GetPlayers = function()
+			return {}
+		end,
+	}
+	local remotes = {}
+	local guidCount = 0
+	local localReplicated = setmetatable({ Remotes = remotes }, { __index = replicated })
+	local localModules: { [any]: any } = {}
+	local localStorage = instance("ServerStorage")
+	local bridge = instance("Folder")
+	bridge.Name = "HeroLineupBridge"
+	bridge.Parent = localStorage
+	local input = instance("BindableFunction")
+	input.Name = "GetCrewDefenseInput"
+	input.Parent = bridge
+	input.OnInvoke = function(player)
+		fake.outside()
+		fake.captures += 1
+		bridge.lastPlayer = player
+		if bridge.beforeCapture then
+			bridge.beforeCapture(player)
+		end
+		return bridge.input
+	end
+	bridge.input = { templates = {}, levels = {} }
+	for index, fighter in snapshot.fighters do
+		bridge.input.templates[index] = copy(fighter.template)
+		bridge.input.levels[index] = fighter.level
+	end
+	local crewConfig = loadModule(replicated.Shared.CrewConfig)
+	local localServices: { [string]: any } = {
+		ReplicatedStorage = localReplicated,
+		Players = localPlayers,
+		ServerStorage = localStorage,
+		ServerScriptService = server,
+		RunService = services.RunService,
+		HttpService = {
+			GenerateGUID = function()
+				fake.outside()
+				guidCount += 1
+				return string.format("%016x%016x", serverId, guidCount)
+			end,
+		},
+		DataStoreService = {
+			GetDataStore = function(_, namespace)
+				equal(namespace, crewConfig.DATASTORE_NAME, "existing Crew namespace")
+				return {
+					GetAsync = function(_, key, options)
+						equal(options.UseCache, false, "authoritative uncached Crew read")
+						return fake.get(key)
+					end,
+					UpdateAsync = function(_, key, callback)
+						return fake.update(key, callback)
+					end,
+				}
+			end,
+		},
+	}
+	local function loadCrew(target: any): any
+		if target == server.Persistence.PlayerData then
+			return {
+				hasWritableSession = function(player)
+					fake.outside()
+					return player.writable and player.Parent == localPlayers
+				end,
+			}
+		end
+		if target == server.Persistence.StudioStores then
+			return {}
+		end
+		if target.Parent ~= server.Crews and target ~= replicated.Shared.CrewRemotes then
+			return loadModule(target)
+		end
+		if not localModules[target] then
+			localModules[target] = runSource(target.path, {
+				script = target,
+				game = {
+					GetService = function(_, name)
+						return assert(localServices[name], name)
+					end,
+				},
+				require = loadCrew,
+				Instance = { new = instance },
+				os = {
+					time = function()
+						fake.outside()
+						return fake.timestamp
+					end,
+					clock = function()
+						return fake.tick
+					end,
+				},
+				warn = function(message, detail)
+					assert(message == "[Crews] Invalid defender:", tostring(detail))
+					fake.outside()
+					fake.warnings += 1
+				end,
+				task = { spawn = spawn },
+			})
+		end
+		return localModules[target]
+	end
+	loadCrew({ Parent = server.Crews, path = "src/ServerScriptService/Crews/CrewService.server.luau" })
+	return {
+		bridge = bridge,
+		connect = function(userId: number)
+			local player: any = { UserId = userId, Name = `Player {userId}`, Parent = localPlayers, writable = true }
+			localPlayers.PlayerAdded.fire(player)
+			return player
+		end,
+		disconnect = function(player)
+			localPlayers.PlayerRemoving.fire(player)
+			player.Parent = nil
+		end,
+		request = function(...: any)
+			return remotes.CrewAction.OnServerInvoke(...)
+		end,
+	}
+end
+
+local function expectDefense(response: any, state: string, revision: number): any
+	local defense = assert(response.defense, tostring(response.message))
+	equal(defense.state, state, "defender state")
+	equal(defense.revision, revision, "defender revision")
+	if state == "ready" then
+		assert(type(defense.weekId) == "string" and defense.unitCount > 0 and defense.power > 0)
+	else
+		same(defense, { state = state, revision = revision }, "readiness without a valid publication")
+	end
+	return response
+end
+
+local fake = world()
+local a, b = peer(fake, 1), peer(fake, 2)
+local owner, member = a.connect(101), a.connect(102)
+local ownerB, memberB = b.connect(101), b.connect(102)
+local function request(peerServer: any, player: any, ...: any): any
+	fake.tick += 2
+	return peerServer.request(player, ...)
+end
+local function succeeded(response: any): any
+	assert(response.ok, tostring(response.message))
+	return response
+end
+local crew = succeeded(request(a, owner, "Create", 1, 1, 0)).snapshot.crew
+local key = "crew:" .. crew.code
+equal(fake.data[key].defendersByUserId, nil, "legacy Crew row is supported")
+expectDefense(succeeded(request(b, ownerB, "Sync")), "needs-publish", 0)
+expectDefense(succeeded(request(a, member, "Join", crew.code, 0)), "needs-publish", 0)
+
+local function row(): any
+	return fake.data[key]
+end
+local function stored(userId: number): any
+	return row().defendersByUserId[tostring(userId)]
+end
+
+local startingRevision = row().revision
+local firstWrite = request(a, owner, "PublishDefense", 1, 0, member.UserId, {
+	userId = 102,
+	weekId = "client-week",
+	fighters = {},
+	crewId = "client-crew",
+	seatToken = "client-seat",
+	opposingTeam = {},
+	operationId = "client-operation",
+})
+expectDefense(succeeded(firstWrite), "ready", 1)
+local firstRecord = assert(Defense.validate(stored(101)))
+local tower = loadModule(replicated.Shared.TowerConfig)
+same(firstWrite.defense, {
+	state = "ready",
+	revision = 1,
+	unitCount = #firstRecord.fighters,
+	power = Defense.summary(firstRecord).power,
+	weekId = tostring(tower.getWeekId(fake.timestamp)),
+}, "server-derived summary")
+same(firstRecord.fighters, snapshot.fighters, "server-derived fighters")
+equal(firstRecord.userId, owner.UserId, "server-derived sender")
+equal(firstRecord.crewId, crew.code, "server-derived crew")
+equal(firstRecord.seatToken, row().seats["101"].seatToken, "server-derived seat")
+equal(a.bridge.lastPlayer, owner, "capture uses the invoking Player")
+equal(row().revision, startingRevision + 1, "publication increments Crew revision once")
+equal(fake.captures, 1, "one capture across repeated callbacks")
+equal(stored(102), nil, "other player was not targeted")
+expectDefense(succeeded(request(b, memberB, "Sync")), "needs-publish", 0)
+
+local attempts, captures = fake.attempts, fake.captures
+for _, value in { "0", {}, true, -1, 0.5, 0 / 0, math.huge, 2 ^ 53 } do
+	assert(not request(a, owner, "PublishDefense", value, 1).ok)
+	assert(not request(a, owner, "PublishDefense", 1, value).ok)
+end
+assert(not request(a, owner, "PublishDefense", 1).ok)
+equal(fake.attempts, attempts, "invalid revisions make no writes")
+equal(fake.captures, captures, "invalid revisions make no captures")
+
+-- Lose an acknowledgment after committing. Replay the exact callback against the committed
+-- row before recovery, as a backend may do when retrying the same UpdateAsync.
+local revision = row().revision
+captures = fake.captures
+onWrite(fake, "after", key, function(callback, result)
+	local record = result.defendersByUserId["101"]
+	assert(not table.isfrozen(record) and not table.isfrozen(record.fighters))
+	assert(not table.isfrozen(record.fighters[1]) and not table.isfrozen(record.fighters[1].template))
+	equal(fake.apply(callback, row()), nil, "same operation replay cancels the write")
+	error("acknowledgment lost")
+end)
+expectDefense(succeeded(request(a, owner, "PublishDefense", 1, 1)), "ready", 2)
+equal(row().revision, revision + 1, "ambiguous write advances the Crew once")
+equal(fake.captures, captures + 1, "ambiguous write captures once")
+
+revision = row().revision
+local winner: any
+onWrite(fake, "before", key, function()
+	winner = succeeded(request(b, ownerB, "PublishDefense", 1, 2))
+end)
+local loser = expectDefense(request(a, owner, "PublishDefense", 1, 2), "ready", 3)
+assert(not loser.ok and loser.message:find("Refresh"))
+expectDefense(winner, "ready", 3)
+equal(row().revision, revision + 1, "only one same-seat write wins")
+captures = fake.captures
+assert(not request(a, owner, "PublishDefense", 1, 2).ok)
+equal(fake.captures, captures, "stale revision refused before capture")
+
+local third = b.connect(103)
+revision = row().revision
+row().defendersByUserId["999"] = copy(firstRecord)
+onWrite(fake, "before", key, function()
+	expectDefense(succeeded(request(b, memberB, "PublishDefense", 1, 0)), "ready", 1)
+	expectDefense(succeeded(request(b, third, "Join", crew.code, 0)), "needs-publish", 0)
+end)
+local published = expectDefense(succeeded(request(a, owner, "PublishDefense", 1, 3)), "ready", 4)
+equal(row().revision, revision + 3, "independent seats and membership can advance the same row")
+equal(stored(102).defenseRevision, 1, "other defender preserved")
+equal(stored(999), nil, "orphan defender pruned")
+local function privateView(response: any)
+	local encoded = serde.encode("json", response)
+	for _, field in { "defendersByUserId", "defenseRevision", "fighters", "template", "seatToken", "operationId" } do
+		assert(not string.find(encoded, '"' .. field .. '"', 1, true), "remote leaked " .. field)
+	end
+end
+privateView(published)
+privateView(expectDefense(succeeded(request(b, memberB, "Sync")), "ready", 1))
+local blocked = request(a, owner, "Leave", 1)
+assert(not blocked.ok)
+expectDefense(blocked, "ready", 4)
+equal(stored(102).defenseRevision, 1, "owner leave refusal preserves other defenders")
+
+local originalSeat = stored(102).seatToken
+onWrite(fake, "before", key, function()
+	succeeded(request(b, memberB, "Leave", 1))
+	equal(stored(102), nil, "departure removes defender atomically")
+	expectDefense(succeeded(request(b, memberB, "Join", crew.code, 2)), "needs-publish", 0)
+end)
+assert(not request(a, member, "PublishDefense", 1, 1).ok)
+assert(row().seats["102"].seatToken ~= originalSeat)
+equal(stored(102), nil, "blocked writer cannot restore a rejoined seat's defender")
+assert(not request(a, member, "PublishDefense", 1, 0).ok, "stale membership cannot target a new seat")
+expectDefense(succeeded(request(a, member, "PublishDefense", 3, 0)), "ready", 1)
+
+local solo = a.connect(104)
+local soloB = b.connect(104)
+local soloCode = succeeded(request(a, solo, "Create", 1, 1, 0)).snapshot.crew.code
+local soloKey = "crew:" .. soloCode
+succeeded(request(a, solo, "PublishDefense", 1, 0))
+onWrite(fake, "before", soloKey, function()
+	succeeded(request(b, soloB, "Leave", 1))
+end)
+assert(not request(a, solo, "PublishDefense", 1, 1).ok)
+same(fake.data[soloKey], { retired = true, revision = 3 }, "retirement clears all defender data")
+
+local oldWeek = stored(101).weekId
+onWrite(fake, "before", key, function()
+	fake.timestamp = tower.getResetTime(fake.timestamp)
+end)
+expectDefense(succeeded(request(a, owner, "PublishDefense", 2, 4)), "needs-publish", 5)
+equal(stored(101).weekId, oldWeek, "blocked writer keeps the captured week")
+local beforeSync = fake.attempts
+expectDefense(succeeded(request(b, ownerB, "Sync")), "needs-publish", 5)
+equal(fake.attempts, beforeSync, "rollover does not write")
+expectDefense(succeeded(request(a, owner, "PublishDefense", 2, 5)), "ready", 6)
+equal(stored(101).weekId, tostring(tower.getWeekId(fake.timestamp)), "replacement uses current week")
+
+stored(101).rulesVersion += 1
+local warnings = fake.warnings
+expectDefense(succeeded(request(b, ownerB, "Sync")), "needs-publish", 6)
+equal(fake.warnings, warnings + 1, "unsupported defender logged")
+expectDefense(succeeded(request(a, owner, "PublishDefense", 2, 6)), "ready", 7)
+stored(101).fighters[1].template.atk = -1
+expectDefense(succeeded(request(b, ownerB, "Sync")), "needs-publish", 7)
+expectDefense(succeeded(request(a, owner, "PublishDefense", 2, 7)), "ready", 8)
+
+owner.writable = false
+local oldRecord = copy(stored(101))
+expectDefense(request(a, owner, "PublishDefense", 2, 8), "unavailable", 8)
+same(stored(101), oldRecord, "capture failure preserves confirmed defender")
+owner.writable = true
+
+-- Exercise busy and rate limiting while one request holds the membership guard.
+local memberResponse: any
+onWrite(fake, "before", key, function()
+	local busy = a.request(owner, "PublishDefense", 2, 8)
+	assert(not busy.ok and busy.message:find("in progress"))
+	local busyAgain = a.request(owner, "Leave", 2)
+	assert(not busyAgain.ok and busyAgain.message:find("in progress"))
+	local rate = a.request(owner, "PublishDefense", 2, 8)
+	assert(not rate.ok and rate.message:find("Too many"))
+	memberResponse = request(b, memberB, "Sync")
+end)
+onWrite(fake, "after", key, function()
+	fake.failedRead = key
+	error("write committed but recovery read unavailable")
+end)
+expectDefense(request(a, owner, "PublishDefense", 2, 8), "unavailable", 0)
+expectDefense(succeeded(memberResponse), "needs-publish", 1)
+equal(stored(101).defenseRevision, 9, "ambiguous write committed exactly once")
+expectDefense(request(b, ownerB, "Sync"), "unavailable", 0)
+fake.failedRead = nil
+a.disconnect(owner)
+b.disconnect(ownerB)
+local offline = assert(Defense.validate(stored(101)))
+equal(offline.defenseRevision, 9, "offline defender validates without a Player instance")
+local reconnected = b.connect(101)
+local ready = expectDefense(succeeded(request(b, reconnected, "Sync")), "ready", 9)
+same(stored(101), offline, "reconnect recovers exact committed publication")
+privateView(ready)
+
+-- A member can disconnect or acquire a pending intent while capture is in progress.
+local beforeCapture = fake.attempts
+b.bridge.beforeCapture = function(player)
+	b.disconnect(player)
+end
+expectDefense(request(b, reconnected, "PublishDefense", 2, 9), "pending", 0)
+equal(fake.attempts, beforeCapture, "disconnect during capture prevents publication")
+b.bridge.beforeCapture = nil
+local memberKey = "member:102"
+local confirmed = fake.data[memberKey]
+onWrite(fake, "before", key, function()
+	error("membership update interrupted")
+end)
+expectDefense(request(b, memberB, "Leave", 3), "unavailable", 0)
+assert(fake.data[memberKey].intent and confirmed.seatToken)
+beforeCapture = fake.captures
+expectDefense(request(a, member, "PublishDefense", 3, 1), "pending", 0)
+equal(fake.captures, beforeCapture, "pending membership cannot capture")
+print("crew defenders: two-server publication, fencing, and remote checks passed")
+
+-- Run the Crew LocalScript and its Webtoon styling at both layout breakpoints.
+local function checkPanel(width: number, height: number)
+	local viewport = roblox.Vector2.new(width, height)
+	local nodes: { any } = {}
+	local function absoluteSize(node: any): Vector2
+		if not node.Size then
+			return viewport
+		end
+		local parentSize = if node.Parent then absoluteSize(node.Parent) else viewport
+		local size = node.Size
+		local limit = if node.UISizeConstraint then node.UISizeConstraint.MaxSize else viewport
+		return roblox.Vector2.new(
+			math.min(limit.X, parentSize.X * size.X.Scale + size.X.Offset),
+			math.min(limit.Y, parentSize.Y * size.Y.Scale + size.Y.Offset)
+		)
+	end
+	local function newGui(class: string): any
+		local node: any = {
+			ClassName = class,
+			Name = class,
+			Visible = true,
+			Activated = signal(),
+			IsA = function(_, expected)
+				return expected == class
+			end,
+			GetChildren = function(self)
+				local children = {}
+				for _, child in nodes do
+					if child.Parent == self then
+						table.insert(children, child)
+					end
+				end
+				return children
+			end,
+			FindFirstChildOfClass = function(self, expected)
+				for _, child in self:GetChildren() do
+					if child:IsA(expected) then
+						return child
+					end
+				end
+				return nil
+			end,
+			GetPropertyChangedSignal = function()
+				return signal()
+			end,
+			SetAttribute = function() end,
+			Destroy = function(self)
+				self.Parent = nil
+			end,
+		}
+		setmetatable(node, {
+			__index = function(self, property)
+				return if property == "AbsoluteSize" then absoluteSize(self) else nil
+			end,
+			__newindex = instanceMetatable.__newindex,
+		})
+		table.insert(nodes, node)
+		return node
+	end
+	local playerGui = newGui("PlayerGui")
+	local localPlayer = {
+		UserId = owner.UserId,
+		WaitForChild = function(_, name)
+			equal(name, "PlayerGui", "Crew UI parent")
+			return playerGui
+		end,
+	}
+	local onOpen
+	local router = {
+		backdrop = function(gui)
+			local shade = newGui("TextButton")
+			shade.Size = roblox.UDim2.fromScale(1, 1)
+			shade.Parent = gui
+			return shade
+		end,
+		hide = function(shade)
+			shade.Visible = false
+		end,
+		register = function(name, panel)
+			equal(name, "Crews", "Crew panel route")
+			onOpen = panel.onOpen
+		end,
+	}
+	local reply: any = copy(ready)
+	local calls: { any } = {}
+	local duringRequest: (() -> ())? = nil
+	local remote = {
+		IsA = function(_, class)
+			return class == "RemoteFunction"
+		end,
+		InvokeServer = function(_, ...: any)
+			table.insert(calls, table.pack(...))
+			if duringRequest then
+				duringRequest()
+			end
+			return copy(reply)
+		end,
+	}
+	local remoteFolder = {
+		WaitForChild = function(_, name)
+			equal(name, "CrewAction", "publish uses existing remote")
+			return remote
+		end,
+	}
+	local uiReplicated = {
+		Shared = replicated.Shared,
+		WaitForChild = function(_, name)
+			equal(name, "Remotes", "Crew remote folder")
+			return remoteFolder
+		end,
+	}
+	local shared = replicated.Shared
+	local uiModules: { [any]: any } = {
+		[shared.PanelRouter] = router,
+		[shared.Viewport] = {},
+	}
+	local function loadUI(target: any): any
+		if uiModules[target] == nil then
+			uiModules[target] = runSource(target.path, {
+				script = target,
+				require = loadUI,
+				game = {
+					GetService = function(_, name)
+						return if name == "ReplicatedStorage"
+							then uiReplicated
+							elseif name == "Players" then { LocalPlayer = localPlayer }
+							else {}
+					end,
+				},
+				Instance = { new = newGui },
+				Vector2 = roblox.Vector2,
+				UDim = roblox.UDim,
+				UDim2 = roblox.UDim2,
+				Color3 = roblox.Color3,
+				Font = roblox.Font,
+				Enum = roblox.Enum,
+				task = { spawn = spawn },
+			})
+		end
+		return uiModules[target]
+	end
+	loadUI({ path = "src/StarterPlayer/StarterPlayerScripts/CrewUI.client.luau" })
+	assert(onOpen, "Crew UI registered its open callback")()
+	local panel = playerGui.CrewUI.TextButton.CrewBoard
+	local content = panel.CrewContent
+	local defensePane = content.Defender
+	local readiness
+	for _, child in defensePane:GetChildren() do
+		if child.Name == "Readiness" then
+			readiness = child
+		end
+	end
+	assert(readiness, "readiness label is mounted")
+	local publish = defensePane["Publish Defender"]
+	local function state(expected: string, enabled: boolean)
+		assert(defensePane.Visible and publish.Visible)
+		equal(readiness.Text, expected, "Crew UI readiness copy")
+		equal(publish.Interactable, enabled, "publish enabled")
+		assert(not readiness.Text:find("[^\x20-\x7E]"), "readiness copy must be ASCII")
+		assert(readiness.TextWrapped and readiness.TextTruncate == roblox.Enum.TextTruncate.None)
+		local labelSize = readiness.AbsoluteSize
+		local textWidth = #readiness.Text * readiness.TextSize
+		assert(math.ceil(textWidth / labelSize.X) * readiness.TextSize <= labelSize.Y, "readiness has room to wrap")
+	end
+	local summary = ready.defense
+	local heroes = if summary.unitCount == 1 then "hero" else "heroes"
+	state(`Defender ready: {summary.unitCount} {heroes}, week {summary.weekId}, preview power {summary.power}`, true)
+	equal(publish.Text, "Publish Defender", "publish copy")
+	assert(publish.AbsoluteSize.Y >= 44 and publish.AbsoluteSize.X >= 44, "minimum touch target")
+	assert(readiness.Position.Y.Offset + readiness.AbsoluteSize.Y <= publish.Position.Y.Offset, "button below text")
+	assert(publish.Position.Y.Offset + publish.AbsoluteSize.Y <= defensePane.AbsoluteSize.Y)
+	assert(defensePane.Position.Y.Offset >= content.Details.AbsoluteSize.Y, "defender pane below membership details")
+	assert(defensePane.AbsoluteSize.X <= content.AbsoluteSize.X, "defender pane fits within scroller")
+	local rosterPane = content.Members
+	if width == 390 then
+		assert(content.AbsoluteSize.X < 644 and rosterPane.Position.X.Offset == 0)
+		assert(rosterPane.Position.Y.Offset >= defensePane.Position.Y.Offset + defensePane.AbsoluteSize.Y)
+	else
+		assert(content.AbsoluteSize.X >= 644 and rosterPane.Position.Y.Offset == 0)
+		assert(
+			rosterPane.Position.X.Offset + rosterPane.Position.X.Scale * content.AbsoluteSize.X
+				>= defensePane.AbsoluteSize.X
+		)
+	end
+	for _, node in nodes do
+		if node.Text then
+			assert(not node.Text:find("[^\x20-\x7E]"), "Crew UI copy must be ASCII in controlled fixtures")
+		end
+	end
+
+	reply.defense = { state = "unavailable", revision = 9 }
+	panel.Refresh.Activated.fire()
+	same(calls[#calls], table.pack("Sync"), "refresh resyncs")
+	state("Defender info unavailable. Refresh to try again.", false)
+	local previousCalls = #calls
+	publish.Activated.fire()
+	equal(#calls, previousCalls, "unavailable cannot publish")
+
+	reply.defense = { state = "pending", revision = 0 }
+	panel.Refresh.Activated.fire()
+	state("Checking your defender...", false)
+
+	reply.defense = { state = "needs-publish", revision = 10 }
+	panel.Refresh.Activated.fire()
+	state("No defender published for this week.", true)
+	duringRequest = function()
+		state("Checking your defender...", false)
+		publish.Activated.fire()
+	end
+	publish.Activated.fire()
+	same(
+		calls[#calls],
+		table.pack("PublishDefense", ready.snapshot.generation, 10),
+		"publish sends exactly two revisions"
+	)
+	state("No defender published for this week.", true)
+
+	reply = { ok = false, defense = { state = "unavailable", revision = 0 } }
+	duringRequest = nil
+	panel.Refresh.Activated.fire()
+	assert(defensePane.Visible and not publish.Visible, "failed Crew read still shows defender status")
+	equal(readiness.Text, "Defender info unavailable. Refresh to try again.", "failed read copy")
+end
+
+checkPanel(390, 844)
+checkPanel(1280, 720)
+print("crew defenders: phone and desktop readiness UI checks passed")

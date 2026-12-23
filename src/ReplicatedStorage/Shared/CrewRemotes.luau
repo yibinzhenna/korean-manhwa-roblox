@@ -1,6 +1,16 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CrewConfig = require(ReplicatedStorage.Shared.CrewConfig)
+
+export type Defense = {
+	state: "pending" | "unavailable" | "ready" | "needs-publish",
+	revision: number,
+	weekId: string?,
+	unitCount: number?,
+	power: number?,
+}
+export type Response = CrewConfig.Response & { defense: Defense? }
 
 local CrewRemotes = {
 	PANEL_NAME = "Crews",
@@ -8,6 +18,7 @@ local CrewRemotes = {
 }
 
 -- Sync(), Create(wordA, wordB, generation), Join(code, generation), Leave(generation)
+-- PublishDefense(generation, defenseRevision)
 function CrewRemotes.create(handler: (Player, ...any) -> ...any): RemoteFunction
 	local remote = Instance.new("RemoteFunction")
 	remote.Name = CrewRemotes.ACTION
