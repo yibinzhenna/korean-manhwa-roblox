@@ -18,7 +18,10 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local remote =
 	ReplicatedStorage:WaitForChild(OnboardingConfig.FOLDER_NAME):WaitForChild(OnboardingConfig.ACTION) :: RemoteEvent
-local BUBBLE_WIDTH, BUBBLE_HEIGHT = 228, 75
+local BUBBLE_WIDTH = 252
+local HEADER_HEIGHT = Viewport.TOUCH_MIN
+local COPY_BOTTOM_GAP = 4
+local STEP_COPY_HEIGHT, RECRUIT_COPY_HEIGHT = 43, 62
 local GAP, MARGIN = 28, 8
 local BLUE = Color3.fromRGB(177, 231, 255)
 local PAPER = Color3.fromRGB(240, 249, 255)
@@ -53,7 +56,7 @@ create("UIStroke", bubble, {
 local heading: TextLabel = create("TextLabel", bubble, {
 	Name = "Heading",
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(12, 5),
+	Position = UDim2.fromOffset(12, (HEADER_HEIGHT - 22) / 2),
 	Size = UDim2.new(1, -61, 0, 22),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = UITheme.webtoonTextOn("paper"),
@@ -63,8 +66,8 @@ local heading: TextLabel = create("TextLabel", bubble, {
 local copy: TextLabel = create("TextLabel", bubble, {
 	Name = "Hint",
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(12, 28),
-	Size = UDim2.new(1, -24, 1, -32),
+	Position = UDim2.fromOffset(12, HEADER_HEIGHT),
+	Size = UDim2.new(1, -24, 0, STEP_COPY_HEIGHT),
 	TextWrapped = true,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Top,
@@ -404,9 +407,9 @@ local function refresh()
 	firstFight.Text = actionText or ""
 	heading.Text = title or ""
 	copy.Text = hint or ""
-	local copyHeight = if recruitCue then 62 else BUBBLE_HEIGHT - 32
+	local copyHeight = if recruitCue then RECRUIT_COPY_HEIGHT else STEP_COPY_HEIGHT
 	copy.Size = UDim2.new(1, -24, 0, copyHeight)
-	place(target, 32 + copyHeight + (if actionText then Viewport.TOUCH_MIN + 8 else 0))
+	place(target, HEADER_HEIGHT + copyHeight + COPY_BOTTOM_GAP + (if actionText then Viewport.TOUCH_MIN + 8 else 0))
 end
 
 local function wake()

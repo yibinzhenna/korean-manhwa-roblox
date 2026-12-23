@@ -2637,7 +2637,7 @@ do
 		if fixture.difficulty == "hard" then
 			equal(row.status.Text, "Replay: no reward", "tier replay copy advertises no payout")
 		elseif fixture.difficulty == "nightmare" then
-			equal(row.status.Text, `First clear: {stage.reclearRewards.coins * 2} Coins`, "Nightmare shows its payout")
+			equal(row.status.Text, `First clear: {stage.reclearRewards.coins * 2} Won`, "Nightmare shows its payout")
 			row.stage = TowerCampaign.Worlds[1].stages[2]
 			render(snapshot)
 			equal(row.status.Text, "Clear Act 1 first", "locked act names the preceding act")

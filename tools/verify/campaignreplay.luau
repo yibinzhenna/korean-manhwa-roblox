@@ -325,10 +325,6 @@ local function checkCopy(literal: string)
 end
 
 local copy = source:gsub("%-%-[^\n]*", "")
-local nightmareStatus = ')} {if difficulty == "nightmare" then "Coins" else "Won"}'
-local exceptionStart, exceptionEnd = copy:find(nightmareStatus, 1, true)
-assert(exceptionStart and exceptionEnd)
-copy = copy:sub(1, exceptionStart - 1) .. ")} Won" .. copy:sub(exceptionEnd + 1)
 for template in copy:gmatch("`([^`]*)`") do
 	checkCopy(template:gsub("%b{}", ""))
 end
