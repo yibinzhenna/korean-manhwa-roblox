@@ -306,12 +306,17 @@ end
 check(towerBossCount == 42, `{towerBossCount} manhwa world bosses were read from TowerCampaignConfig, expected 42`)
 local bossKinds: { [string]: boolean } = { strike = true, sweep = true, stun = true, rage = true }
 local bossRows = 0
+local farmBossCount = 0
 for id, technique in Techniques.ByBoss do
 	bossRows += 1
+	local farmBoss = string.match(id, "^farm_[%w_]+_boss$") ~= nil
+	if farmBoss then
+		farmBossCount += 1
+	end
 	check(Techniques.ByHero[id] == nil, `{id} is both a hero and a boss`)
 	check(bossKinds[technique.kind] == true, `boss {id}: kind {technique.kind}`)
-	if towerBossIds[id] then
-		check(technique.hanzi == "", `boss {id}: crossover boss must use English display text`)
+	if towerBossIds[id] or farmBoss then
+		check(technique.hanzi == "", `boss {id}: manhwa boss must use English display text`)
 	else
 		check(not string.find(technique.hanzi, "[%w%s]") and #technique.hanzi >= 6, `boss {id}: hanzi name`)
 	end
@@ -346,7 +351,9 @@ for id, technique in Techniques.ByBoss do
 		check(#Techniques.resolve(technique, enemies[1], enemies, allies, seeded(3)) == 1, `boss {id}: rage twice`)
 	end
 end
-check(bossRows == bossCount + towerBossCount, `ByBoss has {bossRows} rows for {bossCount + towerBossCount} bosses`)
+check(farmBossCount == 7, `ByBoss has {farmBossCount} idle farm bosses, expected seven`)
+local expectedBosses = bossCount + towerBossCount + farmBossCount
+check(bossRows == expectedBosses, `ByBoss has {bossRows} rows for {expectedBosses} bosses`)
 check(Techniques.RAGE_MULTIPLIER == 1.3, "rage is ATK x1.3")
 
 -- A stun prefers the enemy that is gathering force, unless its guard is up.

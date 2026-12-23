@@ -42,6 +42,7 @@ export type Result = "victory" | "defeat" | "timeout" | "interrupted"
 
 export type UnitSnapshot = {
 	uid: string,
+	farmVisualId: string?,
 	name: string,
 	faction: string,
 	weapon: string,
@@ -64,6 +65,8 @@ export type StartPayload = {
 	mode: Mode,
 	stage: number,
 	stageName: string,
+	-- The server-selected campaign world for an idle wave or Arena stage boss.
+	worldId: string?,
 	wave: number,
 	wavesPerStage: number,
 	roundCap: number,
@@ -132,6 +135,8 @@ export type SyncPayload = {
 	teamPower: number,
 	highestCleared: number,
 	currentStage: number,
+	-- The world eligible for the next farm battle, used to preview its enemies.
+	worldId: string?,
 	wavesCleared: number,
 	wavesPerStage: number,
 	speed: number,

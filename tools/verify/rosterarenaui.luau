@@ -171,6 +171,8 @@ local waveText: { Text: string? } = {}
 local waveHp: { Text: string? } = {}
 local roundText: { Text: string? } = {}
 local roundPill: { Size: UDim2? } = {}
+local stageTitle: { Size: UDim2? } = {}
+local farmWorldLabel: { Position: UDim2, Text: string? } = { Position = roblox.UDim2.fromOffset(112, 0) }
 local hud = luau.load(
 	section("local arenaHud =", "local function lunge")
 		.. section("local function onSync", "-- Gold gain floats")
@@ -193,7 +195,8 @@ local hud = luau.load(
 			speedButton = {},
 			cpValue = {},
 			ribbonText = {},
-			stageTitle = {},
+			stageTitle = stageTitle,
+			farmWorldLabel = farmWorldLabel,
 			roundText = roundText,
 			roundPill = roundPill,
 			challengeStroke = {},
@@ -302,6 +305,12 @@ for _ = 1, 100 do
 	hud.sync(sync)
 end
 assert(#animations == 0 and idleHeader.Visible and not vsHeader.Visible, "unchanged first display queues no animations")
+hud.header("idle", "Solo Leveling")
+assert(farmWorldLabel.Text == "Solo Leveling" and stageTitle.Size == roblox.UDim2.new(0, 112, 1, 0))
+hud.header("idle", "Eleceed")
+assert(farmWorldLabel.Text == "Eleceed" and #animations == 0, "a farm world change keeps the idle header mounted")
+hud.header("idle")
+assert(farmWorldLabel.Text == "" and stageTitle.Size == roblox.UDim2.fromScale(1, 1))
 
 sync.xp, sync.wavesCleared, enemyHp = 50, 2, 40
 hud.sync(sync)
@@ -334,12 +343,7 @@ assert(#animations == 9 and cancels == 4, "reversing the header cancels each old
 animations[8]:finish()
 animations[9]:finish()
 obsoleteFade(playback.Completed)
-assert(
-	idleHeader.Visible
-		and idleHeader.GroupTransparency == 0
-		and not vsHeader.Visible
-		and challengeButton.Visible
-)
+assert(idleHeader.Visible and idleHeader.GroupTransparency == 0 and not vsHeader.Visible and challengeButton.Visible)
 
 hud.header("story")
 sync.xp = 80

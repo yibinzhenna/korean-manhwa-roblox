@@ -35,6 +35,7 @@ local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local CompanionConfig = require(ReplicatedStorage.Shared.CompanionConfig)
 local HeroPassives = require(ReplicatedStorage.Shared.HeroPassives)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 
 local BountyProgress = require(ServerScriptService.Bounties.BountyProgress)
 local CampaignBattleRules = require(ServerScriptService.CampaignBattleRules)
@@ -84,7 +85,6 @@ type PlayerState = {
 	restage: boolean,
 	unsavedXp: number,
 	lastChallenge: number,
-	ack: string?,
 	resend: (() -> ())?,
 }
 
@@ -257,9 +257,10 @@ local function teamPower(squad: { Unit }): number
 	return total
 end
 
-local function snapshot(unit: Unit, backupPresentation: boolean): BattleRemotes.UnitSnapshot
+local function snapshot(unit: Unit, backupPresentation: boolean, farmBattle: boolean): BattleRemotes.UnitSnapshot
 	return {
 		uid = unit.uid,
+		farmVisualId = if farmBattle and unit.side == "enemy" then unit.id else nil,
 		name = unit.name,
 		faction = unit.faction,
 		weapon = unit.weapon,
@@ -314,6 +315,16 @@ local function currentStage(state: PlayerState): number
 	return state.highestCleared + 1
 end
 
+local function farmWorldId(player: Player): string
+	local cleared = player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+	local worlds = TowerCampaignConfig.Worlds
+	if type(cleared) ~= "number" or cleared < 0 or cleared > TowerCampaignConfig.TOTAL_ACTS or cleared % 1 ~= 0 then
+		return worlds[1].id
+	end
+	local order = math.min(cleared // TowerCampaignConfig.ACTS_PER_WORLD + 1, #worlds)
+	return worlds[order].id
+end
+
 local function sync(player: Player, state: PlayerState)
 	local squad = buildAllies(player, state)
 	local power = teamPower(squad)
@@ -328,6 +339,7 @@ local function sync(player: Player, state: PlayerState)
 		teamPower = power,
 		highestCleared = state.highestCleared,
 		currentStage = currentStage(state),
+		worldId = farmWorldId(player),
 		wavesCleared = state.wavesCleared,
 		wavesPerStage = BattleConfig.WAVES_PER_STAGE,
 		speed = state.speed,
@@ -344,20 +356,6 @@ end
 
 local function pause(player: Player, state: PlayerState, seconds: number)
 	task.wait(seconds / state.speed)
-	return isActive(player, state)
-end
-
-local function waitForAck(player: Player, state: PlayerState, key: string, timeout: number): boolean
-	local deadline = os.clock() + timeout
-	while os.clock() < deadline do
-		if not isActive(player, state) then
-			return false
-		end
-		if state.ack == key then
-			return true
-		end
-		task.wait(0.1)
-	end
 	return isActive(player, state)
 end
 
@@ -445,6 +443,8 @@ local function runBattle(
 	encounter: Encounter?
 ): (Result?, number, boolean?)
 	local story = if mode == "story" and not encounter then BattleConfig.getStoryStage(stage) else nil
+	-- Keep the farm theme fixed for this fight, even if campaign progress changes before a resend.
+	local worldId = if encounter then nil else farmWorldId(player)
 	local allies, pstate, usesBackup = buildAllies(player, state)
 	if encounter and encounter.boost then
 		BattleConfig.boostSquad(allies, encounter.boost)
@@ -454,8 +454,8 @@ local function runBattle(
 	end
 	local enemies: { Unit } = if encounter
 		then encounter.enemies
-		elseif mode == "story" then BattleConfig.buildStoryEnemies(stage)
-		else BattleConfig.buildIdleWave(stage, state.wave)
+		elseif mode == "story" then BattleConfig.buildIdleBoss(stage, worldId)
+		else BattleConfig.buildIdleWave(stage, state.wave, worldId)
 	local battle: Battle = BattleConfig.newBattle(allies, enemies)
 	HeroPassives.attach(battle, pstate)
 	local pendingAbilitySurge: BattleRemotes.AbilitySurgeCue? = nil
@@ -490,22 +490,26 @@ local function runBattle(
 
 	-- Keep the idle squad's presentation for the life of this battle, including resends.
 	local backupPresentation = mode == "idle" and usesBackup
-	local function startPayload(includeIntro: boolean): BattleRemotes.StartPayload
+	local farmBattle = worldId ~= nil
+	local function startPayload(): BattleRemotes.StartPayload
 		local allySnaps, enemySnaps = {}, {}
 		for _, unit in battle.units do
-			table.insert(if unit.side == "ally" then allySnaps else enemySnaps, snapshot(unit, backupPresentation))
+			table.insert(
+				if unit.side == "ally" then allySnaps else enemySnaps,
+				snapshot(unit, backupPresentation, farmBattle)
+			)
 		end
 		return {
 			id = id,
 			mode = mode,
 			stage = stage,
-			stageName = if encounter then encounter.stageName elseif story then story.name else `Stage {stage}`,
+			stageName = if encounter then encounter.stageName else `Stage {stage}`,
+			worldId = worldId,
 			wave = wave,
 			wavesPerStage = BattleConfig.WAVES_PER_STAGE,
 			roundCap = roundCap,
 			allies = allySnaps,
 			enemies = enemySnaps,
-			intro = if includeIntro and story then story.intro else nil,
 			reward = reward,
 			storyline = encounter ~= nil,
 		}
@@ -522,14 +526,10 @@ local function runBattle(
 
 	state.inStory = mode == "story"
 	state.resend = function()
-		remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload(false))
+		remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload())
 		remotes[BattleRemotes.BattleRound]:FireClient(player, roundPayload())
 	end
-	remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload(true))
-
-	if story and not waitForAck(player, state, `{id}:intro`, BattleConfig.INTRO_TIMEOUT_SECONDS) then
-		return nil, 0, nil
-	end
+	remotes[BattleRemotes.BattleStart]:FireClient(player, startPayload())
 
 	local function emitAction(round: number, actor: Unit, action: BattleConfig.Action): boolean
 		local abilitySurge = pendingAbilitySurge
@@ -636,10 +636,6 @@ local function runBattle(
 		BountyProgress.record(player, if story then "boss" else "idleWave")
 	end
 
-	local line = if story and result == "victory"
-		then story.victory
-		elseif story and result ~= "interrupted" then story.defeat
-		else nil
 	local payload: BattleRemotes.EndPayload = {
 		id = id,
 		mode = mode,
@@ -647,15 +643,11 @@ local function runBattle(
 		rewards = rewards,
 		firstClear = firstClear,
 		levelUp = levelUp,
-		line = line,
 		storyline = encounter ~= nil,
 	}
 	remotes[BattleRemotes.BattleEnd]:FireClient(player, payload)
 	sync(player, state)
 
-	if line then
-		waitForAck(player, state, `{id}:outro`, BattleConfig.OUTRO_TIMEOUT_SECONDS)
-	end
 	local allAlliesAlive: boolean? = nil
 	if encounter then
 		allAlliesAlive = #allies > 0
@@ -759,16 +751,17 @@ local function onPlayerAdded(player: Player)
 		restage = false,
 		unsavedXp = 0,
 		lastChallenge = 0,
-		ack = nil,
 		resend = nil,
 	}
 	states[player] = state
-	-- Lineup changes (heroes, levels, bonds) refresh team power without waiting for the next battle.
-	player:GetAttributeChangedSignal("MurimLineup"):Connect(function()
+	-- Refresh the next battle preview when the lineup or unlocked farm world changes.
+	local function refreshPreview()
 		if states[player] == state and state.ready then
 			sync(player, state)
 		end
-	end)
+	end
+	player:GetAttributeChangedSignal("MurimLineup"):Connect(refreshPreview)
+	player:GetAttributeChangedSignal(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE):Connect(refreshPreview)
 	task.spawn(battleLoop, player, state)
 end
 
@@ -811,14 +804,6 @@ remotes[BattleRemotes.ChallengeStage].OnServerEvent:Connect(function(player: Pla
 	end
 	state.lastChallenge = now
 	state.pendingStage = stage
-end)
-
-remotes[BattleRemotes.DialogueDone].OnServerEvent:Connect(function(player: Player, id: unknown, phase: unknown)
-	local state = states[player]
-	if not state or type(id) ~= "number" or (phase ~= "intro" and phase ~= "outro") then
-		return
-	end
-	state.ack = `{id}:{phase}`
 end)
 
 StageService.bindBattle({

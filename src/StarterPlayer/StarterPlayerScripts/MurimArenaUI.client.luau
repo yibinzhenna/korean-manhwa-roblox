@@ -23,6 +23,7 @@ local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
 local BattleConfig = require(ReplicatedStorage.BattleConfig)
+local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local BattleRemotes = require(ReplicatedStorage.BattleRemotes)
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
@@ -37,6 +38,8 @@ script.Parent:WaitForChild("CombatFeelFX")
 local CombatFeelFX = require(script.Parent.CombatFeelFX)
 script.Parent:WaitForChild("ArenaScenery")
 local ArenaScenery = require(script.Parent.ArenaScenery)
+script.Parent:WaitForChild("FarmEnemyFigures")
+local FarmEnemyFigures = require(script.Parent.FarmEnemyFigures)
 
 type UnitSnapshot = BattleRemotes.UnitSnapshot
 type DialogueLine = BattleConfig.DialogueLine
@@ -620,13 +623,18 @@ local function spawnUnit(snapshot: UnitSnapshot, retainedSprite: GuiObject?)
 		round(frame(figure, UDim2.fromOffset(48, 44), UDim2.new(0.5, -24, 1, -60), HUD.Border, 2), 12)
 		round(frame(figure, UDim2.fromOffset(26, 26), UDim2.new(0.5, -13, 1, -92), HUD.Light, 2), 13)
 	else
-		figure = buildFigure(container, {
-			faction = snapshot.faction,
-			weapon = snapshot.weapon,
-			isBoss = snapshot.isBoss,
-			id = snapshot.name:lower(),
-			name = snapshot.name,
-		}, snapshot.side == "enemy", retainedSprite)
+		local farmVisual = if snapshot.farmVisualId then BattleConfig.getIdleFarmVisual(snapshot.farmVisualId) else nil
+		local farmFigure = if farmVisual and snapshot.side == "enemy"
+			then FarmEnemyFigures.build(container, farmVisual.worldId, farmVisual.variant, Vector2.new(FIG_W, FIG_H))
+			else nil
+		figure = farmFigure
+			or buildFigure(container, {
+				faction = snapshot.faction,
+				weapon = snapshot.weapon,
+				isBoss = snapshot.isBoss,
+				id = snapshot.name:lower(),
+				name = snapshot.name,
+			}, snapshot.side == "enemy", retainedSprite)
 	end
 
 	local bar = frame(container, UDim2.fromOffset(66, 8), UDim2.new(0.5, -33, 0, 8), C.BarBack, 2)
@@ -845,6 +853,14 @@ stageCard.Name = "StageCard"
 local stageTitle =
 	label(stageCard, "Stage 1", UDim2.fromScale(1, 1), UDim2.new(), 28, HUD.Paper, UITheme.Webtoon.Faces.Heading, 3)
 stageTitle.TextXAlignment = Enum.TextXAlignment.Left
+stageTitle.TextTruncate = Enum.TextTruncate.AtEnd
+local farmWorldLabel =
+	label(stageCard, "", UDim2.new(1, -140, 1, 0), UDim2.fromOffset(140, 0), 19, HUD.Light, BOLD_FONT, 3)
+farmWorldLabel.Name = "FarmWorld"
+farmWorldLabel.TextXAlignment = Enum.TextXAlignment.Left
+farmWorldLabel.TextScaled = true
+farmWorldLabel.TextTruncate = Enum.TextTruncate.AtEnd
+make("UITextSizeConstraint", { MinTextSize = UITheme.Webtoon.TextSize.Caption, MaxTextSize = 19 }, farmWorldLabel)
 
 local progressTrack = frame(idleHeader, UDim2.new(1, -36, 0, 5), UDim2.fromOffset(18, 47), HUD.Ink, 2)
 round(progressTrack, 3)
@@ -1099,7 +1115,14 @@ do
 	local headerMode: BattleRemotes.Mode? = nil
 	local headerFadeIn: Tween? = nil
 	local headerFadeOut: Tween? = nil
-	function arenaHud.setHeader(mode: BattleRemotes.Mode)
+	function arenaHud.setHeader(mode: BattleRemotes.Mode, farmWorldName: string?)
+		local worldText = farmWorldName or ""
+		if farmWorldLabel.Text ~= worldText then
+			farmWorldLabel.Text = worldText
+			stageTitle.Size = if farmWorldName
+				then UDim2.new(0, farmWorldLabel.Position.X.Offset, 1, 0)
+				else UDim2.fromScale(1, 1)
+		end
 		local animating = hudTweenPlaying(headerFadeIn) or hudTweenPlaying(headerFadeOut)
 		if mode == headerMode and not (animating and WebtoonPanel.isReducedMotion()) then
 			return
@@ -1642,6 +1665,10 @@ local function layoutChrome()
 	local meters = stageWidth - (if compact then 36 else 194)
 	stageCard.Size = UDim2.fromOffset(meters, if compact then 25 else 32)
 	stageTitle.TextSize = if compact then 22 else 30
+	local stageTitleWidth = if compact then 112 else 140
+	farmWorldLabel.Position = UDim2.fromOffset(stageTitleWidth, 0)
+	farmWorldLabel.Size = UDim2.new(1, -stageTitleWidth, 1, 0)
+	stageTitle.Size = if farmWorldLabel.Text ~= "" then UDim2.new(0, stageTitleWidth, 1, 0) else UDim2.fromScale(1, 1)
 	progressTrack.Size = UDim2.fromOffset(meters, 5)
 	progressTrack.Position = UDim2.fromOffset(18, if compact then 39 else 47)
 	waveBar.Size = UDim2.fromOffset(meters, 23)
@@ -1848,6 +1875,7 @@ type StageRow = {
 	button: TextButton,
 	border: UIStroke,
 	number: TextLabel,
+	boss: TextLabel,
 	reward: TextLabel,
 }
 local stageRows: { [number]: StageRow } = {}
@@ -1857,7 +1885,6 @@ local function ensureStageRow(index: number): StageRow
 	if existing then
 		return existing
 	end
-	local story = BattleConfig.getStoryStage(index)
 	local caption = UITheme.Webtoon.Faces.Caption
 	local row = frame(stageList, UDim2.new(1, -8, 0, stageHeight), UDim2.new(), HUD.PanelActive, 63)
 	row.Name = `Stage{index}`
@@ -1868,11 +1895,13 @@ local function ensureStageRow(index: number): StageRow
 	local badge = frame(row, UDim2.fromOffset(44, 42), UDim2.fromOffset(12, 10), HUD.Ink, 64)
 	round(badge, 4)
 	local number = label(badge, tostring(index), UDim2.fromScale(1, 1), UDim2.new(), 22, HUD.Light, caption, 65)
-	local title = label(row, story.name, UDim2.new(1, -78, 0, 24), UDim2.fromOffset(66, 8), 19, HUD.Paper, caption, 64)
+	local title =
+		label(row, `Farm Stage {index}`, UDim2.new(1, -78, 0, 24), UDim2.fromOffset(66, 8), 19, HUD.Paper, caption, 64)
+	title.Name = "FarmStageTitle"
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextTruncate = Enum.TextTruncate.AtEnd
-	local boss =
-		label(row, story.boss.name, UDim2.new(1, -78, 0, 22), UDim2.fromOffset(66, 32), 16, HUD.Light, caption, 64)
+	local boss = label(row, "", UDim2.new(1, -78, 0, 22), UDim2.fromOffset(66, 32), 16, HUD.Light, caption, 64)
+	boss.Name = "FarmBossName"
 	boss.TextXAlignment = Enum.TextXAlignment.Left
 	boss.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -1905,7 +1934,7 @@ local function ensureStageRow(index: number): StageRow
 		end
 	end)
 
-	local entry = { button = button, border = border, number = number, reward = reward }
+	local entry = { button = button, border = border, number = number, boss = boss, reward = reward }
 	stageRows[index] = entry
 	return entry
 end
@@ -1919,8 +1948,10 @@ local function refreshStageList()
 	end
 	stagesLoading.Visible = false
 	local shown = math.max(BattleConfig.STORY_STAGE_COUNT, s.currentStage)
+	local farmBossName = BattleConfig.getIdleFarmRoster(s.worldId).boss.name
 	for index = 1, shown do
 		local entry = ensureStageRow(index)
+		entry.boss.Text = farmBossName
 		local story = BattleConfig.getStoryStage(index)
 		local cleared = index <= s.highestCleared
 		local isCurrentStage = index == s.currentStage
@@ -2089,7 +2120,14 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		end
 	end
 	scenery.setBossWave(bossUid ~= nil)
-	scenery.setWorld(ArenaScenery.worldIdForBattle(payload.mode, payload.storyline, payload.stage, payload.stageName))
+	local worldId = ArenaScenery.worldIdForBattle(
+		payload.mode,
+		payload.storyline,
+		payload.stage,
+		payload.stageName,
+		payload.worldId
+	)
+	scenery.setWorld(worldId)
 	local active: Current = {
 		id = payload.id,
 		mode = payload.mode,
@@ -2102,9 +2140,11 @@ local function onStart(payload: BattleRemotes.StartPayload)
 		bossUid = bossUid,
 	}
 	current = active
-	arenaHud.setHeader(payload.mode)
+	local farmWorld = if worldId and not payload.storyline then TowerCampaignConfig.getWorld(worldId) else nil
+	arenaHud.setHeader(payload.mode, if farmWorld and payload.mode == "idle" then farmWorld.shortName else nil)
 	arenaHud.renderRound(active)
-	vsStageText.Text = `Stage {payload.stage} · {payload.stageName}`
+	local stageName = if farmWorld then farmWorld.name else payload.stageName
+	vsStageText.Text = `Stage {payload.stage} · {stageName}`
 	rewardText.Text = if payload.storyline then "" else `Clear +₩{formatNumber(payload.reward.gold)}`
 	refreshBars()
 
@@ -2214,7 +2254,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 			signature = CombatVFX.resolveSignature(
 				if fx then fx.heroId else nil,
 				action.techniqueId,
-				technique.kind,
+				action.techniqueKind or technique.kind,
 				actor.snapshot.isBoss
 			)
 			if signature then
