@@ -1,11 +1,9 @@
 --!strict
 
 local fs = require("@lune/fs")
-local process = require("@lune/process")
 
 local client = "src/StarterPlayer/StarterPlayerScripts"
 local shared = "src/ReplicatedStorage/Shared"
-local tools = "tools/verify"
 
 local function includes(source: string, expected: string)
 	assert(source:find(expected, 1, true), `missing Webtoon contract: {expected}`)
@@ -187,24 +185,9 @@ local files = {
 	`{client}/BreakthroughFX.client.luau`,
 	`{client}/BreakthroughCinematicFX.luau`,
 	`{client}/CombatFeelFX.luau`,
-	`{tools}/webtoonjuice.luau`,
-	`{tools}/verify.luau`,
-	`{tools}/demurimui.luau`,
-	`{tools}/rosterarenaui.luau`,
-	`{tools}/rostermoremenu.luau`,
-	`{tools}/smoke.luau`,
 }
-local asset = "rbxassetid" .. "://([%w_]*)"
 for _, path in files do
-	local before = process.exec("git", { "show", `1977afc:{path}` })
-	local assets: { [string]: number } = {}
-	for id in before.stdout:gmatch(asset) do
-		assets[id] = (assets[id] or 0) + 1
-	end
-	for id in fs.readFile(path):gmatch(asset) do
-		assert((assets[id] or 0) > 0, `new Roblox asset {id} in {path}`)
-		assets[id] -= 1
-	end
+	assert(not fs.readFile(path):find("rbxassetid://", 1, true), `unexpected Roblox asset in {path}`)
 end
 
 print("webtoonjuice: panel pops, still states, ready accents, six nav controls, goal routes and asset baseline pass")
