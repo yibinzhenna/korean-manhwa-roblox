@@ -27,6 +27,8 @@ type Crew = {
 	rejectedOwnerGeneration: number?,
 	retired: false,
 	seats: { [string]: Seat },
+	-- Stored Stage 1 snapshots. Decode each record as untrusted data.
+	defendersByUserId: { [string]: unknown }?,
 }
 type CrewRow = Crew | { retired: true, revision: number }
 
@@ -35,11 +37,15 @@ export type Backend = {
 	update: (key: string, transform: (any) -> any) -> any,
 }
 type Snapshot = CrewConfig.Snapshot
-type Response = CrewConfig.Response
+type DefenseState = "pending" | "unavailable" | "ready" | "needs-publish"
+type Response = CrewConfig.Response & {
+	defense: { state: DefenseState, revision: number, weekId: string?, unitCount: number?, power: number? }?,
+}
 
 local CrewStore = {}
 local UNAVAILABLE = "Crew data is temporarily unavailable. Refresh to try again."
 local RETRY = "Your Crew state changed. Refresh and try again."
+local DEFENSE_RETRY = "Your defender changed. Refresh and try again."
 local EMPTY: Membership = table.freeze({ generation = 0 })
 
 local function countSeats(crew: Crew): number
@@ -56,6 +62,52 @@ local function matches(row: CrewRow?, userKey: string, token: string): boolean
 		return seat ~= nil and seat.seatToken == token
 	end
 	return false
+end
+
+local function defenderAt(row: CrewRow?, userKey: string): unknown
+	if row and not row.retired and type(row.defendersByUserId) == "table" then
+		return row.defendersByUserId[userKey]
+	end
+	return nil
+end
+
+local function defenseRevision(record: unknown, seatToken: string): number
+	if type(record) == "table" then
+		local fields = record :: { [string]: unknown }
+		local revision = fields.defenseRevision
+		local token = fields.seatToken
+		if
+			(type(token) ~= "string" or token == seatToken)
+			and type(revision) == "number"
+			and revision >= 0
+			and revision <= 2 ^ 53 - 1
+			and revision % 1 == 0
+		then
+			return revision
+		end
+	end
+	return 0
+end
+
+local function copyDefenders(row: Crew, excluded: string?): { [string]: unknown }
+	local defenders = {}
+	if type(row.defendersByUserId) == "table" then
+		for userKey in row.seats do
+			if userKey ~= excluded then
+				defenders[userKey] = row.defendersByUserId[userKey]
+			end
+		end
+	end
+	return defenders
+end
+
+local function weekId(timestamp: number): string
+	local TowerConfig = require(ReplicatedStorage.Shared.TowerConfig)
+	return tostring(TowerConfig.getWeekId(timestamp))
+end
+
+local function failed(message: string?, state: DefenseState, revision: number?): Response
+	return { ok = false, message = message, defense = { state = state, revision = revision or 0 } }
 end
 
 local function snapshot(member: Membership, row: CrewRow?): Snapshot
@@ -124,6 +176,9 @@ local function applyCrew(row: CrewRow?, userKey: string, userId: number, intent:
 			local nextRow = table.clone(row)
 			nextRow.revision += 1
 			nextRow.admissionRevision += 1
+			if row.defendersByUserId then
+				nextRow.defendersByUserId = copyDefenders(row)
+			end
 			return nextRow
 		end
 		if countSeats(row) >= row.capacity then
@@ -133,6 +188,9 @@ local function applyCrew(row: CrewRow?, userKey: string, userId: number, intent:
 		nextRow.revision += 1
 		nextRow.seats = table.clone(row.seats)
 		nextRow.seats[userKey] = seatFor(intent)
+		if row.defendersByUserId then
+			nextRow.defendersByUserId = copyDefenders(row, userKey)
+		end
 		return nextRow
 	end
 
@@ -150,6 +208,9 @@ local function applyCrew(row: CrewRow?, userKey: string, userId: number, intent:
 		local nextRow = table.clone(row)
 		nextRow.revision += 1
 		nextRow.rejectedOwnerGeneration = intent.expectedGeneration
+		if row.defendersByUserId then
+			nextRow.defendersByUserId = copyDefenders(row)
+		end
 		return nextRow
 	end
 	local nextRow = table.clone(row)
@@ -158,11 +219,43 @@ local function applyCrew(row: CrewRow?, userKey: string, userId: number, intent:
 	nextRow.admissionRevision += 1
 	nextRow.seats = table.clone(row.seats)
 	nextRow.seats[userKey] = nil
+	if row.defendersByUserId then
+		nextRow.defendersByUserId = copyDefenders(nextRow)
+	end
 	return nextRow
 end
 
 function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
-	local function settle(userId: number, member: Membership, recovering: boolean): (Snapshot?, string?, string?)
+	local function view(userId: number, member: Membership, row: CrewRow?, message: string?): Response
+		local response: Response = { ok = message == nil, message = message, snapshot = snapshot(member, row) }
+		local token = member.seatToken
+		if not token or not matches(row, tostring(userId), token) then
+			return response
+		end
+		local record = defenderAt(row, tostring(userId))
+		local revision = defenseRevision(record, token)
+		response.defense = { state = "needs-publish", revision = revision }
+		if record == nil then
+			return response
+		end
+		local CrewDefenseSnapshot = require(script.Parent.CrewDefenseSnapshot)
+		local defender, reason = CrewDefenseSnapshot.validate(record)
+		if not defender or defender.userId ~= userId or defender.crewId ~= member.crewId then
+			warn("[Crews] Invalid defender:", member.crewId, userId, reason or "invalidIdentity")
+		elseif defender.seatToken == token and defender.weekId == weekId(now()) then
+			local summary = CrewDefenseSnapshot.summary(defender)
+			response.defense = {
+				state = "ready",
+				revision = revision,
+				weekId = summary.weekId,
+				unitCount = summary.unitCount,
+				power = summary.power,
+			}
+		end
+		return response
+	end
+
+	local function settle(userId: number, member: Membership, recovering: boolean): Response
 		local intent = assert(member.intent, "Expected a pending Crew intent")
 		local userKey = tostring(userId)
 		local crewKey = "crew:" .. intent.crewId
@@ -171,7 +264,7 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 		if recovering then
 			local readable, observed = pcall(backend.get, crewKey)
 			if not readable then
-				return nil, UNAVAILABLE
+				return failed(UNAVAILABLE, "unavailable")
 			end
 			row = observed
 			local seated = matches(row, userKey, intent.seatToken)
@@ -182,7 +275,7 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 				return applyCrew(current, userKey, userId, intent, recovering)
 			end)
 			if not ok then
-				return nil, UNAVAILABLE
+				return failed(UNAVAILABLE, "unavailable")
 			end
 			row = result
 		end
@@ -203,7 +296,7 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 			return if current.intent.intentId == intent.intentId then nextMember else nil
 		end)
 		if not finalized then
-			return nil, UNAVAILABLE
+			return failed(UNAVAILABLE, "pending")
 		end
 		local finalMember: Membership? = final
 		if
@@ -213,7 +306,7 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 			or finalMember.crewId ~= nextMember.crewId
 			or finalMember.seatToken ~= nextMember.seatToken
 		then
-			return nil, RETRY
+			return failed(RETRY, "pending")
 		end
 
 		local rejection: string?
@@ -232,7 +325,7 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 				rejection = "Crew seats changed. Try joining again."
 			end
 		end
-		return snapshot(finalMember, row), nil, rejection
+		return view(userId, finalMember, row, if recovering then nil else rejection)
 	end
 
 	local function readMember(userId: number): (Membership?, string?)
@@ -243,54 +336,171 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 		return row or EMPTY
 	end
 
+	local function readCrew(userId: number, crewId: string, token: string?): (CrewRow?, Response?)
+		local ok, row = pcall(backend.get, "crew:" .. crewId)
+		if not ok then
+			return nil, failed(UNAVAILABLE, "unavailable")
+		end
+		-- A concurrent leave can remove the crew seat after our member read.
+		if not token or not matches(row, tostring(userId), token) then
+			return nil, failed(RETRY, "pending")
+		end
+		return row
+	end
+
+	local function confirmedView(userId: number, member: Membership, message: string?): Response
+		if member.crewId then
+			local row, failure = readCrew(userId, member.crewId, member.seatToken)
+			return failure or view(userId, member, row, message)
+		end
+		return view(userId, member, nil, message)
+	end
+
 	local store = {}
 
 	function store.sync(userId: number): Response
 		local member, readError = readMember(userId)
 		if not member then
-			return { ok = false, message = readError }
+			return failed(readError, "unavailable")
+		end
+		return if member.intent then settle(userId, member, true) else confirmedView(userId, member)
+	end
+
+	function store.publishDefense(
+		player: Player,
+		expectedGeneration: number,
+		expectedRevision: number,
+		isPresent: () -> boolean
+	): Response
+		local userId = player.UserId
+		local member, readError = readMember(userId)
+		if not member then
+			return failed(readError, "unavailable")
 		end
 		if member.intent then
-			local view, settleError = settle(userId, member, true)
-			return { ok = view ~= nil, snapshot = view, message = settleError }
+			return failed(RETRY, "pending")
 		end
-		local row: CrewRow? = nil
-		if member.crewId then
-			local ok, result = pcall(backend.get, "crew:" .. member.crewId)
-			if not ok then
-				return { ok = false, message = UNAVAILABLE }
-			end
-			row = result
-			-- A concurrent leave can remove the crew seat after our member read.
-			if not member.seatToken or not matches(row, tostring(userId), member.seatToken) then
-				return { ok = false, message = RETRY }
-			end
+		if member.generation ~= expectedGeneration then
+			return confirmedView(userId, member, RETRY)
 		end
-		return { ok = true, snapshot = snapshot(member, row) }
+		local crewId, token = member.crewId, member.seatToken
+		if not crewId or not token then
+			return view(userId, member, nil, "You are not in a Crew.")
+		end
+		local row, failure = readCrew(userId, crewId, token)
+		if failure then
+			return failure
+		end
+		local userKey = tostring(userId)
+		if defenseRevision(defenderAt(row, userKey), token) ~= expectedRevision then
+			return view(userId, member, row, DEFENSE_RETRY)
+		end
+		if not isPresent() then
+			return failed(RETRY, "pending")
+		end
+
+		local CrewDefenseSnapshot = require(script.Parent.CrewDefenseSnapshot)
+		local capturedAt = now()
+		local candidate = CrewDefenseSnapshot.capture(player, {
+			weekId = weekId(capturedAt),
+			crewId = crewId,
+			seatToken = token,
+			defenseRevision = expectedRevision + 1,
+			operationId = guid(),
+			capturedAt = capturedAt,
+		})
+		local function changed(latest: Membership): boolean
+			return latest.intent ~= nil
+				or latest.generation ~= expectedGeneration
+				or latest.crewId ~= crewId
+				or latest.seatToken ~= token
+		end
+
+		local latest, checkError = readMember(userId)
+		if not latest then
+			return failed(checkError, "unavailable")
+		end
+		if not isPresent() or changed(latest) then
+			return failed(RETRY, "pending")
+		end
+		if not candidate then
+			local observed, readFailure = readCrew(userId, crewId, token)
+			if readFailure then
+				return readFailure
+			end
+			local revision = defenseRevision(defenderAt(observed, userKey), token)
+			local response = failed("Your active lineup is unavailable. Refresh to try again.", "unavailable", revision)
+			response.snapshot = snapshot(latest, observed)
+			return response
+		end
+
+		local function sameOperation(record: unknown): boolean
+			return type(record) == "table" and (record :: { [string]: unknown }).operationId == candidate.operationId
+		end
+
+		local ok, written = pcall(backend.update, "crew:" .. crewId, function(current: CrewRow?): CrewRow?
+			if not current or current.retired or not matches(current, userKey, token) then
+				return nil
+			end
+			local previous = defenderAt(current, userKey)
+			if sameOperation(previous) or defenseRevision(previous, token) ~= expectedRevision then
+				return nil
+			end
+			local plain = table.clone(candidate)
+			plain.fighters = {}
+			for index, fighter in candidate.fighters do
+				plain.fighters[index] = { template = table.clone(fighter.template), level = fighter.level }
+			end
+			local nextRow = table.clone(current)
+			local defenders = copyDefenders(current)
+			defenders[userKey] = plain
+			nextRow.defendersByUserId = defenders
+			nextRow.revision += 1
+			return nextRow
+		end)
+
+		-- A canceled update or lost acknowledgment needs an uncached read. The
+		-- stored operation ID and revision tell us whether this capture committed.
+		local finalRow: CrewRow? = if ok then written else nil
+		if not matches(finalRow, userKey, token) then
+			local observed, readFailure = readCrew(userId, crewId, token)
+			if readFailure then
+				return readFailure
+			end
+			finalRow = observed
+		end
+		local finalMember, finalError = readMember(userId)
+		if not finalMember then
+			return failed(finalError, "unavailable")
+		end
+		if not isPresent() or changed(finalMember) then
+			return failed(RETRY, "pending")
+		end
+		local saved = defenderAt(finalRow, userKey)
+		local committed = sameOperation(saved) and defenseRevision(saved, token) == candidate.defenseRevision
+		return view(userId, finalMember, finalRow, if committed then nil else if ok then DEFENSE_RETRY else UNAVAILABLE)
 	end
 
 	function store.mutate(userId: number, displayName: string, request: CrewConfig.Mutation): Response
 		local member, readError = readMember(userId)
 		if not member then
-			return { ok = false, message = readError }
+			return failed(readError, "unavailable")
 		end
 		if member.intent then
-			local view, settleError = settle(userId, member, true)
-			return {
-				ok = false,
-				message = if view then "Crew state refreshed. Try again." else settleError,
-				snapshot = view,
-			}
+			local response = settle(userId, member, true)
+			response.ok = false
+			response.message = response.message or "Crew state refreshed. Try again."
+			return response
 		end
 		if member.generation ~= request.expectedGeneration then
-			return { ok = false, message = RETRY }
+			return confirmedView(userId, member, RETRY)
 		end
 		if request.action == "Leave" then
 			if not member.crewId then
 				return { ok = false, message = "You are not in a Crew." }
 			end
 		elseif member.crewId then
-			return { ok = false, message = "You already belong to a Crew." }
+			return confirmedView(userId, member, "You already belong to a Crew.")
 		end
 
 		local startedAt = now()
@@ -348,7 +558,7 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 			end
 		)
 		if not ok then
-			return { ok = false, message = UNAVAILABLE }
+			return failed(UNAVAILABLE, "pending")
 		end
 		-- Studio's memory backend can return the old row for a canceled write.
 		local saved: Membership? = written
@@ -358,11 +568,10 @@ function CrewStore.new(backend: Backend, now: () -> number, guid: () -> string)
 			or saved.generation ~= pending.generation
 			or saved.intent.intentId ~= intent.intentId
 		then
-			return { ok = false, message = RETRY }
+			return failed(RETRY, "pending")
 		end
 
-		local view, settleError, rejection = settle(userId, pending, false)
-		return { ok = view ~= nil and rejection == nil, snapshot = view, message = settleError or rejection }
+		return settle(userId, pending, false)
 	end
 
 	return store
