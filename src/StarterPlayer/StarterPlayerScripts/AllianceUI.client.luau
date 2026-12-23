@@ -32,8 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = AllianceRemotes.getRemote(AllianceRemotes.ACTION)
 local syncRemote = AllianceRemotes.getRemote(AllianceRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = AllianceRemotes.Actions
 
@@ -59,9 +60,9 @@ local BOARD_SIZE = Vector2.new(460, FOOT_TOP + 2 * (Viewport.TOUCH_MIN + ROW_GAP
 -- Seconds the Leave button waits for its second tap.
 local CONFIRM_SECONDS = 4
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -117,8 +118,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
@@ -158,25 +159,26 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "AllianceShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board =
+	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
 board.Name = "AllianceBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -198,6 +200,7 @@ local title = label(board, PANEL_TITLE, {
 })
 MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
+	TextWrapped = true,
 	Name = "Subtitle",
 	Position = UDim2.fromOffset(20, 78),
 	Size = UDim2.new(1, -40, 0, 20),
@@ -210,23 +213,19 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Alliance")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
+local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
 rule.BackgroundTransparency = 0.3
 
 -- The alliance: its name and number, the week's points and the player's own.
-local summary = frame(board, UDim2.new(1, -32, 0, SUMMARY_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), Colors.LacquerLight)
+local summary = frame(board, UDim2.new(1, -32, 0, SUMMARY_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), MurimFrame.ROSEWOOD)
 summary.Name = "Summary"
 corner(summary, UITheme.Sizes.CornerRadiusSmall)
-stroke(summary, Colors.GoldMuted, 0.6)
+stroke(summary, ICE, 0.6)
 local summaryName = label(summary, "", {
 	Name = "AllianceName",
 	Position = UDim2.fromOffset(12, 6),
@@ -251,10 +250,10 @@ local summaryDetail = label(summary, "", {
 })
 
 -- The next weekly milestone and its Claim button.
-local goal = frame(board, UDim2.new(1, -32, 0, GOAL_HEIGHT), UDim2.fromOffset(16, GOAL_TOP), Colors.LacquerLight)
+local goal = frame(board, UDim2.new(1, -32, 0, GOAL_HEIGHT), UDim2.fromOffset(16, GOAL_TOP), MurimFrame.ROSEWOOD)
 goal.Name = "Milestone"
 corner(goal, UITheme.Sizes.CornerRadiusSmall)
-stroke(goal, Colors.GoldMuted, 0.6)
+stroke(goal, ICE, 0.6)
 local goalText = label(goal, "", {
 	Name = "Text",
 	Position = UDim2.fromOffset(12, 4),
@@ -268,14 +267,14 @@ claimButton.AutoButtonColor = false
 claimButton.Size = UDim2.fromOffset(100, Viewport.TOUCH_MIN)
 claimButton.AnchorPoint = Vector2.new(1, 0.5)
 claimButton.Position = UDim2.new(1, -6, 0.5, 0)
-claimButton.BackgroundColor3 = Colors.LacquerHover
-claimButton.FontFace = Faces.Button
+claimButton.BackgroundColor3 = MurimFrame.ROSEWOOD
+claimButton.FontFace = Faces.Action
 claimButton.TextSize = TextSize.Small
 claimButton.TextColor3 = DIM
 claimButton.Text = "Claim"
 claimButton.Parent = goal
 corner(claimButton, UITheme.Sizes.CornerRadiusSmall)
-stroke(claimButton, Colors.GoldMuted, 0.4)
+stroke(claimButton, ICE, 0.4)
 
 -- The members by points, or the alliances with a free seat.
 local listCaption = label(board, "", {
@@ -292,7 +291,7 @@ list.Position = UDim2.fromOffset(16, LIST_TOP)
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 4
-list.ScrollBarImageColor3 = Colors.GoldMuted
+list.ScrollBarImageColor3 = ICE
 list.ScrollingDirection = Enum.ScrollingDirection.Y
 list.CanvasSize = UDim2.fromOffset(0, 0)
 list.Parent = board
@@ -315,12 +314,12 @@ for index = 1, AllianceConfig.MAX_MEMBERS do
 		list,
 		UDim2.new(1, -8, 0, ROW_HEIGHT),
 		UDim2.fromOffset(0, (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	root.Name = `Row{index}`
 	root.Visible = false
 	corner(root, UITheme.Sizes.CornerRadiusSmall)
-	stroke(root, Colors.GoldMuted, 0.6)
+	stroke(root, ICE, 0.6)
 	local name = label(root, "", {
 		Name = "Name",
 		Position = UDim2.fromOffset(12, 0),
@@ -337,12 +336,12 @@ for index = 1, AllianceConfig.MAX_MEMBERS do
 	local join = Instance.new("TextButton")
 	join.Name = "Join"
 	join.AutoButtonColor = false
-	join.Size = UDim2.fromOffset(84, ROW_HEIGHT)
+	join.Size = UDim2.fromOffset(84, Viewport.TOUCH_MIN)
 	join.Position = UDim2.new(1, -84, 0, 0)
-	join.BackgroundColor3 = Colors.Cinnabar
-	join.FontFace = Faces.Button
+	join.BackgroundColor3 = Colors.SystemCyanDeep
+	join.FontFace = Faces.Action
 	join.TextSize = TextSize.Small
-	join.TextColor3 = CREAM
+	join.TextColor3 = LIGHT
 	join.Text = "Join"
 	join.Visible = false
 	join.Parent = root
@@ -359,48 +358,45 @@ for index = 1, AllianceConfig.MAX_MEMBERS do
 	listRows[index] = row
 end
 
-local function footButton(name: string, size: UDim2, position: UDim2): TextButton
+local function footButton(name: string): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AutoButtonColor = false
-	button.Size = size
-	button.Position = position
-	button.BackgroundColor3 = Colors.LacquerLight
-	button.FontFace = Faces.Button
+	button.BackgroundColor3 = MurimFrame.ROSEWOOD
+	button.FontFace = Faces.Action
 	button.TextSize = TextSize.Small
-	button.TextColor3 = CREAM
+	button.TextColor3 = LIGHT
 	button.Text = ""
-	button.TextTruncate = Enum.TextTruncate.AtEnd
+	button.TextWrapped = true
 	button.Parent = board
 	corner(button, UITheme.Sizes.CornerRadiusSmall)
-	stroke(button, Colors.GoldMuted, 0.4)
+	stroke(button, ICE, 0.4)
 	return button
 end
 
--- Without an alliance: the two name words (a tap shows the next word) and the Found button.
-local THIRD = (BOARD_SIZE.X - 32 - 2 * ROW_GAP) / 3
-local firstButton = footButton("NameFirst", UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN), UDim2.fromOffset(16, FOOT_TOP))
-local lastButton = footButton(
-	"NameLast",
-	UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN),
-	UDim2.fromOffset(16 + THIRD + ROW_GAP, FOOT_TOP)
-)
--- Switches the list between the week's ranking of alliances and the members (or the free seats).
-local rankButton = footButton(
-	"Ranking",
-	UDim2.fromOffset(THIRD, Viewport.TOUCH_MIN),
-	UDim2.fromOffset(16 + 2 * (THIRD + ROW_GAP), FOOT_TOP)
-)
--- 進貢 With an alliance: today's tribute, beside the Ranking button.
-local HALF = (BOARD_SIZE.X - 32 - ROW_GAP) / 2
-local tributeButton =
-	footButton("Tribute", UDim2.fromOffset(HALF, Viewport.TOUCH_MIN), UDim2.fromOffset(16 + HALF + ROW_GAP, FOOT_TOP))
+-- Without an alliance: tap either name word to cycle through the choices.
+local firstButton = footButton("NameFirst")
+local lastButton = footButton("NameLast")
+local rankButton = footButton("Ranking")
+local tributeButton = footButton("Tribute")
+
+local function layoutFoot(width: number, member: boolean)
+	local third = (width - 32 - 2 * ROW_GAP) / 3
+	local half = (width - 32 - ROW_GAP) / 2
+	firstButton.Size = UDim2.fromOffset(third, Viewport.TOUCH_MIN)
+	firstButton.Position = UDim2.fromOffset(16, FOOT_TOP)
+	lastButton.Size = firstButton.Size
+	lastButton.Position = UDim2.fromOffset(16 + third + ROW_GAP, FOOT_TOP)
+	rankButton.Size = UDim2.fromOffset(if member then half else third, Viewport.TOUCH_MIN)
+	rankButton.Position = UDim2.fromOffset(if member then 16 else 16 + 2 * (third + ROW_GAP), FOOT_TOP)
+	tributeButton.Size = UDim2.fromOffset(half, Viewport.TOUCH_MIN)
+	tributeButton.Position = UDim2.fromOffset(16 + half + ROW_GAP, FOOT_TOP)
+end
+
 -- Found an alliance, or leave the one the player is in.
-local mainButton = footButton(
-	"Main",
-	UDim2.new(1, -32, 0, Viewport.TOUCH_MIN),
-	UDim2.fromOffset(16, FOOT_TOP + Viewport.TOUCH_MIN + ROW_GAP)
-)
+local mainButton = footButton("Main")
+mainButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
+mainButton.Position = UDim2.fromOffset(16, FOOT_TOP + Viewport.TOUCH_MIN + ROW_GAP)
 
 -- Rendering --------------------------------------------------------------------------------------------
 
@@ -429,7 +425,7 @@ local function renderList(s: Snapshot?)
 			row.root.Visible = true
 			row.join.Visible = false
 			row.name.Text = `{index}. {AllianceConfig.name(entry.first, entry.last)} #{entry.id}`
-			row.name.TextColor3 = if entry.id == s.id then GOLD else CREAM
+			row.name.TextColor3 = if entry.id == s.id then ICE else LIGHT
 			row.value.Visible = true
 			row.value.Text = formatNumber(entry.points)
 		end
@@ -453,7 +449,7 @@ local function renderList(s: Snapshot?)
 			row.name.Text = `{index}. {member.name}{if member.leader then " · Leader" else ""}{if member.idle
 				then " · idle"
 				else ""}`
-			row.name.TextColor3 = if member.me then GOLD else CREAM
+			row.name.TextColor3 = if member.me then ICE else LIGHT
 			row.value.Visible = not member.idle
 			row.value.Text = formatNumber(member.points)
 		end
@@ -476,7 +472,7 @@ local function renderList(s: Snapshot?)
 			row.join.Text = "Join"
 			row.name.Text =
 				`{AllianceConfig.name(entry.first, entry.last)} #{entry.id} · {entry.count}/{AllianceConfig.MAX_MEMBERS}`
-			row.name.TextColor3 = CREAM
+			row.name.TextColor3 = LIGHT
 			row.value.Visible = false
 		end
 	end
@@ -490,8 +486,8 @@ end
 
 local function renderGoal(s: Snapshot?)
 	local ready = s ~= nil and s.claimable > 0
-	claimButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-	claimButton.TextColor3 = if ready then CREAM else DIM
+	claimButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	claimButton.TextColor3 = if ready then LIGHT else DIM
 	local milestone = if s then AllianceConfig.Milestones[s.claimed + 1] else nil
 	if not s then
 		goalText.Text = "..."
@@ -502,7 +498,7 @@ local function renderGoal(s: Snapshot?)
 		goalText.Text =
 			`Milestone {s.claimed + 1} of {#AllianceConfig.Milestones}: {formatNumber(milestone.points)} alliance points, {share} of them yours. Pays {milestone.gems} Gems.`
 	end
-	goalText.TextColor3 = if ready then GOLD else CREAM
+	goalText.TextColor3 = if ready then ICE else LIGHT
 end
 
 local function renderFoot()
@@ -511,15 +507,14 @@ local function renderFoot()
 	firstButton.Visible = not member
 	lastButton.Visible = not member
 	rankButton.Text = if showRanking then (if member then "Members" else "Free seats") else "Ranking"
-	rankButton.Size = UDim2.fromOffset(if member then HALF else THIRD, Viewport.TOUCH_MIN)
+	layoutFoot(board.Size.X.Offset, member)
 	tributeButton.Visible = member
 	local canTribute = s ~= nil and s.tribute
 	tributeButton.Text = if canTribute
 		then `Pay tribute (+{formatNumber(AllianceConfig.TRIBUTE_COINS)} Coins)`
 		else "Tribute paid today"
-	tributeButton.BackgroundColor3 = if canTribute then Colors.Cinnabar else Colors.LacquerLight
-	tributeButton.TextColor3 = if canTribute then CREAM else DIM
-	rankButton.Position = UDim2.fromOffset(if member then 16 else 16 + 2 * (THIRD + ROW_GAP), FOOT_TOP)
+	tributeButton.BackgroundColor3 = if canTribute then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	tributeButton.TextColor3 = if canTribute then LIGHT else DIM
 	firstButton.Text = AllianceConfig.NAME_FIRST[pickFirst]
 	lastButton.Text = AllianceConfig.NAME_LAST[pickLast]
 	local ready = false
@@ -537,8 +532,8 @@ local function renderFoot()
 		mainButton.Text =
 			`Found {AllianceConfig.name(pickFirst, pickLast)} ({formatNumber(AllianceConfig.CREATE_COINS)} Coins)`
 	end
-	mainButton.BackgroundColor3 = if ready and not member then Colors.Cinnabar else Colors.LacquerLight
-	mainButton.TextColor3 = if ready then CREAM else DIM
+	mainButton.BackgroundColor3 = if ready and not member then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	mainButton.TextColor3 = if ready then LIGHT else DIM
 end
 
 local function render()
@@ -552,9 +547,9 @@ local function render()
 		summaryDetail.Text = "..."
 	elseif s.id > 0 then
 		summaryName.Text = `{s.name} #{s.id} · Lv {s.level}`
-		summaryName.TextColor3 = CREAM
+		summaryName.TextColor3 = LIGHT
 		summaryState.Text = `{formatNumber(s.points)} pts`
-		summaryState.TextColor3 = GOLD
+		summaryState.TextColor3 = ICE
 		local nextRenown = AllianceConfig.nextLevelRenown(s.renown)
 		local renown = if nextRenown
 			then `{formatNumber(s.renown)} / {formatNumber(nextRenown)} renown`
@@ -583,7 +578,7 @@ local function showNotice(notice: AllianceRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	subtitle.Text = notice.message
-	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else ICE
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			showSubtitle()
@@ -600,10 +595,13 @@ local function setOpen(open: boolean)
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		lastResync = os.clock()
@@ -727,9 +725,21 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
+	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
+	local s = snapshot
+	layoutFoot(size.X, s ~= nil and s.id > 0)
+	return size
+end
+
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,

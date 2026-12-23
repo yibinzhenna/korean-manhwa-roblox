@@ -32,8 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = DuelRemotes.getRemote(DuelRemotes.ACTION)
 local syncRemote = DuelRemotes.getRemote(DuelRemotes.SYNC)
 
-local Colors = UITheme.Colors
-local Faces = UITheme.Faces
+local Colors = UITheme.Webtoon.Colors
+local Faces = UITheme.Webtoon.Faces
+local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = DuelRemotes.Actions
 
@@ -54,9 +55,9 @@ local ROW_GAP = 6
 local ROWS_TOP = 112
 local RUNG_HEIGHT = 72
 
-local CREAM = UITheme.textOn("dark")
-local GOLD = UITheme.textOn("dark", "accent")
-local DIM = UITheme.textOn("dark", "soft")
+local LIGHT = Colors.TextLight
+local ICE = MurimFrame.BRASS_DARK
+local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
 local isOpen = false
@@ -108,8 +109,8 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = Faces.Serif
-	l.TextColor3 = CREAM
+	l.FontFace = BodyFace
+	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Text = text
@@ -149,25 +150,26 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "DuelShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Colors.Lacquer
+shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Colors.Lacquer)
+local board =
+	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
 board.Name = "DuelBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
 corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, Colors.GoldMuted, 0.15, 2)
+stroke(board, ICE, 0.15, 2)
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
 local function fitScale(): number
 	if Viewport.isPhone() then
-		-- The phone sheet shows the board at its design size and scrolls instead of shrinking it.
+		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
 	local viewport = Viewport.size()
@@ -189,6 +191,7 @@ local title = label(board, PANEL_TITLE, {
 })
 MurimFrame.title(title, TextSize.Heading)
 local subtitle = label(board, "", {
+	TextWrapped = true,
 	Name = "Subtitle",
 	Position = UDim2.fromOffset(20, 78),
 	Size = UDim2.new(1, -40, 0, 20),
@@ -201,16 +204,12 @@ local closeButton = Instance.new("TextButton")
 closeButton.AutoButtonColor = false
 closeButton.Size = UDim2.fromOffset(28, 28)
 closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.BackgroundColor3 = Colors.Cinnabar
-closeButton.FontFace = Faces.Title
 closeButton.TextSize = TextSize.Caption
-closeButton.TextColor3 = Colors.Parchment
-closeButton.Text = UITheme.Glyphs.Close
 closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Duels")
 
-local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), Colors.GoldMuted)
+local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
 rule.BackgroundTransparency = 0.3
 
 -- One rival: its name with its tier on the right, its power and what a win pays underneath, and a button.
@@ -222,21 +221,21 @@ for index = 1, DuelConfig.RIVAL_COUNT do
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (RUNG_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	strip.Name = `Rival{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
+	stroke(strip, ICE, 0.6)
 	local button = Instance.new("TextButton")
 	button.Name = "Duel"
 	button.AutoButtonColor = false
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Size = UDim2.fromOffset(DUEL_WIDTH, Viewport.TOUCH_MIN)
 	button.Position = UDim2.new(1, -10, 0.5, 0)
-	button.BackgroundColor3 = Colors.Cinnabar
-	button.FontFace = Faces.Button
+	button.BackgroundColor3 = MurimFrame.ROSEWOOD
+	button.FontFace = Faces.Action
 	button.TextSize = TextSize.Small
-	button.TextColor3 = CREAM
+	button.TextColor3 = DIM
 	button.Text = "Duel"
 	button.Parent = strip
 	corner(button, UITheme.Sizes.CornerRadiusSmall)
@@ -265,29 +264,30 @@ for index = 1, DuelConfig.RIVAL_COUNT do
 end
 
 local INFO_TOP = ROWS_TOP + DuelConfig.RIVAL_COUNT * (RUNG_HEIGHT + ROW_GAP)
--- One "caption ........ value" line on a slightly lighter lacquer strip.
+-- One "caption ........ value" line on a contrasting strip.
 local function row(index: number, caption: string): TextLabel
 	local strip = frame(
 		board,
 		UDim2.new(1, -32, 0, ROW_HEIGHT),
 		UDim2.fromOffset(16, INFO_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		Colors.LacquerLight
+		MurimFrame.ROSEWOOD
 	)
 	strip.Name = `Row{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, Colors.GoldMuted, 0.6)
+	stroke(strip, ICE, 0.6)
 	label(strip, caption, {
 		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(0, 132, 1, 0),
+		Size = UDim2.new(0.5, -16, 1, 0),
+		TextWrapped = true,
 		TextColor3 = DIM,
 		TextSize = TextSize.Small,
 	})
 	return label(strip, "", {
 		Name = "Value",
-		Position = UDim2.fromOffset(148, 0),
-		Size = UDim2.new(1, -160, 1, 0),
+		Position = UDim2.new(0.5, 0, 0, 0),
+		Size = UDim2.new(0.5, -12, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = CREAM,
+		TextColor3 = LIGHT,
 		TextSize = TextSize.Body,
 		TextWrapped = true,
 	})
@@ -301,10 +301,11 @@ rerollButton.Name = "Reroll"
 rerollButton.AutoButtonColor = false
 rerollButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
 rerollButton.Position = UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
-rerollButton.BackgroundColor3 = Colors.LacquerHover
-rerollButton.FontFace = Faces.Button
+rerollButton.BackgroundColor3 = MurimFrame.ROSEWOOD
+rerollButton.FontFace = Faces.Action
 rerollButton.TextSize = TextSize.Small
-rerollButton.TextColor3 = CREAM
+rerollButton.TextWrapped = true
+rerollButton.TextColor3 = LIGHT
 rerollButton.Text = "Seek new rivals"
 rerollButton.Parent = board
 corner(rerollButton, UITheme.Sizes.CornerRadiusSmall)
@@ -316,9 +317,10 @@ demonButton.Name = "Demon"
 demonButton.AutoButtonColor = false
 demonButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
 demonButton.Position = UDim2.new(0.5, 4, 0, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
-demonButton.BackgroundColor3 = Colors.LacquerHover
-demonButton.FontFace = Faces.Button
+demonButton.BackgroundColor3 = MurimFrame.ROSEWOOD
+demonButton.FontFace = Faces.Action
 demonButton.TextSize = TextSize.Small
+demonButton.TextWrapped = true
 demonButton.TextColor3 = DIM
 demonButton.Text = DuelConfig.DEMON_NAME
 demonButton.Parent = board
@@ -330,11 +332,11 @@ local logStrip = frame(
 	board,
 	UDim2.new(1, -32, 0, LOG_HEIGHT),
 	UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8 + Viewport.TOUCH_MIN + ROW_GAP),
-	Colors.LacquerLight
+	MurimFrame.ROSEWOOD
 )
 logStrip.Name = "ChallengeLog"
 corner(logStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(logStrip, Colors.GoldMuted, 0.6)
+stroke(logStrip, ICE, 0.6)
 label(logStrip, "Challenges to your team", {
 	Name = "Caption",
 	Position = UDim2.fromOffset(12, 4),
@@ -348,7 +350,7 @@ for index = 1, DuelConfig.LOG_SHOWN do
 		Name = `Line{index}`,
 		Position = UDim2.fromOffset(12, 24 + (index - 1) * LOG_LINE_HEIGHT),
 		Size = UDim2.new(1, -(DUEL_WIDTH + 32), 0, LOG_LINE_HEIGHT),
-		TextColor3 = CREAM,
+		TextColor3 = LIGHT,
 		TextSize = TextSize.Caption,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
@@ -362,10 +364,11 @@ avengeButton.AutoButtonColor = false
 avengeButton.AnchorPoint = Vector2.new(1, 0.5)
 avengeButton.Size = UDim2.fromOffset(DUEL_WIDTH, Viewport.TOUCH_MIN)
 avengeButton.Position = UDim2.new(1, -10, 0.5, 0)
-avengeButton.BackgroundColor3 = Colors.Cinnabar
-avengeButton.FontFace = Faces.Button
+avengeButton.BackgroundColor3 = Colors.SystemCyanDeep
+avengeButton.FontFace = Faces.Action
 avengeButton.TextSize = TextSize.Small
-avengeButton.TextColor3 = CREAM
+avengeButton.TextWrapped = true
+avengeButton.TextColor3 = LIGHT
 avengeButton.Text = "Avenge"
 avengeButton.Visible = false
 avengeButton.Parent = logStrip
@@ -396,6 +399,7 @@ local function renderClock()
 	local s = snapshot
 	if not s then
 		demonButton.Text = DuelConfig.DEMON_NAME
+		demonButton.BackgroundColor3 = MurimFrame.ROSEWOOD
 		demonButton.TextColor3 = DIM
 		attemptsValue.Text = "..."
 		pointsValue.Text = "..."
@@ -411,8 +415,8 @@ local function renderClock()
 			then "Won"
 			elseif rival and s.unlocked and not s.fighting and s.attemptsLeft > 0 and rest > 0 then `{rest}s`
 			else "Duel"
-		rivalRow.button.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-		rivalRow.button.TextColor3 = if ready then CREAM else DIM
+		rivalRow.button.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		rivalRow.button.TextColor3 = if ready then LIGHT else DIM
 	end
 	attemptsValue.Text = if not s.unlocked
 		then "Locked"
@@ -425,13 +429,15 @@ local function renderClock()
 		then `Clear story stage {DuelConfig.UNLOCK_STAGE}`
 		elseif wait > 0 then `New rivals in {wait}s`
 		else "Seek new rivals"
-	rerollButton.TextColor3 = if canReroll then CREAM else DIM
+	rerollButton.TextColor3 = if canReroll then LIGHT else DIM
 	demonButton.Text = if not s.unlocked
 		then DuelConfig.DEMON_NAME
 		elseif not s.demonReady then "Demon quiet today"
 		elseif not s.fighting and rest > 0 then `{DuelConfig.DEMON_NAME} {rest}s`
 		else `{DuelConfig.DEMON_NAME} · {DuelConfig.DEMON_GEMS} Gems`
-	demonButton.TextColor3 = if canFaceDemon(s) then CREAM else DIM
+	local demonReady = canFaceDemon(s)
+	demonButton.BackgroundColor3 = if demonReady then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	demonButton.TextColor3 = if demonReady then LIGHT else DIM
 end
 
 -- The log line the Avenge button duels back: the newest one that can be, or nil.
@@ -456,19 +462,19 @@ local function renderLog()
 	avengeButton.Visible = holds > 0 or target ~= nil
 	if holds > 0 then
 		avengeButton.Text = `Claim {holds * DuelConfig.HOLD_GEMS}`
-		avengeButton.BackgroundColor3 = Colors.Cinnabar
-		avengeButton.TextColor3 = GOLD
+		avengeButton.BackgroundColor3 = Colors.SystemCyanDeep
+		avengeButton.TextColor3 = LIGHT
 	elseif s and target then
 		local ready = canAvenge(s)
 		avengeButton.Text = "Avenge"
-		avengeButton.BackgroundColor3 = if ready then Colors.Cinnabar else Colors.LacquerHover
-		avengeButton.TextColor3 = if ready then CREAM else DIM
+		avengeButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		avengeButton.TextColor3 = if ready then LIGHT else DIM
 	end
 	for index, line in logLines do
 		local entry = if s then s.log[index] else nil
 		if entry then
 			line.Text = (if index == target then "> " else "") .. DuelConfig.logLine(entry, now)
-			line.TextColor3 = if entry.won then GOLD else Colors.JadePale
+			line.TextColor3 = if entry.won then Colors.SystemCyan else ICE
 		else
 			line.Text = if index > 1
 				then ""
@@ -495,7 +501,7 @@ local function render()
 			continue
 		end
 		rivalRow.name.Text = rival.name
-		rivalRow.name.TextColor3 = if rival.beaten then DIM elseif rival.tier >= 3 then GOLD else CREAM
+		rivalRow.name.TextColor3 = if rival.beaten then DIM elseif rival.tier >= 3 then ICE else LIGHT
 		rivalRow.detail.Text =
 			`{DuelConfig.TIER_NAMES[rival.tier]} · Power {formatNumber(rival.power)}\nWin: {DuelConfig.TIER_POINTS[rival.tier]} points · {FestivalConfig.scale(
 				Workspace:GetServerTimeNow(),
@@ -518,7 +524,7 @@ local function showNotice(notice: DuelRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
 	subtitle.Text = notice.message
-	subtitle.TextColor3 = if notice.ok then Colors.JadePale else GOLD
+	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else ICE
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
 			showSubtitle()
@@ -535,10 +541,13 @@ local function setOpen(open: boolean)
 	if open then
 		if still then
 			shade.BackgroundTransparency = 0.45
+		else
+			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
+		end
+		if still or Viewport.isPhone() then
 			boardScale.Scale = fitScale()
 		else
 			boardScale.Scale = fitScale() * 0.96
-			TweenService:Create(shade, FADE, { BackgroundTransparency = 0.45 }):Play()
 			TweenService:Create(boardScale, FADE, { Scale = fitScale() }):Play()
 		end
 		lastResync = os.clock()
@@ -637,9 +646,19 @@ watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
 screenGui.Parent = playerGui
+local function measureBoard(room: Vector2): Vector2
+	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
+	board.Size = UDim2.fromOffset(size.X, size.Y)
+	local narrow = size.X < BOARD_SIZE.X
+	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
+	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
+	return size
+end
+
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
+	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
 	visibleFrom = shade,
