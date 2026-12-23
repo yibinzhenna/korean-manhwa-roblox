@@ -15,6 +15,7 @@ local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+local AwakeningFeedback = require(ReplicatedStorage.Shared.AwakeningFeedback)
 local GoalTracker = require(ReplicatedStorage.Shared.GoalTracker)
 local RewardFollowUp = require(ReplicatedStorage.Shared.RewardFollowUp)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
@@ -173,7 +174,6 @@ function Narrow.restore()
 	end
 	table.clear(Narrow.original)
 end
-local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 local snapshot: Snapshot? = nil
 local storyCoins: number? = nil
@@ -190,7 +190,6 @@ local detailTab = "Upgrade"
 local seriesFilter = SeriesUI.all
 local searchText = ""
 local archiveSearch = ""
-local noticeToken = 0
 
 -- Helpers ----------------------------------------------------------------------------------------
 
@@ -860,11 +859,15 @@ local toast = new("TextLabel", {
 }, panel)
 toast.TextColor3 = UITheme.webtoonTextOn("dark")
 corner(toast, 6)
-local toastStroke = stroke(toast, C.Gold, 1.5, 1)
+local noticeState = {
+	token = 0,
+	fade = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+	stroke = stroke(toast, C.Gold, 1.5, 1),
+}
 
 local function showNotice(notice: Notice)
-	noticeToken += 1
-	local token = noticeToken
+	noticeState.token += 1
+	local token = noticeState.token
 	local message = notice.text:gsub("%f[%a]Coins%f[%A]", "Won")
 	if not notice.ok then
 		if message:find("No deployed hero", 1, true) then
@@ -900,23 +903,127 @@ local function showNotice(notice: Notice)
 	end
 	toast.Text = message
 	toast.TextColor3 = if notice.ok then UITheme.webtoonTextOn("dark") else rgb(255, 190, 170)
-	toastStroke.Color = if notice.ok then C.Gold else C.Crimson
-	TweenService:Create(toast, FADE, { BackgroundTransparency = 0.08, TextTransparency = 0 }):Play()
-	TweenService:Create(toastStroke, FADE, { Transparency = 0.1 }):Play()
+	noticeState.stroke.Color = if notice.ok then C.Gold else C.Crimson
+	TweenService:Create(toast, noticeState.fade, { BackgroundTransparency = 0.08, TextTransparency = 0 }):Play()
+	TweenService:Create(noticeState.stroke, noticeState.fade, { Transparency = 0.1 }):Play()
 	task.delay(2.6, function()
-		if token == noticeToken then
-			TweenService:Create(toast, FADE, { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
-			TweenService:Create(toastStroke, FADE, { Transparency = 1 }):Play()
+		if token == noticeState.token then
+			TweenService:Create(toast, noticeState.fade, { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
+			TweenService:Create(noticeState.stroke, noticeState.fade, { Transparency = 1 }):Play()
 		end
 	end)
 end
 
 -- Clears the toast at once: a notice about the team must not sit on top of a hero's detail card.
 local function hideNotice()
-	noticeToken += 1
+	noticeState.token += 1
 	toast.BackgroundTransparency = 1
 	toast.TextTransparency = 1
-	toastStroke.Transparency = 1
+	noticeState.stroke.Transparency = 1
+end
+
+local Milestone = {}
+do
+	local banner = new("CanvasGroup", {
+		Name = "AwakeningBanner",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.new(1, -16, 0, 58),
+		BackgroundColor3 = C.RosterDark,
+		BorderSizePixel = 0,
+		Active = false,
+		Visible = false,
+		ZIndex = 41,
+	}, panel) :: CanvasGroup
+	corner(banner, 6)
+	local accent = frame(banner, {
+		Size = UDim2.new(0, 4, 1, 0),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = C.Gold,
+		Active = false,
+	})
+	local tag = label(banner, "", {
+		Position = UDim2.fromOffset(14, 5),
+		Size = UDim2.new(1, -28, 0, 19),
+		FontFace = SANS_BOLD,
+		TextSize = TS.Caption,
+		Active = false,
+	}, "dark")
+	local name = label(banner, "", {
+		Position = UDim2.fromOffset(14, 24),
+		Size = UDim2.new(1, -28, 0, 28),
+		FontFace = SERIF_BOLD,
+		TextScaled = true,
+		Active = false,
+	}, "dark")
+	new("UITextSizeConstraint", { MaxTextSize = TS.Heading }, name)
+
+	local showToken = 0
+	local tweens: { Tween } = {}
+	local scrollConnection: RBXScriptConnection? = nil
+
+	function Milestone.reposition()
+		-- On phones, the player may have scrolled past the header to reach Awakening.
+		local window = banner.Visible and panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+		local top = if window then math.max(body.Position.Y.Offset, window.CanvasPosition.Y) else body.Position.Y.Offset
+		banner.Position = UDim2.new(0.5, 0, 0, top + 8)
+	end
+
+	local function fade(seconds: number, transparency: number)
+		local tween = TweenService:Create(banner, TweenInfo.new(seconds), { GroupTransparency = transparency })
+		table.insert(tweens, tween)
+		tween:Play()
+	end
+
+	function Milestone.teardown()
+		showToken += 1
+		for _, tween in tweens do
+			tween:Cancel()
+			tween:Destroy()
+		end
+		table.clear(tweens)
+		if scrollConnection then
+			scrollConnection:Disconnect()
+			scrollConnection = nil
+		end
+		banner.Visible = false
+		banner.GroupTransparency = 0
+		Milestone.reposition()
+	end
+
+	function Milestone.show(content: AwakeningFeedback.Banner)
+		Milestone.teardown()
+		local token = showToken
+		local motion = AwakeningFeedback.motionSpec(WebtoonPanel.isReducedMotion())
+		tag.Text = content.tag
+		tag.TextColor3 = content.accent
+		accent.BackgroundColor3 = content.accent
+		name.Text = content.name
+		banner.GroupTransparency = if motion.animated then 1 else 0
+		banner.Visible = true
+		Milestone.reposition()
+		local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+		if window then
+			scrollConnection = window:GetPropertyChangedSignal("CanvasPosition"):Connect(Milestone.reposition)
+		end
+		if motion.animated then
+			fade(motion.enterSeconds, 0)
+		end
+		task.delay(motion.enterSeconds + motion.holdSeconds, function()
+			if token ~= showToken then
+				return
+			end
+			if not motion.animated then
+				Milestone.teardown()
+				return
+			end
+			fade(motion.exitSeconds, 1)
+			task.delay(motion.exitSeconds, function()
+				if token == showToken then
+					Milestone.teardown()
+				end
+			end)
+		end)
+	end
 end
 
 local render: () -> ()
@@ -998,6 +1105,9 @@ function PreviewUI.commitHero(heroId: string)
 end
 
 local function setView(name: string)
+	if view ~= name then
+		Milestone.teardown()
+	end
 	view = name
 	render()
 end
@@ -1019,10 +1129,14 @@ InfoTip.attachBeside(closeButton, "Heroes")
 function GoalUI.openDetail(heroId: string, tab: string?)
 	RecruitFocus.pending = nil
 	hideNotice()
+	local nextTab = tab or "Upgrade"
+	if selectedHeroId ~= heroId or detailTab ~= nextTab then
+		Milestone.teardown()
+	end
 	selectedHeroId = heroId
 	PreviewUI.selected = heroId
 	selectedSkill = 0
-	detailTab = tab or "Upgrade"
+	detailTab = nextTab
 	setView("detail")
 end
 
@@ -1090,6 +1204,7 @@ do
 		body.Position = UDim2.fromOffset(0, HEADER_HEIGHT + GoalUI.stripHeight())
 		body.Size = UDim2.new(1, 0, 1, -body.Position.Y.Offset)
 		toast.Position = UDim2.new(0.5, 0, 0, body.Position.Y.Offset + 8)
+		Milestone.reposition()
 	end
 end
 
@@ -1962,6 +2077,7 @@ Narrow.bondsHeading = label(bondsHeader, "FORMATIONS & SERIES BONDS", {
 	ZIndex = 33,
 }, "dark", "accent")
 local bondsClose = button(bondsHeader, "X", C.Crimson, UDim2.fromOffset(32, 32), UDim2.new(1, -40, 0, 7), function()
+	Milestone.teardown()
 	bondsOverlay.Visible = false
 	if Narrow.bonds then
 		Narrow.bonds = false
@@ -2130,6 +2246,7 @@ local function renderBondsPopup()
 end
 
 local bondsButton = button(bondsButtonHolder, "Bonds", C.JadeButton, UDim2.fromScale(1, 1), UDim2.new(), function()
+	Milestone.teardown()
 	renderBondsPopup()
 	-- The phone panel is as tall as the whole roster, so its centre is far below the screen: open the popup
 	-- at the top of what the sheet is showing instead.
@@ -3097,6 +3214,9 @@ local function renderDetail()
 			local active = detailTab == tabName
 			local tabWidth = if narrowWidth then math.floor((narrowWidth - 12) / 3) else 80
 			local tab = plaqueTab(tabs, tabName, active, UDim2.fromOffset(tabWidth, touch(30)), function()
+				if detailTab ~= tabName then
+					Milestone.teardown()
+				end
 				detailTab = tabName
 				render()
 			end)
@@ -3927,6 +4047,7 @@ setOpen = function(open: boolean)
 			render()
 		end
 	else
+		Milestone.teardown()
 		PreviewUI.clear()
 		PreviewUI.pending = { serial = PreviewUI.pending.serial, entries = {} }
 		PreviewUI.switchingTo = nil
@@ -4053,6 +4174,7 @@ task.spawn(function()
 			end
 		end
 		if selectedHeroId and view == "detail" and not HeroRoster.getHero(selectedHeroId) then
+			Milestone.teardown()
 			view = "lineup"
 		end
 		local reconciliation = LineupPreview.reconcile(PreviewUI.pending, nextSnapshot, notice ~= nil and not notice.ok)
@@ -4068,11 +4190,30 @@ task.spawn(function()
 		then
 			PreviewUI.clear()
 		end
-		if not RecruitFocus.apply() then
+		local focusApplied = RecruitFocus.apply()
+		local shownBanner: AwakeningFeedback.Banner? = nil
+		if isOpen and (not notice or notice.ok) then
+			local awakenedHeroId = AwakeningFeedback.detectNewAwakening(
+				previous and previous.awakened,
+				nextSnapshot and nextSnapshot.awakened,
+				previous ~= nil,
+				selectedHeroId
+			)
+			local banner = if awakenedHeroId then AwakeningFeedback.buildBanner(awakenedHeroId) else nil
+			if banner then
+				hideNotice()
+				Milestone.show(banner)
+				shownBanner = banner
+			end
+		end
+		if not focusApplied then
 			render()
 		end
 		if notice and isOpen then
-			showNotice(notice)
+			-- The banner replaces the standard toast for the same confirmed milestone.
+			if not (shownBanner and notice.ok and notice.text:find(` awakened into {shownBanner.name} (`, 1, true)) then
+				showNotice(notice)
+			end
 		end
 	end)
 	actionRemote = HeroLineupRemotes.getRemote(HeroLineupRemotes.ACTION)
