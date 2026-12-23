@@ -34,7 +34,7 @@ local PANEL_NAME = RedeemRemotes.PANEL_NAME
 local PANEL_TITLE = "Gift Code"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art.
-local PLACEHOLDER_BANNER = "禮券"
+local PLACEHOLDER_BANNER = "CODE"
 local BOARD_SIZE = Vector2.new(420, 300)
 local INPUT_TOP = 132
 local INPUT_HEIGHT = Viewport.TOUCH_MIN
@@ -138,7 +138,7 @@ local titleSeal = label(board, PLACEHOLDER_BANNER, {
 	Position = UDim2.fromOffset(0, 14),
 	Size = UDim2.new(1, 0, 0, 34),
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),
@@ -159,7 +159,7 @@ closeButton.Parent = board
 MurimFrame.closeSeal(closeButton)
 InfoTip.attachBeside(closeButton, "Redeem")
 
-label(board, "Enter a gift code from the sect's announcements.", {
+label(board, "Enter a gift code from official game announcements.", {
 	Name = "Caption",
 	Position = UDim2.fromOffset(20, 84),
 	Size = UDim2.new(1, -40, 0, 40),

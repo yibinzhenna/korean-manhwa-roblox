@@ -124,13 +124,13 @@ env.script = {
 
 local dock = load("src/ReplicatedStorage/Shared/MurimFrame.luau")
 local gui, playerGui = instance("ScreenGui"), instance("PlayerGui")
-local routes = { "Stages", "Bounty", "Tower", "Shop", "ManhwaIndex", "Rebirth", "Today" }
+local routes = { "Stages", "Bounty", "Tower", "ManhwaIndex", "Today" }
 local buttons = {}
 -- Routes are registered by independent scripts and can arrive in a different order.
 for i = #routes, 1, -1 do
 	local route = routes[i]
-	local label = if route == "Rebirth" then "Prestige" elseif route == "ManhwaIndex" then "Index" else route
-	local button = dock.dockButton(gui, playerGui, route, "關", label)
+	local label = if route == "ManhwaIndex" then "Index" else route
+	local button = dock.dockButton(gui, playerGui, route, "", label)
 	buttons[i] = button
 	assert(
 		button.Name == route .. "Button" and button.Text == label,
@@ -139,11 +139,16 @@ for i = #routes, 1, -1 do
 	assert(button:GetAttribute("MurimDock") and button:GetAttribute("WebtoonPanel"))
 	assert(not button:FindFirstChild("Seal"), "the legacy seal is still visible")
 end
-for _, retired in { "Codex", "Deeds", "Ladder", "Gear", "Alchemy", "Sect" } do
+for _, retired in { "Codex", "Deeds", "Ladder", "Gear", "Alchemy", "Sect", "SectHall" } do
 	assert(not pcall(dock.dockButton, gui, playerGui, retired, "", retired), retired .. " still owns a dock slot")
 end
 local overlay = assert(playerGui:FindFirstChild("MurimDock"))
 local board = assert(overlay:FindFirstChild("Board"))
+for _, route in { "Shop", "Rebirth" } do
+	local button = dock.dockButton(gui, playerGui, route, "", route)
+	assert(button.Name == route .. "Button" and button:GetAttribute("MurimDock"))
+	assert(not button:IsDescendantOf(board) and not button.Visible and not button.Selectable)
+end
 local close = assert(board:FindFirstChild("Close"))
 local backdrop = assert(overlay:FindFirstChild("Backdrop"))
 assert(close.Size.X.Offset >= 44 and close.Size.Y.Offset >= 44 and not backdrop.Selectable)
@@ -165,6 +170,9 @@ local function assertLayout(columns: number)
 	end
 	assert(close.NextSelectionDown == buttons[columns])
 end
+assertLayout(5)
+safe = roblox.Vector2.new(390, 844)
+changed:Fire()
 assertLayout(4)
 safe = roblox.Vector2.new(320, 568)
 changed:Fire()
@@ -193,4 +201,4 @@ guiService.SelectedObject = buttons[4]
 backdrop.Activated:Fire()
 assert(not board.Visible and guiService.SelectedObject == nil, "closing left focus on a hidden route")
 
-print("More menu: seven routes and responsive touch targets, directional focus and dismissal verified")
+print("More menu: five routes and responsive touch targets, directional focus and dismissal verified")

@@ -1521,7 +1521,11 @@ do
 	}
 	raidView.render(viewState)
 	check(not raidView.attempt.Active and not raidView.claim.Active, "locked Raid and unearned community goals are inactive")
-	equal(raidView.bossDetail.Text, Raid.UNLOCK_HINT, "locked Raid board explains both paths")
+	equal(
+		raidView.bossDetail.Text,
+		`Clear Eleceed Act 2 or Legacy Campaign Stage {Raid.UNLOCK_STAGE}`,
+		"locked Raid board explains both paths with player-facing campaign names"
+	)
 	viewState.highestStage = Raid.UNLOCK_STAGE
 	viewState.fights = 1
 	raidView.render(viewState)

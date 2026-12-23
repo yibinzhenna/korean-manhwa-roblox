@@ -183,9 +183,9 @@ local function text(parent: Instance, name: string, face: Font, size: number, zI
 	}, parent)
 end
 
-local function hanzi(parent: Instance, name: string, size: number, zIndex: number): TextLabel
-	local label = text(parent, name, Faces.Hanzi, size, zIndex)
-	UITheme.applyHanzi(label, size)
+local function badge(parent: Instance, name: string, size: number, zIndex: number): TextLabel
+	local label = text(parent, name, Faces.Title, size, zIndex)
+	MurimFrame.title(label, size)
 	return label
 end
 
@@ -293,9 +293,9 @@ local function buildFurnace(scene: Frame): (Frame, Frame, Frame, Frame, Frame, {
 	medallion.Size = UDim2.fromOffset(42, 42)
 	corner(medallion, 0.5)
 	edge(medallion, MurimFrame.BRASS, 2)
-	local mark = hanzi(medallion, "Mark", TextSize.HanziMin, 6)
+	local mark = badge(medallion, "Mark", TextSize.HanziMin, 6)
 	mark.Size = UDim2.fromScale(1, 1)
-	mark.Text = "丹"
+	mark.Text = "◆"
 
 	for _, x in { 0, 136 } do
 		local ear = frame(furnace, "Ear", BRONZE, 4)
@@ -355,18 +355,18 @@ local function buildSlot(scene: Frame, herb: HerbConfig.Herb): Slot
 	bed.Size = UDim2.fromOffset(TILE, TILE)
 	corner(bed, 0, 6)
 	local rim = edge(bed, Colors.GoldMuted, 1.5, 0.15)
-	local glyph = hanzi(bed, "Glyph", TextSize.Hanzi, 6)
+	local glyph = badge(bed, "Glyph", TextSize.Hanzi, 6)
 	glyph.Size = UDim2.fromScale(1, 1)
-	glyph.Text = herb.glyph
+	glyph.Text = string.sub(herb.name, 1, 1)
 	local count = text(tile, "Count", Faces.Numbers, TextSize.Min, 6)
 	count.Position = UDim2.fromOffset(-6, TILE + 1)
 	count.Size = UDim2.fromOffset(TILE + 12, TILE_HEIGHT - TILE - 1)
 	MurimFrame.textOn(count, "dark")
 	-- The herb that flies into the furnace.
-	local token = hanzi(scene, "Token_" .. herb.id, TextSize.Hanzi, 9)
+	local token = badge(scene, "Token_" .. herb.id, TextSize.Hanzi, 9)
 	token.AnchorPoint = Vector2.new(0.5, 0.5)
 	token.Size = UDim2.fromOffset(TILE, TILE)
-	token.Text = herb.glyph
+	token.Text = string.sub(herb.name, 1, 1)
 	token.Visible = false
 	return { tile = tile, rim = rim, count = count, token = token }
 end
@@ -437,7 +437,7 @@ function AlchemyFurnaceFX.build(parent: Instance): View
 		sparks[index] = spark
 	end
 
-	local pill: TextLabel = hanzi(scene, "Pill", TextSize.HanziMin, 10)
+	local pill: TextLabel = badge(scene, "Pill", TextSize.HanziMin, 10)
 	pill.AnchorPoint = Vector2.new(0.5, 0.5)
 	pill.Size = UDim2.fromOffset(PILL, PILL)
 	pill.BackgroundColor3 = GRADE_COLORS.common
@@ -455,9 +455,9 @@ function AlchemyFurnaceFX.build(parent: Instance): View
 	corner(stamp, 0, 5)
 	edge(stamp, Colors.GoldPale, 2)
 	local stampScale: UIScale = make("UIScale", {}, stamp)
-	local stampText = hanzi(stamp, "Hanzi", TextSize.Hanzi + 4, 12)
+	local stampText = badge(stamp, "Hanzi", TextSize.Body, 12)
 	stampText.Size = UDim2.fromScale(1, 1)
-	stampText.Text = Cinematic.STAMP.hanzi
+	stampText.Text = "READY"
 
 	local slots: { [string]: Slot } = {}
 	for _, herb in HerbConfig.List do
@@ -471,7 +471,7 @@ function AlchemyFurnaceFX.build(parent: Instance): View
 
 	local flame = frame(stage, "Flame", nil, 12)
 	flame.Visible = false
-	local flameHanzi = hanzi(flame, "Hanzi", TextSize.Hanzi, 12)
+	local flameHanzi = badge(flame, "Hanzi", TextSize.Hanzi, 12)
 	flameHanzi.Size = UDim2.new(0.42, -4, 1, 0)
 	flameHanzi.TextXAlignment = Enum.TextXAlignment.Right
 	local flameName = text(flame, "Name", Faces.Title, TextSize.Small, 12)
@@ -493,7 +493,7 @@ function AlchemyFurnaceFX.build(parent: Instance): View
 	face.Position = UDim2.fromOffset(2, 2)
 	face.Size = UDim2.new(1, -4, 1, -4)
 	MurimFrame.plaque(face)
-	local cardHanzi = hanzi(face, "Grade", TextSize.HanziMin, 2)
+	local cardHanzi = badge(face, "Grade", TextSize.HanziMin, 2)
 	cardHanzi.Position = UDim2.fromOffset(6, 0)
 	cardHanzi.Size = UDim2.new(0, 62, 1, 0)
 	local cardName = text(face, "PillName", Faces.Title, TextSize.Small, 2)
@@ -782,7 +782,7 @@ function BEATS.fire(run, params)
 	local fire = FIRES[params.fire] or FIRES.wen
 	quiet(view)
 	view.status.Visible = false
-	view.flameHanzi.Text = run.spec.fire.hanzi
+	view.flameHanzi.Text = "▲"
 	view.flameName.Text = run.spec.fire.name
 	view.flame.Visible = true
 	view.fireGlow.BackgroundColor3 = fire.glow
@@ -851,7 +851,7 @@ function BEATS.thunder(run, params)
 	local target = Vector2.new(mouth.X + side * 10, mouth.Y - 26)
 	local start = from
 	local width = 2 + (tonumber(params.power) or 0) * 2
-	view.flameHanzi.Text = Cinematic.THUNDER.hanzi
+	view.flameHanzi.Text = "!"
 	view.flameName.Text = Cinematic.THUNDER.name
 	for index, segment in view.bolt do
 		local alpha = index / #view.bolt
@@ -898,7 +898,7 @@ end
 local function showPill(run: Run, haloScale: number)
 	local view = run.view
 	local size = HALO * math.clamp(tonumber(haloScale) or 1, 1, 2)
-	view.pill.Text = run.refine.pill.glyph
+	view.pill.Text = "◆"
 	view.pill.BackgroundColor3 = run.color:Lerp(Colors.Lacquer, 0.45)
 	view.pill.Visible = true
 	view.halo.BackgroundColor3 = run.color
@@ -984,7 +984,7 @@ end
 function BEATS.card(run, params)
 	local view = run.view
 	view.flame.Visible = false
-	view.cardHanzi.Text = run.spec.grade.hanzi
+	view.cardHanzi.Text = "◆"
 	view.cardName.Text = run.refine.pill.name
 	view.cardLine.Text = `{run.spec.grade.name}  ·  held {run.refine.held}`
 	view.card.Visible = true

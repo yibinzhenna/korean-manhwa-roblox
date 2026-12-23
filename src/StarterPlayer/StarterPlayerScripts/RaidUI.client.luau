@@ -370,6 +370,10 @@ local function renderJoint()
 	styleAction(claimButton, caption, ready and not s.fighting)
 end
 
+local function displayCopy(text: string): string
+	return (text:gsub("Murim Chronicles", "Legacy Campaign"))
+end
+
 local function render()
 	renderJoint()
 	local s = snapshot
@@ -397,7 +401,7 @@ local function render()
 	elseif not boss then
 		bossName.Text = "Locked"
 		bossName.TextColor3 = DIM
-		bossDetail.Text = RaidConfig.UNLOCK_HINT
+		bossDetail.Text = displayCopy(RaidConfig.UNLOCK_HINT)
 		bossReward.Text = ""
 		damageValue.Text = "0"
 		bestValue.Text = "0"
@@ -422,7 +426,7 @@ end
 local function showNotice(notice: RaidRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
-	subtitle.Text = notice.message
+	subtitle.Text = displayCopy(notice.message)
 	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else Colors.CaptionAccent
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then

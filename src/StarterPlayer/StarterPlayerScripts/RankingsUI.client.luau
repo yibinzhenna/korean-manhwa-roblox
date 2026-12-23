@@ -40,7 +40,7 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 -- Seconds between two requests for the board on screen while the panel is open.
 local RESYNC_SECONDS = 30
 -- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art.
-local PLACEHOLDER_BANNER = "英雄榜"
+local PLACEHOLDER_BANNER = "RANK"
 local BOARD_SIZE = Vector2.new(460, 540)
 local TAB_TOP = 86
 local TAB_HEIGHT = Viewport.TOUCH_MIN
@@ -167,7 +167,7 @@ local titleSeal = label(board, PLACEHOLDER_BANNER, {
 	Size = UDim2.new(1, 0, 0, 34),
 	TextXAlignment = Enum.TextXAlignment.Center,
 })
-UITheme.applyHanzi(titleSeal, TextSize.Hanzi)
+MurimFrame.title(titleSeal, TextSize.Body)
 local title = label(board, PANEL_TITLE, {
 	Name = "Title",
 	Position = UDim2.fromOffset(48, 50),

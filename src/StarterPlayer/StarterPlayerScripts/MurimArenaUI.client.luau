@@ -19,6 +19,7 @@ local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
+local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local AudioConfig = require(ReplicatedStorage.AudioConfig)
@@ -1463,6 +1464,7 @@ end)
 
 local NAV_BUTTON_HEIGHT = 69
 local TOWER_HUB_PANEL = "TowerHub"
+local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
 
 local nav = frame(root, UDim2.new(), UDim2.new())
 chrome(nav)
@@ -1485,8 +1487,8 @@ local function navButton(parent: Instance, name: string, text: string, surface: 
 	return { button = button }
 end
 
-local function primaryButton(parent: Instance, name: string, accent: Color3)
-	local button = navButton(parent, name, name, "dark").button
+local function primaryButton(parent: Instance, name: string, text: string, accent: Color3)
+	local button = navButton(parent, name, text, "dark").button
 	button.TextTransparency = 1
 	make("UIGradient", {
 		Rotation = 90,
@@ -1516,6 +1518,22 @@ local function primaryButton(parent: Instance, name: string, accent: Color3)
 			mark(14, y, 10, 3, 39)
 		end
 		mark(10, 23, 10, 2)
+	elseif name == "Campaign" then
+		mark(5, 8, 9, 14)
+		mark(16, 8, 9, 14)
+		for _, x in { 7, 18 } do
+			frame(icon, UDim2.fromOffset(5, 2), UDim2.fromOffset(x, 12), HUD.Ink, 49)
+			frame(icon, UDim2.fromOffset(5, 2), UDim2.fromOffset(x, 16), HUD.Ink, 49)
+		end
+	elseif name == "Shop" then
+		local handle = mark(11, 5, 8, 9)
+		handle.BackgroundTransparency = 1
+		stroke(handle, accent, 1.5)
+		mark(6, 11, 18, 13)
+	elseif name == "More" then
+		for _, x in { 6, 13, 20 } do
+			mark(x, 13, 4, 4)
+		end
 	else
 		mark(6, 11, 4, 4)
 		mark(20, 11, 4, 4)
@@ -1524,39 +1542,68 @@ local function primaryButton(parent: Instance, name: string, accent: Color3)
 		mark(19, 16, 6, 5)
 		mark(10, 15, 10, 8)
 	end
-	local caption = label(button, name, UDim2.new(), UDim2.new(), 22, HUD.Paper, BOLD_FONT, 47)
+	local caption = label(
+		button,
+		text,
+		UDim2.new(),
+		UDim2.new(),
+		UITheme.Webtoon.TextSize.Button,
+		HUD.Paper,
+		UITheme.Webtoon.Faces.Action,
+		47
+	)
 	caption.Name = "NavLabel"
-	caption.FontFace = Font.fromEnum(Enum.Font.GothamBold)
+	caption.TextScaled = true
+	make("UITextSizeConstraint", {
+		MinTextSize = UITheme.Webtoon.TextSize.Min,
+		MaxTextSize = UITheme.Webtoon.TextSize.Button,
+	}, caption)
 
 	local bar = frame(button, UDim2.new(1, -22, 0, 3), UDim2.new(0, 11, 1, -5), accent, 47)
 	bar.Name = "NavAccent"
 	bar.Visible = false
 	round(bar, 2)
 	WebtoonPanel.bindPress(button, accent)
+	local border = button:FindFirstChildOfClass("UIStroke")
+	if border then
+		local default = border.Color
+		button.SelectionGained:Connect(function()
+			border.Color = accent
+		end)
+		button.SelectionLost:Connect(function()
+			border.Color = default
+		end)
+	end
 	return { button = button, selected = bar, icon = icon, caption = caption }
 end
 
--- Keep the Summon opener at Root/Summon for the onboarding focus target.
-local summonNav = primaryButton(root, "Summon", Color3.fromRGB(94, 220, 210))
+local campaignNav = primaryButton(nav, "Campaign", "Campaign", Color3.fromRGB(120, 180, 255))
+-- Keep these openers at their existing Root paths.
+local summonNav = primaryButton(root, "Summon", "Summon", Color3.fromRGB(94, 220, 210))
 local summonButton = summonNav.button
-summonButton.AnchorPoint = Vector2.new(0, 1)
 chrome(summonButton)
-local prestigeNav = primaryButton(nav, "Prestige", UITheme.Webtoon.Colors.SystemCyan)
-local heroinesNav = primaryButton(nav, "Heroines", Color3.fromRGB(179, 165, 255))
-local order = { summonNav, prestigeNav, heroinesNav }
-
-local moreNav = navButton(root, "More", "More", "dark")
+local heroinesNav = primaryButton(nav, "Heroines", "Roster", Color3.fromRGB(179, 165, 255))
+local prestigeNav = primaryButton(nav, "Prestige", "Prestige", UITheme.Webtoon.Colors.SystemCyan)
+local shopNav = primaryButton(nav, "Shop", "Shop", Color3.fromRGB(255, 207, 115))
+local moreNav = primaryButton(root, "More", "More", Color3.fromRGB(184, 219, 255))
 chrome(moreNav.button)
-summonButton.NextSelectionUp = moreNav.button
-moreNav.button.NextSelectionDown = summonButton
+local order = { campaignNav, summonNav, heroinesNav, prestigeNav, shopNav, moreNav }
+for index, entry in order do
+	local button = entry.button :: any
+	button.NextSelectionLeft = if index > 1 then order[index - 1].button else nil
+	button.NextSelectionRight = if index < #order then order[index + 1].button else nil
+end
+
 local tutorialStagesNav = navButton(stagePanel, "TutorialStages", "Stages", "dark")
 tutorialStagesNav.button.Size = UDim2.fromOffset(76, Viewport.TOUCH_MIN)
 tutorialStagesNav.button.NextSelectionLeft = challengeButton
 
-local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "關", "Stages")
-local towerButton = MurimFrame.dockButton(gui, playerGui, "Tower", "塔", "Tower")
-local todayButton = MurimFrame.dockButton(gui, playerGui, "Today", "日", "Today")
+local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "", "Stages")
+local towerButton = MurimFrame.dockButton(gui, playerGui, "Tower", "", "Tower")
+local todayButton = MurimFrame.dockButton(gui, playerGui, "Today", "", "Today")
 local primaryNav = {
+	{ control = campaignNav, panel = StorylineRemotes.PANEL_NAME },
+	{ control = shopNav, panel = "Shop" },
 	{ control = summonNav, panel = "SummoningHall" },
 	{ control = prestigeNav, panel = "Rebirth" },
 	{ control = heroinesNav, panel = "Heroes" },
@@ -1578,6 +1625,7 @@ local function refreshNav()
 	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
 	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
 	moreNav.button.BackgroundColor3 = if dockOpen then HUD.PanelActive else HUD.Panel
+	moreNav.selected.Visible = dockOpen
 	local step = onboardingStep()
 	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story" and activePanel == PanelRouter.NONE
 end
@@ -1636,11 +1684,6 @@ local function layoutChrome()
 	else
 		-- Keep the badge right of Roblox's top-left menu buttons (TopbarInset is in screen pixels).
 		playerBadge.Position = UDim2.fromOffset(math.max(BADGE_MIN_X + left, topbar.Min.X * unit + 12), 12 + top)
-	end
-	moreNav.button.Size = UDim2.fromOffset(72, Viewport.TOUCH_MIN)
-	moreNav.button.AnchorPoint = if compact then Vector2.new(0, 1) else Vector2.zero
-	if not compact then
-		moreNav.button.Position = playerBadge.Position + UDim2.fromOffset(0, playerBadge.Size.Y.Offset + 14)
 	end
 
 	-- Wallet: two icon + number plaques
@@ -1720,59 +1763,54 @@ local function layoutChrome()
 	local gapWidth = gap * k
 	local navCount = #order
 	local sideWidth = controlsWidth + audioWidth + gapWidth * (if audio then 2 else 1)
-	local minNavWidth = (navCount * 72 + (navCount - 1) * gap) * k
+	local minNavWidth = (navCount * 78 + (navCount - 1) * gap) * k
 	local split = sideWidth + minNavWidth > available
 	local navFrom = if split then from else from + controlsWidth + gapWidth
 	local navTo = if split then to else to - audioWidth - (if audio then gapWidth else 0)
+	local columns = if navTo - navFrom < minNavWidth then 3 else navCount
+	local rows = math.ceil(navCount / columns)
+	local height = if rows > 1 then 55 else NAV_BUTTON_HEIGHT
 	local width = math.clamp(
-		math.floor(((navTo - navFrom) / k - (navCount - 1) * gap) / navCount),
+		math.floor(((navTo - navFrom) / k - (columns - 1) * gap) / columns),
 		Viewport.TOUCH_MIN,
-		if compact then 130 else 182
+		if compact then 130 else 160
 	)
-	local navWidth = width * navCount + gap * (navCount - 1)
+	local navWidth = width * columns + gap * (columns - 1)
+	local navHeight = rows * height + gap * (rows - 1)
 	local navCenter = (navFrom + navTo) / 2
 	local barBottom = bottom + 6 * unit
-	local controlBottom = barBottom + (if split then (NAV_BUTTON_HEIGHT + gap) * k else 4 * unit)
+	local controlBottom = barBottom + (if split then (navHeight + gap) * k else 4 * unit)
 	controls.Size = UDim2.fromOffset(controlWidth * 2 + gap, controlHeight)
 	controls.Position = UDim2.new(0, from, 1, -controlBottom)
-	if compact then
-		moreNav.button.Position = UDim2.new(0, from, 1, -controlBottom - (controlHeight + gap) * k)
-	end
 	if audio then
 		audio.AnchorPoint = Vector2.new(1, 1)
 		audio.Size = UDim2.fromOffset(48 * 2 + gap, if phone then Viewport.TOUCH_MIN else 30)
 		audio.Position = UDim2.new(1, -right - gap * unit, 1, -controlBottom)
 	end
 
-	nav.Size = UDim2.fromOffset(navWidth, NAV_BUTTON_HEIGHT)
+	nav.Size = UDim2.fromOffset(navWidth, navHeight)
 	nav.Position = UDim2.new(0, navCenter, 1, -barBottom)
 	for index, entry in order do
-		local x = (index - 1) * (width + gap)
-		entry.button.Size = UDim2.fromOffset(width, NAV_BUTTON_HEIGHT)
-		local stacked = width < 138
-		entry.icon.Position = if stacked then UDim2.new(0.5, -15, 0, 6) else UDim2.fromOffset(12, 18)
-		entry.caption.Position = if stacked then UDim2.fromOffset(3, 37) else UDim2.fromOffset(48, 4)
-		entry.caption.Size = if stacked then UDim2.new(1, -6, 0, 25) else UDim2.new(1, -56, 1, -9)
-		entry.caption.TextSize = if stacked then 18 else 22
-		entry.button.Position = if entry == summonNav
-			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom)
-			else UDim2.fromOffset(x, 0)
-		if index > 1 then
-			entry.button.NextSelectionLeft = order[index - 1].button
-		end
-		if index < navCount then
-			entry.button.NextSelectionRight = order[index + 1].button
-		end
+		local button = entry.button
+		local x = ((index - 1) % columns) * (width + gap)
+		local y = ((index - 1) // columns) * (height + gap)
+		button.Size = UDim2.fromOffset(width, height)
+		local stacked = width < 138 or rows > 1
+		entry.icon.Position = if stacked then UDim2.new(0.5, -15, 0, 3) else UDim2.fromOffset(12, 18)
+		entry.caption.Position = if stacked then UDim2.fromOffset(3, 33) else UDim2.fromOffset(48, 4)
+		entry.caption.Size = if stacked then UDim2.new(1, -6, 0, height - 38) else UDim2.new(1, -56, 1, -9)
+		button.Position = if button.Parent == root
+			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom + (y - navHeight) * k)
+			else UDim2.fromOffset(x, y)
+		local selection = button :: any
+		selection.NextSelectionUp = if index > columns then order[index - columns].button else nil
+		selection.NextSelectionDown = if index + columns <= navCount then order[index + columns].button else nil
 	end
 
-	if phone then
-		dialogueScale.Scale = k * math.min(1, available * scale / 760)
-		local clearance = if split then NAV_BUTTON_HEIGHT + controlHeight + gap * 2 else NAV_BUTTON_HEIGHT + gap
-		dialogue.Position = UDim2.new(0.5, 0, 1, -barBottom - clearance * unit)
-	else
-		dialogueScale.Scale = 1
-		dialogue.Position = UDim2.new(0.5, 0, 1, -NAV_HEIGHT - 8 - bottom)
-	end
+	local clearance = math.max(navHeight + gap, if split then navHeight + controlHeight + gap * 2 else 0)
+	dialogueScale.Scale = if phone then k * math.min(1, available * scale / 760) else 1
+	dialogue.Position =
+		UDim2.new(0.5, 0, 1, -barBottom - math.max(clearance * k, (NAV_HEIGHT + 2) * (if phone then 0 else 1)))
 end
 
 moreNav.button.Activated:Connect(function()
@@ -2433,6 +2471,16 @@ challengeButton.Activated:Connect(function()
 	end
 end)
 
+campaignNav.button.Activated:Connect(function()
+	if PanelRouter.isOpen(StorylineRemotes.PANEL_NAME) then
+		PanelRouter.close(StorylineRemotes.PANEL_NAME)
+		return
+	end
+	playerGui:SetAttribute(STORYLINE_CAMPAIGN_INTENT, "tower")
+	PanelRouter.open(StorylineRemotes.PANEL_NAME)
+end)
+-- StoryEconomyUI registers this same panel with the router.
+PanelRouter.opener(shopNav.button, "Shop")
 PanelRouter.opener(towerButton, TOWER_HUB_PANEL)
 PanelRouter.opener(heroinesNav.button, "Heroes")
 PanelRouter.opener(prestigeNav.button, "Rebirth")

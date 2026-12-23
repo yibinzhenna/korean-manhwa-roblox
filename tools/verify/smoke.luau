@@ -1608,8 +1608,8 @@ local function checkSkipPlaque(where: string, guiName: string): any
 		fail(where, "Skip plaque has no hold ring")
 	elseif gui.IgnoreGuiInset or gui.ScreenInsets == roblox.Enum.ScreenInsets.None then
 		fail(where, "Skip plaque ScreenGui ignores the safe-area insets")
-	elseif not hanzi or hanzi.Text ~= "跳過" or hanzi.TextSize < 26 then
-		fail(where, `Skip plaque hanzi wrong: {hanzi and hanzi.Text} at {hanzi and hanzi.TextSize}px`)
+	elseif not hanzi or hanzi.Text ~= "SKIP" or hanzi.TextSize < 26 then
+		fail(where, `Skip plaque badge wrong: {hanzi and hanzi.Text} at {hanzi and hanzi.TextSize}px`)
 	elseif not caption or caption.TextSize < 15 or caption.FontFace.Weight ~= roblox.Enum.FontWeight.Bold then
 		fail(where, "Skip plaque caption must be bold Merriweather at 15px or more")
 	elseif not METHODS.FindFirstChild(button, "Lacquer") or not METHODS.FindFirstChild(button, "BrassCorner") then
@@ -2254,9 +2254,10 @@ do
 	local dock = findGui("MurimDock")
 	local board = dock and childPath(dock, "Board")
 	local stages = board and childPath(board, "StagesButton")
+	local bounty = board and childPath(board, "BountyButton")
 	local today = board and childPath(board, "TodayButton")
 	local dismiss = dock and childPath(dock, "Backdrop")
-	if not (nav and more and tutorialStages and board and stages and today and dismiss) then
+	if not (nav and more and tutorialStages and board and stages and bounty and today and dismiss) then
 		fail(where, "missing the primary rail, contextual tutorial shortcut, or More menu")
 	else
 		local previousStep = player:GetAttribute("OnboardingStep")
@@ -2292,6 +2293,13 @@ do
 				end
 			end
 		end
+		local function checkWorlds(route: string)
+			local storyline = findGui("StorylineScroll")
+			local worlds = storyline and METHODS.FindFirstChild(storyline, "TowerCampaignList", true)
+			if not worlds or not isShown(worlds) or playerGui:GetAttribute("StorylineCampaignIntent") ~= nil then
+				fail(where, `{route} did not open Manhwa Worlds and consume the campaign intent`)
+			end
+		end
 
 		setStep(999)
 		if not isShown(more) or isShown(board) or isShown(tutorialStages) then
@@ -2304,21 +2312,50 @@ do
 				railCount += 1
 			end
 		end
-		if railCount ~= 2 then -- Summon is the third primary entry and retains its Root/Summon path.
-			fail(where, `expected two BottomNav children beside Root/Summon, found {railCount}`)
+		if railCount ~= 4 then
+			fail(where, `expected four BottomNav buttons alongside Root/Summon and Root/More, found {railCount}`)
+		end
+		local dockCount = 0
+		for _, child in METHODS.GetChildren(board) do
+			if child:GetAttribute("MurimDock") then
+				dockCount += 1
+			end
+		end
+		if dockCount ~= 5 then
+			fail(where, `expected five More routes, found {dockCount}`)
 		end
 		local function checkWebtoonButton(button: any, text: string)
-			if button.Text ~= text or button:GetAttribute("WebtoonPanel") ~= true then
+			local caption = childPath(button, "NavLabel") or button
+			if caption.Text ~= text or button.Text ~= text or button:GetAttribute("WebtoonPanel") ~= true then
 				fail(where, `{button.Name} must show the English label {text} as a Webtoon button`)
 			end
 		end
 		checkWebtoonButton(more, "More")
 		checkWebtoonButton(tutorialStages, "Stages")
+		checkWebtoonButton(stages, "Stages")
+		-- Leave Storyline on its Legacy tab before testing the Campaign button's intent.
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Storyline")
+		end)
+		ltask.wait(SETTLE)
+		local storyline = findGui("StorylineScroll")
+		local legacy = storyline and METHODS.FindFirstChild(storyline, "LegacyCampaignTab", true)
+		if legacy and isShown(legacy) then
+			press(legacy)
+		else
+			fail(where, "missing the Legacy Campaign tab")
+		end
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
 		for _, route in
 			{
+				{ "BottomNav/Campaign", "Storyline", "Campaign" },
 				{ "Summon", "SummoningHall", "Summon" },
+				{ "BottomNav/Heroines", "Heroes", "Roster" },
 				{ "BottomNav/Prestige", "Rebirth", "Prestige" },
-				{ "BottomNav/Heroines", "Heroes", "Heroines" },
+				{ "BottomNav/Shop", "Shop", "Shop" },
 			}
 		do
 			local button = childPath(arena, route[1])
@@ -2330,13 +2367,21 @@ do
 			checkWebtoonButton(button, route[3])
 			press(button)
 			checkPanels(where, route[2])
+			if route[2] == "Storyline" then
+				checkWorlds("Campaign")
+			end
+			local accent = childPath(button, "NavAccent")
+			if not accent or not accent.Visible then
+				fail(where, `{button.Name} is missing its selected state`)
+			end
 			press(button)
 			checkPanels(where, nil)
-		end
-		if #buttons == 3 then
-			if buttons[1].NextSelectionUp ~= more or more.NextSelectionDown ~= buttons[1] then
-				fail(where, "gamepad cannot move between the primary row and More")
+			if accent and accent.Visible then
+				fail(where, `{button.Name} stayed selected after closing its panel`)
 			end
+		end
+		table.insert(buttons, more)
+		if #buttons == 6 then
 			local colors = {}
 			for index, button in buttons do
 				if
@@ -2347,6 +2392,24 @@ do
 				end
 				local accent = childPath(button, "NavAccent")
 				local feedback = childPath(button, "WebtoonPress")
+				if LAYOUT then
+					local box = layoutOf(button)
+					local caption = childPath(button, "NavLabel")
+					local captionBox = layoutOf(caption)
+					local limits = childOfClass(caption, "UITextSizeConstraint")
+					local minimum = if limits then limits.MinTextSize else 0
+					local textWidthAtMinimum = caption.TextBounds.X * minimum / caption.TextSize
+					if box.w < 43.9 or box.h < 43.9 then
+						fail(where, `{button.Name} is below the 44px touch minimum`)
+					end
+					if
+						minimum * captionBox.scale < 14.95
+						or captionBox.w < textWidthAtMinimum * captionBox.scale
+						or captionBox.h < minimum * captionBox.scale
+					then
+						fail(where, `{button.Name} cannot fit a readable caption`)
+					end
+				end
 				if not accent or colors[accent.BackgroundColor3] then
 					fail(where, `{button.Name} has no distinct accent`)
 				else
@@ -2363,7 +2426,14 @@ do
 			guiService.SelectedObject = more
 		end)
 		press(more)
-		if not isShown(board) or not isShown(stages) or not isShown(today) or guiService.SelectedObject ~= stages then
+		if
+			not isShown(board)
+			or not isShown(stages)
+			or not isShown(bounty)
+			or not isShown(today)
+			or guiService.SelectedObject ~= stages
+			or not childPath(more, "NavAccent").Visible
+		then
 			fail(where, "opening More did not reveal its routes and move focus off the primary rail")
 		end
 		checkPanels(where, nil)
@@ -2372,17 +2442,37 @@ do
 			fail(where, "closing More did not restore focus")
 		end
 		press(more)
-		press(today)
-		checkPanels(where, "Agenda")
+		press(stages)
+		checkPanels(where, "Story")
+		if isShown(board) or not stages:GetAttribute("DockActive") or childPath(nav, "Campaign/NavAccent").Visible then
+			fail(where, "Stages did not close More and select Farm Stages")
+		end
 		asClient(function()
 			METHODS.SetAttribute(player, "ActivePanel", "Battle")
 		end)
 		ltask.wait(SETTLE)
 		press(more)
-		press(stages)
-		checkPanels(where, "Story")
+		press(today)
+		checkPanels(where, "Agenda")
+		local agenda = findGui("AgendaUI")
+		local agendaBoard = agenda and METHODS.FindFirstChild(agenda, "AgendaBoard", true)
+		local agendaCampaign = agendaBoard and childPath(agendaBoard, "Campaign/Go")
+		if agendaCampaign and isShown(agendaCampaign) then
+			press(agendaCampaign)
+			checkPanels(where, "Storyline")
+			checkWorlds("More → Today → Manhwa Worlds")
+		else
+			fail(where, "missing the Manhwa Worlds action in Today")
+		end
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+		end)
+		ltask.wait(SETTLE)
+		press(more)
+		press(bounty)
+		checkPanels(where, "Bounties")
 		if isShown(board) then
-			fail(where, "More remained visible after opening Farm Stages")
+			fail(where, "More remained visible after opening Bounties")
 		end
 		asClient(function()
 			guiService.SelectedObject = nil
@@ -2396,10 +2486,15 @@ do
 			fail(where, "the Stages tutorial shortcut should be visible beside the boss challenge")
 		end
 		if LAYOUT then
-			table.insert(buttons, more)
 			table.insert(buttons, tutorialStages)
-			table.insert(buttons, childPath(arena, "Controls"))
-			table.insert(buttons, childPath(arena, "AudioToggle"))
+			for _, path in { "Controls", "AudioToggle" } do
+				local group = childPath(arena, path)
+				if group and isShown(group) then
+					table.insert(buttons, group)
+				else
+					fail(where, `missing {path} beside the navigation rail`)
+				end
+			end
 			checkRail(buttons)
 			local moreBox = layoutOf(more)
 			for _, path in { "PlayerBadge", "Wallet", "IdleSpoilsButton" } do
@@ -3459,9 +3554,9 @@ else
 				fail(where, "no cinematic appeared for a realm increase (or an early tap skipped it)")
 			elseif findPath(playerGui, "BreakthroughFX/Moment") then
 				fail(where, "the old ink moment played together with the cinematic")
-			elseif not seal or seal.Text ~= realms[top].hanzi or seal.TextSize < 60 then
-				fail(where, `seal hanzi wrong: {seal and seal.Text} at {seal and seal.TextSize}px`)
-			elseif not english or english.Text ~= realms[top].name or english.TextSize < 15 then
+			elseif not seal or seal.Text ~= "◆" or seal.TextSize < 60 then
+				fail(where, `seal badge wrong: {seal and seal.Text} at {seal and seal.TextSize}px`)
+			elseif not english or english.Text ~= "Legend Rank" or english.TextSize < 15 then
 				fail(where, `realm name wrong: {english and english.Text} at {english and english.TextSize}px`)
 			elseif not gain or gain.Text ~= wantGain or gain.TextSize < 15 then
 				fail(where, `stat gain wrong: "{gain and gain.Text}" (want "{wantGain}") at {gain and gain.TextSize}px`)
@@ -9338,20 +9433,20 @@ do
 		if not petals then
 			fail(where, "Bai Wuchen's entrance scattered no blood-lotus petals")
 		elseif not hanzi or not bossName or not bossTitle then
-			fail(where, "the nameplate is missing its hanzi, name or title")
-		elseif hanzi.Text ~= rival.hanzi or bossName.Text ~= rival.name or bossTitle.Text ~= rival.title then
+			fail(where, "the nameplate is missing its badge, name or title")
+		elseif hanzi.Text ~= "◆" or bossName.Text ~= rival.name or bossTitle.Text ~= rival.title then
 			fail(where, `nameplate shows "{hanzi.Text}" / "{bossName.Text}" / "{bossTitle.Text}"`)
 		elseif not figure or S[figure].attrs.SpriteKey ~= "bai_wuchen" then
 			fail(where, "the entrance did not draw Bai Wuchen's own sprite")
 		else
-			measureText(where, "hanzi epithet", hanzi, 26)
+			measureText(where, "boss badge", hanzi, 26)
 			measureText(where, "boss name", bossName, 15)
 			measureText(where, "boss title", bossTitle, 15)
 			if renderedText(hanzi) < 25.95 or renderedText(bossTitle) < 14.95 then
 				fail(
 					where,
 					string.format(
-						"nameplate renders too small: hanzi %.1fpx (minimum 26), title %.1fpx (minimum 15)",
+						"nameplate renders too small: badge %.1fpx (minimum 26), title %.1fpx (minimum 15)",
 						renderedText(hanzi),
 						renderedText(bossTitle)
 					)
@@ -9630,12 +9725,13 @@ do
 			if not card then
 				fail(where, "the act finale showed no intro card")
 			elseif
-				not string.find(cardHanzi.Text, act.glyph, 1, true)
-				or not string.find(cardHanzi.Text, stage.boss.hanzi, 1, true)
+				not cardHanzi
+				or cardHanzi.Text ~= "◆"
+				or findPath(card, "Stage/NamePlate/BossName").Text ~= `Act {act.numeral} Finale`
 			then
-				fail(where, `finale card reads "{cardHanzi.Text}", without the act hanzi and boss epithet`)
+				fail(where, "the finale card is missing its badge or act number")
 			else
-				measureText(where, "finale card hanzi", cardHanzi, 26)
+				measureText(where, "finale card badge", cardHanzi, 26)
 				measureText(where, "finale card act", findPath(card, "Stage/NamePlate/BossName"), 15)
 				measureText(where, "finale card boss", findPath(card, "Stage/NamePlate/BossTitle"), 15)
 				if card.IgnoreGuiInset or card.ScreenInsets == roblox.Enum.ScreenInsets.None then

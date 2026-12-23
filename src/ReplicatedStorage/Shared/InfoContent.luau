@@ -130,7 +130,7 @@ define("Shop", function(): Entry
 	end
 	return {
 		title = "Shop",
-		what = "The Pavilion of Treasures, where Gems buy Coins and Recruitment Edicts.",
+		what = "Spend Gems on Coins and Recruitment Edicts.",
 		how = how,
 		tip = `Each day (UTC) one item is {num(Economy.DEAL_DISCOUNT * 100)}% off, once. Its card has a gold border.`,
 	}
@@ -144,7 +144,7 @@ define("Storyline", function(): Entry
 			"Choose a world, then select Challenge on an unlocked act. New worlds open as you clear their preceding acts.",
 			"Clear an act on Normal to unlock Hard. Clear it on Hard to unlock Nightmare.",
 			`Win for one star. Finish within {TowerCampaignConfig.QUICK_CLEAR_ROUNDS} rounds and keep every fighter alive for two more.`,
-			"Use the Murim Chronicles tab to continue the legacy campaign.",
+			"Switch to the Legacy Campaign tab to continue its story.",
 		},
 		tip = "Read the encounter rule on each act card before picking your lineup.",
 	}
@@ -331,7 +331,7 @@ define("Redeem", function(): Entry
 		what = "Codes shared with game updates. Each one pays a small gift of Coins, Gems or Edicts.",
 		how = {
 			"Type the code and press Redeem. Capital letters and spaces do not matter.",
-			"Each code works once per cultivator, and some stop working after a date.",
+			"Each code works once per player, and some stop working after a date.",
 		},
 		tip = "Open Gift Code from the Shop.",
 	}
@@ -340,11 +340,11 @@ end)
 define("BossRush", function(): Entry
 	return {
 		title = "Boss Rush",
-		what = "Fight three stronger versions of Murim Chronicles bosses in a daily gauntlet.",
+		what = "Fight three stronger versions of Legacy Campaign bosses in a daily gauntlet.",
 		how = {
 			`{BossRushConfig.UNLOCK_HINT}. Open it from Today or the Tower board.`,
 			"Beat the bosses in order. Each win pays once per day, and the last boss pays the most.",
-			"The entry rotation starts at Murim Chronicles Stage 10. Later clears in that campaign advance the rotation.",
+			"The entry rotation starts at Legacy Campaign Stage 10. Later clears in that campaign advance the rotation.",
 			"Every day at midnight UTC the rush starts over with new bosses.",
 		},
 		tip = "Lost to the last boss? The first two wins are still yours for the day.",
@@ -392,11 +392,11 @@ end)
 
 define("SectTrials", function(): Entry
 	return {
-		title = "Sect Trials",
-		what = `Four climbs of {num(SectTrialConfig.FLOOR_COUNT)} floors, one for each sect: Mount Hua, Wudang, Tang and Blood.`,
+		title = "Faction Trials",
+		what = `Four climbs of {num(SectTrialConfig.FLOOR_COUNT)} floors, one for each faction: Mount Hua, Wudang, Tang and Blood.`,
 		how = {
 			`They open once you clear story stage {num(SectTrialConfig.UNLOCK_STAGE)}. Open them from the Tower board.`,
-			`In a trial, heroes of its sect fight as usual. Every other hero fights at {percent(
+			`In a trial, heroes of its faction fight as usual. Every other hero fights at {percent(
 				SectTrialConfig.OUTSIDER_SCALE
 			)} of their ATK, HP and DEF.`,
 			`Each trial can be won {num(SectTrialConfig.DAILY_WINS)} times a day (midnight UTC). A lost floor costs nothing.`,
@@ -411,7 +411,7 @@ end)
 define("Duels", function(): Entry
 	return {
 		title = "Duels",
-		what = "Fight the teams other cultivators have built. They are not online: their team fights for them.",
+		what = "Challenge teams built by other players. Their saved lineup fights in their place.",
 		how = {
 			`It opens once you clear story stage {num(DuelConfig.UNLOCK_STAGE)}. Open it from the Tower board.`,
 			`You are offered {num(DuelConfig.RIVAL_COUNT)} rivals near your own power. A win pays {num(
@@ -449,7 +449,7 @@ end)
 define("Rankings", function(): Entry
 	return {
 		title = "Rankings",
-		what = "Boards that rank every cultivator in the game, not only the ones on this server.",
+		what = "Boards that rank players across all servers.",
 		how = {
 			"Story ranks the highest stage you have ever cleared; a Rebirth does not lower it. Power ranks the highest team power you have reached.",
 			"Tower and Duels rank this week's highest floor and Duel points. Both start empty every Monday at midnight UTC.",
@@ -474,7 +474,7 @@ define("Raid", function(): Entry
 		what = "Deal as much damage as you can to the weekly Manhwa Raid variant. Its HP starts full every attempt.",
 		how = {
 			`{RaidConfig.UNLOCK_HINT}. Open Raid from Today or Tower.`,
-			`Raid variants use the stats and rewards of your Murim Chronicles tier, starting at Stage {num(
+			`Raid variants use the stats and rewards of your Legacy Campaign tier, starting at Stage {num(
 				RaidConfig.UNLOCK_STAGE
 			)}. All {num(RaidConfig.ATTEMPTS_PER_DAY)} daily attempts pay.`,
 			"Your damage adds up over the week and ranks you on the Raid board in Rankings. It starts over every Monday.",
@@ -497,7 +497,7 @@ define("Agenda", function(): Entry
 		title = "Today",
 		what = "One list of what is left to do and to claim across the daily and weekly modes.",
 		how = {
-			"Each row is a mode: Storyline, Daily Bounties, Daily Deal, Tower, Boss Rush, Secret Realm, Sect Trials, Duels, Demon Raid, Alliance, Weekly Tasks, Season and Feats.",
+			"Each row is a mode: Storyline, Daily Bounties, Daily Deal, Tower, Boss Rush, Secret Realm, Faction Trials, Duels, Demon Raid, Alliance, Weekly Tasks, Season and Feats.",
 			"A gold row has a reward to claim or fights left today (they come back at midnight UTC). Go opens that mode.",
 			`Expedition sends the heroes outside your team away for {hours(ExpeditionConfig.DURATION_SECONDS)}. They return with Coins and Gems; more heroes bring more.`,
 			`Play-time Gift pays Gems at {playtimeMarks()} minutes played each day. Daily Sign-in pays once a day, more each day of its {#SignInConfig.Rewards}-day cycle, and {SignInConfig.RETURN.gems} Gems more after {SignInConfig.RETURN_DAYS} days away.`,

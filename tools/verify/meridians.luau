@@ -178,21 +178,15 @@ end
 -- Text -------------------------------------------------------------------------------------------------
 
 check(
-	Config.describe(0) == `Meridians 0 / {MAX} · +0% ATK, +0% HP, +0% DEF`,
+	Config.describe(0) == `Stat Training 0 / {MAX} · +0% ATK, +0% HP, +0% DEF`,
 	`describe(0) reads "{Config.describe(0)}"`
 )
 check(
-	Config.describe(4) == `Meridians 4 / {MAX} · +2% ATK, +1% HP, +1% DEF`,
+	Config.describe(4) == `Stat Training 4 / {MAX} · +2% ATK, +1% HP, +1% DEF`,
 	`describe(4) reads "{Config.describe(4)}"`
 )
-check(
-	Config.describeNext(0) == "Lung Meridian, acupoint 1: +1% ATK",
-	`describeNext(0) reads "{Config.describeNext(0)}"`
-)
-check(
-	Config.describeNext(7) == "Large Intestine Meridian, acupoint 2: +1% HP",
-	`describeNext(7) reads "{Config.describeNext(7)}"`
-)
+check(Config.describeNext(0) == "Tier 1 · Node 1: +1% ATK", `describeNext(0) reads "{Config.describeNext(0)}"`)
+check(Config.describeNext(7) == "Tier 2 · Node 2: +1% HP", `describeNext(7) reads "{Config.describeNext(7)}"`)
 check(Config.describeNext(MAX) == nil, "describeNext past the last acupoint must be nil")
 for opened = 0, MAX do
 	local text = Config.describe(opened)
