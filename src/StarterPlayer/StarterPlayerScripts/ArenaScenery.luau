@@ -383,12 +383,44 @@ local function buildTheme(sky: Frame, floor: Frame, theme: Theme)
 			end
 		end
 	elseif theme.kind == "shadow" then
-		prop(sky, 0.32, 0.17, 0.36, 0.83, accent, 0.65)
-		prop(sky, 0.35, 0.23, 0.3, 0.77, dark, 0)
-		prop(sky, 0.39, 0.1, 0.22, 0.18, dark, 0, 45)
+		local violet = rgb(195, 168, 255)
+		local gate = prop(sky, 0.31, 0.16, 0.38, 0.84, rgb(39, 28, 71), 0)
+		gate.Name = "ShadowGate"
+		prop(gate, -0.05, 0, 1.1, 0.11, dark, 0)
+		prop(gate, -0.05, 0.105, 1.1, 0.022, accent, 0.2)
+		local chamber = prop(gate, 0.13, 0.19, 0.74, 0.81, dark, 0)
+		local halo = prop(chamber, 0.06, 0, 0.88, 1, accent, 0.4)
+		gradient(
+			halo,
+			0,
+			nil,
+			NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+		)
+		local rift = prop(chamber, 0.415, 0.03, 0.17, 0.97, violet, 0.08, -7)
+		rift.Name = "VioletRift"
+		gradient(rift, 90, ColorSequence.new(violet, accent), NumberSequence.new(0.58, 0.04))
+		prop(chamber, 0.48, 0.12, 0.048, 0.87, P.Paper, 0.25, 5)
+		prop(gate, -0.09, 0.96, 1.18, 0.04, accent, 0.48)
+
 		for index, x in { 0.06, 0.14, 0.23, 0.75, 0.84, 0.92 } do
 			local shard = prop(sky, x, 0.65 + (index % 2) * 0.1, 0.035, 0.28, accent, 0.3, if x < 0.5 then -18 else 18)
-			gradient(shard, 90, ColorSequence.new(P.Cyan, accent), NumberSequence.new(0.1, 0.8))
+			gradient(shard, 90, ColorSequence.new(violet, accent), NumberSequence.new(0.1, 0.8))
+		end
+		for index, x in { 0.08, 0.19, 0.73, 0.84 } do
+			local height = if index == 1 or index == 4 then 0.37 else 0.5
+			local soldier = frame(sky, UDim2.fromScale(0.08, height), UDim2.fromScale(x, 1 - height), nil, 3)
+			soldier.Name = "ShadowSoldier"
+			local shoulders = prop(soldier, 0, 0.39, 1, 0.61, dark, 0)
+			gradient(shoulders, 90, ColorSequence.new(rgb(4, 3, 13), dark), NumberSequence.new(0, 0.72))
+			prop(soldier, 0.2, 0.04, 0.6, 0.44, rgb(4, 3, 13), 0)
+			prop(soldier, 0.18, 0.02, 0.64, 0.09, accent, 0.58)
+			for _, eyeX in { 0.28, 0.56 } do
+				prop(soldier, eyeX, 0.24, 0.16, 0.055, violet, 0.08, if eyeX < 0.5 then 12 else -12)
+			end
 		end
 	end
 end

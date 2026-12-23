@@ -87,6 +87,8 @@ export type LightningStepCue = { targetUid: string, speedBonus: number }
 export type AetherLatticeCue = { targetUid: string, round: number, absorbed: boolean }
 -- The living ORV boss and its current weakest eligible ally for basic attacks in round 1.
 export type ScenarioDirectiveCue = { bossUid: string, targetUid: string }
+-- The living Solo Leveling escorts affected by the current or upcoming Shadow Wave.
+export type ShadowWaveCue = { round: number, active: boolean, escortUids: { string } }
 
 export type RoundPayload = {
 	id: number,
@@ -97,6 +99,7 @@ export type RoundPayload = {
 	-- Current campaign cues, including on a resync. Absence clears their presentation.
 	aetherLattice: AetherLatticeCue?,
 	scenarioDirective: ScenarioDirectiveCue?,
+	shadowWave: ShadowWaveCue?,
 }
 
 -- Presentation hints for CombatVFX; the authoritative numbers stay in `action`.
@@ -124,6 +127,7 @@ export type ActionPayload = {
 	-- Current campaign cues after the action. Absence clears their presentation.
 	aetherLattice: AetherLatticeCue?,
 	scenarioDirective: ScenarioDirectiveCue?,
+	shadowWave: ShadowWaveCue?,
 }
 
 export type EndPayload = {

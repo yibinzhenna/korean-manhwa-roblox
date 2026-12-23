@@ -475,6 +475,7 @@ local function runBattle(
 			and (
 				(campaignStage.worldId == "world_tbate" and encounter.ruleId == "tbate_aether_lattice")
 				or (campaignStage.worldId == "world_orv" and encounter.ruleId == "orv_scenario_directive")
+				or (campaignStage.worldId == "world_sololeveling" and encounter.ruleId == "solo_shadow_wave")
 			)
 		getCrewTagIn, getLightningStep = CampaignBattleRules.attach(
 			battle,
@@ -537,6 +538,7 @@ local function runBattle(
 			lightningStep = if getLightningStep then getLightningStep() else nil,
 			aetherLattice = if cueGetters.aetherLattice then cueGetters.aetherLattice() else nil,
 			scenarioDirective = if cueGetters.scenarioDirective then cueGetters.scenarioDirective() else nil,
+			shadowWave = if cueGetters.shadowWave then cueGetters.shadowWave() else nil,
 		}
 	end
 
@@ -567,6 +569,7 @@ local function runBattle(
 			abilitySurge = abilitySurge,
 			aetherLattice = if cueGetters.aetherLattice then cueGetters.aetherLattice() else nil,
 			scenarioDirective = if cueGetters.scenarioDirective then cueGetters.scenarioDirective() else nil,
+			shadowWave = if cueGetters.shadowWave then cueGetters.shadowWave() else nil,
 		}
 		remotes[BattleRemotes.BattleAction]:FireClient(player, payload)
 		return pause(player, state, BattleConfig.ACTION_SECONDS)

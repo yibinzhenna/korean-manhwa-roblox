@@ -13,6 +13,9 @@ local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local INK = Color3.fromRGB(23, 25, 40)
 local TBATE_ACCENT = Color3.fromRGB(133, 245, 217)
 local ORV_ACCENT = Color3.fromRGB(189, 210, 255)
+local SHADOW_ACCENT = Color3.fromRGB(135, 92, 244)
+local SHADOW_FILL = Color3.fromRGB(36, 24, 74)
+local SHADOW_GLOW = Color3.fromRGB(195, 168, 255)
 local LATTICE_READY = "Aether Lattice ready · -15%"
 local LATTICE_SPENT = "Aether Lattice spent"
 
@@ -21,12 +24,14 @@ type CuePayload = {
 	round: number,
 	aetherLattice: BattleRemotes.AetherLatticeCue?,
 	scenarioDirective: BattleRemotes.ScenarioDirectiveCue?,
+	shadowWave: BattleRemotes.ShadowWaveCue?,
 }
 
 type ActiveBattle = {
 	id: number,
-	worldId: "world_tbate" | "world_orv",
+	worldId: "world_tbate" | "world_orv" | "world_sololeveling",
 	allyNames: { [string]: string },
+	lastRound: number,
 	cueState: CuePayload?,
 }
 
@@ -61,6 +66,8 @@ local function showCue(active: ActiveBattle, payload: CuePayload)
 	end
 	local lattice = payload.aetherLattice
 	local directive = payload.scenarioDirective
+	local wave = payload.shadowWave
+	local isSoloLeveling = active.worldId == "world_sololeveling"
 	local text: string
 	local targetUid: string? = nil
 	local accent: Color3
@@ -71,6 +78,9 @@ local function showCue(active: ActiveBattle, payload: CuePayload)
 		text = "Scenario target"
 		targetUid = directive.targetUid
 		accent = ORV_ACCENT
+	elseif isSoloLeveling and wave and wave.round == payload.round and #wave.escortUids > 0 then
+		text = if wave.active then "SHADOW WAVE! Escorts +10%" else "Shadow Wave next round"
+		accent = SHADOW_FILL
 	else
 		clearBadge()
 		return
@@ -98,7 +108,7 @@ local function showCue(active: ActiveBattle, payload: CuePayload)
 			markerOffset = 14
 		end
 	end
-	local parent: Instance? = marker or stagePanel or arena
+	local parent: Instance? = marker or stagePanel or (if isSoloLeveling then nil else arena)
 	if not parent then
 		if not fallbackGui then
 			local gui = Instance.new("ScreenGui")
@@ -134,7 +144,7 @@ local function showCue(active: ActiveBattle, payload: CuePayload)
 		label.BackgroundColor3 = accent
 		label.BorderSizePixel = 0
 		label.Font = Enum.Font.GothamBold
-		label.TextColor3 = INK
+		label.TextColor3 = if isSoloLeveling then Color3.fromRGB(245, 239, 255) else INK
 		label.TextSize = if marker then 22 else 15
 		label.TextTruncate = Enum.TextTruncate.AtEnd
 		label.ZIndex = 36
@@ -157,7 +167,9 @@ local function showCue(active: ActiveBattle, payload: CuePayload)
 	end
 	if caption and outline then
 		local reduced = WebtoonPanel.isReducedMotion()
-		if reduced then
+		if isSoloLeveling and wave then
+			outline.Color = if wave.active then SHADOW_GLOW else SHADOW_ACCENT
+		elseif reduced then
 			stopFlash()
 			outline.Color = INK
 		elseif caption.Text == LATTICE_READY and text == LATTICE_SPENT then
@@ -172,7 +184,8 @@ local function showCue(active: ActiveBattle, payload: CuePayload)
 end
 
 BattleRemotes.get(BattleRemotes.BattleStart).OnClientEvent:Connect(function(payload: BattleRemotes.StartPayload)
-	if payload.id < latestId or (payload.id == latestId and not current) then
+	local previous = current
+	if payload.id < latestId or (payload.id == latestId and not previous) then
 		return
 	end
 	latestId = payload.id
@@ -183,21 +196,28 @@ BattleRemotes.get(BattleRemotes.BattleStart).OnClientEvent:Connect(function(payl
 	end
 	local worldId = payload.worldId
 		or ArenaScenery.worldIdForBattle(payload.mode, payload.storyline, payload.stage, payload.stageName, nil)
-	if worldId ~= "world_tbate" and worldId ~= "world_orv" then
+	if worldId ~= "world_tbate" and worldId ~= "world_orv" and worldId ~= "world_sololeveling" then
 		return
 	end
 	local allyNames = {}
 	for _, ally in payload.allies do
 		allyNames[ally.uid] = ally.name
 	end
-	current = { id = payload.id, worldId = worldId, allyNames = allyNames, cueState = nil }
+	-- A Shadow Wave resync rebuilds the badge without admitting older round payloads.
+	local lastRound = if worldId == "world_sololeveling"
+			and previous
+			and previous.id == payload.id
+		then previous.lastRound
+		else 0
+	current = { id = payload.id, worldId = worldId, allyNames = allyNames, lastRound = lastRound, cueState = nil }
 end)
 
 local function updateCue(payload: CuePayload)
 	local active = current
-	if not active or payload.id ~= active.id or (active.cueState and payload.round < active.cueState.round) then
+	if not active or payload.id ~= active.id or payload.round < active.lastRound then
 		return
 	end
+	active.lastRound = payload.round
 	active.cueState = payload
 	task.defer(showCue, active, payload)
 end

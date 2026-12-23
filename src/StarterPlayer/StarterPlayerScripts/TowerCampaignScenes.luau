@@ -291,6 +291,13 @@ function TowerCampaignScenes.getOpening(stage: Stage): { Panel }
 			text = "In round 1, the boss aims basic attacks at the ally with the lowest current HP."
 				.. " Keep your weakest hero shielded or healed.",
 		})
+	elseif stage.id == "world_sololeveling_1" then
+		table.insert(panels, {
+			kind = "caption",
+			title = "Shadow Wave",
+			text = "In Act 6, Jinwoo's living escorts deal 10% more direct attack damage in rounds 3 and 6 while Jinwoo stands."
+				.. " Clear the escorts early or protect your front line.",
+		})
 	elseif stage.isWorldBoss and stage.actNumber == TowerCampaignConfig.ACTS_PER_WORLD then
 		table.insert(panels, { kind = "dialogue", speaker = scene.closingSpeaker, text = scene.beforeBoss })
 		table.insert(panels, { kind = "dialogue", speaker = stage.boss.name, text = scene.bossReply })

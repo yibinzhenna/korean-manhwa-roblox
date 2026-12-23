@@ -102,19 +102,25 @@ local Techniques = loadModule(`{SHARED}/Techniques.luau`, makeBaseEnv())
 sharedFake.Techniques = Techniques
 
 rootFake.HeroUpgradeConfig = loadModule("src/ReplicatedStorage/HeroUpgradeConfig.luau", makeBaseEnv())
-local HeroRoster = loadModule("src/ReplicatedStorage/HeroRoster.luau", makeBaseEnv({
-	script = { Parent = rootFake },
-	require = function(target: any)
-		return target
-	end,
-}))
+local HeroRoster = loadModule(
+	"src/ReplicatedStorage/HeroRoster.luau",
+	makeBaseEnv({
+		script = { Parent = rootFake },
+		require = function(target: any)
+			return target
+		end,
+	})
+)
 
-local BattleConfig = loadModule("src/ReplicatedStorage/BattleConfig.luau", makeBaseEnv({
-	script = { Parent = rootFake },
-	require = function(target: any)
-		return target
-	end,
-}))
+local BattleConfig = loadModule(
+	"src/ReplicatedStorage/BattleConfig.luau",
+	makeBaseEnv({
+		script = { Parent = rootFake },
+		require = function(target: any)
+			return target
+		end,
+	})
+)
 rootFake.BattleConfig = BattleConfig
 
 local TowerCampaign = loadModule(`{SHARED}/TowerCampaignConfig.luau`, sharedEnv)
@@ -153,7 +159,11 @@ do
 			check(boss and boss.isBoss and gate[1].role == "boss", world.id .. " leads with one boss")
 			check(not worldBosses[boss.id], world.id .. " has its own boss identity")
 			worldBosses[boss.id] = true
-			equal(boss.techniqueOverride, Techniques.get(originalGate[1].id, true), world.id .. " keeps the gate technique rules")
+			equal(
+				boss.techniqueOverride,
+				Techniques.get(originalGate[1].id, true),
+				world.id .. " keeps the gate technique rules"
+			)
 			local move = Techniques.get(boss.id, true)
 			check(move and move.chargeTurns >= 1 and move.hanzi == "", world.id .. " has an English charged move")
 			for slot, enemy in gate do
@@ -192,8 +202,16 @@ do
 		check(materialId ~= nil, `{world.name} has a roster awakening material`)
 		equal(materialId, world.awakeningMaterial.id, `{world.name} roster material matches world drop`)
 		local act6 = world.stages[6]
-		equal(materialId, act6.firstClearRewards.awakeningMaterialId, `{world.name} roster material matches Act 6 first clear`)
-		equal(materialId, act6.reclearRewards.awakeningMaterialId, `{world.name} roster material matches Act 6 re-clear`)
+		equal(
+			materialId,
+			act6.firstClearRewards.awakeningMaterialId,
+			`{world.name} roster material matches Act 6 first clear`
+		)
+		equal(
+			materialId,
+			act6.reclearRewards.awakeningMaterialId,
+			`{world.name} roster material matches Act 6 re-clear`
+		)
 	end
 	for series in HeroRoster.AWAKENING_MATERIAL_BY_SERIES do
 		check(worldNames[series] == true, `{series} roster awakening material has a world`)
@@ -223,17 +241,26 @@ do
 		check(power > 0, `{stage.id} has positive recommended power`)
 		if prevPower > 0 then
 			local ratio = power / prevPower
-			check(ratio >= 1.05 and ratio <= 1.60, `{stage.id} smooth power step (ratio {string.format("%.2f", ratio)})`)
+			check(
+				ratio >= 1.05 and ratio <= 1.60,
+				`{stage.id} smooth power step (ratio {string.format("%.2f", ratio)})`
+			)
 		end
 		prevPower = power
 
 		local first = stage.firstClearRewards
 		local reclear = stage.reclearRewards
-		check(first.gems > 0 and first.coins > 0 and first.spiritIron > 0 and first.edicts > 0, `{stage.id} first clear rewards positive`)
+		check(
+			first.gems > 0 and first.coins > 0 and first.spiritIron > 0 and first.edicts > 0,
+			`{stage.id} first clear rewards positive`
+		)
 		equal(reclear.gems, 0, `{stage.id} re-clear grants 0 Gems`)
 		equal(reclear.edicts, 0, `{stage.id} re-clear grants 0 Edicts`)
 		check(reclear.coins > 0 and reclear.coins < first.coins, `{stage.id} re-clear coins reduced`)
-		check(reclear.spiritIron > 0 and reclear.spiritIron < first.spiritIron, `{stage.id} re-clear spiritIron reduced`)
+		check(
+			reclear.spiritIron > 0 and reclear.spiritIron < first.spiritIron,
+			`{stage.id} re-clear spiritIron reduced`
+		)
 		if stage.isWorldBoss then
 			equal(first.awakeningMaterialAmount, 3, `{stage.id} Act 6 first clear grants 3 awakening materials`)
 			equal(reclear.awakeningMaterialAmount, 1, `{stage.id} Act 6 re-clear grants 1 awakening material`)
@@ -353,7 +380,14 @@ do
 end
 
 do
-	local function damage(round: number, actorUid: string, withRule: boolean, bossAlive: boolean?): number
+	local ruleId = "solo_shadow_wave"
+	local function damage(
+		round: number,
+		actorUid: string,
+		withRule: boolean,
+		bossAlive: boolean?,
+		readCue: boolean?
+	): number
 		local allies = BattleConfig.buildSquad({ BattleConfig.StarterSquad[1] }, 95)
 		local enemies = buildCampaignEnemies("world_sololeveling_6")
 		local battle = BattleConfig.newBattle(allies, enemies)
@@ -365,9 +399,18 @@ do
 				return amount
 			end,
 		}
-		CampaignBattleRules.attach(battle, if withRule then "solo_shadow_wave" else nil)
+		local cues = if readCue then {} else nil
+		local _, _, shadowWave = CampaignBattleRules.attach(battle, if withRule then ruleId else nil, nil, cues)
 		battle.round = round
 		enemies[1].hp = if bossAlive == false then 0 else enemies[1].hp
+		if cues then
+			local getter = assert(cues.shadowWave)
+			getter()
+			getter()
+			equal(raw, nil, "reading Shadow Wave does not call the damage hook")
+		else
+			equal(shadowWave, nil, "Shadow Wave does not return a getter without a cue table")
+		end
 		local actor = battle.byUid[actorUid]
 		local action = BattleConfig.act(battle, actor, function()
 			return 0.5
@@ -389,9 +432,61 @@ do
 	for _, uid in { "a1", "e1" } do
 		equal(damage(3, uid, true), damage(3, uid, false), `Shadow Wave excludes {uid}`)
 	end
+	equal(
+		damage(3, "e2", true, true, true),
+		damage(3, "e2", true),
+		"reading Shadow Wave leaves attack damage unchanged"
+	)
+
+	local allies = BattleConfig.buildSquad(BattleConfig.StarterSquad, 95)
+	local enemies = buildCampaignEnemies("world_sololeveling_6")
+	local overflow = table.clone(enemies[5])
+	overflow.uid, overflow.slot = "e6", 6
+	table.insert(enemies, overflow)
+	enemies[4].isBoss = true
+	local battle = BattleConfig.newBattle(allies, enemies)
+	local cues = {}
+	local crewTagIn, lightningStep = CampaignBattleRules.attach(battle, ruleId, nil, cues)
+	equal(crewTagIn, nil, "Shadow Wave keeps the Lookism slot empty")
+	equal(lightningStep, nil, "Shadow Wave keeps the Eleceed slot empty")
+	equal(cues.aetherLattice, nil, "Shadow Wave has no Aether Lattice getter")
+	equal(cues.scenarioDirective, nil, "Shadow Wave has no Scenario Directive getter")
+	local wave = assert(cues.shadowWave)
+	equal(wave(), nil, "no Shadow Wave before combat")
+	for _, round in { 1, 4, 7 } do
+		battle.round = round
+		equal(wave(), nil, `no Shadow Wave cue in round {round}`)
+	end
+	for _, round in { 2, 3, 5, 6 } do
+		battle.round = round
+		local cue = wave()
+		equal(cue and cue.round, round, "Shadow Wave reports the current round")
+		equal(cue and cue.active, round == 3 or round == 6, `Shadow Wave activation state in round {round}`)
+		equal(cue and table.concat(cue.escortUids, ","), "e2,e3,e5", "Shadow Wave lists only eligible escorts")
+	end
+	battle.round = 3
+	enemies[3].hp = 0
+	local cue = wave()
+	equal(cue and table.concat(cue.escortUids, ","), "e2,e5", "Shadow Wave drops fallen escorts during the round")
+	enemies[1].hp = 0
+	equal(wave(), nil, "Shadow Wave ends as soon as Jinwoo falls")
+	battle.round = 6
+	equal(wave(), nil, "defeated Jinwoo cannot start a later wave")
+	enemies[1].hp = enemies[1].maxHp
+	enemies[2].hp, enemies[5].hp = 0, 0
+	equal(wave(), nil, "Shadow Wave ends when all eligible escorts fall")
+	battle.round = 5
+	equal(wave(), nil, "Shadow Wave does not warn when no eligible escorts remain")
+
 	local incorrectBossBattle = BattleConfig.newBattle({}, buildCampaignEnemies("world_sololeveling_5"))
-	CampaignBattleRules.attach(incorrectBossBattle, "solo_shadow_wave")
+	local invalidCues = {}
+	CampaignBattleRules.attach(incorrectBossBattle, ruleId, nil, invalidCues)
 	equal(incorrectBossBattle.hooks, nil, "Shadow Wave requires the Act 6 lead boss")
+	equal(next(invalidCues), nil, "other bosses have no Shadow Wave getter")
+	local nonBoss = BattleConfig.newBattle({}, buildCampaignEnemies("world_sololeveling_6"))
+	nonBoss.byUid.e1.isBoss = false
+	CampaignBattleRules.attach(nonBoss, ruleId, nil, invalidCues)
+	equal(next(invalidCues), nil, "Jinwoo without the boss flag has no Shadow Wave getter")
 end
 
 do
@@ -655,6 +750,7 @@ do
 		equal(crewTagIn, nil, "TBATE keeps the Lookism slot empty")
 		equal(lightningStep, nil, "TBATE keeps the Eleceed slot empty")
 		equal(cues.scenarioDirective, nil, "TBATE has no Scenario Directive getter")
+		equal(cues.shadowWave, nil, "TBATE has no Shadow Wave getter")
 		return battle, enemies[1], allies[1], state, cues.aetherLattice
 	end
 
@@ -759,6 +855,7 @@ do
 	equal(crewTagIn, nil, "ORV keeps the Lookism slot empty")
 	equal(lightningStep, nil, "ORV keeps the Eleceed slot empty")
 	equal(cues.aetherLattice, nil, "ORV has no Aether Lattice getter")
+	equal(cues.shadowWave, nil, "ORV has no Shadow Wave getter")
 	local directive = cues.scenarioDirective
 	equal(directive(), nil, "no Scenario Directive before round one")
 	local function checkDirective(targetUid: string)
@@ -1300,7 +1397,12 @@ do
 
 	local serviceEnv = makeBaseEnv({
 		script = fakeScript,
-		os = { clock = function() return now end, time = os.time },
+		os = {
+			clock = function()
+				return now
+			end,
+			time = os.time,
+		},
 		Instance = {
 			new = function(className: string)
 				local inst = makeNode(className, className)
@@ -1325,7 +1427,11 @@ do
 				elseif name == "ServerStorage" then
 					return fakeServerStorage
 				elseif name == "HttpService" then
-					return { JSONDecode = function() return nil end }
+					return {
+						JSONDecode = function()
+							return nil
+						end,
+					}
 				end
 				return {}
 			end,
@@ -1624,11 +1730,7 @@ do
 	equal(granted.gems, difficultyGems, "higher tiers grant no extra first-clear Gems")
 	equal(granted.edicts, difficultyEdicts, "higher tiers grant no extra first-clear Edicts")
 	equal(granted.coins - difficultyCoins, bossStage.reclearRewards.coins * 2, "higher tiers grant replay Coins")
-	equal(
-		granted.spiritIron - difficultyIron,
-		0,
-		"higher tiers grant no retired replay Iron"
-	)
+	equal(granted.spiritIron - difficultyIron, 0, "higher tiers grant no retired replay Iron")
 	send(plr, Actions.ChallengeTowerDifficulty, "world_boxer", bossStage.id, 16, "hard")
 	local difficultySync = syncRemote._sent[#syncRemote._sent].payload
 	equal(difficultySync.towerCampaignDifficultyStars.hard[bossStage.id], 3, "weaker Hard win cannot reduce best")
@@ -2130,11 +2232,13 @@ do
 		},
 		teamPower = 2000,
 	}
-	for _, fixture in {
-		{ difficulty = nil, button = "Replay", stars = "Best 3/3 stars" },
-		{ difficulty = "hard", button = "Replay", stars = "Best 1/3 stars" },
-		{ difficulty = "nightmare", button = "Challenge", stars = "Best 0/3 stars" },
-	} do
+	for _, fixture in
+		{
+			{ difficulty = nil, button = "Replay", stars = "Best 3/3 stars" },
+			{ difficulty = "hard", button = "Replay", stars = "Best 1/3 stars" },
+			{ difficulty = "nightmare", button = "Challenge", stars = "Best 0/3 stars" },
+		}
+	do
 		local render = luau.load(source .. "return renderTower", {
 			debugName = "Tower difficulty card",
 			environment = makeBaseEnv({
@@ -2180,5 +2284,7 @@ if #failures > 0 then
 	print(`towercampaign: {#failures} of {checks} checks failed`)
 	process.exit(1)
 end
-print(`towercampaign: 7 worlds x 6 acts (42 acts, smooth scaling, first-clear Gems + Act 6 Awakening farm), {checks} checks`)
+print(
+	`towercampaign: 7 worlds x 6 acts (42 acts, smooth scaling, first-clear Gems + Act 6 Awakening farm), {checks} checks`
+)
 print("towercampaign: OK")

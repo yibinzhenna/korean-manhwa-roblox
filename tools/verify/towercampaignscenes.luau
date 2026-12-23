@@ -185,12 +185,14 @@ for _, stage in campaign.Stages do
 	local isFirstEleceedAct = stage.id == "world_eleceed_1"
 	local isFirstTbateAct = stage.id == "world_tbate_1"
 	local isFirstOrvAct = stage.id == "world_orv_1"
+	local isFirstSoloLevelingAct = stage.id == "world_sololeveling_1"
 	local hasBriefing = isFirstBoxerAct
 		or isFirstLookismAct
 		or isFirstUnordinaryAct
 		or isFirstEleceedAct
 		or isFirstTbateAct
 		or isFirstOrvAct
+		or isFirstSoloLevelingAct
 	local expectedOpeningPanels = if stage.isWorldBoss then 4 elseif hasBriefing then 2 else 1
 	check(#opening == expectedOpeningPanels, `{stage.id} opening panel count`)
 	check(opening[1].kind == "caption" and opening[1].title == stage.name, `{stage.id} opening caption title`)
@@ -251,6 +253,20 @@ for _, stage in campaign.Stages do
 		check(cue.kind == "caption" and cue.title == "Scenario Directive", "ORV Act 1 has a rule briefing")
 		for _, phrase in { "round 1", "basic attacks", "lowest current HP", "shielded or healed" } do
 			check(string.find(cue.text, phrase, 1, true) ~= nil, "Scenario Directive briefing explains " .. phrase)
+		end
+	elseif isFirstSoloLevelingAct then
+		local cue = opening[2]
+		check(cue.kind == "caption" and cue.title == "Shadow Wave", "Solo Leveling Act 1 has a rule briefing")
+		for _, phrase in
+			{
+				"Act 6",
+				"rounds 3 and 6",
+				"living escorts deal 10% more direct attack damage",
+				"while Jinwoo stands",
+				"Clear the escorts early or protect your front line",
+			}
+		do
+			check(string.find(cue.text, phrase, 1, true) ~= nil, "Shadow Wave briefing explains " .. phrase)
 		end
 	elseif stage.id == "world_eleceed_6" then
 		check(
