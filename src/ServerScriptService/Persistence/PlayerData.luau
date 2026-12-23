@@ -31,6 +31,7 @@ type Session = {
 	sessionToken: string,
 	revision: number,
 	lockHeld: boolean,
+	leaseDeadline: number,
 	profile: Profile,
 	loaded: boolean,
 	canSave: boolean,
@@ -108,16 +109,18 @@ local function saveSession(session: Session, releaseLock: boolean?)
 		local snapshot = ProfileSchema.clone(session.profile)
 		snapshot.version = ProfileSchema.VERSION
 		snapshot.lastSeen = os.time()
-		local ok, revision, lostLock =
+		local ok, revision, lostLock, leaseDeadline =
 			ProfileStore.save(session.userId, snapshot, session.sessionToken, session.revision, releaseLock)
 		if lostLock then
 			session.canSave = false
 			session.lockHeld = false
+			session.leaseDeadline = 0
 			session.saveQueued = false
 			session.releaseQueued = false
 			warn(`[PlayerData] lost profile lock for {session.userId}; saving disabled`)
 		elseif ok then
 			session.revision = revision
+			session.leaseDeadline = if session.finished then 0 else leaseDeadline
 			if releaseLock then
 				session.lockHeld = false
 				session.saveQueued = false
@@ -136,6 +139,7 @@ local function finishSession(player: Player, session: Session)
 		return
 	end
 	session.finished = true
+	session.leaseDeadline = 0
 	runWriters(player, session, true)
 	if sessions[player] == session then
 		sessions[player] = nil
@@ -169,17 +173,19 @@ local function applyStudioOfflineOverride(userId: number, profile: Profile, now:
 end
 
 local function loadSession(player: Player, session: Session)
-	local ok, raw, revision, readOnly = ProfileStore.acquire(session.userId, session.sessionToken)
+	local ok, raw, revision, readOnly, leaseDeadline = ProfileStore.acquire(session.userId, session.sessionToken)
 	local summary: OfflineGains.Summary? = nil
 
 	if ok and not readOnly then
 		session.revision = revision
 		session.lockHeld = true
+		session.leaseDeadline = leaseDeadline
 	end
 
 	if session.leaving or player.Parent == nil then
 		session.leaving = true
 		session.finished = true
+		session.leaseDeadline = 0
 		if sessions[player] == session then
 			sessions[player] = nil
 		end
@@ -236,6 +242,7 @@ local function getOrStartSession(player: Player): Session
 		sessionToken = `{serverId}:{player.UserId}:{sessionCount}`,
 		revision = 0,
 		lockHeld = false,
+		leaseDeadline = 0,
 		profile = ProfileSchema.createDefault(),
 		loaded = false,
 		canSave = false,
@@ -272,6 +279,19 @@ function PlayerData.waitForProfile(player: Player): Profile?
 		return nil
 	end
 	return session.profile
+end
+
+-- Checks the last acknowledged lease without starting a load or waiting for a save.
+function PlayerData.hasWritableSession(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil
+		and session.loaded
+		and session.canSave
+		and session.lockHeld
+		and not session.leaving
+		and not session.finished
+		and player.Parent ~= nil
+		and session.leaseDeadline > os.time()
 end
 
 function PlayerData.releaseSection(player: Player, name: string)
