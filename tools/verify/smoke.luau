@@ -1994,6 +1994,45 @@ local function press(inst: any)
 	end)
 	ltask.wait(SETTLE)
 end
+local arenaRoot = childPath(playerGui, "MurimArena/Root")
+if not arenaRoot or METHODS.FindFirstChild(arenaRoot, "BottomNav", true) or childPath(arenaRoot, "More") then
+	fail("panel buttons", "Arena must have no BottomNav or Root-level More")
+end
+local legacyOpeners = {
+	["MurimArena/Root/BottomNav/Heroines"] = "MurimArena/Root/LeftRail/Heroes",
+	["MurimArena/Root/BottomNav/Prestige"] = "MurimArena/Root/MoreDrawer/Rebirth",
+}
+local drawerOpener = childPath(arenaRoot, "MoreDrawer/Rebirth")
+local function resolveOpener(path: string): any
+	local node = childPath(playerGui, path)
+	local replacement = legacyOpeners[path]
+	if not node and replacement then
+		node = childPath(playerGui, replacement)
+	end
+	if not node then
+		fail("panel buttons", `missing button PlayerGui/{replacement or path}`)
+	end
+	return node
+end
+local function pressOpener(opener: any)
+	if opener == drawerOpener then
+		if activePanel() then
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			end)
+			ltask.wait(SETTLE)
+		end
+		local drawer = childPath(arenaRoot, "MoreDrawer")
+		local more = childPath(arenaRoot, "LeftRail/More")
+		if more and drawer and not isShown(drawer) then
+			press(more)
+		end
+		if not isShown(opener) then
+			fail("panel buttons", "More did not reveal the Prestige opener")
+		end
+	end
+	press(opener)
+end
 local openers: { any } = {}
 for _, inst in METHODS.GetDescendants(playerGui) do
 	if classIsA(S[inst].class, "GuiButton") and S[inst].attrs.MurimDock then
@@ -2001,20 +2040,15 @@ for _, inst in METHODS.GetDescendants(playerGui) do
 	end
 end
 for _, path in expect.panelButtons do
-	local node: any = playerGui
-	for _, part in string.split(path, "/") do
-		node = node and METHODS.FindFirstChild(node, part)
-	end
+	local node = resolveOpener(path)
 	if node then
 		table.insert(openers, node)
-	else
-		fail("panel buttons", `missing button PlayerGui/{path}`)
 	end
 end
 local previous: any = nil
 for _, opener in openers do
 	local where = `press {METHODS.GetFullName(opener)}`
-	press(opener)
+	pressOpener(opener)
 	local opened = activePanel()
 	if not opened then
 		fail(where, "no panel opened")
@@ -2028,19 +2062,16 @@ if previous then
 	checkPanels(`second press {METHODS.GetFullName(previous)}`, nil)
 end
 for _, opener in openers do
-	press(opener)
+	pressOpener(opener)
 	press(opener)
 	if activePanel() then
 		fail(`press {METHODS.GetFullName(opener)} twice`, `panel {activePanel()} stayed open`)
 	end
 end
 for path, panel in expect.buttonOpens do
-	local node: any = playerGui
-	for _, part in string.split(path, "/") do
-		node = node and METHODS.FindFirstChild(node, part)
-	end
+	local node = resolveOpener(path)
 	if node then
-		press(node)
+		pressOpener(node)
 		if activePanel() ~= panel then
 			fail(`press PlayerGui/{path}`, `expected panel {panel}, got {activePanel() or "none"}`)
 		end
@@ -2053,9 +2084,10 @@ checkPanels("after panel buttons", nil)
 phase("tower hub handoff and routes")
 do
 	local where = "tower hub"
-	local more = childPath(playerGui, "MurimArena/Root/More")
+	local more = childPath(playerGui, "MurimArena/Root/LeftRail/More")
+	local entry = childPath(playerGui, "MurimArena/Root/MoreDrawer/TowerHub")
 	local dock = findGui("MurimDock")
-	local entry = dock and childPath(dock, "Board/TowerButton")
+	local dockEntry = dock and childPath(dock, "Board/TowerButton")
 	local hub = childPath(playerGui, "TowerUI/HubShade/Hub")
 	local climb = childPath(playerGui, "TowerUI/ClimbShade/Climb")
 	local hubBack = hub and childPath(hub, "Back")
@@ -2063,7 +2095,7 @@ do
 	if not (more and entry and hub and climb and hubBack and climbBack) then
 		fail(where, "the Tower entry, hub, climb or Battle buttons are missing")
 	else
-		if not childPath(entry, "AgendaDot") then
+		if not (dockEntry and childPath(dockEntry, "AgendaDot")) then
 			fail(where, "Today's activity marker did not follow the relocated Tower entry")
 		end
 		local before = {
@@ -2158,6 +2190,9 @@ do
 
 		for name, destination in expect.hubButtonOpens do
 			press(more)
+			if not isShown(entry) then
+				fail(where, "More did not reveal the Tower entry")
+			end
 			press(entry)
 			checkPanels(where, "TowerHub")
 			local route = childPath(hub, "Scroll/" .. name)
@@ -2248,16 +2283,33 @@ phase("arena navigation")
 do
 	local where = "arena navigation"
 	local arena = childPath(playerGui, "MurimArena/Root")
-	local nav = arena and childPath(arena, "BottomNav")
-	local more = arena and childPath(arena, "More")
+	local nav = arena and childPath(arena, "LeftRail")
+	local more = nav and childPath(nav, "More")
+	local drawer = arena and childPath(arena, "MoreDrawer")
 	local tutorialStages = arena and childPath(arena, "StagePanel/TutorialStages")
+	local summon = arena and childPath(arena, "Summon")
+	local squad = arena and childPath(arena, "SquadDock")
+	local ribbon = summon and childPath(summon, "LimitedRibbon")
 	local dock = findGui("MurimDock")
 	local board = dock and childPath(dock, "Board")
-	local stages = board and childPath(board, "StagesButton")
-	local bounty = board and childPath(board, "BountyButton")
-	local today = board and childPath(board, "TodayButton")
-	local dismiss = dock and childPath(dock, "Backdrop")
-	if not (nav and more and tutorialStages and board and stages and bounty and today and dismiss) then
+	local stages = drawer and childPath(drawer, "Story")
+	local today = drawer and childPath(drawer, "Agenda")
+	local indexButton = drawer and childPath(drawer, "ManhwaIndex")
+	if
+		not (
+			nav
+			and more
+			and drawer
+			and tutorialStages
+			and summon
+			and squad
+			and ribbon
+			and board
+			and stages
+			and today
+			and indexButton
+		)
+	then
 		fail(where, "missing the primary rail, contextual tutorial shortcut, or More menu")
 	else
 		local previousStep = player:GetAttribute("OnboardingStep")
@@ -2302,7 +2354,7 @@ do
 		end
 
 		setStep(999)
-		if not isShown(more) or isShown(board) or isShown(tutorialStages) then
+		if not isShown(more) or isShown(drawer) or isShown(board) or isShown(tutorialStages) then
 			fail(where, "returning players should see More with the dock closed and the tutorial shortcut hidden")
 		end
 		local buttons = {}
@@ -2312,8 +2364,8 @@ do
 				railCount += 1
 			end
 		end
-		if railCount ~= 4 then
-			fail(where, `expected four BottomNav buttons alongside Root/Summon and Root/More, found {railCount}`)
+		if railCount ~= 6 then
+			fail(where, `expected six visible LeftRail buttons, found {railCount}`)
 		end
 		local dockCount = 0
 		for _, child in METHODS.GetChildren(board) do
@@ -2330,9 +2382,9 @@ do
 				fail(where, `{button.Name} must show the English label {text} as a Webtoon button`)
 			end
 		end
-		checkWebtoonButton(more, "More")
+		checkWebtoonButton(more, "MORE")
 		checkWebtoonButton(tutorialStages, "Stages")
-		checkWebtoonButton(stages, "Stages")
+		checkWebtoonButton(stages, "Farm Stages")
 		-- Leave Storyline on its Legacy tab before testing the Campaign button's intent.
 		asClient(function()
 			METHODS.SetAttribute(player, "ActivePanel", "Storyline")
@@ -2351,50 +2403,67 @@ do
 		ltask.wait(SETTLE)
 		for _, route in
 			{
-				{ "BottomNav/Campaign", "Storyline", "Campaign" },
-				{ "Summon", "SummoningHall", "Summon" },
-				{ "BottomNav/Heroines", "Heroes", "Roster" },
-				{ "BottomNav/Prestige", "Rebirth", "Prestige" },
-				{ "BottomNav/Shop", "Shop", "Shop" },
+				{ "Play", "PlayHub", "PLAY" },
+				{ "Heroes", "Heroes", "HEROES" },
+				{ "Gear", "Heroes", "GEAR" },
+				{ "Crew", "Crews", "CREW" },
+				{ "Shop", "Shop", "SHOP" },
+				{ "More", nil, "MORE" },
 			}
 		do
-			local button = childPath(arena, route[1])
+			local button = childPath(nav, route[1])
 			if not button or not isShown(button) then
-				fail(where, `missing visible button for {route[2]}`)
+				fail(where, `missing visible {route[1]} button`)
 				continue
 			end
 			table.insert(buttons, button)
 			checkWebtoonButton(button, route[3])
-			press(button)
-			checkPanels(where, route[2])
-			if route[2] == "Storyline" then
-				checkWorlds("Campaign")
-			end
-			local accent = childPath(button, "NavAccent")
-			if not accent or not accent.Visible then
-				fail(where, `{button.Name} is missing its selected state`)
-			end
-			press(button)
-			checkPanels(where, nil)
-			if accent and accent.Visible then
-				fail(where, `{button.Name} stayed selected after closing its panel`)
+			if route[2] then
+				press(button)
+				checkPanels(where, route[2])
+				local accent = childPath(button, "NavAccent")
+				if not accent or not accent.Visible then
+					fail(where, `{button.Name} is missing its selected state`)
+				end
+				if route[2] == "PlayHub" then
+					asClient(function()
+						METHODS.SetAttribute(player, "ActivePanel", "Battle")
+					end)
+					ltask.wait(SETTLE)
+				else
+					press(button)
+				end
+				checkPanels(where, nil)
+				if accent and accent.Visible then
+					fail(where, `{button.Name} stayed selected after closing its panel`)
+				end
 			end
 		end
-		table.insert(buttons, more)
+		checkWebtoonButton(summon, "Summon")
+		press(summon)
+		checkPanels(where, "SummoningHall")
+		local summonAccent = childPath(summon, "NavAccent")
+		if not summonAccent or not summonAccent.Visible then
+			fail(where, "Summon is missing its selected state")
+		end
+		press(summon)
+		checkPanels(where, nil)
+		if summonAccent and summonAccent.Visible then
+			fail(where, "Summon stayed selected after closing its panel")
+		end
 		if #buttons == 6 then
 			local colors = {}
 			for index, button in buttons do
-				if
-					button.NextSelectionLeft ~= buttons[index - 1]
-					or button.NextSelectionRight ~= buttons[index + 1]
-				then
+				if button.NextSelectionUp ~= buttons[index - 1] or button.NextSelectionDown ~= buttons[index + 1] then
 					fail(where, `{button.Name} has incorrect directional focus`)
 				end
 				local accent = childPath(button, "NavAccent")
 				local feedback = childPath(button, "WebtoonPress")
-				if LAYOUT then
+				local caption = childPath(button, "NavLabel")
+				if not caption or not isShown(caption) then
+					fail(where, `{button.Name} is missing its visible caption`)
+				elseif LAYOUT then
 					local box = layoutOf(button)
-					local caption = childPath(button, "NavLabel")
 					local captionBox = layoutOf(caption)
 					local limits = childOfClass(caption, "UITextSizeConstraint")
 					local minimum = if limits then limits.MinTextSize else 0
@@ -2451,8 +2520,9 @@ do
 							"StagePanel",
 							"StagePanel/ChallengeBoss",
 							"AudioToggle",
-							"BottomNav",
-							"More",
+							"LeftRail",
+							"SquadDock",
+							"MoreDrawer",
 							"Summon",
 							"Controls",
 						}
@@ -2484,33 +2554,72 @@ do
 		end)
 		press(more)
 		if
-			not isShown(board)
-			or not isShown(stages)
-			or not isShown(bounty)
-			or not isShown(today)
-			or guiService.SelectedObject ~= stages
+			not isShown(drawer)
+			or isShown(board)
+			or guiService.SelectedObject ~= indexButton
 			or not childPath(more, "NavAccent").Visible
 		then
-			fail(where, "opening More did not reveal its routes and move focus off the primary rail")
+			fail(where, "opening More did not reveal the drawer and move focus off the primary rail")
 		end
 		checkPanels(where, nil)
-		press(dismiss)
-		if isShown(board) or guiService.SelectedObject ~= more then
-			fail(where, "closing More did not restore focus")
+		press(more)
+		if isShown(drawer) or guiService.SelectedObject ~= more or childPath(more, "NavAccent").Visible then
+			fail(where, "closing More did not restore focus and clear the selected state")
 		end
 		press(more)
-		press(stages)
-		checkPanels(where, "Story")
-		if isShown(board) or not stages:GetAttribute("DockActive") or childPath(nav, "Campaign/NavAccent").Visible then
-			fail(where, "Stages did not close More and select Farm Stages")
-		end
 		asClient(function()
-			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			fireIfExists(game:GetService("UserInputService"), "InputBegan", {
+				KeyCode = roblox.Enum.KeyCode.ButtonB,
+				UserInputType = roblox.Enum.UserInputType.Gamepad1,
+			}, false)
 		end)
 		ltask.wait(SETTLE)
+		if isShown(drawer) or guiService.SelectedObject ~= more then
+			fail(where, "gamepad Back did not close More and restore focus")
+		end
+		for _, route in
+			{
+				{ "ManhwaIndex", "Index" },
+				{ "Bounties", "Bounties" },
+				{ "Feats", "Feats" },
+				{ "Redeem", "Redeem" },
+				{ "Rebirth", "Prestige" },
+				{ "TowerHub", "Tower" },
+				{ "Storyline", "Campaign" },
+				{ "Story", "Farm Stages" },
+			}
+		do
+			press(more)
+			local button = childPath(drawer, route[1])
+			if not button or not isShown(button) then
+				fail(where, `More did not reveal {route[2]}`)
+				press(more)
+				continue
+			end
+			checkWebtoonButton(button, route[2])
+			press(button)
+			checkPanels(where, route[1])
+			if isShown(drawer) or isShown(board) then
+				fail(where, `More remained visible after opening {route[2]}`)
+			end
+			if route[1] == "Storyline" then
+				checkWorlds("More → Campaign")
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			end)
+			ltask.wait(SETTLE)
+		end
 		press(more)
+		if not isShown(today) then
+			fail(where, "More did not reveal Today")
+		end
+		checkWebtoonButton(today, "Today")
 		press(today)
 		checkPanels(where, "Agenda")
+		if isShown(drawer) then
+			fail(where, "More remained visible after opening Today")
+		end
 		local agenda = findGui("AgendaUI")
 		local agendaBoard = agenda and METHODS.FindFirstChild(agenda, "AgendaBoard", true)
 		local agendaCampaign = agendaBoard and childPath(agendaBoard, "Campaign/Go")
@@ -2520,16 +2629,6 @@ do
 			checkWorlds("More → Today → Manhwa Worlds")
 		else
 			fail(where, "missing the Manhwa Worlds action in Today")
-		end
-		asClient(function()
-			METHODS.SetAttribute(player, "ActivePanel", "Battle")
-		end)
-		ltask.wait(SETTLE)
-		press(more)
-		press(bounty)
-		checkPanels(where, "Bounties")
-		if isShown(board) then
-			fail(where, "More remained visible after opening Bounties")
 		end
 		asClient(function()
 			guiService.SelectedObject = nil
@@ -2544,6 +2643,9 @@ do
 		end
 		if LAYOUT then
 			table.insert(buttons, tutorialStages)
+			table.insert(buttons, summon)
+			table.insert(buttons, ribbon)
+			table.insert(buttons, squad)
 			for _, path in { "Controls", "AudioToggle" } do
 				local group = childPath(arena, path)
 				if group and isShown(group) then
@@ -2553,6 +2655,13 @@ do
 				end
 			end
 			checkRail(buttons)
+			local safeBottom = VIEW_H - SAFE_BOTTOM - 9
+			for _, node in { squad, summon } do
+				local box = layoutOf(node)
+				if math.abs(box.y + box.h - safeBottom) >= 1 then
+					fail(where, `{node.Name} does not reach the safe bottom edge`)
+				end
+			end
 			local moreBox = layoutOf(more)
 			for _, path in { "PlayerBadge", "Wallet", "IdleSpoilsButton" } do
 				local control = childPath(arena, path)
@@ -3361,9 +3470,11 @@ else
 		local plaque = field and findPath(field, "CombatFeel/ChargePlaque")
 		local english = plaque and findPath(plaque, "English")
 		local title = plaque and findPath(plaque, "Title")
-		local bottomNav = findPath(playerGui, "MurimArena/Root/BottomNav")
-		if LAYOUT and not bottomNav then
-			fail("combat fx", "BottomNav not found for the charge plaque check")
+		local squad = findPath(playerGui, "MurimArena/Root/SquadDock")
+		local summon = findPath(playerGui, "MurimArena/Root/Summon")
+		local ribbon = summon and findPath(summon, "LimitedRibbon")
+		if LAYOUT and not (squad and summon and ribbon) then
+			fail("combat fx", "SquadDock or Summon chrome missing for the charge plaque check")
 		end
 		local ids = {}
 		for id in byBoss do
@@ -3440,11 +3551,13 @@ else
 					or box.y + box.h > VIEW_H
 				then
 					fail("combat fx", `charge plaque is outside the safe area: {box.w}x{box.h} at ({box.x},{box.y})`)
-				elseif bottomNav and box.y + box.h > layoutOf(bottomNav).y then
-					fail(
-						"combat fx",
-						`charge plaque ends at y={box.y + box.h}, under the bottom nav at y={layoutOf(bottomNav).y}`
-					)
+				elseif
+					squad
+					and summon
+					and ribbon
+					and box.y + box.h > math.min(layoutOf(squad).y, layoutOf(summon).y, layoutOf(ribbon).y) + 0.5
+				then
+					fail("combat fx", `charge plaque ends at y={box.y + box.h}, below the bottom chrome's top edge`)
 				elseif index == 1 then
 					measureText("charge plaque", "warning", title, 15)
 					measureText("charge plaque", "technique", english, 17)
