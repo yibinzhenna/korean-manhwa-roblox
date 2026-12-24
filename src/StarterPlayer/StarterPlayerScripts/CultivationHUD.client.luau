@@ -5,6 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RemotesModule = require(ReplicatedStorage.Shared.Remotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+local Theme = UITheme.Webtoon
+local Chrome = Theme.Chrome
 script.Parent:WaitForChild("SummonUI") -- sibling modules may be cloned after this script starts
 local SummonUI = require(script.Parent.SummonUI)
 
@@ -42,13 +45,11 @@ local function createHUD(): ScreenGui
 	mainFrame.Name = "MainFrame"
 	mainFrame.Size = UDim2.new(0, 400, 0, 350)
 	mainFrame.Position = UDim2.new(1, -420, 0, 20)
-	mainFrame.BackgroundColor3 = UITheme.Colors.Ink
+	mainFrame.BackgroundColor3 = Chrome.NavyPanel
 	mainFrame.BorderSizePixel = 0
 	mainFrame.Parent = screenGui
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, UITheme.Sizes.CornerRadius)
-	corner.Parent = mainFrame
+	WebtoonPanel.chunkyFrame(mainFrame, { bevel = Chrome.GoldBevel })
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, UITheme.Sizes.Padding)
@@ -62,10 +63,10 @@ local function createHUD(): ScreenGui
 	realmLabel.Size = UDim2.new(1, 0, 0, 30)
 	realmLabel.Position = UDim2.new(0, 0, 0, 0)
 	realmLabel.BackgroundTransparency = 1
-	realmLabel.Text = "Qi Condensation I"
-	realmLabel.TextColor3 = UITheme.Colors.Gold
-	realmLabel.FontFace = UITheme.Faces.Title
-	realmLabel.TextSize = UITheme.Sizes.TitleText
+	realmLabel.Text = "Training"
+	realmLabel.TextColor3 = Chrome.Gold
+	realmLabel.FontFace = Theme.Faces.Heading
+	realmLabel.TextSize = Theme.TextSize.Heading
 	realmLabel.TextXAlignment = Enum.TextXAlignment.Left
 	realmLabel.Parent = mainFrame
 
@@ -74,10 +75,10 @@ local function createHUD(): ScreenGui
 	qiLabel.Size = UDim2.new(1, 0, 0, 24)
 	qiLabel.Position = UDim2.new(0, 0, 0, 40)
 	qiLabel.BackgroundTransparency = 1
-	qiLabel.Text = "Qi: 0"
-	qiLabel.TextColor3 = UITheme.Colors.Text
-	qiLabel.FontFace = UITheme.Faces.Body
-	qiLabel.TextSize = UITheme.Sizes.BodyText
+	qiLabel.Text = "Energy: 0"
+	qiLabel.TextColor3 = Chrome.IceText
+	qiLabel.FontFace = Theme.Faces.Caption
+	qiLabel.TextSize = Theme.TextSize.Dialogue
 	qiLabel.TextXAlignment = Enum.TextXAlignment.Left
 	qiLabel.Parent = mainFrame
 
@@ -86,10 +87,10 @@ local function createHUD(): ScreenGui
 	qiRateLabel.Size = UDim2.new(1, 0, 0, 20)
 	qiRateLabel.Position = UDim2.new(0, 0, 0, 68)
 	qiRateLabel.BackgroundTransparency = 1
-	qiRateLabel.Text = "+1 Qi/sec"
-	qiRateLabel.TextColor3 = UITheme.Colors.Jade
-	qiRateLabel.FontFace = UITheme.Faces.Body
-	qiRateLabel.TextSize = UITheme.Sizes.SmallText
+	qiRateLabel.Text = "+1 Energy/sec"
+	qiRateLabel.TextColor3 = Chrome.Emerald
+	qiRateLabel.FontFace = Theme.Faces.Caption
+	qiRateLabel.TextSize = Theme.TextSize.Caption
 	qiRateLabel.TextXAlignment = Enum.TextXAlignment.Left
 	qiRateLabel.Parent = mainFrame
 
@@ -98,10 +99,10 @@ local function createHUD(): ScreenGui
 	spiritStonesLabel.Size = UDim2.new(1, 0, 0, 20)
 	spiritStonesLabel.Position = UDim2.new(0, 0, 0, 90)
 	spiritStonesLabel.BackgroundTransparency = 1
-	spiritStonesLabel.Text = "Spirit Stones: 100"
-	spiritStonesLabel.TextColor3 = UITheme.Colors.Text
-	spiritStonesLabel.FontFace = UITheme.Faces.Body
-	spiritStonesLabel.TextSize = UITheme.Sizes.SmallText
+	spiritStonesLabel.Text = "Won: 100"
+	spiritStonesLabel.TextColor3 = Chrome.IceText
+	spiritStonesLabel.FontFace = Theme.Faces.Caption
+	spiritStonesLabel.TextSize = Theme.TextSize.Caption
 	spiritStonesLabel.TextXAlignment = Enum.TextXAlignment.Left
 	spiritStonesLabel.Parent = mainFrame
 
@@ -111,9 +112,9 @@ local function createHUD(): ScreenGui
 	companionsLabel.Position = UDim2.new(0, 0, 0, 90)
 	companionsLabel.BackgroundTransparency = 1
 	companionsLabel.Text = ""
-	companionsLabel.TextColor3 = UITheme.Colors.GoldMuted
-	companionsLabel.FontFace = UITheme.Faces.Body
-	companionsLabel.TextSize = UITheme.Sizes.SmallText
+	companionsLabel.TextColor3 = Chrome.GoldBevel
+	companionsLabel.FontFace = Theme.Faces.Caption
+	companionsLabel.TextSize = Theme.TextSize.Caption
 	companionsLabel.TextXAlignment = Enum.TextXAlignment.Right
 	companionsLabel.Parent = mainFrame
 
@@ -121,7 +122,7 @@ local function createHUD(): ScreenGui
 	progressFrame.Name = "ProgressFrame"
 	progressFrame.Size = UDim2.new(1, 0, 0, 24)
 	progressFrame.Position = UDim2.new(0, 0, 0, 120)
-	progressFrame.BackgroundColor3 = UITheme.Colors.InkLight
+	progressFrame.BackgroundColor3 = Chrome.NavyElevated
 	progressFrame.BorderSizePixel = 0
 	progressFrame.Parent = mainFrame
 
@@ -132,7 +133,7 @@ local function createHUD(): ScreenGui
 	local progressBar = Instance.new("Frame")
 	progressBar.Name = "ProgressBar"
 	progressBar.Size = UDim2.new(0, 0, 1, 0)
-	progressBar.BackgroundColor3 = UITheme.Colors.Jade
+	progressBar.BackgroundColor3 = Chrome.Emerald
 	progressBar.BorderSizePixel = 0
 	progressBar.Parent = progressFrame
 
@@ -145,9 +146,9 @@ local function createHUD(): ScreenGui
 	progressLabel.Size = UDim2.new(1, 0, 1, 0)
 	progressLabel.BackgroundTransparency = 1
 	progressLabel.Text = "0 / 100"
-	progressLabel.TextColor3 = UITheme.Colors.Text
-	progressLabel.FontFace = UITheme.Faces.Numbers
-	progressLabel.TextSize = UITheme.Sizes.SmallText
+	progressLabel.TextColor3 = Chrome.IceText
+	progressLabel.FontFace = Theme.Faces.Action
+	progressLabel.TextSize = Theme.TextSize.Caption
 	progressLabel.ZIndex = 2
 	progressLabel.Parent = progressFrame
 
@@ -155,49 +156,43 @@ local function createHUD(): ScreenGui
 	meditateButton.Name = "MeditateButton"
 	meditateButton.Size = UDim2.new(1, 0, 0, 44)
 	meditateButton.Position = UDim2.new(0, 0, 0, 160)
-	meditateButton.BackgroundColor3 = UITheme.Colors.JadeDark
-	meditateButton.Text = "Begin Meditation"
-	meditateButton.TextColor3 = UITheme.Colors.Text
-	meditateButton.FontFace = UITheme.Faces.Body
-	meditateButton.TextSize = UITheme.Sizes.BodyText
+	meditateButton.BackgroundColor3 = Chrome.Ice
+	meditateButton.Text = "Begin Training"
+	meditateButton.TextColor3 = Chrome.IceText
+	meditateButton.FontFace = Theme.Faces.Caption
+	meditateButton.TextSize = Theme.TextSize.Dialogue
 	meditateButton.BorderSizePixel = 0
 	meditateButton.Parent = mainFrame
 
-	local meditateCorner = Instance.new("UICorner")
-	meditateCorner.CornerRadius = UDim.new(0, UITheme.Sizes.CornerRadius)
-	meditateCorner.Parent = meditateButton
+	WebtoonPanel.chunkyButton(meditateButton, { tone = "Ice" })
 
 	local breakthroughButton = Instance.new("TextButton")
 	breakthroughButton.Name = "BreakthroughButton"
 	breakthroughButton.Size = UDim2.new(1, 0, 0, 44)
 	breakthroughButton.Position = UDim2.new(0, 0, 0, 216)
-	breakthroughButton.BackgroundColor3 = UITheme.Colors.InkLight
-	breakthroughButton.Text = "Breakthrough (Locked)"
-	breakthroughButton.TextColor3 = UITheme.Colors.TextDim
-	breakthroughButton.FontFace = UITheme.Faces.Body
-	breakthroughButton.TextSize = UITheme.Sizes.BodyText
+	breakthroughButton.BackgroundColor3 = Chrome.NavyElevated
+	breakthroughButton.Text = "Upgrade Locked"
+	breakthroughButton.TextColor3 = Chrome.IceText
+	breakthroughButton.FontFace = Theme.Faces.Caption
+	breakthroughButton.TextSize = Theme.TextSize.Dialogue
 	breakthroughButton.BorderSizePixel = 0
 	breakthroughButton.Parent = mainFrame
 
-	local breakthroughCorner = Instance.new("UICorner")
-	breakthroughCorner.CornerRadius = UDim.new(0, UITheme.Sizes.CornerRadius)
-	breakthroughCorner.Parent = breakthroughButton
+	WebtoonPanel.chunkyButton(breakthroughButton, { tone = "Navy" })
 
 	local summonButton = Instance.new("TextButton")
 	summonButton.Name = "SummonButton"
 	summonButton.Size = UDim2.new(1, 0, 0, 44)
 	summonButton.Position = UDim2.new(0, 0, 0, 272)
-	summonButton.BackgroundColor3 = UITheme.Colors.Gold
-	summonButton.Text = "Summon Manuals"
-	summonButton.TextColor3 = UITheme.Colors.Ink
-	summonButton.FontFace = UITheme.Faces.Body
-	summonButton.TextSize = UITheme.Sizes.BodyText
+	summonButton.BackgroundColor3 = Chrome.Gold
+	summonButton.Text = "Summon Fighters"
+	summonButton.TextColor3 = Chrome.InkOuter
+	summonButton.FontFace = Theme.Faces.Caption
+	summonButton.TextSize = Theme.TextSize.Dialogue
 	summonButton.BorderSizePixel = 0
 	summonButton.Parent = mainFrame
 
-	local summonCorner = Instance.new("UICorner")
-	summonCorner.CornerRadius = UDim.new(0, UITheme.Sizes.CornerRadius)
-	summonCorner.Parent = summonButton
+	WebtoonPanel.chunkyButton(summonButton, { tone = "Gold" })
 
 	return screenGui
 end
@@ -219,9 +214,9 @@ local function updateHUD(gui: ScreenGui, state: StateData)
 	local meditateButton = mainFrame:FindFirstChild("MeditateButton") :: TextButton
 	local breakthroughButton = mainFrame:FindFirstChild("BreakthroughButton") :: TextButton
 
-	realmLabel.Text = state.realmName
+	realmLabel.Text = `Training Rank {state.realmIndex}`
 
-	qiLabel.Text = string.format("Qi: %.1f", state.qi)
+	qiLabel.Text = string.format("Energy: %.1f", state.qi)
 
 	local qiPerSec = state.passiveQiPerSec
 	if state.isMeditating then
@@ -229,13 +224,17 @@ local function updateHUD(gui: ScreenGui, state: StateData)
 	end
 	qiPerSec *= state.qiMultiplier
 	local multiplierText = if state.qiMultiplier > 1.0 then string.format(" (×%.2f)", state.qiMultiplier) else ""
-	qiRateLabel.Text =
-		string.format("+%.1f Qi/sec%s%s", qiPerSec, if state.isMeditating then " [Med]" else "", multiplierText)
+	qiRateLabel.Text = string.format(
+		"+%.1f Energy/sec%s%s",
+		qiPerSec,
+		if state.isMeditating then " [Training]" else "",
+		multiplierText
+	)
 
-	spiritStonesLabel.Text = string.format("Spirit Stones: %d", state.spiritStones)
+	spiritStonesLabel.Text = string.format("Won: %d", state.spiritStones)
 	companionsLabel.Text = if state.characterCount > 0
 		then string.format(
-			"Companions: %d (Qi +%d%%)",
+			"Companions: %d (Energy +%d%%)",
 			state.characterCount,
 			math.floor((state.characterQiBonus - 1) * 100 + 0.5)
 		)
@@ -248,20 +247,20 @@ local function updateHUD(gui: ScreenGui, state: StateData)
 
 		local canBreakthrough = state.qi >= state.nextRealmQiRequired
 		breakthroughButton.Text = if canBreakthrough
-			then string.format("Breakthrough to %s", state.nextRealmName)
-			else string.format("Next: %s", state.nextRealmName)
-		breakthroughButton.BackgroundColor3 = if canBreakthrough then UITheme.Colors.Gold else UITheme.Colors.InkLight
-		breakthroughButton.TextColor3 = if canBreakthrough then UITheme.Colors.Ink else UITheme.Colors.TextDim
+			then `Upgrade to Rank {state.realmIndex + 1}`
+			else `Next: Rank {state.realmIndex + 1}`
+		breakthroughButton.BackgroundColor3 = if canBreakthrough then Chrome.Gold else Chrome.NavyElevated
+		breakthroughButton.TextColor3 = if canBreakthrough then Chrome.InkOuter else Chrome.IceText
 	else
 		progressBar.Size = UDim2.new(1, 0, 1, 0)
-		progressLabel.Text = "Max Realm"
-		breakthroughButton.Text = "Max Realm Reached"
-		breakthroughButton.BackgroundColor3 = UITheme.Colors.InkLight
-		breakthroughButton.TextColor3 = UITheme.Colors.TextDim
+		progressLabel.Text = "Max Rank"
+		breakthroughButton.Text = "Max Rank Reached"
+		breakthroughButton.BackgroundColor3 = Chrome.NavyElevated
+		breakthroughButton.TextColor3 = Chrome.IceText
 	end
 
-	meditateButton.Text = if state.isMeditating then "End Meditation" else "Begin Meditation"
-	meditateButton.BackgroundColor3 = if state.isMeditating then UITheme.Colors.Jade else UITheme.Colors.JadeDark
+	meditateButton.Text = if state.isMeditating then "End Training" else "Begin Training"
+	meditateButton.BackgroundColor3 = if state.isMeditating then Chrome.Emerald else Chrome.Ice
 end
 
 local function onStateSync(state: StateData)
@@ -274,10 +273,9 @@ end
 
 local function setupHUD()
 	local gui = createHUD()
-	gui.Parent = playerGui
-
-	-- Retired clicker HUD: the Murim Arena is the only main screen, so this never shows on its own.
+	-- Retired clicker HUD. Keep its ScreenGui mounted for existing lookups.
 	gui.Enabled = false
+	gui.Parent = playerGui
 
 	local mainFrame = gui:FindFirstChild("MainFrame") :: Frame
 	local meditateButton = mainFrame:FindFirstChild("MeditateButton") :: TextButton

@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local Chrome = UITheme.Webtoon.Chrome
 local AgendaConfig = require(ReplicatedStorage.Shared.AgendaConfig)
 local OnboardingConfig = require(ReplicatedStorage.Shared.OnboardingConfig)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
@@ -76,15 +77,15 @@ local C = {
 }
 
 local HUD = {
-	Paper = hex("#F2FBFF"),
-	Light = hex("#D9F1FD"),
-	Track = hex("#AED8EE"),
-	Border = hex("#5D93B3"),
-	Ink = hex("#10263C"),
-	Action = hex("#155578"),
-	Active = hex("#79E8FF"),
-	Panel = hex("#122A43"),
-	PanelActive = hex("#155573"),
+	Paper = UITheme.Webtoon.Colors.TextLight,
+	Light = Chrome.IceText,
+	Track = Chrome.NavyDeep,
+	Border = Chrome.IceBevel,
+	Ink = Chrome.InkOuter,
+	Action = Chrome.Ice,
+	Active = Chrome.IceBevel,
+	Panel = Chrome.NavyPanel,
+	PanelActive = Chrome.NavyElevated,
 }
 
 local FACTIONS: { [string]: { robe: Color3, trim: Color3 } } = {
@@ -212,10 +213,8 @@ do
 	end)
 end
 
--- The HUD is composed for landscape; a portrait phone has no room for the bottom bar, so hold the screen in
--- landscape (either way up).
 pcall(function(): any
-	playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+	playerGui.ScreenOrientation = Enum.ScreenOrientation.Sensor
 	return nil
 end)
 
@@ -468,6 +467,7 @@ type UnitView = {
 	figure: CanvasGroup,
 	scale: UIScale,
 	hpFill: Frame,
+	hpTween: Tween?,
 	-- Inner Energy (內力) meter; only heroes with a signature technique have one.
 	energyFill: Frame?,
 	energyShare: number?,
@@ -489,12 +489,15 @@ local ALLY_SLOTS = {
 
 local views: { [string]: UnitView } = {}
 
+local fighterArea = { left = 0, right = 1, top = 0 }
+
 local function slotPosition(side: string, slot: number): Vector2
 	local spot = ALLY_SLOTS[math.clamp(slot, 1, #ALLY_SLOTS)]
-	if side == "enemy" then
-		return Vector2.new(1 - spot.X, spot.Y)
-	end
-	return spot
+	local x = if side == "enemy" then 1 - spot.X else spot.X
+	return Vector2.new(
+		fighterArea.left + (fighterArea.right - fighterArea.left) * x,
+		fighterArea.top + (1 - fighterArea.top) * spot.Y
+	)
 end
 
 local function stopEnergyTween(view: UnitView)
@@ -547,6 +550,9 @@ local function clearField(nextIdleAllies: { UnitSnapshot }?): { [string]: GuiObj
 	end
 	for _, view in views do
 		stopEnergyTween(view)
+		if view.hpTween then
+			view.hpTween:Destroy()
+		end
 		view.container:Destroy()
 	end
 	table.clear(views)
@@ -691,123 +697,136 @@ end
 
 -- Top HUD -------------------------------------------------------------------------------------------
 
-local BADGE_MIN_X = 140
-local playerBadge = frame(root, UDim2.fromOffset(240, 64), UDim2.fromOffset(BADGE_MIN_X, 12))
-playerBadge.Name = "PlayerBadge"
-playerBadge.ZIndex = 30
-do
-	local board = frame(playerBadge, UDim2.fromScale(1, 1), UDim2.new(), HUD.Panel, 30)
-	board.Name = "NameBoard"
-	WebtoonPanel.dress(board, { surface = "dark", borderColor = HUD.Border })
-	board.BackgroundColor3 = HUD.Panel
-	make("UIGradient", { Color = ColorSequence.new(Color3.new(1, 1, 1), hex("#7086B4")), Rotation = 25 }, board)
-end
-
--- HUD chrome is drawn in arena units; on a phone each piece carries the inverse of the arena scale so its
--- text renders at its design size, and layoutChrome (below the bottom nav) re-arranges the pieces to fit.
+-- Battle art scales with the field. Chrome uses the inverse scale to stay in screen pixels.
 local chromeScales: { UIScale } = {}
 local function chrome(piece: GuiObject)
 	table.insert(chromeScales, make("UIScale", {}, piece))
 end
-chrome(playerBadge)
 
-local avatarRing = frame(playerBadge, UDim2.fromOffset(50, 50), UDim2.fromOffset(10, 7), HUD.Ink, 31)
-avatarRing.Name = "AvatarRing"
-round(avatarRing)
-stroke(avatarRing, HUD.Border, 3)
-do
-	local rim = frame(avatarRing, UDim2.new(1, 12, 1, 12), UDim2.fromOffset(-6, -6), nil, 31)
-	round(rim)
-	stroke(rim, HUD.Paper, 1.5, 0.25)
-end
-local avatar: ImageLabel = make("ImageLabel", {
-	Size = UDim2.new(1, -6, 1, -6),
-	Position = UDim2.fromOffset(3, 3),
-	BackgroundTransparency = 1,
-	ZIndex = 32,
-}, avatarRing)
-round(avatar)
-task.spawn(function()
-	local ok, image = pcall(function()
-		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-	end)
-	if ok then
-		avatar.Image = image
+local topHUD = frame(root, UDim2.new(), UDim2.new(), nil, 30)
+topHUD.Name = "TopHUD"
+chrome(topHUD)
+local topParts = {} :: { [string]: GuiObject }
+local goldValue: TextLabel
+local gemValue: TextLabel
+local updateBadge: (BattleRemotes.SyncPayload) -> ()
+
+local function formatBalance(value: number): string
+	if value >= 1e12 then
+		return string.format("%.1fT", value / 1e12)
+	elseif value >= 1e9 then
+		return string.format("%.1fB", value / 1e9)
 	end
-end)
-
-local nameLabel = label(
-	playerBadge,
-	player.DisplayName,
-	UDim2.fromOffset(220, 24),
-	UDim2.fromOffset(74, 0),
-	18,
-	HUD.Paper,
-	UITheme.Webtoon.Faces.Action,
-	31
-)
-nameLabel.Name = "DisplayName"
-nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-
-local cpBar = frame(playerBadge, UDim2.fromOffset(190, 30), UDim2.fromOffset(74, 28), HUD.Action, 31)
-cpBar.Name = "CombatPower"
-round(cpBar)
-stroke(cpBar, HUD.Border, 1.5)
-local cpSeal = frame(cpBar, UDim2.fromOffset(36, 36), UDim2.new(0, -6, 0.5, -18), HUD.Ink, 32)
-round(cpSeal)
-stroke(cpSeal, HUD.Border, 1.5)
-label(cpSeal, "CP", UDim2.fromScale(1, 1), UDim2.new(), 15, HUD.Paper, UITheme.Webtoon.Faces.Caption, 33)
-local cpValue =
-	label(cpBar, "0", UDim2.new(1, -36, 1, 0), UDim2.fromOffset(32, 0), TextSize.CP, HUD.Paper, NUMBER_FONT, 32)
-
--- Currency pills
-
-local wallet = frame(root, UDim2.fromOffset(234, 40), UDim2.new(1, -14, 0, 14))
-chrome(wallet)
-wallet.Name = "Wallet"
-wallet.AnchorPoint = Vector2.new(1, 0)
-wallet.ZIndex = 30
-local walletPills: { Frame } = {}
-local walletList: UIListLayout = make("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal,
-	HorizontalAlignment = Enum.HorizontalAlignment.Right,
-	Padding = UDim.new(0, 14),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, wallet)
-
-local function wonIcon(parent: Instance, z: number)
-	local badge = frame(parent, UDim2.fromOffset(30, 26), UDim2.new(0, -9, 0.5, -13), C.Won, z)
-	round(badge, 8)
-	stroke(badge, HUD.Border, 1.5)
-	label(badge, "₩", UDim2.fromScale(1, 1), UDim2.new(), 18, HUD.Ink, BOLD_FONT, z + 1)
+	return formatNumber(value)
 end
 
-local function blueGemIcon(parent: Instance, z: number)
-	local gem = frame(parent, UDim2.fromOffset(20, 20), UDim2.new(0, -6, 0.5, -10), hex("#42A9F1"), z)
-	gem.Rotation = 45
-	round(gem, 4)
-	stroke(gem, HUD.Action, 1.5)
-	round(frame(gem, UDim2.fromOffset(7, 4), UDim2.fromOffset(4, 4), hex("#C9F2FF"), z + 1), 2)
-end
+do
+	local function topButton(name: string, text: string, route: string): TextButton
+		local button: TextButton = make("TextButton", { Name = name, ZIndex = 32 }, topHUD)
+		WebtoonPanel.chunkyButton(button, { text = text, textSize = 15 })
+		PanelRouter.opener(button, route)
+		topParts[name] = button
+		return button
+	end
+	topButton("Ranks", "RANKS", "Rankings")
+	topButton("Rewards", "REWARDS", "IdleSpoils")
+	local settings: TextButton = make("TextButton", { Name = "Settings", ZIndex = 32 }, topHUD)
+	WebtoonPanel.chunkyButton(settings, { text = "⚙", textSize = 22 })
+	settings.Activated:Connect(function()
+		PanelRouter.open("Settings")
+	end)
+	topParts.Settings = settings
 
-local function currencyPill(order: number, icon: (Instance, number) -> ()): TextLabel
-	local pill = frame(wallet, UDim2.fromOffset(110, 40), UDim2.new(), HUD.Panel, 31)
-	pill.LayoutOrder = order
-	table.insert(walletPills, pill)
-	WebtoonPanel.dress(pill, { surface = "dark", borderColor = HUD.Border })
-	pill.BackgroundColor3 = HUD.Panel
-	icon(pill, 32)
-	local value = label(pill, "0", UDim2.new(1, -26, 1, 0), UDim2.fromOffset(20, 0), 19, HUD.Paper, NUMBER_FONT, 32)
-	value.Name = "Value"
-	value.TextXAlignment = Enum.TextXAlignment.Right
-	value.TextScaled = true
-	make("UITextSizeConstraint", { MinTextSize = TextSize.Caption, MaxTextSize = 19 }, value)
-	return value
-end
+	local playerBadge = frame(root, UDim2.new(), UDim2.new(), HUD.Panel, 31)
+	playerBadge.Name = "PlayerBadge"
+	chrome(playerBadge)
+	topParts.PlayerBadge = playerBadge
+	WebtoonPanel.chunkyFrame(playerBadge, { bevel = Chrome.GoldBevel })
+	local nameLabel = label(
+		playerBadge,
+		player.DisplayName,
+		UDim2.new(1, -48, 0, 18),
+		UDim2.fromOffset(42, 4),
+		15,
+		HUD.Paper,
+		UITheme.Webtoon.Faces.Action,
+		33
+	)
+	nameLabel.Name = "DisplayName"
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	local avatarRing = frame(playerBadge, UDim2.fromOffset(30, 30), UDim2.fromOffset(7, 7), HUD.Ink, 32)
+	avatarRing.Name = "AvatarRing"
+	round(avatarRing)
+	stroke(avatarRing, HUD.Border, 2)
+	local avatar: ImageLabel = make("ImageLabel", {
+		Size = UDim2.new(1, -4, 1, -4),
+		Position = UDim2.fromOffset(2, 2),
+		BackgroundTransparency = 1,
+		ZIndex = 33,
+	}, avatarRing)
+	round(avatar)
+	task.spawn(function()
+		local ok, image = pcall(function()
+			return Players:GetUserThumbnailAsync(
+				player.UserId,
+				Enum.ThumbnailType.HeadShot,
+				Enum.ThumbnailSize.Size100x100
+			)
+		end)
+		if ok then
+			avatar.Image = image
+		end
+	end)
 
-local goldValue = currencyPill(1, wonIcon)
-local gemValue = currencyPill(2, blueGemIcon)
+	local levelLabel = label(
+		playerBadge,
+		"LV 1",
+		UDim2.fromOffset(49, 17),
+		UDim2.fromOffset(42, 22),
+		15,
+		Chrome.GoldBevel,
+		NUMBER_FONT,
+		33
+	)
+	levelLabel.Name = "PlayerLevel"
+	levelLabel.TextXAlignment = Enum.TextXAlignment.Left
+	levelLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	local combatPower =
+		label(playerBadge, "CP 0", UDim2.new(1, -97, 0, 17), UDim2.fromOffset(91, 22), 15, HUD.Light, NUMBER_FONT, 33)
+	combatPower.Name = "CombatPower"
+	combatPower.TextXAlignment = Enum.TextXAlignment.Right
+	combatPower.TextTruncate = Enum.TextTruncate.AtEnd
+	local xpTrack = frame(playerBadge, UDim2.new(1, -14, 0, 15), UDim2.fromOffset(7, 41), HUD.Ink, 32)
+	xpTrack.Name = "PlayerXP"
+	local xpFill = frame(xpTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Action, 33)
+	local xpText = label(xpTrack, "PLAYER XP", UDim2.fromScale(1, 1), UDim2.new(), 15, HUD.Paper, NUMBER_FONT, 34)
+	xpText.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local wallet = frame(root, UDim2.new(), UDim2.new(), nil, 31)
+	wallet.Name = "Wallet"
+	chrome(wallet)
+	topParts.Wallet = wallet
+	local function currencyPill(name: string, index: number, accent: Color3): TextLabel
+		local pill =
+			frame(wallet, UDim2.new(0.5, -3, 1, 0), UDim2.new((index - 1) * 0.5, (index - 1) * 3, 0, 0), HUD.Panel, 31)
+		WebtoonPanel.chunkyFrame(pill, { bevel = accent })
+		label(pill, name, UDim2.new(1, -6, 0, 17), UDim2.fromOffset(3, 4), 15, accent, NUMBER_FONT, 33)
+		local value = label(pill, "0", UDim2.new(1, -6, 0, 18), UDim2.fromOffset(3, 21), 15, HUD.Paper, NUMBER_FONT, 33)
+		value.Name = "Value"
+		value.TextTruncate = Enum.TextTruncate.AtEnd
+		return value
+	end
+
+	goldValue = currencyPill("₩ Won", 1, Chrome.GoldBevel)
+	gemValue = currencyPill("Gems", 2, Chrome.IceBevel)
+	function updateBadge(payload)
+		combatPower.Text = `CP {formatBalance(payload.teamPower)}`
+		levelLabel.Text = `LV {payload.level}`
+		xpText.Text = `PLAYER XP {formatNumber(payload.xp)}/{formatNumber(payload.xpNext)}`
+		xpFill.Size = UDim2.fromScale(math.clamp(payload.xp / math.max(1, payload.xpNext), 0, 1), 1)
+	end
+end
 
 -- Stage panel (idle) / VS header (story)
 
@@ -820,14 +839,7 @@ stagePanel.ZIndex = 30
 do
 	local board = frame(stagePanel, UDim2.fromScale(1, 1), UDim2.new(), HUD.Panel, 30)
 	board.Name = "StageBoard"
-	round(board, 18)
-	stroke(board, HUD.Border, 1.5)
-	WebtoonPanel.shadow(board)
-	make("UIGradient", {
-		Rotation = 24,
-		Color = ColorSequence.new(hex("#E1F7FF"), hex("#617CAD")),
-	}, board)
-	round(frame(board, UDim2.fromOffset(68, 3), UDim2.fromOffset(18, 2), HUD.Active, 31), 2)
+	WebtoonPanel.chunkyFrame(board, { bevel = Chrome.GoldBevel, shadow = true })
 end
 
 local idleHeader: CanvasGroup = make("CanvasGroup", {
@@ -843,100 +855,146 @@ local vsHeader: CanvasGroup = make("CanvasGroup", {
 	ZIndex = 31,
 }, stagePanel)
 
-local stageCard = frame(idleHeader, UDim2.new(1, -24, 0, 32), UDim2.fromOffset(18, 9), nil, 2)
-stageCard.Name = "StageCard"
-local stageTitle =
-	label(stageCard, "Stage 1", UDim2.fromScale(1, 1), UDim2.new(), 28, HUD.Paper, UITheme.Webtoon.Faces.Heading, 3)
-stageTitle.TextXAlignment = Enum.TextXAlignment.Left
-stageTitle.TextTruncate = Enum.TextTruncate.AtEnd
-local farmWorldLabel =
-	label(stageCard, "", UDim2.new(1, -140, 1, 0), UDim2.fromOffset(140, 0), 19, HUD.Light, BOLD_FONT, 3)
-farmWorldLabel.Name = "FarmWorld"
-farmWorldLabel.TextXAlignment = Enum.TextXAlignment.Left
-farmWorldLabel.TextScaled = true
-farmWorldLabel.TextTruncate = Enum.TextTruncate.AtEnd
-make("UITextSizeConstraint", { MinTextSize = UITheme.Webtoon.TextSize.Caption, MaxTextSize = 19 }, farmWorldLabel)
+local stageTitle: TextLabel
+local farmWorldLabel: TextLabel
+do
+	local stageCard = frame(idleHeader, UDim2.new(1, -16, 0, 27), UDim2.fromOffset(8, 4), nil, 2)
+	stageCard.Name = "StageCard"
+	stageTitle = label(
+		stageCard,
+		"STAGE 1 · WAVE 1",
+		UDim2.fromScale(1, 1),
+		UDim2.new(),
+		22,
+		Chrome.GoldBevel,
+		UITheme.Webtoon.Faces.Heading,
+		3
+	)
+	stageTitle.TextTruncate = Enum.TextTruncate.AtEnd
+	farmWorldLabel =
+		label(stageCard, "", UDim2.new(1, -160, 1, 0), UDim2.fromOffset(160, 0), 15, HUD.Light, BOLD_FONT, 3)
+	farmWorldLabel.Name = "FarmWorld"
+	farmWorldLabel.TextTruncate = Enum.TextTruncate.AtEnd
+end
+local bestText: TextLabel
+local bossStatus: TextLabel
+local cpValue: TextLabel
+do
+	local stats = frame(idleHeader, UDim2.new(1, -12, 0, 19), UDim2.fromOffset(6, 30), nil, 2)
+	local function stat(text: string, column: number, color: Color3): TextLabel
+		local result =
+			label(stats, text, UDim2.fromScale(1 / 3, 1), UDim2.fromScale(column / 3, 0), 15, color, NUMBER_FONT, 3)
+		result.TextTruncate = Enum.TextTruncate.AtEnd
+		return result
+	end
+	bestText = stat("BEST 0", 0, HUD.Light)
+	bossStatus = stat("BOSS IN 5", 1, Chrome.GoldBevel)
+	cpValue = stat("TEAM PWR 0", 2, HUD.Light)
+end
+local progressFill: Frame
+local waveFill: Frame
+local waveText: TextLabel
+local waveHp: TextLabel
+do
+	local progressTrack = frame(idleHeader, UDim2.new(1, -18, 0, 4), UDim2.fromOffset(9, 51), HUD.Ink, 2)
+	round(progressTrack, 3)
+	progressFill = frame(progressTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 3)
+	round(progressFill, 3)
 
-local progressTrack = frame(idleHeader, UDim2.new(1, -36, 0, 5), UDim2.fromOffset(18, 47), HUD.Ink, 2)
-round(progressTrack, 3)
-local progressFill = frame(progressTrack, UDim2.fromScale(0, 1), UDim2.new(), HUD.Active, 3)
-round(progressFill, 3)
-
-local waveBar = frame(idleHeader, UDim2.new(1, -36, 0, 23), UDim2.fromOffset(18, 62), HUD.Ink, 2)
-round(waveBar, 6)
-local waveFill = frame(waveBar, UDim2.fromScale(1, 1), UDim2.new(), HUD.Action, 3)
-round(waveFill, 6)
-local waveText = label(
-	waveBar,
-	`Wave 1/{BattleConfig.WAVES_PER_STAGE}`,
-	UDim2.new(0.5, -9, 1, 0),
-	UDim2.fromOffset(8, 0),
-	16,
-	HUD.Paper,
-	BOLD_FONT,
-	4
-)
-waveText.Name = "WaveProgress"
-waveText.TextXAlignment = Enum.TextXAlignment.Left
-local waveHp = label(waveBar, "", UDim2.new(0.5, -8, 1, 0), UDim2.fromScale(0.5, 0), 16, HUD.Paper, NUMBER_FONT, 4)
-waveHp.Name = "WaveHealth"
-waveHp.TextXAlignment = Enum.TextXAlignment.Right
-
-local rewardPill = frame(idleHeader, UDim2.fromOffset(142, 26), UDim2.new(1, -160, 0, 12), HUD.Ink, 2)
-round(rewardPill, 7)
-local rewardText = label(rewardPill, "Clear +₩0", UDim2.fromScale(1, 1), UDim2.new(), 16, HUD.Light, NUMBER_FONT, 4)
-
--- VS header
-local function vsBar(x: number, color: Color3, align: Enum.TextXAlignment): (Frame, TextLabel, TextLabel)
-	local nameText =
-		label(vsHeader, "", UDim2.fromOffset(160, 20), UDim2.new(0.5, x, 0, 2), TextSize.Bar, C.Cream, BOLD_FONT, 3)
-	nameText.TextXAlignment = align
-	nameText.TextTruncate = Enum.TextTruncate.AtEnd
-	outline(nameText)
-	local track = frame(vsHeader, UDim2.fromOffset(160, 24), UDim2.new(0.5, x, 0, 26), C.BarBack, 2)
-	round(track, 4)
-	stroke(track, C.Espresso, 1.5)
-	local fill = frame(track, UDim2.fromScale(1, 1), UDim2.new(), color, 3)
-	round(fill, 4)
-	local hpText = label(track, "", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, C.Cream, NUMBER_FONT, 4)
-	outline(hpText)
-	return fill, nameText, hpText
+	local waveBar = frame(idleHeader, UDim2.new(1, -18, 0, 18), UDim2.fromOffset(9, 57), HUD.Ink, 2)
+	round(waveBar, 6)
+	waveFill = frame(waveBar, UDim2.fromScale(1, 1), UDim2.new(), HUD.Action, 3)
+	round(waveFill, 6)
+	waveText = label(
+		waveBar,
+		`Wave 1/{BattleConfig.WAVES_PER_STAGE}`,
+		UDim2.new(0.5, -9, 1, 0),
+		UDim2.fromOffset(8, 0),
+		16,
+		HUD.Paper,
+		BOLD_FONT,
+		4
+	)
+	waveText.Name = "WaveProgress"
+	waveText.TextXAlignment = Enum.TextXAlignment.Left
+	waveHp = label(waveBar, "", UDim2.new(0.5, -8, 1, 0), UDim2.fromScale(0.5, 0), 16, HUD.Paper, NUMBER_FONT, 4)
+	waveHp.Name = "WaveHealth"
+	waveHp.TextXAlignment = Enum.TextXAlignment.Right
 end
 
-local squadFill, squadName, squadHp = vsBar(-196, C.HpAlly, Enum.TextXAlignment.Left)
-local bossFill, bossName, bossHp = vsBar(36, C.HpEnemy, Enum.TextXAlignment.Right)
-squadName.Text = player.DisplayName
-local vsSeal = frame(vsHeader, UDim2.fromOffset(40, 40), UDim2.new(0.5, -20, 0, 10), HUD.Action, 5)
-round(vsSeal)
-stroke(vsSeal, HUD.Border, 2)
-label(vsSeal, "VS", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Button, HUD.Paper, UITheme.Webtoon.Faces.Heading, 6)
-local roundPill = frame(vsHeader, UDim2.fromOffset(136, 26), UDim2.new(0.5, -68, 0, 58), HUD.Paper, 2)
+local rewardText =
+	label(idleHeader, "", UDim2.new(0.4, 0, 0, 18), UDim2.new(0.3, 0, 0, 57), 15, HUD.Light, NUMBER_FONT, 4)
+rewardText.TextTruncate = Enum.TextTruncate.AtEnd
+
+-- VS header
+local squadFill: Frame
+local squadName: TextLabel
+local squadHp: TextLabel
+local bossFill: Frame
+local bossName: TextLabel
+local bossHp: TextLabel
+do
+	local function vsBar(x: number, color: Color3, align: Enum.TextXAlignment): (Frame, TextLabel, TextLabel)
+		local nameText =
+			label(vsHeader, "", UDim2.fromOffset(160, 20), UDim2.new(0.5, x, 0, 2), TextSize.Bar, C.Cream, BOLD_FONT, 3)
+		nameText.TextXAlignment = align
+		nameText.TextTruncate = Enum.TextTruncate.AtEnd
+		outline(nameText)
+		local track = frame(vsHeader, UDim2.fromOffset(160, 24), UDim2.new(0.5, x, 0, 26), C.BarBack, 2)
+		round(track, 4)
+		stroke(track, C.Espresso, 1.5)
+		local fill = frame(track, UDim2.fromScale(1, 1), UDim2.new(), color, 3)
+		round(fill, 4)
+		local hpText = label(track, "", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, C.Cream, NUMBER_FONT, 4)
+		outline(hpText)
+		return fill, nameText, hpText
+	end
+
+	squadFill, squadName, squadHp = vsBar(-196, C.HpAlly, Enum.TextXAlignment.Left)
+	bossFill, bossName, bossHp = vsBar(36, C.HpEnemy, Enum.TextXAlignment.Right)
+	squadName.Text = player.DisplayName
+	local vsSeal = frame(vsHeader, UDim2.fromOffset(40, 40), UDim2.new(0.5, -20, 0, 25), HUD.Action, 5)
+	round(vsSeal)
+	stroke(vsSeal, HUD.Border, 2)
+	label(
+		vsSeal,
+		"VS",
+		UDim2.fromScale(1, 1),
+		UDim2.new(),
+		TextSize.Button,
+		HUD.Paper,
+		UITheme.Webtoon.Faces.Heading,
+		6
+	)
+end
+local roundPill = frame(vsHeader, UDim2.fromOffset(136, 26), UDim2.new(0.5, 0, 0, 59), HUD.Paper, 2)
 roundPill.Name = "RoundStatus"
+roundPill.AnchorPoint = Vector2.new(0.5, 0)
+make("UISizeConstraint", { MaxSize = Vector2.new(248, 26) }, roundPill)
 round(roundPill)
 stroke(roundPill, HUD.Border, 1.5)
 local roundText =
 	label(roundPill, "Round 1/15", UDim2.fromScale(1, 1), UDim2.new(), TextSize.Bar, HUD.Ink, BOLD_FONT, 3)
 roundText.Name = "RoundLabel"
+roundText.TextTruncate = Enum.TextTruncate.AtEnd
 local vsStageText =
-	label(vsHeader, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 90), TextSize.Body, C.Cream, TITLE_FONT, 3)
+	label(vsHeader, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 2), TextSize.Body, C.Cream, TITLE_FONT, 3)
 outline(vsStageText)
 vsStageText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local challengeButton: TextButton = make("TextButton", {
 	Name = "ChallengeBoss",
-	Size = UDim2.fromOffset(190, 34),
-	Position = UDim2.new(0.5, -95, 0, 138),
+	Size = UDim2.fromOffset(170, Viewport.TOUCH_MIN),
+	Position = UDim2.fromOffset(8, 80),
 	BackgroundColor3 = HUD.Action,
 	Text = "Challenge Boss",
 	TextColor3 = HUD.Paper,
 	TextSize = TextSize.Button,
 	FontFace = UITheme.Webtoon.Faces.Action,
-	AutoButtonColor = true,
+	Visible = false,
 	ZIndex = 33,
 }, stagePanel)
-local challengeStroke = WebtoonPanel.dress(challengeButton, { surface = "system", borderColor = HUD.Border })
-challengeButton.BackgroundColor3 = HUD.Action
-WebtoonPanel.bindPress(challengeButton, HUD.Active)
+local challengeStroke = WebtoonPanel.chunkyButton(challengeButton, { tone = "Gold", textSize = 16 })
 
 -- Overlays: toasts, damage numbers --------------------------------------------------------------------
 
@@ -945,15 +1003,19 @@ overlay.Name = "Overlay"
 overlay.ZIndex = 40
 
 local function toast(text: string, color: Color3?)
-	local box = frame(overlay, UDim2.fromOffset(0, 36), UDim2.new(0.5, 0, 0.3, 0), C.Parchment, 41)
+	local box = frame(
+		overlay,
+		UDim2.fromOffset(math.min(420, Viewport.safeSize().X - 24), 40),
+		UDim2.new(0.5, 0, 0.3, 0),
+		HUD.Panel,
+		41
+	)
 	box.AnchorPoint = Vector2.new(0.5, 0.5)
-	box.AutomaticSize = Enum.AutomaticSize.X
-	round(box, 6)
-	stroke(box, C.Espresso, 2)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18) }, box)
-	make("UIScale", { Scale = if Viewport.isPhone() then 1 / rootScale.Scale else 1 }, box)
-	local text_ = label(box, text, UDim2.fromScale(0, 1), UDim2.new(), 18, color or C.Espresso, TITLE_FONT, 42)
-	text_.AutomaticSize = Enum.AutomaticSize.X
+	WebtoonPanel.chunkyFrame(box)
+	make("UIScale", { Scale = 1 / rootScale.Scale }, box)
+	local text_ =
+		label(box, text, UDim2.new(1, -16, 1, 0), UDim2.fromOffset(8, 0), 18, color or HUD.Paper, TITLE_FONT, 42)
+	text_.TextTruncate = Enum.TextTruncate.AtEnd
 	box.Position = UDim2.new(0.5, 0, 0.3, 12)
 	tween(box, 0.25, { Position = UDim2.new(0.5, 0, 0.3, 0) })
 	task.delay(2.2, function()
@@ -998,6 +1060,7 @@ local current: Current? = nil
 local battleGeneration = 0
 local syncState: BattleRemotes.SyncPayload? = nil
 local speed = 1
+local playback = { paused = false, auto = false, land = nil :: (() -> number)? }
 
 local function sideTotals(side: string): (number, number)
 	local hp, maxHp = 0, 0
@@ -1010,7 +1073,11 @@ local function sideTotals(side: string): (number, number)
 	return hp, maxHp
 end
 
-local arenaHud = {}
+local arenaHud = {} :: {
+	refreshChallenge: ((boolean?) -> ())?,
+	refreshSquad: (() -> ())?,
+	[string]: any,
+}
 do
 	local function hudTweenPlaying(animation: Tween?): boolean
 		return animation ~= nil and animation.PlaybackState == Enum.PlaybackState.Playing
@@ -1059,7 +1126,7 @@ do
 		if roundText.Text ~= title then
 			roundText.Text = title
 			roundPill.Size = UDim2.fromOffset(width, 26)
-			roundPill.Position = UDim2.new(0.5, -width / 2, 0, 58)
+			roundPill.Position = UDim2.new(0.5, 0, 0, 59)
 			roundPill.BackgroundColor3 = if tagIn or lightning then HUD.Light else HUD.Paper
 		end
 	end
@@ -1114,7 +1181,7 @@ do
 		local worldText = farmWorldName or ""
 		if farmWorldLabel.Text ~= worldText then
 			farmWorldLabel.Text = worldText
-			stageTitle.Size = if farmWorldName
+			stageTitle.Size = if farmWorldName and farmWorldLabel.Visible ~= false
 				then UDim2.new(0, farmWorldLabel.Position.X.Offset, 1, 0)
 				else UDim2.fromScale(1, 1)
 		end
@@ -1132,7 +1199,11 @@ do
 		local fadeIn = if showVs then vsHeader else idleHeader
 		local fadeOut = if showVs then idleHeader else vsHeader
 		fadeIn.Visible = true
-		challengeButton.Visible = not showVs
+		if arenaHud.refreshChallenge then
+			arenaHud.refreshChallenge(true)
+		else
+			challengeButton.Visible = not showVs
+		end
 		if WebtoonPanel.isReducedMotion() then
 			fadeIn.GroupTransparency = 0
 			fadeOut.GroupTransparency = 1
@@ -1157,6 +1228,9 @@ do
 end
 
 local function refreshBars()
+	if arenaHud.refreshSquad then
+		arenaHud.refreshSquad()
+	end
 	local active = current
 	if not active then
 		return
@@ -1205,7 +1279,7 @@ local function lunge(actor: UnitView, target: UnitView?, onImpact: () -> number)
 		local hold = onImpact()
 		local function back()
 			if generation == battleGeneration and actor.alive then
-				CombatVFX.fighterTween(actor.container, 0.2 / speed, { Position = home }, Enum.EasingStyle.Sine)
+				CombatVFX.fighterTween(actor.container, 0.2 / speed, { Position = actor.home }, Enum.EasingStyle.Sine)
 			end
 		end
 		if hold > 0 then
@@ -1233,7 +1307,7 @@ local function killUnit(view: UnitView)
 end
 
 -- Returns true when this hit felled the unit.
-local function applyHit(hit: BattleConfig.Hit, kind: string): boolean
+local function applyHit(hit: BattleConfig.Hit, kind: string, instant: boolean?): boolean
 	local view = views[hit.target]
 	if not view then
 		return false
@@ -1242,13 +1316,29 @@ local function applyHit(hit: BattleConfig.Hit, kind: string): boolean
 	if not view.alive then
 		return false
 	end
-	tween(view.hpFill, 0.2, { Size = UDim2.fromScale(math.clamp(hit.hp / view.snapshot.maxHp, 0, 1), 1) })
-	if kind == "heal" then
+	local size = UDim2.fromScale(math.clamp(hit.hp / view.snapshot.maxHp, 0, 1), 1)
+	if view.hpTween then
+		view.hpTween:Destroy()
+		view.hpTween = nil
+	end
+	if instant then
+		view.hpFill.Size = size
+	else
+		view.hpTween = tween(view.hpFill, 0.2, { Size = size })
+	end
+	if kind == "heal" and not instant then
 		CombatFeelFX.number(hit.target, view.home, "heal", hit.amount, false)
 		impactRing(view, C.Jade)
 	end
 	if hit.hp <= 0 then
-		killUnit(view)
+		if instant then
+			view.alive = false
+			stopEnergyTween(view)
+			setCharging(view, 0)
+			view.container:Destroy()
+		else
+			killUnit(view)
+		end
 		return true
 	end
 	return false
@@ -1267,45 +1357,6 @@ local spriteHolder = frame(dialogue, UDim2.fromOffset(FIG_W, FIG_H), UDim2.fromO
 spriteHolder.ZIndex = 52
 make("UIScale", { Scale = 1.35 }, spriteHolder)
 
-local scrollBox = frame(dialogue, UDim2.fromScale(1, 1), UDim2.new(), nil, 53)
-CharacterDialogue.style(scrollBox)
-
-local speakerText = label(
-	scrollBox,
-	"",
-	UDim2.new(1, -32, 0, 28),
-	UDim2.fromOffset(16, 8),
-	20,
-	UITheme.Webtoon.Colors.TextLight,
-	UITheme.Webtoon.Faces.Heading,
-	54
-)
-speakerText.TextXAlignment = Enum.TextXAlignment.Left
-
-local lineText = label(
-	scrollBox,
-	"",
-	UDim2.new(1, -32, 0, 62),
-	UDim2.fromOffset(16, 42),
-	18,
-	UITheme.Webtoon.Colors.TextLight,
-	UITheme.Webtoon.Faces.Dialogue,
-	54
-)
-lineText.TextWrapped = true
-lineText.TextXAlignment = Enum.TextXAlignment.Left
-lineText.TextYAlignment = Enum.TextYAlignment.Top
-
-local advanceMark =
-	label(scrollBox, "›", UDim2.fromOffset(20, 16), UDim2.new(1, -30, 1, -24), 15, HUD.Active, BODY_FONT, 54)
-
-local dialogueButton: TextButton = make("TextButton", {
-	Size = UDim2.new(1, 0, 1, 0),
-	BackgroundTransparency = 1,
-	Text = "",
-	ZIndex = 57,
-}, dialogue)
-
 type DialogueState = {
 	lines: { DialogueLine },
 	index: number,
@@ -1314,286 +1365,402 @@ type DialogueState = {
 }
 
 local activeDialogue: DialogueState? = nil
-local speakerSprites: { [string]: { faction: string, weapon: string, role: string?, id: string } } = {}
-for _, hero in BattleConfig.StarterSquad do
-	speakerSprites[hero.name] = { faction = hero.faction, weapon = hero.weapon, role = hero.role, id = hero.id }
-end
+local closeDialogue: () -> ()
+local showDialogue: ({ DialogueLine }, () -> ()) -> ()
+do
+	local scrollBox = frame(dialogue, UDim2.fromScale(1, 1), UDim2.new(), nil, 53)
+	CharacterDialogue.style(scrollBox)
 
-local function spriteFor(entry: DialogueLine): FigureSpec
-	local known = speakerSprites[entry.speaker]
-	if known then
-		return {
-			faction = known.faction,
-			weapon = known.weapon,
-			isBoss = false,
-			role = known.role,
-			id = known.id,
-			name = entry.speaker,
-		}
+	local speakerText = label(
+		scrollBox,
+		"",
+		UDim2.new(1, -32, 0, 28),
+		UDim2.fromOffset(16, 8),
+		20,
+		UITheme.Webtoon.Colors.TextLight,
+		UITheme.Webtoon.Faces.Heading,
+		54
+	)
+	speakerText.TextXAlignment = Enum.TextXAlignment.Left
+
+	local lineText = label(
+		scrollBox,
+		"",
+		UDim2.new(1, -32, 0, 62),
+		UDim2.fromOffset(16, 42),
+		18,
+		UITheme.Webtoon.Colors.TextLight,
+		UITheme.Webtoon.Faces.Dialogue,
+		54
+	)
+	lineText.TextWrapped = true
+	lineText.TextXAlignment = Enum.TextXAlignment.Left
+	lineText.TextYAlignment = Enum.TextYAlignment.Top
+
+	local advanceMark =
+		label(scrollBox, "›", UDim2.fromOffset(20, 16), UDim2.new(1, -30, 1, -24), 15, HUD.Active, BODY_FONT, 54)
+
+	local dialogueButton: TextButton = make("TextButton", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 57,
+	}, dialogue)
+
+	local speakerSprites: { [string]: { faction: string, weapon: string, role: string?, id: string } } = {}
+	for _, hero in BattleConfig.StarterSquad do
+		speakerSprites[hero.name] = { faction = hero.faction, weapon = hero.weapon, role = hero.role, id = hero.id }
 	end
-	for _, view in views do
-		if view.snapshot.name == entry.speaker then
+
+	local function spriteFor(entry: DialogueLine): FigureSpec
+		local known = speakerSprites[entry.speaker]
+		if known then
 			return {
-				faction = view.snapshot.faction,
-				weapon = view.snapshot.weapon,
-				isBoss = view.snapshot.isBoss,
+				faction = known.faction,
+				weapon = known.weapon,
+				isBoss = false,
+				role = known.role,
+				id = known.id,
 				name = entry.speaker,
 			}
 		end
-	end
-	return { faction = "jade", weapon = "sword", isBoss = false, name = entry.speaker }
-end
-
-local function showLine(state: DialogueState)
-	local entry = state.lines[state.index]
-	local onLeft = entry.side == "ally"
-	spriteHolder:ClearAllChildren()
-	make("UIScale", { Scale = 1.35 }, spriteHolder)
-	buildFigure(spriteHolder, spriteFor(entry), not onLeft)
-	spriteHolder.Position = UDim2.fromOffset(8, -106)
-	speakerText.Text = entry.speaker
-	lineText.Text = entry.line
-	lineText.MaxVisibleGraphemes = 0
-	advanceMark.Visible = false
-	state.typing = true
-	task.spawn(function()
-		local length = utf8.len(entry.line) or #entry.line
-		for count = 1, length do
-			if activeDialogue ~= state or not state.typing then
-				break
+		for _, view in views do
+			if view.snapshot.name == entry.speaker then
+				return {
+					faction = view.snapshot.faction,
+					weapon = view.snapshot.weapon,
+					isBoss = view.snapshot.isBoss,
+					name = entry.speaker,
+				}
 			end
-			lineText.MaxVisibleGraphemes = count
-			task.wait(0.018)
 		end
-		if activeDialogue == state then
+		return { faction = "jade", weapon = "sword", isBoss = false, name = entry.speaker }
+	end
+
+	local function showLine(state: DialogueState)
+		local entry = state.lines[state.index]
+		local onLeft = entry.side == "ally"
+		spriteHolder:ClearAllChildren()
+		make("UIScale", { Scale = 1.35 }, spriteHolder)
+		buildFigure(spriteHolder, spriteFor(entry), not onLeft)
+		spriteHolder.Position = UDim2.fromOffset(8, -106)
+		speakerText.Text = entry.speaker
+		lineText.Text = entry.line
+		lineText.MaxVisibleGraphemes = 0
+		advanceMark.Visible = false
+		state.typing = true
+		task.spawn(function()
+			local length = utf8.len(entry.line) or #entry.line
+			for count = 1, length do
+				if activeDialogue ~= state or not state.typing then
+					break
+				end
+				lineText.MaxVisibleGraphemes = count
+				task.wait(0.018)
+			end
+			if activeDialogue == state then
+				state.typing = false
+				lineText.MaxVisibleGraphemes = -1
+				advanceMark.Visible = true
+			end
+		end)
+	end
+
+	function closeDialogue()
+		local state = activeDialogue
+		if not state then
+			return
+		end
+		activeDialogue = nil
+		dialogue.Visible = false
+		state.onDone()
+	end
+
+	local function advanceDialogue()
+		local state = activeDialogue
+		if not state then
+			return
+		end
+		if state.typing then
 			state.typing = false
 			lineText.MaxVisibleGraphemes = -1
 			advanceMark.Visible = true
+			return
 		end
-	end)
+		if state.index >= #state.lines then
+			closeDialogue()
+			return
+		end
+		state.index += 1
+		showLine(state)
+	end
+
+	function showDialogue(lines: { DialogueLine }, onDone: () -> ())
+		if activeDialogue then
+			closeDialogue()
+		end
+		if #lines == 0 then
+			onDone()
+			return
+		end
+		local state: DialogueState = { lines = lines, index = 1, typing = false, onDone = onDone }
+		activeDialogue = state
+		dialogue.Visible = true
+		showLine(state)
+	end
+
+	dialogueButton.Activated:Connect(advanceDialogue)
 end
 
-local function closeDialogue()
-	local state = activeDialogue
-	if not state then
-		return
-	end
-	activeDialogue = nil
-	dialogue.Visible = false
-	state.onDone()
-end
+-- Combat controls and left rail --------------------------------------------------------------------
 
-local function advanceDialogue()
-	local state = activeDialogue
-	if not state then
-		return
-	end
-	if state.typing then
-		state.typing = false
-		lineText.MaxVisibleGraphemes = -1
-		advanceMark.Visible = true
-		return
-	end
-	if state.index >= #state.lines then
-		closeDialogue()
-		return
-	end
-	state.index += 1
-	showLine(state)
-end
-
-local function showDialogue(lines: { DialogueLine }, onDone: () -> ())
-	if activeDialogue then
-		closeDialogue()
-	end
-	if #lines == 0 then
-		onDone()
-		return
-	end
-	local state: DialogueState = { lines = lines, index = 1, typing = false, onDone = onDone }
-	activeDialogue = state
-	dialogue.Visible = true
-	showLine(state)
-end
-
-dialogueButton.Activated:Connect(advanceDialogue)
-
--- Skip / speed controls (bottom-left strip below the field) ---------------------------------------
-
-local controls = frame(root, UDim2.fromOffset(170, 36), UDim2.new(0, 124, 1, -58))
-chrome(controls)
+local controls = frame(root, UDim2.new(), UDim2.new(), nil, 45)
 controls.Name = "Controls"
-controls.AnchorPoint = Vector2.new(0, 1)
-controls.ZIndex = 45
-make("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 8),
-}, controls)
-
-local function controlButton(text: string): TextButton
-	local button: TextButton = make("TextButton", {
-		Size = UDim2.fromOffset(76, 36),
-		Text = text,
-		ZIndex = 46,
-	}, controls)
-	WebtoonPanel.button(button, { surface = "paper", minTouch = false })
-	button.BackgroundColor3 = HUD.Paper
-	button.TextColor3 = HUD.Ink
-	WebtoonPanel.bindPress(button, HUD.Action)
+chrome(controls)
+local function controlButton(parent: GuiObject, name: string, text: string, tone: WebtoonPanel.ChunkyTone): TextButton
+	local button: TextButton = make("TextButton", { Name = name, ZIndex = parent.ZIndex + 1 }, parent)
+	WebtoonPanel.chunkyButton(button, { text = text, tone = tone, textSize = 16 })
 	return button
 end
 
-local skipButton = controlButton("Skip")
-skipButton.Name = "Skip"
-local speedButton = controlButton("1x")
-speedButton.Name = "Speed"
-
+local pauseButton = controlButton(controls, "Pause", "PAUSE", "Navy")
+local speedButton = controlButton(controls, "Speed", ">> 1x", "Ice")
+local autoButton = controlButton(controls, "Auto", "AUTO", "Navy")
+local skipButton = controlButton(dialogue, "Skip", "Skip", "Crimson")
+skipButton.ZIndex = 58
 skipButton.Activated:Connect(function()
 	if activeDialogue then
 		closeDialogue()
 	end
 end)
 
--- Bottom navigation ---------------------------------------------------------------------------------
-
-local NAV_BUTTON_HEIGHT = 69
 local TOWER_HUB_PANEL = "TowerHub"
 local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
-
-local nav = frame(root, UDim2.new(), UDim2.new())
-chrome(nav)
-nav.AnchorPoint = Vector2.new(0.5, 1)
+local nav = frame(root, UDim2.new(), UDim2.new(), nil, 45)
 nav.Name = "BottomNav"
-nav.ZIndex = 45
+chrome(nav)
+local leftRail = frame(root, UDim2.new(), UDim2.new(), nil, 45)
+leftRail.Name = "LeftRail"
+chrome(leftRail)
+local drawer = frame(root, UDim2.new(), UDim2.new(), HUD.Panel, 49)
+drawer.Name = "MoreDrawer"
+drawer.Visible = false
+drawer.Active = true
+drawer.SelectionGroup = true
+chrome(drawer)
+WebtoonPanel.chunkyFrame(drawer, { bevel = Chrome.GoldBevel, shadow = true })
 
-type NavControl = { button: TextButton }
-local function navButton(parent: Instance, name: string, text: string, surface: WebtoonPanel.Surface): NavControl
-	local button: TextButton = make("TextButton", {
-		Name = name,
-		TextScaled = true,
-		ZIndex = 46,
-	}, parent)
-	WebtoonPanel.button(button, { text = text, surface = surface, minTouch = false })
-	make("UITextSizeConstraint", {
-		MinTextSize = UITheme.Webtoon.TextSize.Min,
-		MaxTextSize = UITheme.Webtoon.TextSize.Button,
-	}, button)
-	return { button = button }
-end
-
-local function primaryButton(parent: Instance, name: string, text: string, accent: Color3)
-	local button = navButton(parent, name, text, "dark").button
-	button.TextTransparency = 1
-	make("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new(Color3.new(1, 1, 1), hex("#9DAFE4")),
-	}, button)
-
-	local icon = frame(button, UDim2.fromOffset(30, 30), UDim2.new(), HUD.Ink, 47)
-	icon.Name = "NavIcon"
-	round(icon, 8)
-	stroke(icon, accent, 1.25, 0.2)
-
-	local function mark(x: number, y: number, w: number, h: number, angle: number?): Frame
-		local part = frame(icon, UDim2.fromOffset(w, h), UDim2.fromOffset(x, y), accent, 48)
-		part.Rotation = angle or 0
-		round(part, 2)
-		return part
+type NavTile = {
+	button: TextButton,
+	selected: Frame,
+	fill: Color3,
+	icon: Frame,
+	caption: TextLabel,
+	selectRim: (boolean) -> (),
+}
+local moreNav: NavTile
+local summonNav: NavTile
+local bottomTiles: { NavTile }
+local railTiles: { NavTile }
+local drawerNav: NavTile
+local primaryNav: { { control: NavTile, panel: string } }
+local drawerButtons: { TextButton } = {}
+do
+	local function navTile(parent: Instance, name: string, text: string, accent: Color3, tone: WebtoonPanel.ChunkyTone?)
+		local button: TextButton = make("TextButton", { Name = name, Text = text, ZIndex = 50 }, parent)
+		local ink = WebtoonPanel.chunkyButton(button, { tone = tone, bevel = accent, textSize = 15 })
+		button.TextTransparency = 1
+		local icon = frame(button, UDim2.fromOffset(24, 24), UDim2.new(), nil, 51)
+		icon.Name = "NavIcon"
+		local function mark(x: number, y: number, w: number, h: number, angle: number?): Frame
+			local part = frame(
+				icon,
+				UDim2.fromOffset(w, h),
+				UDim2.fromOffset(x, y),
+				if tone == "Gold" then HUD.Ink else accent,
+				52
+			)
+			part.Rotation = angle or 0
+			round(part, 2)
+			return part
+		end
+		if name == "Summon" then
+			local card = mark(6, 3, 13, 18, -12)
+			card.BackgroundTransparency = 1
+			stroke(card, HUD.Ink, 2)
+			mark(9, 9, 7, 7, 45)
+		elseif name == "Campaign" or name == "Play" then
+			for _, angle in { -42, 42 } do
+				mark(10, 1, 4, 21, angle)
+				mark(8 + angle / 8, 16, 9, 3, angle)
+			end
+		elseif name == "Gear" then
+			mark(2, 7, 20, 14)
+			mark(7, 4, 10, 5)
+			frame(icon, UDim2.fromOffset(6, 4), UDim2.fromOffset(9, 11), HUD.Ink, 53)
+		elseif name == "Crew" then
+			mark(5, 2, 14, 15)
+			mark(8, 12, 8, 8, 45)
+			frame(icon, UDim2.fromOffset(4, 9), UDim2.fromOffset(10, 5), HUD.Ink, 53)
+		elseif name == "Shop" then
+			local handle = mark(8, 3, 8, 10)
+			handle.BackgroundTransparency = 1
+			stroke(handle, accent, 2)
+			mark(4, 9, 16, 12)
+		elseif name == "More" then
+			for _, x in { 3, 10, 17 } do
+				mark(x, 10, 4, 4)
+			end
+		elseif name == "Prestige" then
+			mark(4, 10, 10, 3, -40)
+			mark(10, 10, 10, 3, 40)
+		else
+			mark(3, 8, 5, 5)
+			mark(16, 8, 5, 5)
+			mark(9, 4, 6, 6)
+			mark(2, 15, 7, 5)
+			mark(15, 15, 7, 5)
+			mark(7, 12, 10, 9)
+		end
+		local caption = label(
+			button,
+			text,
+			UDim2.new(),
+			UDim2.new(),
+			15,
+			if tone == "Gold" then HUD.Ink else HUD.Paper,
+			UITheme.Webtoon.Faces.Action,
+			51
+		)
+		caption.Name = "NavLabel"
+		caption.TextScaled = true
+		make("UITextSizeConstraint", { MinTextSize = UITheme.Webtoon.TextSize.Min, MaxTextSize = 18 }, caption)
+		local bar = frame(button, UDim2.new(1, -16, 0, 2), UDim2.new(0, 8, 1, -4), accent, 51)
+		bar.Name = "NavAccent"
+		bar.Visible = false
+		-- Place the focus accent on the icon while the outer ink line stays steady.
+		ink.Parent = nil
+		local selectRim = WebtoonPanel.bindNavFeedback(button, icon, accent, HUD.Border)
+		local focus = button:FindFirstChildOfClass("UIStroke")
+		if focus then
+			focus.Parent = icon
+		end
+		ink.Parent = button
+		return {
+			button = button,
+			selected = bar,
+			fill = button.BackgroundColor3,
+			icon = icon,
+			caption = caption,
+			selectRim = selectRim,
+		}
 	end
-	if name == "Summon" then
-		local card = mark(9, 5, 12, 19, -12)
-		card.BackgroundTransparency = 1
-		stroke(card, accent, 1.5)
-		mark(12, 11, 7, 7, 45)
-		mark(21, 6, 4, 4, 45)
-	elseif name == "Prestige" then
-		for _, y in { 9, 16 } do
-			mark(7, y, 10, 3, -39)
-			mark(14, y, 10, 3, 39)
-		end
-		mark(10, 23, 10, 2)
-	elseif name == "Campaign" then
-		mark(5, 8, 9, 14)
-		mark(16, 8, 9, 14)
-		for _, x in { 7, 18 } do
-			frame(icon, UDim2.fromOffset(5, 2), UDim2.fromOffset(x, 12), HUD.Ink, 49)
-			frame(icon, UDim2.fromOffset(5, 2), UDim2.fromOffset(x, 16), HUD.Ink, 49)
-		end
-	elseif name == "Shop" then
-		local handle = mark(11, 5, 8, 9)
-		handle.BackgroundTransparency = 1
-		stroke(handle, accent, 1.5)
-		mark(6, 11, 18, 13)
-	elseif name == "More" then
-		for _, x in { 6, 13, 20 } do
-			mark(x, 13, 4, 4)
-		end
-	else
-		mark(6, 11, 4, 4)
-		mark(20, 11, 4, 4)
-		mark(12, 7, 6, 6)
-		mark(5, 16, 6, 5)
-		mark(19, 16, 6, 5)
-		mark(10, 15, 10, 8)
+
+	local function primaryButton(parent: Instance, name: string, text: string, accent: Color3): NavTile
+		local isSummon = name == "Summon"
+		local tile = navTile(parent, name, text, accent, if isSummon then "Gold" else nil)
+		tile.icon.Visible = isSummon
+		return tile
 	end
-	local caption = label(
-		button,
-		text,
-		UDim2.new(),
-		UDim2.new(),
-		UITheme.Webtoon.TextSize.Button,
-		HUD.Paper,
-		UITheme.Webtoon.Faces.Action,
-		47
-	)
-	caption.Name = "NavLabel"
-	caption.TextScaled = true
-	make("UITextSizeConstraint", {
-		MinTextSize = UITheme.Webtoon.TextSize.Min,
-		MaxTextSize = UITheme.Webtoon.TextSize.Button,
-	}, caption)
 
-	local bar = frame(button, UDim2.new(1, -22, 0, 3), UDim2.new(0, 11, 1, -5), accent, 47)
-	bar.Name = "NavAccent"
-	bar.Visible = false
-	round(bar, 2)
-	WebtoonPanel.bindPress(button, accent)
-	local selectRim = WebtoonPanel.bindNavFeedback(button, icon, accent, HUD.Border)
-	return { button = button, selected = bar, icon = icon, caption = caption, selectRim = selectRim }
+	local campaignNav = primaryButton(nav, "Campaign", "Campaign", Chrome.IceBevel)
+	local heroinesNav = primaryButton(nav, "Heroines", "Roster", Color3.fromRGB(179, 165, 255))
+	local prestigeNav = primaryButton(nav, "Prestige", "Prestige", UITheme.Webtoon.Colors.SystemCyan)
+	local shopNav = primaryButton(nav, "Shop", "Shop", Color3.fromRGB(241, 128, 210))
+	moreNav = primaryButton(root, "More", "More", Color3.fromRGB(184, 219, 255))
+	chrome(moreNav.button)
+	summonNav = primaryButton(root, "Summon", "Summon", Chrome.GoldBevel)
+	local summonButton = summonNav.button
+	chrome(summonButton)
+
+	bottomTiles = { campaignNav, heroinesNav, prestigeNav, shopNav }
+	local order = { campaignNav, summonNav, heroinesNav, prestigeNav, shopNav, moreNav }
+	for index, entry in order do
+		local button = entry.button :: any
+		button.NextSelectionLeft = order[index - 1] and order[index - 1].button
+		button.NextSelectionRight = order[index + 1] and order[index + 1].button
+	end
+
+	local playNav = navTile(leftRail, "Play", "PLAY", Color3.fromRGB(255, 142, 122), "Crimson")
+	local heroesRail = navTile(leftRail, "Heroes", "HEROES", Color3.fromRGB(179, 165, 255))
+	local gearNav = navTile(leftRail, "Gear", "GEAR", Chrome.GoldBevel)
+	local crewNav = navTile(leftRail, "Crew", "CREW", UITheme.Webtoon.Colors.SystemCyan, "Emerald")
+	local shopRail = navTile(leftRail, "Shop", "SHOP", Color3.fromRGB(241, 128, 210), "Crimson")
+	drawerNav = navTile(leftRail, "More", "MORE", moreNav.selected.BackgroundColor3)
+	railTiles = { playNav, heroesRail, gearNav, crewNav, shopRail, drawerNav }
+	for index, entry in railTiles do
+		local button = entry.button :: any
+		button.NextSelectionUp = railTiles[index - 1] and railTiles[index - 1].button
+		button.NextSelectionDown = railTiles[index + 1] and railTiles[index + 1].button
+	end
+
+	local summonRibbon = frame(summonButton, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, -27), Chrome.NavyDeep, 52)
+	summonRibbon.Name = "LimitedRibbon"
+	WebtoonPanel.chunkyFrame(summonRibbon, { bevel = Chrome.GoldBevel })
+	label(summonRibbon, "LIMITED!", UDim2.fromScale(1, 1), UDim2.new(), 15, Chrome.GoldBevel, NUMBER_FONT, 53)
+
+	primaryNav = {
+		{ control = campaignNav, panel = StorylineRemotes.PANEL_NAME },
+		{ control = summonNav, panel = "SummoningHall" },
+		{ control = heroinesNav, panel = "Heroes" },
+		{ control = prestigeNav, panel = "Rebirth" },
+		{ control = shopNav, panel = "Shop" },
+		{ control = playNav, panel = "PlayHub" },
+		{ control = heroesRail, panel = "Heroes" },
+		{ control = gearNav, panel = "Heroes" },
+		{ control = crewNav, panel = "Crews" },
+		{ control = shopRail, panel = "Shop" },
+	}
+
+	campaignNav.button.Activated:Connect(function()
+		if PanelRouter.isOpen(StorylineRemotes.PANEL_NAME) then
+			PanelRouter.close(StorylineRemotes.PANEL_NAME)
+		else
+			arenaHud.openCampaign()
+		end
+	end)
+	for _, route in
+		{
+			{ "Index", "ManhwaIndex" },
+			{ "Bounties", "Bounties" },
+			{ "Feats", "Feats" },
+			{ "Redeem", "Redeem" },
+			{ "Prestige", "Rebirth" },
+			{ "Tower", "TowerHub" },
+			{ "Today", "Agenda" },
+			{ "Campaign", StorylineRemotes.PANEL_NAME },
+			{ "Farm Stages", "Story" },
+		}
+	do
+		local button = controlButton(drawer, route[2], route[1], "Navy")
+		if route[2] == StorylineRemotes.PANEL_NAME then
+			button.Activated:Connect(function()
+				arenaHud.openCampaign()
+			end)
+		else
+			PanelRouter.opener(button, route[2])
+		end
+		table.insert(drawerButtons, button)
+	end
+	playNav.button.Activated:Connect(function()
+		PanelRouter.open("PlayHub")
+	end)
+	PanelRouter.opener(heroinesNav.button, "Heroes")
+	PanelRouter.opener(prestigeNav.button, "Rebirth")
+	PanelRouter.opener(shopNav.button, "Shop")
+	PanelRouter.opener(summonButton, "SummoningHall")
+	PanelRouter.opener(heroesRail.button, "Heroes")
+	PanelRouter.opener(gearNav.button, "Heroes")
+	PanelRouter.opener(crewNav.button, "Crews")
+	PanelRouter.opener(shopRail.button, "Shop")
 end
 
-local campaignNav = primaryButton(nav, "Campaign", "Campaign", Color3.fromRGB(120, 180, 255))
--- Keep these openers at their existing Root paths.
-local summonNav = primaryButton(root, "Summon", "Summon", Color3.fromRGB(94, 220, 210))
-local summonButton = summonNav.button
-chrome(summonButton)
-local heroinesNav = primaryButton(nav, "Heroines", "Roster", Color3.fromRGB(179, 165, 255))
-local prestigeNav = primaryButton(nav, "Prestige", "Prestige", UITheme.Webtoon.Colors.SystemCyan)
-local shopNav = primaryButton(nav, "Shop", "Shop", Color3.fromRGB(255, 207, 115))
-local moreNav = primaryButton(root, "More", "More", Color3.fromRGB(184, 219, 255))
-chrome(moreNav.button)
-local order = { campaignNav, summonNav, heroinesNav, prestigeNav, shopNav, moreNav }
-for index, entry in order do
-	local button = entry.button :: any
-	button.NextSelectionLeft = if index > 1 then order[index - 1].button else nil
-	button.NextSelectionRight = if index < #order then order[index + 1].button else nil
-end
-
-local tutorialStagesNav = navButton(stagePanel, "TutorialStages", "Stages", "dark")
-tutorialStagesNav.button.Size = UDim2.fromOffset(76, Viewport.TOUCH_MIN)
+local tutorialStagesNav = { button = controlButton(stagePanel, "TutorialStages", "Stages", "Navy") }
 tutorialStagesNav.button.NextSelectionLeft = challengeButton
-
 local storyNav = MurimFrame.dockButton(gui, playerGui, "Stages", "", "Stages")
 local towerButton = MurimFrame.dockButton(gui, playerGui, "Tower", "", "Tower")
 local todayButton = MurimFrame.dockButton(gui, playerGui, "Today", "", "Today")
 local crewsButton = MurimFrame.dockButton(gui, playerGui, "Crews", "", "Crews")
-local primaryNav = {
-	{ control = campaignNav, panel = StorylineRemotes.PANEL_NAME },
-	{ control = shopNav, panel = "Shop" },
-	{ control = summonNav, panel = "SummoningHall" },
-	{ control = prestigeNav, panel = "Rebirth" },
-	{ control = heroinesNav, panel = "Heroes" },
-}
 
 local function onboardingStep(): OnboardingConfig.Step?
 	local index = player:GetAttribute(OnboardingConfig.ATTRIBUTE)
@@ -1619,11 +1786,10 @@ do
 		return battle ~= nil and battle.wavesCleared >= battle.wavesPerStage
 	end
 
-	local goalLayout = { width = 220, height = Viewport.TOUCH_MIN, fits = false }
+	local goalLayout = { width = 220, height = Viewport.TOUCH_MIN }
 	local goalTracker: TextButton = make("TextButton", {
 		Name = "GoalTracker",
 		Size = UDim2.fromOffset(goalLayout.width, goalLayout.height),
-		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		AutoButtonColor = false,
 		Visible = false,
@@ -1678,11 +1844,10 @@ do
 	local ceremony: ScreenGui? = nil
 
 	local function refresh()
-		local atHome = PanelRouter.current() == PanelRouter.NONE and not MurimFrame.isDockOpen()
+		local atHome = PanelRouter.current() == PanelRouter.NONE and not MurimFrame.isDockOpen() and not drawer.Visible
 		local ready = bossReady()
 		pulseBoss(atHome and ready)
-		goalTracker.Visible = goalLayout.fits
-			and atHome
+		goalTracker.Visible = atHome
 			and not dialogue.Visible
 			and not (guide and guide.Enabled)
 			and not (ceremony and ceremony.Enabled)
@@ -1800,6 +1965,7 @@ do
 		HeroLineupRemotes.getRemote(HeroLineupRemotes.SYNC).OnClientEvent
 			:Connect(function(state: HeroLineupRemotes.Snapshot)
 				roster = state
+				arenaHud.setSquadRoster(state.heroes)
 				refreshTraining()
 			end)
 	end)
@@ -1821,144 +1987,288 @@ do
 	end)
 	arenaHud.refreshGoal = refresh
 
-	function arenaHud.layoutGoal(
-		scale: number,
-		gutterStart: Vector2,
-		rail: Vector2,
-		controlsTop: number,
-		navTop: number,
-		stageBottom: number
-	)
+	function arenaHud.layoutGoal(scale: number, x: number, y: number, availableWidth: number)
 		local unit = 1 / scale
-		local gap = Viewport.GAP_MIN
 		goalScale.Scale = unit
-		local gutterWidth = math.floor((rail.Y - gutterStart.X) * scale - gap - 4)
-		local besideStrip = gutterWidth >= 200
-		local goalWidth = if besideStrip then math.min(goalLayout.width, gutterWidth) else goalLayout.width
-		goalTracker.Size = UDim2.fromOffset(goalWidth, goalLayout.height)
-		if besideStrip then
-			goalTracker.Position = UDim2.fromOffset(gutterStart.X + (gap + goalWidth / 2) * unit, gutterStart.Y)
-			goalLayout.fits = gutterStart.Y + goalLayout.height * unit <= navTop
-		else
-			local goalY = controlsTop - (goalLayout.height + gap) * unit
-			goalTracker.Position = UDim2.fromOffset((rail.X + rail.Y) / 2, goalY)
-			goalLayout.fits = rail.Y - rail.X >= goalLayout.width * unit and goalY >= stageBottom + gap * unit
-		end
+		goalTracker.Size = UDim2.fromOffset(math.min(goalLayout.width, availableWidth), goalLayout.height)
+		goalTracker.Position = UDim2.fromOffset(x * unit, y * unit)
 		refresh()
 	end
 end
 
 local function refreshNav()
 	local activePanel = PanelRouter.current()
-	local dockOpen = MurimFrame.isDockOpen()
 	for _, entry in primaryNav do
 		local selected = activePanel == entry.panel
-		entry.control.button.BackgroundColor3 = if selected then HUD.PanelActive else HUD.Panel
+		entry.control.button.BackgroundColor3 = if entry.control == summonNav
+			then (if selected then Chrome.Gold else Chrome.RibbonFill)
+			else (if selected then HUD.Action else entry.control.fill)
 		entry.control.selected.Visible = selected
 		entry.control.selectRim(selected)
 	end
 	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
 	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
-	moreNav.button.BackgroundColor3 = if dockOpen then HUD.PanelActive else HUD.Panel
+	local dockOpen = MurimFrame.isDockOpen()
+	moreNav.button.BackgroundColor3 = if dockOpen then HUD.PanelActive else moreNav.fill
 	moreNav.selected.Visible = dockOpen
 	moreNav.selectRim(dockOpen)
+	drawerNav.button.BackgroundColor3 = if drawer.Visible then HUD.PanelActive else drawerNav.fill
+	drawerNav.selected.Visible = drawer.Visible
+	drawerNav.selectRim(drawer.Visible)
 	local step = onboardingStep()
 	tutorialStagesNav.button.Visible = step ~= nil and step.id == "open_story" and activePanel == PanelRouter.NONE
 	arenaHud.refreshGoal()
 end
 
--- Responsive HUD layout -------------------------------------------------------------------------------
+-- Squad cards follow the same unit views that drive the battlefield health and Energy.
+local squadDock: ScrollingFrame = make("ScrollingFrame", {
+	Name = "SquadDock",
+	ClipsDescendants = true,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(),
+	ScrollBarThickness = 4,
+	ScrollBarImageColor3 = Chrome.IceBevel,
+	ScrollingDirection = Enum.ScrollingDirection.X,
+	ZIndex = 44,
+}, root)
+chrome(squadDock)
+do
+	local HeroRoster = require(ReplicatedStorage.HeroRoster)
+	local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
+	local heroesByName: { [string]: HeroRoster.Hero } = {}
+	for _, roster in { HeroRoster.Heroes, HeroRoster.LaunchHeroes } do
+		for _, hero in roster do
+			heroesByName[hero.name:lower()] = hero
+		end
+	end
+	for _, awakening in HeroRoster.Awakenings do
+		local hero = awakening.evolved
+		heroesByName[hero.name:lower()] = hero
+	end
 
-local PHONE_CONTROL = Vector2.new(56, Viewport.TOUCH_MIN)
-local audioScale: UIScale? = nil
+	type Card = {
+		frame: Frame,
+		name: string,
+		heroId: string?,
+		slot: number,
+		hp: Frame,
+		hpText: TextLabel,
+		energy: Frame,
+		level: TextLabel,
+	}
+	local cards: { [string]: Card } = {}
+	local roster: { [string]: HeroLineupRemotes.HeroView } = {}
 
+	local function updateLevel(card: Card)
+		local hero = if card.heroId then roster[card.heroId] else nil
+		card.level.Text = `LV{if hero then hero.level else 1}`
+	end
+
+	function arenaHud.setSquadRoster(heroes: { [string]: HeroLineupRemotes.HeroView })
+		roster = heroes
+		for _, card in cards do
+			updateLevel(card)
+		end
+	end
+
+	local function buildCard(unit: UnitSnapshot): Card
+		local hero = heroesByName[unit.name:lower()]
+		local shades = if hero then HeroRoster.Rarities[hero.rarity] else nil
+		local card = frame(squadDock, UDim2.new(), UDim2.new(), HUD.Panel, 45)
+		card.Name = "Fighter_" .. unit.uid
+		WebtoonPanel.chunkyFrame(
+			card,
+			{ bevel = if shades and shades.order >= 3 then Chrome.GoldBevel else Chrome.IceBevel }
+		)
+		local portrait = frame(card, UDim2.fromOffset(38, 43), UDim2.fromOffset(6, 7), HUD.Track, 46)
+		portrait.Name = "Portrait"
+		portrait.ClipsDescendants = true
+		stroke(portrait, HUD.Ink, 2)
+		local art = HeroSpriteAssets.CreateHeroFigure(if hero then hero.id else unit.name, unit.faction, {
+			size = UDim2.fromOffset(44, 44),
+			position = UDim2.fromScale(0.5, 1),
+			zIndex = 47,
+		})
+		if art then
+			art.Parent = portrait
+		end
+		local name =
+			label(card, unit.name, UDim2.new(1, -56, 0, 18), UDim2.fromOffset(49, 5), 15, HUD.Paper, BOLD_FONT, 46)
+		name.Name = "FighterName"
+		name.TextXAlignment = Enum.TextXAlignment.Left
+		name.TextTruncate = Enum.TextTruncate.AtEnd
+		local stars = label(
+			card,
+			string.rep("★", if shades then shades.order else 1),
+			UDim2.new(1, -55, 0, 16),
+			UDim2.fromOffset(49, 23),
+			15,
+			Chrome.GoldBevel,
+			BOLD_FONT,
+			46
+		)
+		stars.Name = "Rarity"
+		stars.TextXAlignment = Enum.TextXAlignment.Left
+		local level =
+			label(card, "LV1", UDim2.new(1, -55, 0, 16), UDim2.fromOffset(49, 37), 15, HUD.Light, NUMBER_FONT, 46)
+		level.Name = "FighterLevel"
+		level.TextXAlignment = Enum.TextXAlignment.Left
+		local hp = frame(card, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 54), HUD.Ink, 46)
+		hp.Name = "SquadHP"
+		local hpFill = frame(hp, UDim2.fromScale(0, 1), UDim2.new(), Chrome.Emerald, 47)
+		local hpText = label(hp, "", UDim2.new(1, -4, 1, 0), UDim2.fromOffset(2, 0), 15, HUD.Paper, NUMBER_FONT, 48)
+		hpText.TextTruncate = Enum.TextTruncate.AtEnd
+		local energy = frame(card, UDim2.new(1, -12, 0, 5), UDim2.fromOffset(6, 72), HUD.Ink, 46)
+		energy.Name = "SquadEnergy"
+		local energyFill = frame(energy, UDim2.fromScale(0, 1), UDim2.new(), Chrome.IceBevel, 47)
+		return {
+			frame = card,
+			name = unit.name,
+			heroId = if hero and not unit.backupAlly then hero.id else nil,
+			slot = unit.slot,
+			hp = hpFill,
+			hpText = hpText,
+			energy = energyFill,
+			level = level,
+		}
+	end
+
+	function arenaHud.layoutSquad()
+		local sorted = {}
+		for _, card in cards do
+			table.insert(sorted, card)
+		end
+		table.sort(sorted, function(a, b)
+			return a.slot < b.slot
+		end)
+		local width = math.max(116, math.floor((squadDock.Size.X.Offset - 8 * #sorted - 2) / math.max(1, #sorted)))
+		width = math.min(width, 186)
+		for index, card in sorted do
+			card.frame.Size = UDim2.fromOffset(width, 82)
+			card.frame.Position = UDim2.fromOffset(4 + (index - 1) * (width + 8), 4)
+		end
+		local canvasWidth = if #sorted > 0 then #sorted * (width + 8) else 0
+		squadDock.CanvasSize = UDim2.fromOffset(canvasWidth, 0)
+		squadDock.CanvasPosition = Vector2.new(
+			math.clamp(squadDock.CanvasPosition.X, 0, math.max(0, canvasWidth - squadDock.Size.X.Offset)),
+			0
+		)
+	end
+
+	function arenaHud.startSquad()
+		for uid, card in cards do
+			local view = views[uid]
+			if not view or view.snapshot.side ~= "ally" or view.snapshot.name ~= card.name then
+				card.frame:Destroy()
+				cards[uid] = nil
+			end
+		end
+		for uid, view in views do
+			local unit = view.snapshot
+			if unit.side == "ally" then
+				local card = cards[uid] or buildCard(unit)
+				card.slot = unit.slot
+				updateLevel(card)
+				cards[uid] = card
+			end
+		end
+		arenaHud.layoutSquad()
+	end
+
+	function arenaHud.refreshSquad()
+		for uid, card in cards do
+			local view = views[uid]
+			if view then
+				local hp, maxHp = view.hp, view.snapshot.maxHp
+				local share = if view.alive then view.energyShare or 0 else 0
+				card.hp.Size = UDim2.fromScale(math.clamp(hp / math.max(maxHp, 1), 0, 1), 1)
+				card.hpText.Text = `{formatNumber(hp)} / {formatNumber(maxHp)}`
+				card.energy.Size = UDim2.fromScale(share, 1)
+				card.energy.BackgroundColor3 = if share >= 1 then Chrome.GoldBevel else Chrome.IceBevel
+			end
+		end
+	end
+end
+
+-- Responsive chrome uses safe-area screen-pixel coordinates throughout.
 local function layoutChrome()
 	local scale = rootScale.Scale
-	local phone = Viewport.isPhone()
-	local compact = Viewport.class() ~= "desktop"
-	-- One rendered pixel in arena units, and the factor that undoes the scale on compact HUD chrome.
 	local unit = 1 / scale
-	local k = if compact then unit else 1
-	local insets = Viewport.insets()
-	local left, top, right, bottom = insets.left * unit, insets.top * unit, insets.right * unit, insets.bottom * unit
-	local topbar = Viewport.topbar()
 	for _, chromeScale in chromeScales do
-		chromeScale.Scale = k
+		chromeScale.Scale = unit
 	end
-	local gap = Viewport.GAP_MIN
-	local usableWidth = (root.Size.X.Offset - left - right) * scale
-	local badgeWidth = math.clamp(math.floor(usableWidth * 0.30), 96, 172)
-	local pillWidth = math.clamp(math.floor((usableWidth - badgeWidth - 6 * gap) / #walletPills), 40, 106)
-
-	-- Name board
-	avatarRing.Visible = not compact
-	if compact then
-		playerBadge.Size = UDim2.fromOffset(badgeWidth, 50)
-		nameLabel.Position = UDim2.fromOffset(6, 1)
-		nameLabel.Size = UDim2.fromOffset(badgeWidth - 12, 22)
-		cpBar.Position = UDim2.fromOffset(12, 24)
-		cpBar.Size = UDim2.fromOffset(badgeWidth - 17, 22)
-		cpSeal.Size = UDim2.fromOffset(26, 26)
-		cpSeal.Position = UDim2.new(0, -4, 0.5, -13)
-	else
-		playerBadge.Size = UDim2.fromOffset(240, 64)
-		nameLabel.Position = UDim2.fromOffset(70, 8)
-		nameLabel.Size = UDim2.fromOffset(158, 23)
-		cpBar.Position = UDim2.fromOffset(74, 33)
-		cpBar.Size = UDim2.fromOffset(154, 20)
-		cpSeal.Size = UDim2.fromOffset(27, 24)
-		cpSeal.Position = UDim2.new(0, -4, 0.5, -12)
+	local viewport = Viewport.size()
+	local insets = Viewport.insets()
+	local left, right = insets.left + 9, viewport.X - insets.right - 9
+	local bottom = viewport.Y - insets.bottom - 9
+	local width = right - left
+	local gap, touch = Viewport.GAP_MIN, Viewport.TOUCH_MIN
+	local topbar = Viewport.topbar()
+	local underBar = math.max(insets.top, topbar.Min.Y) + math.max(topbar.Height, touch) + gap
+	local besideBar = math.max(left, insets.left + WebtoonPanel.TOPBAR_BUTTONS + gap, topbar.Min.X + gap)
+	local portrait = width < 730
+	local headerX = if right - besideBar >= 810 then besideBar else left
+	local headerY = if headerX > left then math.max(insets.top + 8, topbar.Min.Y + 6) else underBar
+	local function place(node: GuiObject, x: number, y: number, w: number, h: number)
+		node.Position = UDim2.fromOffset(x * unit, y * unit)
+		node.Size = UDim2.fromOffset(w, h)
 	end
-	-- On compact screens: under Roblox's top bar, name board left and wallet right.
-	local rowTwo = insets.top + math.max(Viewport.SHEET_HEADER, topbar.Height) + gap
-	if compact then
-		playerBadge.Position = UDim2.fromOffset(left + (gap + 8) * unit, rowTwo * unit)
-	else
-		-- Keep the badge right of Roblox's top-left menu buttons (TopbarInset is in screen pixels).
-		playerBadge.Position = UDim2.fromOffset(math.max(BADGE_MIN_X + left, topbar.Min.X * unit + 12), 12 + top)
+	local function tile(entry: NavTile, w: number, h: number, stacked: boolean)
+		entry.button.Size = UDim2.fromOffset(w, h)
+		entry.icon.Position = if stacked then UDim2.new(0.5, -12, 0, 3) else UDim2.fromOffset(6, (h - 24) / 2)
+		entry.caption.Position = UDim2.fromOffset(3, if stacked then 25 else 0)
+		entry.caption.Size = if stacked then UDim2.new(1, -6, 0, h - 27) else UDim2.new(1, -6, 1, 0)
 	end
 
-	-- Wallet: two icon + number plaques
-	for _, pill in walletPills do
-		pill.Size = UDim2.fromOffset(if compact then pillWidth else 110, if compact then 36 else 40)
-	end
-	walletList.Padding = UDim.new(0, if compact then gap else 14)
-	if compact then
-		wallet.Size = UDim2.fromOffset(pillWidth * #walletPills + gap * (#walletPills - 1), 40)
-		wallet.Position = UDim2.new(1, -(right + gap * unit), 0, rowTwo * unit)
-	else
-		wallet.Size = UDim2.fromOffset(110 * #walletPills + 14 * (#walletPills - 1), 40)
-		wallet.Position = UDim2.new(1, -14 - right, 0, 14 + top)
-	end
+	local audioNode = root:FindFirstChild("AudioToggle")
+	local audio = if audioNode and audioNode:IsA("Frame") then audioNode else nil
+	local audioWidth = 48 * 2 + gap
+	local railWidth = if portrait then 58 elseif width < 960 then 59 else 68
+	local railRight = left + railWidth + gap
+	headerX = math.max(headerX, railRight)
+	local badgeHeight = 60
+	local ranksBelow = not portrait and right - headerX < 730
+	local stageInset = if ranksBelow then 160 else 228
+	local stageRoom = right - headerX - stageInset - 266
+	local stageWidth = if portrait then right - railRight else math.min(490, stageRoom)
+	local stageX = if portrait then railRight else headerX + stageInset + (stageRoom - stageWidth) / 2
+	local stageY = if portrait then headerY + badgeHeight + touch + 2 * gap else headerY
+	local wideBadge = if portrait then math.min(215, right - headerX - 58 - gap) else 152
+	local rightWidth = if portrait then right - headerX else 256
+	local rightRowY = if portrait then badgeHeight + gap else 0
 
-	-- The match strip sits below the account/wallet row and keeps its controls inside the panel.
-	local stageWidth = if compact then math.min(usableWidth - 2 * gap, if phone then 300 else 390) else 490
-	local stageTop = if compact then (rowTwo + 58) * unit else top + 76
-	local stageCenter = (left - right) / 2
-	stagePanel.Position = UDim2.new(0.5, stageCenter, 0, stageTop)
-	stagePanel.Size = UDim2.fromOffset(stageWidth, if compact then 120 else 116)
-	local meters = stageWidth - (if compact then 36 else 194)
-	stageCard.Size = UDim2.fromOffset(meters, if compact then 25 else 32)
-	stageTitle.TextSize = if compact then 22 else 30
-	local stageTitleWidth = if compact then 112 else 140
-	farmWorldLabel.Position = UDim2.fromOffset(stageTitleWidth, 0)
-	farmWorldLabel.Size = UDim2.new(1, -stageTitleWidth, 1, 0)
-	stageTitle.Size = if farmWorldLabel.Text ~= "" then UDim2.new(0, stageTitleWidth, 1, 0) else UDim2.fromScale(1, 1)
-	progressTrack.Size = UDim2.fromOffset(meters, 5)
-	progressTrack.Position = UDim2.fromOffset(18, if compact then 39 else 47)
-	waveBar.Size = UDim2.fromOffset(meters, 23)
-	waveBar.Position = UDim2.fromOffset(18, if compact then 48 else 65)
-	rewardPill.Visible = not compact
-	if compact then
-		challengeButton.Size = UDim2.fromOffset(stageWidth - 112, Viewport.TOUCH_MIN)
-		challengeButton.Position = UDim2.fromOffset(12, 74)
-	else
-		challengeButton.Size = UDim2.fromOffset(142, math.max(48, math.ceil(Viewport.TOUCH_MIN * unit)))
-		challengeButton.Position = UDim2.new(1, -160, 0, 46)
-	end
-	challengeButton.TextSize = if compact then 17 else 19
+	topHUD.Position = UDim2.fromOffset(headerX * unit, headerY * unit)
+	topHUD.Size = UDim2.fromOffset(right - headerX, if portrait then rightRowY + touch else badgeHeight)
+	place(topParts.PlayerBadge, headerX, headerY, wideBadge, badgeHeight)
+	topParts.Ranks.Position = if ranksBelow
+		then UDim2.fromOffset(right - headerX - audioWidth - gap - 58, 2 * (touch + gap))
+		else UDim2.fromOffset(wideBadge + gap, 0)
+	topParts.Ranks.Size = UDim2.fromOffset(58, touch)
+	topParts.Rewards.Position = UDim2.fromOffset(right - headerX - rightWidth, rightRowY)
+	topParts.Rewards.Size = UDim2.fromOffset(67, touch)
+	place(topParts.Wallet, right - rightWidth + 75, headerY + rightRowY, rightWidth - 127, touch)
+	topParts.Settings.Position = UDim2.fromOffset(right - headerX - touch, rightRowY)
+	topParts.Settings.Size = UDim2.fromOffset(touch, touch)
 
-	local versusWidth = math.floor((stageWidth - 68) / 2)
+	local vs = current ~= nil and current.mode == "story"
+	local stageHeight = if challengeButton.Visible or tutorialStagesNav.button.Visible then 129 elseif vs then 88 else 81
+	stagePanel.AnchorPoint = Vector2.zero
+	local roundLimit = roundPill:FindFirstChildOfClass("UISizeConstraint")
+	if roundLimit then
+		roundLimit.MaxSize = Vector2.new(stageWidth - 12, 26)
+	end
+	place(stagePanel, stageX, stageY, stageWidth, stageHeight)
+	farmWorldLabel.Visible = stageWidth >= 345
+	farmWorldLabel.Position = UDim2.fromOffset(180, 0)
+	farmWorldLabel.Size = UDim2.new(1, -180, 1, 0)
+	stageTitle.Size = if farmWorldLabel.Visible and farmWorldLabel.Text ~= ""
+		then UDim2.fromOffset(180, 27)
+		else UDim2.fromScale(1, 1)
+	challengeButton.Size = UDim2.fromOffset(math.min(170, stageWidth - 102), touch)
+	tutorialStagesNav.button.Size = UDim2.fromOffset(76, touch)
+	tutorialStagesNav.button.Position = UDim2.new(1, -84, 0, 79)
+	local versusWidth = math.floor((stageWidth - 62) / 2)
 	for index, side in
 		{
 			{ name = squadName, health = squadFill.Parent :: Frame },
@@ -1966,111 +2276,169 @@ local function layoutChrome()
 		}
 	do
 		local x = if index == 1 then 8 else stageWidth - versusWidth - 8
-		side.name.Size = UDim2.fromOffset(versusWidth, 20)
-		side.name.Position = UDim2.fromOffset(x, 5)
-		side.health.Size = UDim2.fromOffset(versusWidth, 24)
-		side.health.Position = UDim2.fromOffset(x, 26)
+		side.name.Size = UDim2.fromOffset(versusWidth, 18)
+		side.name.Position = UDim2.fromOffset(x, 24)
+		side.health.Size = UDim2.fromOffset(versusWidth, 16)
+		side.health.Position = UDim2.fromOffset(x, 43)
 	end
-	tutorialStagesNav.button.Position = if compact then UDim2.new(1, -88, 0, 74) else UDim2.new(1, -91, 1, 6)
 
-	-- Center the primary row in the safe space between the arena controls and audio toggles.
-	local audioNode = root:FindFirstChild("AudioToggle")
-	local audio: Frame? = if audioNode and audioNode:IsA("Frame") then audioNode else nil
+	local controlY = stageY + stageHeight + gap
+	place(controls, stageX, controlY, stageWidth, touch)
+	local controlWidth = math.floor((stageWidth - 2 * gap) / 3)
+	for index, button in { pauseButton, speedButton, autoButton } do
+		button.Position = UDim2.fromOffset((index - 1) * (controlWidth + gap), 0)
+		button.Size = UDim2.fromOffset(controlWidth, touch)
+	end
+
+	local railY = if portrait then underBar - 3 else underBar
+	local railGap = 3
+	local railHeight = if portrait and viewport.Y >= 700 then 52 else touch
+	place(leftRail, left, railY, railWidth, #railTiles * (railHeight + railGap) - railGap)
+	for index, entry in railTiles do
+		tile(entry, railWidth, railHeight, true)
+		entry.button.Position = UDim2.fromOffset(0, (index - 1) * (railHeight + railGap))
+	end
+	local drawerWidth = math.min(right - railRight, 254)
+	place(drawer, railRight, railY, drawerWidth, 5 * (touch + gap) + gap)
+	local drawerTileWidth = math.floor((drawerWidth - 3 * gap) / 2)
+	for index, button in drawerButtons do
+		button.Size = UDim2.fromOffset(drawerTileWidth, touch)
+		button.Position = UDim2.fromOffset(
+			gap + ((index - 1) % 2) * (drawerTileWidth + gap),
+			gap + ((index - 1) // 2) * (touch + gap)
+		)
+	end
+
+	local navX = if portrait then left else railRight
+	local navY = bottom - touch
+	local moreWidth = if portrait then touch else 56
+	local navWidth = right - navX - moreWidth - gap
+	place(nav, navX, navY, navWidth, touch)
+	local captionWidths = { 66, 51, 66, touch }
+	local extraWidth = (navWidth - (66 + 51 + 66 + touch) - 3 * railGap) / #bottomTiles
+	local offset = 0
+	for index, entry in bottomTiles do
+		local tileWidth = captionWidths[index] + extraWidth
+		tile(entry, tileWidth, touch, false)
+		entry.button.Position = UDim2.fromOffset(offset, 0)
+		offset += tileWidth + railGap
+	end
+	tile(moreNav, moreWidth, touch, false)
+	place(moreNav.button, right - moreWidth, navY, moreWidth, touch)
+
+	local dockBottom = navY - gap
+	local dockTop = dockBottom - 92
+	local summonWidth = if portrait then 86 else 98
+	local summonHeight = 60
+	local summonX = right - summonWidth
+	local summonY = dockBottom - summonHeight
+	tile(summonNav, summonWidth, summonHeight, true)
+	place(summonNav.button, summonX, summonY, summonWidth, summonHeight)
+	place(squadDock, railRight, dockTop, summonX - gap - railRight, 92)
+	arenaHud.layoutSquad()
+
+	local goalX = if portrait then railRight else stageX + stageWidth + gap
+	local goalY = if portrait then dockTop - touch - 4 else headerY + touch + gap
+	arenaHud.layoutGoal(scale, goalX, goalY, right - goalX)
 	if audio then
-		local held = audioScale or audio:FindFirstChildOfClass("UIScale") or make("UIScale", {}, audio)
-		audioScale = held
-		held.Scale = k
+		local audioScale = audio:FindFirstChildOfClass("UIScale") or make("UIScale", {}, audio)
+		audioScale.Scale = unit
+		audio.AnchorPoint = Vector2.zero
+		local audioY = if portrait then math.max(insets.top, topbar.Min.Y) + 3 else goalY + touch + gap
+		place(audio, right - audioWidth, audioY, audioWidth, touch)
 	end
 
-	local controlWidth = if compact then PHONE_CONTROL.X else 76
-	local controlHeight = if compact then PHONE_CONTROL.Y else 36
-	for _, button in { skipButton, speedButton } do
-		button.Size = UDim2.fromOffset(controlWidth, controlHeight)
+	local fightingTop = controlY + touch + gap
+	local fightingBottom = dockTop - 4
+	-- CombatFeel centers full-width callouts and uses two rows for skills and charge warnings.
+	local fieldTop = math.min(fightingTop, fightingBottom - 148)
+	local fieldHeight = fightingBottom - fieldTop
+	field.Position = UDim2.fromOffset(0, fieldTop * unit)
+	field.Size = UDim2.new(1, 0, 0, fieldHeight * unit)
+	local fighterLeft, fighterRight = railRight / viewport.X, right / viewport.X
+	local fighterTop = math.clamp((fightingTop - fieldTop) / fieldHeight, 0, 0.5)
+	if fighterArea.left ~= fighterLeft or fighterArea.right ~= fighterRight or fighterArea.top ~= fighterTop then
+		fighterArea.left, fighterArea.right, fighterArea.top = fighterLeft, fighterRight, fighterTop
+		for _, view in views do
+			local spot = slotPosition(view.snapshot.side, view.snapshot.slot)
+			view.home = UDim2.fromScale(spot.X, spot.Y)
+			if view.alive then
+				view.container.Position = view.home
+			end
+		end
 	end
-	local controlsWidth = (controlWidth * 2 + gap) * k
-	local audioWidth = if audio then (48 * 2 + gap) * k else 0
-	local from = left + gap * unit
-	local to = root.Size.X.Offset - right - gap * unit
-	local available = to - from
-	local gapWidth = gap * k
-	local navCount = #order
-	local sideWidth = controlsWidth + audioWidth + gapWidth * (if audio then 2 else 1)
-	local minNavWidth = (navCount * 78 + (navCount - 1) * gap) * k
-	local split = sideWidth + minNavWidth > available
-	local navFrom = if split then from else from + controlsWidth + gapWidth
-	local navTo = if split then to else to - audioWidth - (if audio then gapWidth else 0)
-	local columns = if navTo - navFrom < minNavWidth then 3 else navCount
-	local rows = math.ceil(navCount / columns)
-	local height = if rows > 1 then 55 else NAV_BUTTON_HEIGHT
-	local width = math.clamp(
-		math.floor(((navTo - navFrom) / k - (columns - 1) * gap) / columns),
-		Viewport.TOUCH_MIN,
-		if compact then 130 else 160
-	)
-	local navWidth = width * columns + gap * (columns - 1)
-	local navHeight = rows * height + gap * (rows - 1)
-	local navCenter = (navFrom + navTo) / 2
-	local barBottom = bottom + 6 * unit
-	local controlBottom = barBottom + (if split then (navHeight + gap) * k else 4 * unit)
-	controls.Size = UDim2.fromOffset(controlWidth * 2 + gap, controlHeight)
-	controls.Position = UDim2.new(0, from, 1, -controlBottom)
-	if audio then
-		audio.AnchorPoint = Vector2.new(1, 1)
-		audio.Size = UDim2.fromOffset(48 * 2 + gap, if phone then Viewport.TOUCH_MIN else 30)
-		audio.Position = UDim2.new(1, -right - gap * unit, 1, -controlBottom)
+	local dialogueWidth = math.min(width, 700)
+	dialogueScale.Scale = unit
+	dialogue.Size = UDim2.fromOffset(dialogueWidth, 124)
+	dialogue.Position = UDim2.fromOffset((left + width / 2) * unit, (dockTop - 8) * unit)
+	spriteHolder.Visible = not portrait
+	skipButton.Position = UDim2.new(1, -68, 0, -50)
+	skipButton.Size = UDim2.fromOffset(62, touch)
+end
+
+function arenaHud.refreshChallenge(forceLayout: boolean?)
+	local step = onboardingStep()
+	local tutorial = step ~= nil and step.id == "clear_stage_1"
+	local state = syncState
+	local visible = not (current and current.mode == "story")
+		and (tutorial or (state ~= nil and state.wavesCleared >= state.wavesPerStage))
+	if forceLayout or challengeButton.Visible ~= visible then
+		challengeButton.Visible = visible
+		layoutChrome()
 	end
+end
 
-	nav.Size = UDim2.fromOffset(navWidth, navHeight)
-	nav.Position = UDim2.new(0, navCenter, 1, -barBottom)
-	for index, entry in order do
-		local button = entry.button
-		local x = ((index - 1) % columns) * (width + gap)
-		local y = ((index - 1) // columns) * (height + gap)
-		button.Size = UDim2.fromOffset(width, height)
-		local stacked = width < 138 or rows > 1
-		entry.icon.Position = if stacked then UDim2.new(0.5, -15, 0, 3) else UDim2.fromOffset(12, 18)
-		entry.caption.Position = if stacked then UDim2.fromOffset(3, 33) else UDim2.fromOffset(48, 4)
-		entry.caption.Size = if stacked then UDim2.new(1, -6, 0, height - 38) else UDim2.new(1, -56, 1, -9)
-		button.Position = if button.Parent == root
-			then UDim2.new(0, navCenter + (x - navWidth / 2) * k, 1, -barBottom + (y - navHeight) * k)
-			else UDim2.fromOffset(x, y)
-		local selection = button :: any
-		selection.NextSelectionUp = if index > columns then order[index - columns].button else nil
-		selection.NextSelectionDown = if index + columns <= navCount then order[index + columns].button else nil
+local function closeDrawer()
+	drawer.Visible = false
+	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(drawer) then
+		GuiService.SelectedObject = drawerNav.button
 	end
-
-	-- Use the right gutter beside the strip when it fits, or the space above the bottom controls.
-	local stageRight = (root.Size.X.Offset + stageWidth * k) / 2 + stageCenter
-	local navTop = root.Size.Y.Offset - barBottom - navHeight * k
-	local controlsTop = math.min(navTop, root.Size.Y.Offset - controlBottom - controlHeight * k)
-	arenaHud.layoutGoal(
-		scale,
-		Vector2.new(stageRight, stageTop),
-		Vector2.new(from, to),
-		controlsTop,
-		navTop,
-		stageTop + (stagePanel.Size.Y.Offset + (if compact then 0 else 50)) * k
-	)
-
-	local clearance = math.max(navHeight + gap, if split then navHeight + controlHeight + gap * 2 else 0)
-	dialogueScale.Scale = if phone then k * math.min(1, available * scale / 760) else 1
-	dialogue.Position =
-		UDim2.new(0.5, 0, 1, -barBottom - math.max(clearance * k, (NAV_HEIGHT + 2) * (if phone then 0 else 1)))
+	refreshNav()
 end
 
 moreNav.button.Activated:Connect(function()
 	if PanelRouter.current() == PanelRouter.NONE then
+		closeDrawer()
 		MurimFrame.setDockOpen(not MurimFrame.isDockOpen())
 	end
 end)
+
+drawerNav.button.Activated:Connect(function()
+	if PanelRouter.current() ~= PanelRouter.NONE then
+		return
+	end
+	if drawer.Visible then
+		closeDrawer()
+	else
+		MurimFrame.setDockOpen(false)
+		drawer.Visible = true
+		if GuiService.SelectedObject then
+			GuiService.SelectedObject = drawerButtons[1]
+		end
+		refreshNav()
+	end
+end)
 UserInputService.InputBegan:Connect(function(input: InputObject)
-	if input.KeyCode == Enum.KeyCode.ButtonB and MurimFrame.isDockOpen() then
+	if input.KeyCode == Enum.KeyCode.ButtonB then
+		if drawer.Visible then
+			closeDrawer()
+		end
 		MurimFrame.setDockOpen(false)
 	end
 end)
-MurimFrame.onDockChanged(refreshNav)
+MurimFrame.onDockChanged(function(open)
+	if open then
+		closeDrawer()
+	else
+		refreshNav()
+	end
+end)
 player:GetAttributeChangedSignal(OnboardingConfig.ATTRIBUTE):Connect(function()
 	refreshNav()
+	if arenaHud.refreshChallenge then
+		arenaHud.refreshChallenge()
+	end
+	layoutChrome()
 end)
 root.ChildAdded:Connect(function(child: Instance)
 	if child.Name == "AudioToggle" then
@@ -2080,222 +2448,228 @@ end)
 
 -- Farm Stages --------------------------------------------------------------------------------------
 
-local farmSize = Vector2.new(632, 472)
-local modalShade = frame(gui, UDim2.fromScale(1, 1), UDim2.new(), HUD.Ink, 60)
-modalShade.Name = "FarmStagesShade"
-modalShade.BackgroundTransparency = 0.35
-modalShade.Active = true
-local modalBackdrop = PanelRouter.backdrop(modalShade, 1)
+local refreshStageList: () -> ()
+local modalShade: Frame
+local farmHandlers: { close: { TextButton }, onOpen: () -> (), onClose: () -> () }
+do
+	local farmSize = Vector2.new(632, 472)
+	modalShade = frame(gui, UDim2.fromScale(1, 1), UDim2.new(), HUD.Ink, 60)
+	modalShade.Name = "FarmStagesShade"
+	modalShade.BackgroundTransparency = 0.35
+	modalShade.Active = true
+	local modalBackdrop = PanelRouter.backdrop(modalShade, 1)
 
-local modal = frame(modalShade, UDim2.fromOffset(farmSize.X, farmSize.Y), UDim2.fromScale(0.5, 0.5), HUD.Panel, 61)
-modal.Name = "FarmStages"
-modal.AnchorPoint = Vector2.new(0.5, 0.5)
-modal.Active = true
-WebtoonPanel.dress(modal, { surface = "dark", borderColor = HUD.Border, radius = 8 })
-modal.BackgroundColor3 = HUD.Panel
+	local modal = frame(modalShade, UDim2.fromOffset(farmSize.X, farmSize.Y), UDim2.fromScale(0.5, 0.5), HUD.Panel, 61)
+	modal.Name = "FarmStages"
+	modal.AnchorPoint = Vector2.new(0.5, 0.5)
+	modal.Active = true
+	WebtoonPanel.chunkyFrame(modal, { bevel = Chrome.GoldBevel })
 
-local farmTitle = label(
-	modal,
-	"Farm Stages",
-	UDim2.new(1, -84, 0, Viewport.TOUCH_MIN),
-	UDim2.fromOffset(16, 8),
-	UITheme.Webtoon.TextSize.Heading,
-	HUD.Paper,
-	UITheme.Webtoon.Faces.Heading,
-	62
-)
-farmTitle.TextXAlignment = Enum.TextXAlignment.Left
+	local farmTitle = WebtoonPanel.titlePlaque(modal, "Farm Stages").plaque
+	local closeModal = WebtoonPanel.chunkyCloseButton(modal, nil, { name = "Close" })
 
-local closeModal: TextButton = make("TextButton", {
-	Name = "Close",
-	Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -8, 0, 8),
-	Selectable = true,
-	ZIndex = 63,
-}, modal)
-WebtoonPanel.button(closeModal, { surface = "system", text = UITheme.Glyphs.Close, minTouch = false })
-
-local stageList: ScrollingFrame = make("ScrollingFrame", {
-	Name = "StageList",
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 4,
-	ScrollBarImageColor3 = HUD.Active,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ScrollingDirection = Enum.ScrollingDirection.Y,
-	Selectable = false,
-	ZIndex = 62,
-}, modal)
-local stageHeight = 112
-local stageGap = Viewport.GAP_MIN
-make("UIListLayout", { Padding = UDim.new(0, stageGap), SortOrder = Enum.SortOrder.LayoutOrder }, stageList)
-local stagesLoading = label(
-	modal,
-	"Loading stage progress…",
-	UDim2.new(1, -24, 0, 32),
-	UDim2.fromOffset(12, 60),
-	UITheme.Webtoon.TextSize.Caption,
-	HUD.Light,
-	UITheme.Webtoon.Faces.Caption,
-	63
-)
-
-local function measureFarmStages(room: Vector2): Vector2
-	local phone = Viewport.isPhone()
-	local size = Vector2.new(math.min(room.X, farmSize.X), math.min(room.Y, farmSize.Y))
-	local listTop = if phone then 8 else 60
-	modal.Size = UDim2.fromOffset(size.X, size.Y)
-	farmTitle.Visible = not phone
-	stageList.Size = UDim2.new(1, -16, 1, -(listTop + 8))
-	stageList.Position = UDim2.fromOffset(8, listTop)
-	stagesLoading.Position = UDim2.fromOffset(12, listTop)
-	return size
-end
-
-type StageRow = {
-	button: TextButton,
-	border: UIStroke,
-	number: TextLabel,
-	boss: TextLabel,
-	reward: TextLabel,
-}
-local stageRows: { [number]: StageRow } = {}
-
-local function ensureStageRow(index: number): StageRow
-	local existing = stageRows[index]
-	if existing then
-		return existing
-	end
-	local caption = UITheme.Webtoon.Faces.Caption
-	local row = frame(stageList, UDim2.new(1, -8, 0, stageHeight), UDim2.new(), HUD.PanelActive, 63)
-	row.Name = `Stage{index}`
-	row.LayoutOrder = index
-	local border = WebtoonPanel.dress(row, { surface = "dark", borderColor = HUD.Border, radius = 6 })
-	row.BackgroundColor3 = HUD.PanelActive
-
-	local badge = frame(row, UDim2.fromOffset(44, 42), UDim2.fromOffset(12, 10), HUD.Ink, 64)
-	round(badge, 4)
-	local number = label(badge, tostring(index), UDim2.fromScale(1, 1), UDim2.new(), 22, HUD.Light, caption, 65)
-	local title =
-		label(row, `Farm Stage {index}`, UDim2.new(1, -78, 0, 24), UDim2.fromOffset(66, 8), 19, HUD.Paper, caption, 64)
-	title.Name = "FarmStageTitle"
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextTruncate = Enum.TextTruncate.AtEnd
-	local boss = label(row, "", UDim2.new(1, -78, 0, 22), UDim2.fromOffset(66, 32), 16, HUD.Light, caption, 64)
-	boss.Name = "FarmBossName"
-	boss.TextXAlignment = Enum.TextXAlignment.Left
-	boss.TextTruncate = Enum.TextTruncate.AtEnd
-
-	local reward = label(
-		row,
-		"",
-		UDim2.new(1, -142, 0, Viewport.TOUCH_MIN),
-		UDim2.fromOffset(12, 58),
+	local stageList: ScrollingFrame = make("ScrollingFrame", {
+		Name = "StageList",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = HUD.Active,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Selectable = false,
+		ZIndex = 62,
+	}, modal)
+	local stageHeight = 112
+	local stageGap = Viewport.GAP_MIN
+	make("UIListLayout", { Padding = UDim.new(0, stageGap), SortOrder = Enum.SortOrder.LayoutOrder }, stageList)
+	local stagesLoading = label(
+		modal,
+		"Loading stage progress…",
+		UDim2.new(1, -24, 0, 32),
+		UDim2.fromOffset(12, 60),
 		UITheme.Webtoon.TextSize.Caption,
 		HUD.Light,
-		caption,
-		64
+		UITheme.Webtoon.Faces.Caption,
+		63
 	)
-	reward.TextXAlignment = Enum.TextXAlignment.Left
-	reward.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local button: TextButton = make("TextButton", {
-		Name = "Action",
-		Size = UDim2.fromOffset(112, Viewport.TOUCH_MIN),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 58),
-		ZIndex = 64,
-	}, row)
-	WebtoonPanel.button(button, { surface = "system", minTouch = false, radius = 4 })
-	button.Activated:Connect(function()
-		local s = syncState
-		if s and index <= s.currentStage and PanelRouter.isOpen("Story") then
-			BattleRemotes.get(BattleRemotes.ChallengeStage):FireServer(index)
-			PanelRouter.close("Story")
+	local function measureFarmStages(room: Vector2): Vector2
+		local phone = Viewport.isPhone()
+		local size = Vector2.new(math.min(room.X, farmSize.X), math.min(room.Y, farmSize.Y))
+		local listTop = if phone then 8 else 60
+		modal.Size = UDim2.fromOffset(size.X, size.Y)
+		farmTitle.Visible = not phone
+		stageList.Size = UDim2.new(1, -16, 1, -(listTop + 8))
+		stageList.Position = UDim2.fromOffset(8, listTop)
+		stagesLoading.Position = UDim2.fromOffset(12, listTop)
+		return size
+	end
+
+	type StageRow = {
+		button: TextButton,
+		border: UIStroke,
+		number: TextLabel,
+		boss: TextLabel,
+		reward: TextLabel,
+	}
+	local stageRows: { [number]: StageRow } = {}
+
+	local function ensureStageRow(index: number): StageRow
+		local existing = stageRows[index]
+		if existing then
+			return existing
 		end
-	end)
+		local caption = UITheme.Webtoon.Faces.Caption
+		local row = frame(stageList, UDim2.new(1, -8, 0, stageHeight), UDim2.new(), HUD.PanelActive, 63)
+		row.Name = `Stage{index}`
+		row.LayoutOrder = index
+		local border = WebtoonPanel.chunkyFrame(row, { fill = HUD.PanelActive })
+		row.BackgroundColor3 = HUD.PanelActive
 
-	local entry = { button = button, border = border, number = number, boss = boss, reward = reward }
-	stageRows[index] = entry
-	return entry
-end
+		local badge = frame(row, UDim2.fromOffset(44, 42), UDim2.fromOffset(12, 10), HUD.Ink, 64)
+		round(badge, 4)
+		local number = label(badge, tostring(index), UDim2.fromScale(1, 1), UDim2.new(), 22, HUD.Light, caption, 65)
+		local title = label(
+			row,
+			`Farm Stage {index}`,
+			UDim2.new(1, -78, 0, 24),
+			UDim2.fromOffset(66, 8),
+			19,
+			HUD.Paper,
+			caption,
+			64
+		)
+		title.Name = "FarmStageTitle"
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.TextTruncate = Enum.TextTruncate.AtEnd
+		local boss = label(row, "", UDim2.new(1, -78, 0, 22), UDim2.fromOffset(66, 32), 16, HUD.Light, caption, 64)
+		boss.Name = "FarmBossName"
+		boss.TextXAlignment = Enum.TextXAlignment.Left
+		boss.TextTruncate = Enum.TextTruncate.AtEnd
 
-local shouldRevealStage = false
+		local reward = label(
+			row,
+			"",
+			UDim2.new(1, -142, 0, Viewport.TOUCH_MIN),
+			UDim2.fromOffset(12, 58),
+			UITheme.Webtoon.TextSize.Caption,
+			HUD.Light,
+			caption,
+			64
+		)
+		reward.TextXAlignment = Enum.TextXAlignment.Left
+		reward.TextTruncate = Enum.TextTruncate.AtEnd
 
-local function refreshStageList()
-	local s = syncState
-	if not s then
-		return
-	end
-	stagesLoading.Visible = false
-	local shown = math.max(BattleConfig.STORY_STAGE_COUNT, s.currentStage)
-	local farmBossName = BattleConfig.getIdleFarmRoster(s.worldId).boss.name
-	for index = 1, shown do
-		local entry = ensureStageRow(index)
-		entry.boss.Text = farmBossName
-		local story = BattleConfig.getStoryStage(index)
-		local cleared = index <= s.highestCleared
-		local isCurrentStage = index == s.currentStage
-		local enabled = index <= s.currentStage
-		local reward = if cleared then story.repeatGold else story.firstClearGold
-		entry.button.Text = if cleared then "Replay" elseif isCurrentStage then "Challenge" else "Locked"
-		entry.button.BackgroundColor3 = if isCurrentStage then HUD.Action elseif enabled then HUD.Ink else HUD.Panel
-		entry.button.Active = enabled
-		entry.button.Selectable = enabled
-		entry.button.AutoButtonColor = enabled
-		entry.button.TextColor3 = if enabled then HUD.Paper else HUD.Light
-		entry.border.Color = if isCurrentStage then HUD.Active else HUD.Border
-		entry.number.TextColor3 = if isCurrentStage then HUD.Active else HUD.Light
-		entry.reward.Text = if enabled then `+{formatNumber(reward)} Won` else ""
-	end
-
-	if shouldRevealStage then
-		shouldRevealStage = false
-		task.defer(function()
-			if not PanelRouter.isOpen("Story") then
-				return
-			end
-			local contentHeight = shown * (stageHeight + stageGap) - stageGap
-			local maxScroll = math.max(0, contentHeight - stageList.AbsoluteSize.Y)
-			local currentRowOffset = (s.currentStage - 1) * (stageHeight + stageGap)
-			stageList.CanvasPosition = Vector2.new(0, math.clamp(currentRowOffset, 0, maxScroll))
-			local target = stageRows[s.currentStage]
-			if target and UserInputService.GamepadEnabled then
-				GuiService.SelectedObject = target.button
+		local button: TextButton = make("TextButton", {
+			Name = "Action",
+			Size = UDim2.fromOffset(112, Viewport.TOUCH_MIN),
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -10, 0, 58),
+			ZIndex = 64,
+		}, row)
+		WebtoonPanel.chunkyButton(button, { tone = "Ice", textSize = 16 })
+		button.Activated:Connect(function()
+			local s = syncState
+			if s and index <= s.currentStage and PanelRouter.isOpen("Story") then
+				BattleRemotes.get(BattleRemotes.ChallengeStage):FireServer(index)
+				PanelRouter.close("Story")
 			end
 		end)
+
+		local entry = { button = button, border = border, number = number, boss = boss, reward = reward }
+		stageRows[index] = entry
+		return entry
 	end
+
+	local shouldRevealStage = false
+
+	function refreshStageList()
+		local s = syncState
+		if not s then
+			return
+		end
+		stagesLoading.Visible = false
+		local shown = math.max(BattleConfig.STORY_STAGE_COUNT, s.currentStage)
+		local farmBossName = BattleConfig.getIdleFarmRoster(s.worldId).boss.name
+		for index = 1, shown do
+			local entry = ensureStageRow(index)
+			entry.boss.Text = farmBossName
+			local story = BattleConfig.getStoryStage(index)
+			local cleared = index <= s.highestCleared
+			local isCurrentStage = index == s.currentStage
+			local enabled = index <= s.currentStage
+			local reward = if cleared then story.repeatGold else story.firstClearGold
+			entry.button.Text = if cleared then "Replay" elseif isCurrentStage then "Challenge" else "Locked"
+			entry.button.BackgroundColor3 = if isCurrentStage then HUD.Action elseif enabled then HUD.Ink else HUD.Panel
+			entry.button.Active = enabled
+			entry.button.Selectable = enabled
+			entry.button.AutoButtonColor = enabled
+			entry.button.TextColor3 = if enabled then HUD.Paper else HUD.Light
+			entry.border.Color = if isCurrentStage then HUD.Active else HUD.Border
+			entry.number.TextColor3 = if isCurrentStage then HUD.Active else HUD.Light
+			entry.reward.Text = if enabled then `+{formatNumber(reward)} Won` else ""
+		end
+
+		if shouldRevealStage then
+			shouldRevealStage = false
+			task.defer(function()
+				if not PanelRouter.isOpen("Story") then
+					return
+				end
+				local contentHeight = shown * (stageHeight + stageGap) - stageGap
+				local maxScroll = math.max(0, contentHeight - stageList.AbsoluteSize.Y)
+				local currentRowOffset = (s.currentStage - 1) * (stageHeight + stageGap)
+				stageList.CanvasPosition = Vector2.new(0, math.clamp(currentRowOffset, 0, maxScroll))
+				local target = stageRows[s.currentStage]
+				if target and UserInputService.GamepadEnabled then
+					GuiService.SelectedObject = target.button
+				end
+			end)
+		end
+	end
+
+	farmHandlers = {
+		close = { closeModal, modalBackdrop },
+		onOpen = function()
+			shouldRevealStage = true
+			refreshStageList()
+		end,
+		onClose = function()
+			shouldRevealStage = false
+			local selected = GuiService.SelectedObject
+			if selected and selected:IsDescendantOf(modal) then
+				GuiService.SelectedObject = nil
+			end
+		end,
+	}
+
+	-- On a phone the farm stages open in a near-fullscreen sheet under the unscaled ScreenGui.
+	measureFarmStages(Viewport.size())
+	PhoneSheet.attach({
+		panel = modal,
+		designSize = farmSize,
+		measure = measureFarmStages,
+		style = "webtoon",
+		hide = closeModal,
+		title = "Farm Stages",
+		visibleFrom = modalShade,
+		host = gui,
+		onClose = function()
+			PanelRouter.close("Story")
+		end,
+	})
 end
 
 PanelRouter.register("Story", {
 	roots = { modalShade },
 	button = storyNav,
-	close = { closeModal, modalBackdrop },
-	onOpen = function()
-		shouldRevealStage = true
-		refreshStageList()
-	end,
-	onClose = function()
-		shouldRevealStage = false
-		local selected = GuiService.SelectedObject
-		if selected and selected:IsDescendantOf(modal) then
-			GuiService.SelectedObject = nil
-		end
-	end,
+	close = farmHandlers.close,
+	onOpen = farmHandlers.onOpen,
+	onClose = farmHandlers.onClose,
 })
 
 -- Sync rendering ------------------------------------------------------------------------------------
-
-local function formatBalance(value: number): string
-	if value >= 1e12 then
-		return string.format("%.1fT", value / 1e12)
-	elseif value >= 1e9 then
-		return string.format("%.1fB", value / 1e9)
-	end
-	return formatNumber(value)
-end
 
 -- The wallet shows the balances upgrades really spend: Coins and Gems from the purse (Shared/Economy
 -- attributes set by StoryEconomyService).
@@ -2313,6 +2687,18 @@ do
 	show()
 end
 
+function arenaHud.syncChrome(payload: BattleRemotes.SyncPayload, ready: boolean)
+	updateBadge(payload)
+	local best = payload.highestCleared
+	bestText.Text = if best >= payload.currentStage
+		then `BEST {best}`
+		else `BEST {payload.currentStage}/{payload.wavesCleared}`
+	bossStatus.Text = if ready then "BOSS READY!" else `BOSS IN {payload.wavesPerStage - payload.wavesCleared}`
+	if arenaHud.refreshChallenge then
+		arenaHud.refreshChallenge()
+	end
+end
+
 local function onSync(payload: BattleRemotes.SyncPayload)
 	local prior = syncState
 	local wasReady = prior ~= nil
@@ -2322,10 +2708,11 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 	speed = payload.speed
 	CombatVFX.setSpeed(payload.speed)
 	CombatFeelFX.setSpeed(payload.speed)
-	speedButton.Text = `{payload.speed}x`
-	cpValue.Text = formatNumber(payload.teamPower)
+	speedButton.Text = `>> {payload.speed}x`
+	cpValue.Text = `TEAM PWR {formatNumber(payload.teamPower)}`
 
-	stageTitle.Text = `Stage {payload.currentStage}`
+	local wave = math.min(payload.wavesCleared + 1, payload.wavesPerStage)
+	stageTitle.Text = `STAGE {payload.currentStage} · WAVE {wave}`
 	arenaHud.setFill(progressFill, payload.wavesCleared / payload.wavesPerStage, 0.3)
 	local ready = payload.wavesCleared >= payload.wavesPerStage
 	challengeButton.Text = if ready then "Challenge Boss!" else "Challenge Boss"
@@ -2333,10 +2720,9 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 		challengeStroke.Transparency = 0.45
 		tween(challengeStroke, 0.2, { Transparency = 0 })
 	end
-	challengeButton.BackgroundColor3 = if ready then HUD.Light else HUD.Action
-	challengeButton.TextColor3 = if ready then HUD.Ink else HUD.Paper
-	challengeStroke.Color = if ready then HUD.Active else HUD.Border
-	challengeStroke.Thickness = if ready then 3 else 2
+	if arenaHud.syncChrome then
+		arenaHud.syncChrome(payload, ready)
+	end
 
 	if PanelRouter.isOpen("Story") then
 		refreshStageList()
@@ -2373,6 +2759,9 @@ end
 local function onStart(payload: BattleRemotes.StartPayload)
 	if activeDialogue then
 		closeDialogue()
+	end
+	if arenaHud.resetPlayback then
+		arenaHud.resetPlayback()
 	end
 	battleGeneration += 1
 	local previous = current
@@ -2432,6 +2821,9 @@ local function onStart(payload: BattleRemotes.StartPayload)
 	local stageName = if farmWorld then farmWorld.name else payload.stageName
 	vsStageText.Text = `Stage {payload.stage} · {stageName}`
 	rewardText.Text = if payload.storyline then "" else `Clear +₩{formatNumber(payload.reward.gold)}`
+	if arenaHud.startSquad then
+		arenaHud.startSquad()
+	end
 	refreshBars()
 
 	local intro = payload.intro
@@ -2449,11 +2841,23 @@ local function onRound(payload: BattleRemotes.RoundPayload)
 	end
 end
 
+function arenaHud.resetPlayback()
+	playback.land = nil
+end
+
+local function flushPlayback()
+	local pending = playback.land
+	if pending then
+		pending()
+	end
+end
+
 local function onAction(payload: BattleRemotes.ActionPayload)
 	local active = current
 	if not active or active.id ~= payload.id then
 		return
 	end
+	flushPlayback()
 	if active.mode == "story" and not active.ended then
 		arenaHud.setRound(active, payload.round, payload.crewTagIn, true)
 	end
@@ -2490,6 +2894,19 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 			end
 		end
 	end
+	if playback.paused then
+		for _, hit in action.hits do
+			applyHit(hit, action.kind, true)
+		end
+		for _, result in Techniques.sanitizeResults(action.results) do
+			if result.heal and result.hp then
+				applyHit({ target = result.targetId, amount = result.heal, crit = false, hp = result.hp }, "heal", true)
+			end
+		end
+		applyMeters()
+		refreshBars()
+		return
+	end
 	if action.kind == "charge" then
 		-- A boss gathers force instead of attacking; its second form is announced once, by the server.
 		-- The persistent charge card already names Body Hook and keeps the arena readable on phones.
@@ -2498,6 +2915,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		end
 		applyMeters()
 		arenaHud.showAbilitySurge(active, payload.abilitySurge)
+		refreshBars()
 		return
 	end
 	local cast = action.kind == "technique" or action.kind == "interrupt"
@@ -2572,6 +2990,10 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		end
 	end
 	local function land(): number
+		if playback.land ~= land or current ~= active then
+			return 0
+		end
+		playback.land = nil
 		local hold = 0
 		local crit = if fx then fx.crit else false
 		if action.kind ~= "heal" and #action.hits > 0 then
@@ -2645,6 +3067,7 @@ local function onAction(payload: BattleRemotes.ActionPayload)
 		refreshBars()
 		return hold
 	end
+	playback.land = land
 	if signature then
 		CombatVFX.playSignature(signature, actor.container, actor.home, facing, signatureTargets, function()
 			land()
@@ -2665,6 +3088,7 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 	end
 	active.ended = true
 	arenaHud.setRound(active, active.round, nil)
+	flushPlayback()
 	-- A boss that was still gathering force when the fight ended (defeat, round limit) stops warning.
 	for _, view in views do
 		setCharging(view, 0)
@@ -2680,8 +3104,8 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 		if payload.result == "victory" and rewards then
 			AudioConfig.cue("boss_clear")
 			CombatFeelFX.stamp("stage")
-			local coins = if rewards.gold > 0 then `  +{formatNumber(rewards.gold)} Won` else ""
-			toast(`{if payload.firstClear then "Stage cleared" else "Victory"}{coins}`)
+			local wonGain = if rewards.gold > 0 then `  +{formatNumber(rewards.gold)} Won` else ""
+			toast(`{if payload.firstClear then "Stage cleared" else "Victory"}{wonGain}`)
 		elseif payload.result == "timeout" then
 			toast("Round limit reached", C.Crimson)
 		elseif payload.result == "defeat" then
@@ -2703,6 +3127,53 @@ local function onEnd(payload: BattleRemotes.EndPayload)
 	end
 end
 
+function arenaHud.setPaused(paused: boolean)
+	if paused then
+		flushPlayback()
+	end
+	playback.paused = paused
+	pauseButton.Text = if playback.paused then "RESUME" else "PAUSE"
+	pauseButton.BackgroundColor3 = if playback.paused then Chrome.Crimson else Chrome.Navy
+end
+
+pauseButton.Activated:Connect(function()
+	if PanelRouter.current() == PanelRouter.NONE then
+		arenaHud.setPaused(not playback.paused)
+	end
+end)
+
+do
+	local autoRun = 0
+	local function pollBoss(run: number)
+		if run ~= autoRun or not playback.auto then
+			return
+		end
+		local state = syncState
+		if
+			state
+			and not playback.paused
+			and not activeDialogue
+			and not drawer.Visible
+			and not MurimFrame.isDockOpen()
+			and PanelRouter.current() == PanelRouter.NONE
+			and (not current or current.mode == "idle" or current.ended)
+			and state.wavesCleared >= state.wavesPerStage
+		then
+			BattleRemotes.get(BattleRemotes.ChallengeStage):FireServer(state.currentStage)
+		end
+		task.delay(2, pollBoss, run)
+	end
+	autoButton.Activated:Connect(function()
+		playback.auto = not playback.auto
+		autoRun += 1
+		autoButton.BackgroundColor3 = if playback.auto then Chrome.Emerald else Chrome.Navy
+		autoButton.TextColor3 = if playback.auto then Chrome.GoldBevel else HUD.Paper
+		if playback.auto then
+			pollBoss(autoRun)
+		end
+	end)
+end
+
 speedButton.Activated:Connect(function()
 	local speeds = BattleRemotes.SPEEDS
 	local index = table.find(speeds, speed) or 0
@@ -2717,47 +3188,23 @@ challengeButton.Activated:Connect(function()
 	end
 end)
 
-campaignNav.button.Activated:Connect(function()
-	if PanelRouter.isOpen(StorylineRemotes.PANEL_NAME) then
-		PanelRouter.close(StorylineRemotes.PANEL_NAME)
-		return
-	end
-	arenaHud.openCampaign()
-end)
--- StoryEconomyUI registers this same panel with the router.
-PanelRouter.opener(shopNav.button, "Shop")
 PanelRouter.opener(towerButton, TOWER_HUB_PANEL)
-PanelRouter.opener(heroinesNav.button, "Heroes")
-PanelRouter.opener(prestigeNav.button, "Rebirth")
-PanelRouter.opener(summonButton, "SummoningHall")
 PanelRouter.opener(todayButton, AgendaConfig.PANEL_NAME)
 PanelRouter.opener(crewsButton, "Crews")
 PanelRouter.opener(tutorialStagesNav.button, "Story")
 
-PanelRouter.onChanged(function()
+PanelRouter.onChanged(function(route)
+	if route ~= PanelRouter.NONE and playback.paused then
+		arenaHud.setPaused(false)
+	end
 	MurimFrame.setDockOpen(false)
-	refreshNav()
+	closeDrawer()
+	layoutChrome()
 end)
 refreshNav()
 
 -- Render the courtyard first; BattleRemotes.get waits on the server's remotes folder.
 gui.Parent = playerGui
-
--- On a phone the farm stages open in a near-fullscreen sheet under the unscaled ScreenGui.
-measureFarmStages(Viewport.size())
-PhoneSheet.attach({
-	panel = modal,
-	designSize = farmSize,
-	measure = measureFarmStages,
-	style = "webtoon",
-	hide = closeModal,
-	title = "Farm Stages",
-	visibleFrom = modalShade,
-	host = gui,
-	onClose = function()
-		PanelRouter.close("Story")
-	end,
-})
 
 local function relayout()
 	rescale()

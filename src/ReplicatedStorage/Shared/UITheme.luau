@@ -143,6 +143,29 @@ UITheme.Colors.TextGold = Color3.fromRGB(232, 195, 106) -- #E8C36A, accent text 
 -- Opt-in high-contrast Korean manhwa / webtoon panel tokens (additive; existing Murim scroll tokens
 -- above remain unchanged for panels that do not opt into WebtoonPanel).
 UITheme.Webtoon = {
+	Chrome = {
+		NavyDeep = rgb(17, 22, 34),
+		NavyPanel = rgb(20, 22, 30),
+		NavyElevated = rgb(27, 35, 54),
+		InkOuter = rgb(8, 10, 16),
+		IceBevel = rgb(96, 207, 255),
+		GoldBevel = rgb(246, 200, 68),
+		IceText = rgb(216, 241, 255),
+		RibbonFill = rgb(232, 185, 60),
+		RibbonShadow = rgb(112, 72, 18),
+		Gold = rgb(246, 200, 68),
+		Ice = rgb(25, 102, 150),
+		Crimson = rgb(145, 39, 61),
+		Emerald = rgb(29, 116, 78),
+		Navy = rgb(27, 35, 54),
+		CloseRed = rgb(171, 39, 55),
+		CloseRedHighlight = rgb(255, 128, 135),
+		OuterOutline = 3,
+		InnerBevel = 1.5,
+		CornerRadius = 5,
+		RibbonHeight = 40,
+		CloseSize = 44,
+	},
 	Colors = {
 		Page = rgb(14, 15, 20), -- #0E0F14 deep slate-black page backdrop
 		Gutter = rgb(24, 26, 34), -- #181A22 panel gutter / separation
