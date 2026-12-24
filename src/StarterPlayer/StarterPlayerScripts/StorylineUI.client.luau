@@ -2,7 +2,7 @@
 
 -- Storyline stage selection for Manhwa Worlds and Legacy Campaign, plus their scene flow.
 -- Display only: challenges are StorylineAction requests; StorylineSync / StorylineResult are the truth.
--- Opens when LocalPlayer.ActivePanel == "Storyline" (the Act I button in MurimArenaUI's stage modal).
+-- Opens when LocalPlayer.ActivePanel == "Storyline" (the Act I button in the arena's stage modal).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,18 +56,19 @@ local Actions = StorylineRemotes.Actions
 local PANEL_NAME = StorylineRemotes.PANEL_NAME
 local STORYLINE_CAMPAIGN_INTENT = StorylineRemotes.CAMPAIGN_INTENT_ATTRIBUTE
 
+local Chrome = UITheme.Webtoon.Chrome
 local C = {
 	Backdrop = Color3.fromRGB(5, 12, 24),
-	Canvas = Color3.fromRGB(13, 30, 49),
-	Surface = Color3.fromRGB(22, 48, 72),
-	Recessed = Color3.fromRGB(18, 37, 57),
+	Canvas = Chrome.NavyPanel,
+	Surface = Chrome.NavyElevated,
+	Recessed = Chrome.NavyDeep,
 	Border = Color3.fromRGB(64, 108, 140),
 	TitlePanel = Color3.fromRGB(202, 236, 255),
 	TitleInk = Color3.fromRGB(16, 45, 70),
 	Text = UITheme.Webtoon.Colors.TextLight,
 	Muted = Color3.fromRGB(162, 194, 219),
 	Cyan = Color3.fromRGB(121, 224, 255),
-	Selected = Color3.fromRGB(24, 92, 127),
+	Selected = Chrome.Ice,
 	Warning = Color3.fromRGB(255, 174, 163),
 }
 local HEADING = UITheme.Webtoon.Faces.Heading
@@ -241,8 +242,11 @@ local body = WebtoonPanel.frame(panel, {
 	borderColor = C.Border,
 	radius = 18,
 })
-body.BackgroundColor3 = C.Canvas
+WebtoonPanel.chunkyFrame(body, { fill = C.Canvas, bevel = Chrome.GoldBevel })
 WebtoonPanel.shadow(body)
+local ribbon = WebtoonPanel.titlePlaque(body, "STORYLINE", { width = 240 })
+-- The ribbon crosses the window border inside the CanvasGroup's 12px gutter.
+ribbon.plaque.Position = UDim2.new(0.5, 0, 0, 12)
 
 local seal = new("Frame", {
 	Name = "ChapterBadge",
@@ -272,20 +276,11 @@ local progressLabel = text(body, {
 	Position = UDim2.fromOffset(92, 60),
 	TextColor3 = C.Muted,
 })
-local closeButton: TextButton = new("TextButton", {
-	Name = "Close",
-	Size = UDim2.fromOffset(34, 34),
-	Position = UDim2.new(1, -56, 0, 24),
-	Text = "×",
-}, body)
-local function styleButton(button: TextButton, textSize: number?)
-	WebtoonPanel.dress(button, { surface = "dark", borderColor = C.Border, borderThickness = 1, radius = 9 })
-	button.BackgroundColor3 = C.Surface
-	button.FontFace = SANS_BOLD
-	button.TextSize = textSize or 15
-	button.TextColor3 = C.Text
+local closeButton = WebtoonPanel.chunkyCloseButton(body, nil, { name = "Close" })
+closeButton.AnchorPoint = Vector2.zero
+local function styleButton(button: TextButton, textSize: number?, tone: WebtoonPanel.ChunkyTone?)
+	WebtoonPanel.chunkyButton(button, { tone = tone, textSize = textSize, minTouch = false })
 end
-styleButton(closeButton, 22)
 
 local infoButton = InfoTip.attachBeside(closeButton, "Storyline")
 if infoButton then
@@ -550,7 +545,7 @@ for _, episode in StorylineConfig.Episodes do
 			FontFace = HEADING,
 			TextSize = 18,
 		})
-		-- The sect whose heroes deal more to this boss, so the team can be chosen before the fight.
+		-- The faction whose heroes deal more to this boss, so the team can be chosen before the fight.
 		local hint = BattleConfig.counterHint(stage.boss.faction)
 		local weakness = if hint then ` · {hint}` else ""
 		local normalPower =
@@ -576,7 +571,7 @@ for _, episode in StorylineConfig.Episodes do
 			FontFace = SANS_BOLD,
 			TextSize = 16,
 		}, row)
-		styleButton(button, 16)
+		styleButton(button, 16, "Ice")
 		button.Activated:Connect(function()
 			onChallenge(index)
 		end)
@@ -610,7 +605,7 @@ local towerResult: { result: Result, stage: TowerStage, difficulty: ReplayDiffic
 local resultCard = WebtoonPanel.frame(body, {
 	name = "TowerResultsCard",
 	size = UDim2.new(1, -36, 0, 246),
-	position = UDim2.fromOffset(18, 74),
+	position = UDim2.fromOffset(18, 98),
 	surface = "dark" :: WebtoonPanel.Surface,
 	borderColor = C.Border,
 	active = true,
@@ -758,7 +753,11 @@ local function resultButton(label: string, index: number): TextButton
 		Position = UDim2.new((index - 1) / 3, 12, 1, -Viewport.TOUCH_MIN - 8),
 		Size = UDim2.new(1 / 3, -16, 0, Viewport.TOUCH_MIN),
 	}, resultCard)
-	WebtoonPanel.button(button, { text = label, surface = "dark", minTouch = false })
+	if WebtoonPanel.chunkyButton then
+		WebtoonPanel.chunkyButton(button, { text = label, tone = if index == 3 then "Ice" else "Navy" })
+	else
+		WebtoonPanel.button(button, { text = label, surface = "dark", minTouch = false })
+	end
 	return button
 end
 
@@ -865,7 +864,7 @@ do
 			TextColor3 = UITheme.webtoonTextOn("dark"),
 			Text = world.code,
 		}, worldBar)
-		corner(tab, 8)
+		styleButton(tab)
 		tab.Activated:Connect(function()
 			if not busy then
 				needsTowerProgressFocus = false
@@ -907,10 +906,8 @@ do
 			Size = UDim2.new(1 / 3, -math.ceil(2 * Viewport.GAP_MIN / 3), 1, 0),
 			LayoutOrder = index,
 		}, difficultyBar)
-		WebtoonPanel.button(tab, {
-			text = name,
-			surface = "dark",
-		})
+		tab.Text = name
+		styleButton(tab, nil, "Ice")
 		tab.Activated:Connect(function()
 			if not busy and snapshot and snapshot.towerCampaignDifficulties then
 				selectedDifficulty = difficulty
@@ -997,8 +994,12 @@ do
 				TextColor3 = UITheme.webtoonTextOn("dark"),
 				Text = "Challenge",
 			}, card)
-			corner(button, 9)
-			stroke(button, WT.Colors.BorderLight, 1.5)
+			if WebtoonPanel.chunkyButton then
+				WebtoonPanel.chunkyButton(
+					button,
+					{ tone = "Ice", bevel = WT.Chrome.GoldBevel, textSize = 15, minTouch = false }
+				)
+			end
 			button.Activated:Connect(function()
 				onChallengeTower(world.id, stage.id, selectedDifficulty)
 			end)
@@ -1087,24 +1088,25 @@ local function measureStoryline(room: Vector2): Vector2
 	local horizontalInset = if narrow then 12 else 22
 	local scrollInset = if narrow then 12 else 18
 	local tabHeight = if phone then Viewport.TOUCH_MIN else 32
-	local campaignTop = if narrow then 108 else 102
+	local campaignTop = if narrow then 130 else 124
 	-- Wide phone sheets still need room for the 44px tab rows.
-	local tabsTop = if narrow then 160 elseif phone then 152 else 140
-	local listTop = if narrow then 212 elseif phone then 202 else 182
+	local tabsTop = if narrow then 182 elseif phone then 174 else 162
+	local listTop = if narrow then 234 elseif phone then 224 else 204
 	local listBottom = if narrow then 64 else 48
 	body.Size = UDim2.new(1, -24, 1, -24)
-	local closeSize = if phone then Viewport.TOUCH_MIN else 34
+	local closeSize = Viewport.TOUCH_MIN
 	closeButton.Size = UDim2.fromOffset(closeSize, closeSize)
-	closeButton.Position = UDim2.new(1, -horizontalInset - closeSize, 0, if narrow then 14 else 24)
+	closeButton.Position = UDim2.new(1, -horizontalInset - closeSize, 0, if narrow then 36 else 46)
+	seal.Position = UDim2.fromOffset(22, 48)
 	seal.Visible = not narrow
-	actTitle.Position = if narrow then UDim2.fromOffset(12, 12) else UDim2.fromOffset(92, 24)
+	actTitle.Position = if narrow then UDim2.fromOffset(12, 38) else UDim2.fromOffset(92, 46)
 	actTitle.Size = if narrow then UDim2.new(1, -128, 0, 42) else UDim2.new(1, if phone then -218 else -206, 0, 32)
 	actTitle.TextSize = if narrow then 21 else 28
 	actTitle.TextWrapped = narrow
-	progressLabel.Position = if narrow then UDim2.fromOffset(12, 58) else UDim2.fromOffset(92, 60)
+	progressLabel.Position = UDim2.fromOffset(if narrow then 12 else 92, 82)
 	progressLabel.Size = if narrow then UDim2.new(1, -24, 0, 40) else UDim2.new(1, -114, 0, 20)
 	progressLabel.TextWrapped = narrow
-	headerRule.Position = UDim2.fromOffset(horizontalInset, if narrow then 102 else 96)
+	headerRule.Position = UDim2.fromOffset(horizontalInset, if narrow then 124 else 118)
 	headerRule.Size = UDim2.new(1, -2 * horizontalInset, 0, 1)
 	campaignBar.Position = UDim2.fromOffset(horizontalInset, campaignTop)
 	campaignBar.Size = UDim2.new(1, -2 * horizontalInset, 0, tabHeight)
@@ -1257,11 +1259,17 @@ local function renderTower(s: Snapshot?)
 		local buttonY = if narrowStoryline then NARROW_ACTION_Y elseif row.best.Visible then 31 else 39
 		row.button.Position = UDim2.new(1, -120, 0, buttonY)
 		row.button.Text = if isCleared then "Replay" elseif stageOpen then "Challenge" else "Locked"
-		row.button.BackgroundColor3 = if isCleared
-			then WT.Colors.PanelDarkElevated
-			elseif stageOpen then WT.Colors.Impact
-			else WT.Colors.InkMuted
-		row.button.AutoButtonColor = stageOpen and not busy
+		local chrome = WT.Chrome
+		if chrome then
+			row.button.BackgroundColor3 = if isCleared
+				then chrome.NavyElevated
+				elseif stageOpen then chrome.RibbonFill
+				else chrome.NavyDeep
+			row.button.TextColor3 = if isCleared
+				then chrome.IceText
+				elseif stageOpen then chrome.InkOuter
+				else WT.Colors.TextLightMuted
+		end
 		row.status.Text = if difficulty and not worldOpen
 			then tierRequirement
 			elseif difficulty and not stageOpen then `Clear Act {stage.actNumber - 1} first`
@@ -1297,10 +1305,11 @@ render = function()
 		renderAttemptResult(s)
 		return
 	end
-	towerCampaignTab.BackgroundColor3 = if isTower then C.TitlePanel else C.Surface
-	towerCampaignTab.TextColor3 = if isTower then C.TitleInk else C.Muted
-	legacyCampaignTab.BackgroundColor3 = if isTower then C.Surface else C.TitlePanel
-	legacyCampaignTab.TextColor3 = if isTower then C.Muted else C.TitleInk
+	ribbon.titleLabel.Text = if isTower then "RIFT TOWER" else "STORYLINE"
+	towerCampaignTab.BackgroundColor3 = if isTower then Chrome.RibbonFill else C.Surface
+	towerCampaignTab.TextColor3 = if isTower then Chrome.InkOuter else C.Muted
+	legacyCampaignTab.BackgroundColor3 = if isTower then C.Surface else Chrome.RibbonFill
+	legacyCampaignTab.TextColor3 = if isTower then C.Muted else Chrome.InkOuter
 
 	if isTower then
 		local difficultyAvailable = s ~= nil and s.towerCampaignDifficulties ~= nil
@@ -1361,7 +1370,6 @@ render = function()
 			row.button.Text = if cleared then "Replay" elseif open then "Challenge" else "Locked"
 			row.button.BackgroundColor3 = if cleared then C.Surface elseif open then C.Selected else C.Recessed
 			row.button.TextColor3 = if open then C.Text else C.Muted
-			row.button.AutoButtonColor = open and not busy
 			row.status.Text = if cleared
 				then "Hard cleared"
 				elseif index > highest then "Clear it on Normal first"
@@ -1377,7 +1385,6 @@ render = function()
 		row.button.Text = if cleared then "Replay" elseif open then "Challenge" else "Locked"
 		row.button.BackgroundColor3 = if cleared then C.Surface elseif open then C.Selected else C.Recessed
 		row.button.TextColor3 = if open then C.Text else C.Muted
-		row.button.AutoButtonColor = open and not busy
 		row.status.Text = if cleared then "Cleared" else `First clear: {rewardText(stage.rewards)}`
 		row.status.TextColor3 = if cleared then C.Cyan else C.Warning
 		local weak = open and not cleared and teamPower < StorylineConfig.recommendedPower(index)
@@ -1411,7 +1418,7 @@ local function rescale()
 end
 
 local function layoutResults(room: Vector2, phone: boolean)
-	local top = if phone then 18 else 74
+	local top = if phone then 92 else 98
 	local height = if phone then math.clamp(room.Y - top - 24, 166, 246) else 246
 	resultCard.Position = UDim2.fromOffset(18, top)
 	resultCard.Size = UDim2.new(1, -36, 0, height)
@@ -1574,7 +1581,6 @@ renderAttemptResult = function(s: Snapshot?)
 	dismissResult.Text = if actions.continue then "Continue" else "Close"
 	local canRetry = not busy and pendingTowerRequestId == nil
 	retryButton.Interactable = canRetry
-	retryButton.AutoButtonColor = canRetry
 	retryButton.TextColor3 = if canRetry then C.Text else C.Muted
 end
 
@@ -1698,7 +1704,7 @@ onChallenge = function(index: number)
 		lines = stage.intro,
 	})
 
-	-- The fight plays in the arena (BattleStart / BattleAction / BattleEnd, rendered by MurimArenaUI), so
+	-- The fight plays in the arena (BattleStart / BattleAction / BattleEnd), so
 	-- this panel steps aside until the server's result arrives, then returns for the outcome scene.
 	latestResult = nil
 	fightStarted = false
@@ -1816,7 +1822,19 @@ PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
 	measure = function(room)
-		layoutResults(room, Viewport.isPhone())
+		local phone = Viewport.isPhone()
+		if phone then
+			local sheet = panel:FindFirstAncestor("PhoneSheet")
+			local sheetClose = if sheet then sheet:FindFirstChild("SheetClose") else nil
+			if sheetClose and sheetClose:IsA("TextButton") and not sheetClose:FindFirstChild("ChunkyInnerBevel") then
+				WebtoonPanel.chunkyButton(
+					sheetClose,
+					{ tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 }
+				)
+				sheetClose.BackgroundColor3 = Chrome.CloseRed
+			end
+		end
+		layoutResults(room, phone)
 		local size = measureStoryline(room)
 		layoutCaptions()
 		seal.Visible = towerResult == nil and not narrowStoryline

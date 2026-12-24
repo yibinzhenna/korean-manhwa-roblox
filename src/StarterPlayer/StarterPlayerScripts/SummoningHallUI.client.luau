@@ -55,12 +55,13 @@ local PANEL_NAME = SummoningRemotes.PANEL_NAME
 local WColors = UITheme.Webtoon.Colors
 local WFaces = UITheme.Webtoon.Faces
 local WSizes = UITheme.Webtoon.Sizes
+local Chrome = UITheme.Webtoon.Chrome
 local WText = UITheme.Webtoon.TextSize
 local SUMMON_TITLE = "Recruitment Hall"
-local SHELL_BLUE = Color3.fromRGB(13, 27, 48)
 
-local PANEL_SIZE = Vector2.new(920, 600)
-local HEADER_HEIGHT = 54
+local PANEL_SIZE = Vector2.new(920, 620)
+local HEADER_HEIGHT = 74
+local HEADER_TOP = 24
 local LEFT_WIDTH = 344
 local RIGHT_X = LEFT_WIDTH + 34
 local FEATURE_HEIGHT = 170
@@ -157,7 +158,7 @@ end
 
 local function setButtonEnabled(b: TextButton, enabled: boolean)
 	b.Active = enabled
-	b.AutoButtonColor = enabled
+	b.AutoButtonColor = false
 	b.BackgroundTransparency = if enabled then 0 else 0.42
 end
 
@@ -166,9 +167,6 @@ local function bindSpring(button: TextButton, tab: boolean)
 		not (button.MouseEnter and button.MouseLeave and button.InputBegan and button.InputEnded and button.Destroying)
 	then
 		return
-	end
-	if WebtoonPanel.bindPress then
-		WebtoonPanel.bindPress(button)
 	end
 	local scale: UIScale = new("UIScale", { Name = "PressScale" }, button)
 	local hovering = false
@@ -278,13 +276,17 @@ local panel: CanvasGroup = new("CanvasGroup", {
 	GroupTransparency = 1,
 	Active = true,
 }, screenGui)
-WebtoonPanel.dress(panel, {
-	surface = "paper",
-	borderThickness = WSizes.BorderHeavy,
-	borderColor = WColors.SystemCyanDeep,
-	radius = WSizes.CornerRadius,
+panel.BackgroundTransparency = 1
+-- Keep the window's ink stroke and ribbon inside the CanvasGroup's clipping bounds.
+local shell = frame(panel, {
+	Name = "SummoningWindow",
+	Position = UDim2.fromOffset(6, HEADER_TOP),
+	Size = UDim2.new(1, -12, 1, -HEADER_TOP - 6),
+	BackgroundColor3 = Chrome.NavyPanel,
 })
-panel.BackgroundColor3 = SHELL_BLUE
+if WebtoonPanel.chunkyFrame then
+	WebtoonPanel.chunkyFrame(shell, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
+end
 local panelScale: UIScale = new("UIScale", {}, panel)
 
 local function updateScale()
@@ -302,44 +304,29 @@ end
 
 local header = frame(panel, {
 	Name = "Header",
-	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = WColors.SystemCyanDeep,
+	Position = UDim2.fromOffset(6, HEADER_TOP),
+	Size = UDim2.new(1, -12, 0, HEADER_HEIGHT - HEADER_TOP),
+	BackgroundTransparency = 1,
 	ZIndex = 5,
 })
-frame(header, {
-	Name = "ImpactStripe",
-	Size = UDim2.new(0, 6, 1, 0),
-	BackgroundColor3 = WColors.SystemCyan,
-	ZIndex = 6,
-})
-frame(header, {
-	Position = UDim2.new(0, 0, 1, -3),
-	Size = UDim2.new(1, 0, 0, 3),
-	BackgroundColor3 = WColors.SystemCyan,
-	ZIndex = 6,
-})
-label(header, SUMMON_TITLE, {
-	Name = "Title",
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = WFaces.Heading,
-	TextSize = 24,
-	TextColor3 = WColors.TextLight,
-	ZIndex = 6,
-})
+if WebtoonPanel.titlePlaque then
+	local ribbon = WebtoonPanel.titlePlaque(header, "SUMMON", { width = 240 })
+	ribbon.plaque.AnchorPoint = Vector2.new(0, 0.5)
+	ribbon.plaque.Position = UDim2.fromOffset(12, 0)
+	ribbon.plaque.Size = UDim2.new(1, -124, 0, Chrome.RibbonHeight)
+end
 
 local closeButton: TextButton = new("TextButton", {
 	Name = "Close",
 	Text = UITheme.Glyphs.Close,
-	Size = UDim2.fromOffset(36, 36),
-	Position = UDim2.new(1, -46, 0, 9),
+	Size = UDim2.fromOffset(Chrome.CloseSize, Chrome.CloseSize),
+	Position = UDim2.new(1, -Chrome.CloseSize - 8, 0, 4),
 	ZIndex = 7,
 }, header)
-WebtoonPanel.button(closeButton, {
-	surface = "dark",
-	text = UITheme.Glyphs.Close,
-	textSize = WText.Button,
-	minTouch = false,
-})
+if WebtoonPanel.chunkyButton then
+	WebtoonPanel.chunkyButton(closeButton, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+	closeButton.BackgroundColor3 = Chrome.CloseRed
+end
 InfoTip.attachBeside(closeButton, "SummoningHall")
 
 local body = frame(panel, {
@@ -359,7 +346,9 @@ local featuredPanel = WebtoonPanel.frame(body, {
 	size = UDim2.fromOffset(LEFT_WIDTH, FEATURE_HEIGHT),
 	clipsDescendants = true,
 })
-featuredPanel.BackgroundColor3 = Color3.fromRGB(19, 43, 73)
+if WebtoonPanel.chunkyFrame then
+	WebtoonPanel.chunkyFrame(featuredPanel, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+end
 new("UIGradient", {
 	Rotation = 30,
 	Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(105, 158, 231)),
@@ -428,11 +417,15 @@ local featuredArt: ImageLabel = new("ImageLabel", {
 
 local bannerPanel = WebtoonPanel.frame(body, {
 	name = "BannerPanel",
-	surface = "paper" :: WebtoonPanel.Surface,
+	surface = "dark" :: WebtoonPanel.Surface,
 	borderThickness = WSizes.BorderHeavy,
 	position = UDim2.fromOffset(18, 14 + FEATURE_HEIGHT + PHONE_GAP),
 	size = UDim2.fromOffset(LEFT_WIDTH, BANNER_HEIGHT),
 })
+
+if WebtoonPanel.chunkyFrame then
+	WebtoonPanel.chunkyFrame(bannerPanel, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+end
 
 local rotationBox = WebtoonPanel.frame(bannerPanel, {
 	name = "RotationBox",
@@ -454,7 +447,7 @@ local rotationStatus = label(rotationBox, "Always open · Standard hero pool", {
 local rateDivider = WebtoonPanel.gutterDivider(bannerPanel, {
 	name = "RatesDivider",
 	thickness = 2,
-	color = WColors.Border,
+	color = Chrome.Ice,
 })
 rateDivider.Position = UDim2.fromOffset(12, 68)
 rateDivider.Size = UDim2.new(1, -24, 0, 2)
@@ -465,7 +458,7 @@ label(bannerPanel, "RATES · BASE / 10× FLOOR / PITY", {
 	Size = UDim2.new(1, -24, 0, 22),
 	FontFace = WFaces.Caption,
 	TextSize = WText.Caption,
-	TextColor3 = WColors.InkMuted,
+	TextColor3 = WColors.TextLightMuted,
 })
 
 local rateLabels: { [string]: TextLabel } = {}
@@ -488,7 +481,7 @@ for index = #HeroRoster.RarityOrder, 1, -1 do
 		Size = UDim2.fromOffset(74, 26),
 		FontFace = WFaces.Heading,
 		TextSize = 16,
-		TextColor3 = WColors.Ink,
+		TextColor3 = Chrome.IceText,
 	})
 	rateLabels[rarityId] = label(bannerPanel, "—", {
 		Name = `Rate_{rarityId}`,
@@ -496,7 +489,7 @@ for index = #HeroRoster.RarityOrder, 1, -1 do
 		Size = UDim2.new(1, -124, 0, 26),
 		FontFace = WFaces.Action,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.Ink,
+		TextColor3 = Chrome.IceText,
 		TextXAlignment = Enum.TextXAlignment.Right,
 	})
 end
@@ -504,7 +497,7 @@ end
 local guaranteeDivider = WebtoonPanel.gutterDivider(bannerPanel, {
 	name = "GuaranteeDivider",
 	thickness = 2,
-	color = WColors.Border,
+	color = Chrome.Ice,
 })
 guaranteeDivider.Position = UDim2.fromOffset(12, 207)
 guaranteeDivider.Size = UDim2.new(1, -24, 0, 2)
@@ -545,37 +538,36 @@ local standardTab: TextButton = new("TextButton", {
 	Position = UDim2.fromOffset(0, 0),
 	Size = UDim2.new(0.5, -5, 1, 0),
 }, switcher)
-WebtoonPanel.button(standardTab, {
-	surface = "system",
-	text = "Standard",
-	textSize = WText.Caption,
-	minTouch = false,
-})
+standardTab.Text = "Standard"
 
 local limitedTab: TextButton = new("TextButton", {
 	Name = "LimitedTab",
 	Position = UDim2.new(0.5, 5, 0, 0),
 	Size = UDim2.new(0.5, -5, 1, 0),
 }, switcher)
-WebtoonPanel.button(limitedTab, {
-	surface = "paper",
-	text = "Limited",
-	textSize = WText.Caption,
-	minTouch = false,
-})
+limitedTab.Text = "Limited"
+if WebtoonPanel.chunkyButton then
+	for _, tab in { standardTab, limitedTab } do
+		WebtoonPanel.chunkyButton(tab, { textSize = WText.Caption })
+	end
+end
 
 local function panelSection(name: string, y: number, height: number, headingText: string): (Frame, Frame, TextLabel)
 	local box = WebtoonPanel.frame(column, {
 		name = name,
-		surface = "paper" :: WebtoonPanel.Surface,
+		surface = "dark" :: WebtoonPanel.Surface,
 		borderThickness = WSizes.BorderHeavy,
 		position = UDim2.fromOffset(0, y),
 		size = UDim2.new(1, 0, 0, height),
 	})
+	if WebtoonPanel.chunkyFrame then
+		WebtoonPanel.chunkyFrame(box, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+	end
 	local bar = frame(box, {
 		Name = "Strip",
-		Size = UDim2.new(1, 0, 0, 24),
-		BackgroundColor3 = WColors.SystemCyanDeep,
+		Position = UDim2.fromOffset(6, 6),
+		Size = UDim2.new(1, -12, 0, 20),
+		BackgroundColor3 = Chrome.Ice,
 		ZIndex = 2,
 	})
 	local barLabel = label(bar, headingText, {
@@ -603,14 +595,14 @@ local edictCount = label(treasury, "—", {
 	Size = UDim2.fromOffset(86, 38),
 	FontFace = WFaces.Action,
 	TextSize = 34,
-	TextColor3 = WColors.Ink,
+	TextColor3 = Chrome.IceText,
 })
 label(treasury, "Available", {
 	Position = UDim2.fromOffset(26, 68),
 	Size = UDim2.fromOffset(86, 22),
 	FontFace = WFaces.Dialogue,
 	TextSize = WText.Caption,
-	TextColor3 = WColors.InkMuted,
+	TextColor3 = WColors.TextLightMuted,
 })
 local edictTimer = label(treasury, "", {
 	Name = "NextEdictTimer",
@@ -619,7 +611,7 @@ local edictTimer = label(treasury, "", {
 	Size = UDim2.new(1, -130, 0, 66),
 	FontFace = WFaces.Caption,
 	TextSize = WText.Caption,
-	TextColor3 = WColors.Ink,
+	TextColor3 = Chrome.IceText,
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
@@ -630,7 +622,7 @@ local pityHeadline = label(fate, "", {
 	Size = UDim2.new(1, -28, 0, 26),
 	FontFace = WFaces.Heading,
 	TextSize = 18,
-	TextColor3 = WColors.Ink,
+	TextColor3 = Chrome.IceText,
 })
 local pityTrack = frame(fate, {
 	Name = "PityTrack",
@@ -654,7 +646,7 @@ local pityCount = label(fate, "", {
 	Size = UDim2.new(0.45, -14, 0, 24),
 	FontFace = WFaces.Action,
 	TextSize = WText.Caption,
-	TextColor3 = WColors.Ink,
+	TextColor3 = Chrome.IceText,
 })
 local totalLabel = label(fate, "", {
 	Name = "PityScope",
@@ -663,7 +655,7 @@ local totalLabel = label(fate, "", {
 	Size = UDim2.new(0.55, -14, 0, 24),
 	FontFace = WFaces.Caption,
 	TextSize = WText.Caption,
-	TextColor3 = WColors.InkMuted,
+	TextColor3 = WColors.TextLightMuted,
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
@@ -685,7 +677,7 @@ local function summonButton(
 	count: number,
 	title: string,
 	caption: string,
-	surface: WebtoonPanel.Surface
+	tone: WebtoonPanel.ChunkyTone
 ): (TextButton, TextLabel)
 	local b: TextButton = new("TextButton", {
 		Name = name,
@@ -693,12 +685,10 @@ local function summonButton(
 		Size = UDim2.new(0.5, -6, 0, 84),
 		Position = UDim2.new(x, UDim.new(0, 306)),
 	}, column)
-	WebtoonPanel.button(b, {
-		surface = surface,
-		text = "",
-		borderThickness = WSizes.BorderHeavy,
-		minTouch = false,
-	})
+	if WebtoonPanel.chunkyButton then
+		WebtoonPanel.chunkyButton(b, { tone = tone })
+	end
+	local ink = if tone == "Gold" then Chrome.InkOuter else WColors.TextLight
 	b.Activated:Connect(function()
 		local state = snapshot
 		local banner = if state then currentBanner(state) else nil
@@ -714,7 +704,7 @@ local function summonButton(
 		Size = UDim2.new(1, -16, 0, 32),
 		FontFace = WFaces.Heading,
 		TextSize = 24,
-		TextColor3 = WColors.TextLight,
+		TextColor3 = ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	local sub = label(b, caption, {
@@ -723,7 +713,7 @@ local function summonButton(
 		Size = UDim2.new(1, -16, 0, 34),
 		FontFace = WFaces.Caption,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.TextLight,
+		TextColor3 = ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	return b, sub
@@ -735,7 +725,7 @@ local singleButton, singleCaption = summonButton(
 	SummoningConfig.SINGLE_COUNT,
 	"Summon ×1",
 	"Check again shortly",
-	"dark"
+	"Ice"
 )
 local multiButton, multiCaption = summonButton(
 	"MultiSummon",
@@ -743,7 +733,7 @@ local multiButton, multiCaption = summonButton(
 	SummoningConfig.MULTI_COUNT,
 	"Summon ×10",
 	"Check again shortly",
-	"system"
+	"Gold"
 )
 bindSpring(standardTab, true)
 bindSpring(limitedTab, true)
@@ -756,10 +746,9 @@ local skipRow: TextButton = new("TextButton", {
 	Position = UDim2.fromOffset(0, 402),
 	Size = UDim2.fromOffset(176, Viewport.TOUCH_MIN),
 }, column)
-WebtoonPanel.dress(skipRow, {
-	surface = "paper",
-	borderThickness = 2,
-})
+if WebtoonPanel.chunkyButton then
+	WebtoonPanel.chunkyButton(skipRow, { tone = "Navy" })
+end
 local skipBox = frame(skipRow, {
 	AnchorPoint = Vector2.new(0, 0.5),
 	Position = UDim2.new(0, 10, 0.5, 0),
@@ -783,7 +772,7 @@ label(skipRow, "Skip Reveal", {
 	Size = UDim2.new(1, -46, 1, 0),
 	FontFace = WFaces.Action,
 	TextSize = WText.Caption,
-	TextColor3 = WColors.Ink,
+	TextColor3 = Chrome.IceText,
 })
 
 local WISH_NONE = "Wish Target: None"
@@ -794,13 +783,9 @@ local wishButton: TextButton = new("TextButton", {
 	Size = UDim2.new(1, -186, 0, Viewport.TOUCH_MIN),
 	TextWrapped = true,
 }, column)
-WebtoonPanel.button(wishButton, {
-	surface = "paper",
-	text = WISH_NONE,
-	textSize = WText.Caption,
-	borderThickness = 2,
-	minTouch = false,
-})
+if WebtoonPanel.chunkyButton then
+	WebtoonPanel.chunkyButton(wishButton, { tone = "Navy", textSize = WText.Caption })
+end
 
 local toast = label(column, "", {
 	Name = "Toast",
@@ -832,7 +817,7 @@ local function showNotice(notice: Notice)
 		return amount .. (if tonumber(amount) == 1 then " Summon Ticket" else " Summon Tickets")
 	end)
 	text = text:gsub("%f[%a]Edicts%f[%A]", "Tickets")
-	toast.Text = if notice.ok then text else RewardFollowUp.summonFailure(text)
+	toast.Text = if not notice.ok and RewardFollowUp then RewardFollowUp.summonFailure(text) else text
 	toast.TextColor3 = if notice.ok then WColors.CaptionAccent else WColors.ImpactBright
 	toastStroke.Color = if notice.ok then WColors.CaptionAccent else WColors.Impact
 	local fadeInfo = WebtoonPanel.tweenInfo()
@@ -953,6 +938,24 @@ do
 	end
 end
 
+if WebtoonPanel.chunkyButton then
+	local revealTones: { [string]: WebtoonPanel.ChunkyTone } = {
+		RevealControl = "Gold",
+		ReturnToHall = "Navy",
+		SummonAgain = "Ice",
+		TryInBattle = "Gold",
+	}
+	for name, tone in revealTones do
+		local button = reveal.view:FindFirstChild(name, true)
+		if button and button:IsA("TextButton") then
+			WebtoonPanel.chunkyButton(
+				button,
+				{ tone = tone :: WebtoonPanel.ChunkyTone, textSize = button.TextSize, minTouch = false }
+			)
+		end
+	end
+end
+
 -- Listen to the controls so normal reveal completion leaves the callout visible.
 for _, buttonName in { "TapToSkip", "RevealControl" } do
 	local button = reveal.view:FindFirstChild(buttonName, true)
@@ -1019,13 +1022,8 @@ end
 -- Rendering --------------------------------------------------------------------------------------
 
 local function styleTab(tab: TextButton, active: boolean, enabled: boolean)
-	local surface: WebtoonPanel.Surface = if active then "system" else "paper"
-	WebtoonPanel.dress(tab, {
-		surface = surface,
-		borderThickness = if active then WSizes.BorderHeavy else 2,
-		borderColor = if active then WColors.SystemCyan else WColors.Border,
-	})
-	tab.TextColor3 = if active then WColors.TextLight else WColors.Ink
+	tab.BackgroundColor3 = if active then Chrome.Ice else Chrome.Navy
+	tab.TextColor3 = if active then Chrome.IceText else WColors.TextLightMuted
 	setButtonEnabled(tab, enabled)
 end
 
@@ -1155,7 +1153,7 @@ render = function()
 
 		local destined = if type(state.wishHeroId) == "string" then HeroRoster.getHero(state.wishHeroId) else nil
 		wishButton.Text = if showLimited
-			then "Pick Standard to set a wish"
+			then "Wish: Standard Banner Only"
 			elseif destined then `Wish Target: {destined.name}`
 			else WISH_NONE
 
@@ -1392,7 +1390,9 @@ resultRemote.OnClientEvent:Connect(function(result: Result)
 		if isOpen and request.showReceipt then
 			showResult(result, result.requestId ~= nil)
 			if result.revision == request.revision + 1 then
-				local milestone = SummonFeedback.pickMilestone(result.requestId ~= nil, result.pulls)
+				local milestone = if SummonFeedback
+					then SummonFeedback.pickMilestone(result.requestId ~= nil, result.pulls)
+					else nil
 				if milestone then
 					Milestone.show(milestone)
 				end
@@ -1432,6 +1432,14 @@ end)
 -- On phones the featured card and recruit controls come before the fine print.
 local function layoutPanel(room: Vector2): Vector2
 	local phone = Viewport.isPhone()
+	if phone and WebtoonPanel.chunkyButton then
+		local sheet = panel:FindFirstAncestor("PhoneSheet")
+		local sheetClose = if sheet then sheet:FindFirstChild("SheetClose") else nil
+		if sheetClose and sheetClose:IsA("TextButton") and not sheetClose:FindFirstChild("ChunkyInnerBevel") then
+			WebtoonPanel.chunkyButton(sheetClose, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+			sheetClose.BackgroundColor3 = Chrome.CloseRed
+		end
+	end
 	local size = PANEL_SIZE
 	local phoneWidth = math.min(PHONE_MAX_WIDTH, math.max(1, math.floor(room.X)))
 	local pad = 14

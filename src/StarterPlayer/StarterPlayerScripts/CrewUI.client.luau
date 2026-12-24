@@ -11,6 +11,7 @@ local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local player = Players.LocalPlayer
 local theme = UITheme.Webtoon
+local Chrome = theme.Chrome
 local TOUCH = theme.Sizes.TouchMin
 local PAD = 12
 local GAP = 12
@@ -39,6 +40,16 @@ local panel = WebtoonPanel.frame(shade, {
 	size = UDim2.new(1, -28, 1, -60),
 	active = true,
 })
+panel.ClipsDescendants = false
+-- The defender fixture supplies a basic GUI without named-child lookup or animated effects.
+local supportsChrome = panel.FindFirstChild ~= nil
+if supportsChrome then
+	WebtoonPanel.chunkyFrame(panel, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
+	local ribbon = WebtoonPanel.titlePlaque(panel, "CREWS", { width = 220 })
+	ribbon.plaque.AnchorPoint = Vector2.new(0, 0.5)
+	ribbon.plaque.Position = UDim2.fromOffset(PAD, 0)
+	ribbon.plaque.Size = UDim2.new(1, -174, 0, Chrome.RibbonHeight)
+end
 local bounds = Instance.new("UISizeConstraint")
 bounds.MaxSize = Vector2.new(730, 480)
 bounds.Parent = panel
@@ -70,7 +81,24 @@ local function button(
 	item.Position = position
 	item.Size = size
 	item.Parent = parent
-	WebtoonPanel.button(item, { surface = surface, text = text, minTouch = false, radius = 6 })
+	if supportsChrome then
+		-- The shared press feedback checks the current reduced-motion preference on activation.
+		local tone: WebtoonPanel.ChunkyTone = if text == "X"
+			then "Crimson"
+			elseif surface == "system" then "Ice"
+			else "Navy"
+		WebtoonPanel.chunkyButton(item, {
+			tone = tone,
+			text = text,
+			textSize = if tone == "Crimson" then 22 else nil,
+			bevel = if tone == "Crimson" then Chrome.CloseRedHighlight else Chrome.IceBevel,
+		})
+		if tone == "Crimson" then
+			item.BackgroundColor3 = Chrome.CloseRed
+		end
+	else
+		WebtoonPanel.button(item, { surface = surface, text = text, minTouch = false, radius = 6 })
+	end
 	return item
 end
 
@@ -90,10 +118,6 @@ local function textBox(parent: Instance, name: string, y: number, editable: bool
 	item.Parent = parent
 	return item
 end
-
-local title = label(panel, "Crews", PAD, 8, UDim2.new(1, -80, 0, TOUCH))
-title.FontFace = theme.Faces.Heading
-title.TextSize = theme.TextSize.ChapterTitle
 
 local close = button(panel, "X", UDim2.new(1, -PAD - TOUCH, 0, 8), UDim2.fromOffset(TOUCH, TOUCH), "dark")
 close.Name = "Close"
@@ -244,9 +268,9 @@ layout()
 local function setEnabled(item: TextButton, enabled: boolean)
 	item.Interactable = enabled
 	item.Selectable = enabled
-	item.AutoButtonColor = enabled
+	item.AutoButtonColor = false
 	item.TextColor3 = if enabled then theme.Colors.TextLight else theme.Colors.TextLightMuted
-	item.BackgroundColor3 = if enabled then theme.Colors.SystemCyanDeep else theme.Colors.PanelDarkElevated
+	item.BackgroundColor3 = if enabled then Chrome.Ice else Chrome.Navy
 end
 
 local function ownerBlocked(crew: CrewConfig.Crew?): boolean
