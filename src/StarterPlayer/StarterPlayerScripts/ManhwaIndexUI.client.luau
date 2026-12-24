@@ -25,6 +25,7 @@ local RAIL_WIDTH, RAIL_BUTTON_HEIGHT, RAIL_GAP = 218, 58, 12
 local MIN_CARD_WIDTH = 120
 local theme = UITheme.Webtoon
 local colors = theme.Colors
+local Chrome = theme.Chrome
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local heroesBySeries: { [string]: { Hero } } = {}
@@ -87,23 +88,34 @@ local panel: Frame = make("Frame", gui, {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Active = true,
 })
-WebtoonPanel.dress(panel, { surface = "dark", borderColor = colors.SystemCyanDeep })
-label(
+panel.ClipsDescendants = false
+WebtoonPanel.chunkyFrame(panel, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
+local title = label(
 	panel,
 	"Title",
 	"Manhwa Index",
-	25,
+	23,
 	theme.Faces.Heading,
-	colors.TextLight,
-	UDim2.new(1, -140, 0, HEADER),
-	UDim2.fromOffset(MARGIN + 4, 0)
+	Chrome.InkOuter,
+	UDim2.fromOffset(260, Chrome.RibbonHeight),
+	UDim2.fromOffset(MARGIN, 0)
 )
+title.TextXAlignment = Enum.TextXAlignment.Center
+title.ZIndex = panel.ZIndex + 2
+WebtoonPanel.chunkyFrame(title, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
 local close: TextButton = make("TextButton", panel, {
 	Name = "Close",
 	Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
 	Position = UDim2.new(1, -Viewport.TOUCH_MIN - MARGIN, 0, (HEADER - Viewport.TOUCH_MIN) / 2),
 })
-WebtoonPanel.button(close, { surface = "dark", text = UITheme.Glyphs.Close, minTouch = false })
+WebtoonPanel.chunkyButton(close, {
+	tone = "Crimson",
+	text = UITheme.Glyphs.Close,
+	textSize = 22,
+	bevel = Chrome.CloseRedHighlight,
+	minTouch = false,
+})
+close.BackgroundColor3 = Chrome.CloseRed
 InfoTip.attachBeside(close, "ManhwaIndex")
 
 local function scroller(parent: Instance, name: string): ScrollingFrame
@@ -267,7 +279,7 @@ for index, world in TowerCampaignConfig.Worlds do
 		LayoutOrder = index,
 		TextWrapped = true,
 	})
-	WebtoonPanel.button(tab, { surface = "dark", text = world.name, textSize = 15, minTouch = false })
+	WebtoonPanel.chunkyButton(tab, { tone = "Navy", text = world.name, textSize = 15, minTouch = false })
 	tab.Activated:Connect(function()
 		if selected ~= world then
 			renderSeries(world)
@@ -283,6 +295,10 @@ local function layout()
 	local height = math.max(1, math.min(676, safe.Y - top - MARGIN * 2))
 	panel.Size = UDim2.fromOffset(width, height)
 	panel.Position = UDim2.fromOffset(safe.X / 2, top + (safe.Y - top) / 2)
+	-- Lift the ribbon over the border only as far as the topbar clearance allows.
+	local boardTop = panel.Position.Y.Offset - height / 2
+	title.Position = UDim2.fromOffset(MARGIN, math.max(-12, top - boardTop + Chrome.OuterOutline))
+	title.Size = UDim2.fromOffset(math.min(260, width - 128), Chrome.RibbonHeight)
 	local wide = width >= 700 and not Viewport.isPhone()
 	local contentWidth = if wide then width - RAIL_WIDTH - MARGIN * 3 else width - MARGIN * 2
 	local sectionTop = if wide then HEADER else HEADER + TAB_HEIGHT + GAP

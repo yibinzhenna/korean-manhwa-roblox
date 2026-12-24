@@ -13,13 +13,13 @@ local Workspace = game:GetService("Workspace")
 
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local FeatConfig = require(ReplicatedStorage.Shared.FeatConfig)
 local FeatRemotes = require(ReplicatedStorage.Shared.FeatRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = FeatRemotes.Snapshot
 
@@ -31,6 +31,7 @@ local syncRemote = FeatRemotes.getRemote(FeatRemotes.SYNC)
 
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
+local Chrome = UITheme.Webtoon.Chrome
 local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = FeatRemotes.Actions
@@ -39,9 +40,6 @@ local PANEL_NAME = FeatRemotes.PANEL_NAME
 local PANEL_TITLE = "Feats"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
--- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
--- no asset ids.
-local PLACEHOLDER_FEAT_BANNER = "FEATS"
 local CLAIM_WIDTH = 88
 local ROW_GAP = 6
 local TABS_TOP = 112
@@ -51,7 +49,7 @@ local RUNG_HEIGHT = 58
 local BOARD_SIZE = Vector2.new(460, ROWS_TOP + #FeatConfig.Tracks * (RUNG_HEIGHT + ROW_GAP) + 20)
 
 local LIGHT = Colors.TextLight
-local ICE = MurimFrame.BRASS_DARK
+local ICE = Chrome.IceBevel
 local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
@@ -131,20 +129,19 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "FeatShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
+shade.BackgroundColor3 = Chrome.NavyDeep
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board =
-	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
+local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Chrome.NavyDeep)
 board.Name = "FeatBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, ICE, 0.15, 2)
+board.ClipsDescendants = false
+WebtoonPanel.chunkyFrame(board, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -157,20 +154,25 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
 end
 
-local titleSeal = label(board, PLACEHOLDER_FEAT_BANNER, {
+-- Preserve the original header children while the ribbon carries the desktop title.
+label(board, "", {
 	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
-	TextXAlignment = Enum.TextXAlignment.Center,
+	Visible = false,
 })
-MurimFrame.title(titleSeal, TextSize.Body)
-local title = label(board, PANEL_TITLE, {
+local title = label(board, "FEATS", {
 	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
-	Size = UDim2.new(1, -96, 0, 24),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, -12),
+	Size = UDim2.fromOffset(220, Chrome.RibbonHeight),
 	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = Chrome.InkOuter,
+	TextSize = TextSize.Heading,
+	FontFace = Faces.Heading,
+	ZIndex = board.ZIndex + 2,
 })
-MurimFrame.title(title, TextSize.Heading)
+WebtoonPanel.chunkyFrame(title, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+Viewport.adapt(title, { Visible = true }, { Visible = false })
+
 local subtitle = label(board, "", {
 	Name = "Subtitle",
 	Position = UDim2.fromOffset(20, 78),
@@ -181,12 +183,24 @@ local subtitle = label(board, "", {
 })
 
 local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.TextSize = TextSize.Caption
+closeButton.Name = "Close"
+closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
+closeButton.AnchorPoint = Vector2.new(1, 0)
+closeButton.Position = UDim2.new(1, -12, 0, 16)
 closeButton.Parent = board
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.chunkyButton(closeButton, {
+	tone = "Crimson",
+	text = UITheme.Glyphs.Close,
+	textSize = 22,
+	bevel = Chrome.CloseRedHighlight,
+	minTouch = false,
+})
+closeButton.BackgroundColor3 = Chrome.CloseRed
+-- Keep the hit target at least 44 screen pixels during the board's scale animation.
+boardScale:GetPropertyChangedSignal("Scale"):Connect(function()
+	local size = math.ceil(Viewport.TOUCH_MIN / math.min(1, boardScale.Scale))
+	closeButton.Size = UDim2.fromOffset(size, size)
+end)
 InfoTip.attachBeside(closeButton, "Feats")
 
 local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
@@ -203,17 +217,11 @@ local onTab: (index: number) -> ()
 for index, text in TABS do
 	local tab = Instance.new("TextButton")
 	tab.Name = `Tab_{index}`
-	tab.AutoButtonColor = false
 	tab.Size = UDim2.new(1 / #TABS, -14, 0, Viewport.TOUCH_MIN)
 	tab.Position = UDim2.new((index - 1) / #TABS, 16 - (index - 1) * 9, 0, TABS_TOP)
-	tab.BackgroundColor3 = MurimFrame.ROSEWOOD
-	tab.FontFace = Faces.Action
-	tab.TextSize = TextSize.Small
-	tab.TextColor3 = DIM
 	tab.Text = text
 	tab.Parent = board
-	corner(tab, UITheme.Sizes.CornerRadiusSmall)
-	MurimFrame.button(tab, { textStroke = true })
+	WebtoonPanel.chunkyButton(tab, { tone = "Navy", textSize = TextSize.Small })
 	tab.Activated:Connect(function()
 		onTab(index)
 	end)
@@ -230,25 +238,19 @@ for index = 1, math.max(#FeatConfig.Tracks, #FeatConfig.Tasks, SEASON_ROWS) do
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (RUNG_HEIGHT + ROW_GAP)),
-		MurimFrame.ROSEWOOD
+		Chrome.NavyElevated
 	)
 	strip.Name = `Row_{index}`
 	corner(strip, UITheme.Sizes.CornerRadiusSmall)
 	stroke(strip, ICE, 0.6)
 	local button = Instance.new("TextButton")
 	button.Name = "Claim"
-	button.AutoButtonColor = false
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Size = UDim2.fromOffset(CLAIM_WIDTH, Viewport.TOUCH_MIN)
 	button.Position = UDim2.new(1, -8, 0.5, 0)
-	button.BackgroundColor3 = MurimFrame.ROSEWOOD
-	button.FontFace = Faces.Action
-	button.TextSize = TextSize.Small
-	button.TextColor3 = DIM
 	button.Text = "Claim"
 	button.Parent = strip
-	corner(button, UITheme.Sizes.CornerRadiusSmall)
-	MurimFrame.button(button, { textStroke = true })
+	WebtoonPanel.chunkyButton(button, { tone = "Navy", textSize = TextSize.Small })
 	button.Activated:Connect(function()
 		onClaim(index)
 	end)
@@ -316,7 +318,7 @@ local function renderRow(row: Row, name: string, detail: string, done: boolean, 
 	row.detail.Text = detail
 	row.button.Visible = true
 	row.button.Text = if done then "Done" else "Claim"
-	row.button.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	row.button.BackgroundColor3 = if ready then Chrome.Ice else Chrome.NavyElevated
 	row.button.TextColor3 = if ready then LIGHT else DIM
 end
 
@@ -410,7 +412,7 @@ end
 
 local function render()
 	for index, tab in tabButtons do
-		tab.BackgroundColor3 = if index == activeTab then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		tab.BackgroundColor3 = if index == activeTab then Chrome.Ice else Chrome.NavyElevated
 		tab.TextColor3 = if index == activeTab then LIGHT else DIM
 	end
 	for index, row in rows do
@@ -565,12 +567,36 @@ local function measureBoard(room: Vector2): Vector2
 end
 
 screenGui.Parent = playerGui
+-- Style the header controls PhoneSheet already owns.
+board:GetPropertyChangedSignal("Parent"):Connect(function()
+	local sheet = board:FindFirstAncestor("PhoneSheet")
+	if not sheet then
+		return
+	end
+	local header = sheet:FindFirstChild("Header")
+	local sheetTitle = if header then header:FindFirstChild("Title") else nil
+	if header and header:IsA("Frame") and sheetTitle and sheetTitle:IsA("TextLabel") then
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		sheetTitle.TextColor3 = Chrome.InkOuter
+		sheetTitle.TextSize = UITheme.Webtoon.TextSize.Button
+		sheetTitle.TextWrapped = true
+		sheetTitle.TextTruncate = Enum.TextTruncate.None
+		sheetTitle.Position = UDim2.fromOffset(8, 0)
+		sheetTitle.Size = UDim2.new(1, -16, 1, 0)
+	end
+	local sheetClose = sheet:FindFirstChild("SheetClose")
+	if sheetClose and sheetClose:IsA("TextButton") and not sheetClose:FindFirstChild("ChunkyInnerBevel") then
+		WebtoonPanel.chunkyButton(sheetClose, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+		sheetClose.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
 	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()

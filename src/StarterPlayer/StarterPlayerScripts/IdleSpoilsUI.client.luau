@@ -40,18 +40,18 @@ local actionRemote = StageRemotes.getRemote(StageRemotes.ACTION)
 local syncRemote = StageRemotes.getRemote(StageRemotes.SYNC)
 
 local Colors = UITheme.Webtoon.Colors
+local Chrome = UITheme.Webtoon.Chrome
 local C = {
-	Paper = Color3.fromRGB(228, 243, 255),
-	Card = Color3.fromRGB(210, 231, 249),
+	Panel = Chrome.NavyPanel,
+	Card = Chrome.NavyElevated,
 	Border = Color3.fromRGB(79, 133, 180),
 	Navy = Color3.fromRGB(21, 47, 76),
 	Ink = Colors.Ink,
-	MutedInk = Colors.InkMuted,
 	LightText = Colors.TextLight,
 	MutedText = Colors.TextLightMuted,
-	Collect = Colors.SystemCyanDeep,
+	Collect = Chrome.Ice,
 	Swift = Color3.fromRGB(35, 71, 114),
-	Disabled = Color3.fromRGB(60, 76, 98),
+	Disabled = Chrome.NavyDeep,
 	Chest = Color3.fromHex("#D5EAF9"),
 }
 
@@ -74,7 +74,7 @@ local function frame(parent: Instance, size: UDim2, position: UDim2, color: Colo
 	return make("Frame", {
 		Size = size,
 		Position = position,
-		BackgroundColor3 = color or C.Paper,
+		BackgroundColor3 = color or C.Panel,
 		BackgroundTransparency = if color then 0 else 1,
 		BorderSizePixel = 0,
 		ZIndex = z or 1,
@@ -119,7 +119,7 @@ local function actionButton(name: string, parent: Instance, text: string, positi
 		Text = text,
 		ZIndex = 24,
 	}, parent)
-	WebtoonPanel.button(button, { surface = "system", minTouch = false })
+	WebtoonPanel.chunkyButton(button, { tone = "Ice", minTouch = false })
 	button.Active = false
 	button.AutoButtonColor = false
 	button.BackgroundColor3 = C.Disabled
@@ -220,33 +220,43 @@ local shade: TextButton = make("TextButton", {
 	ZIndex = 20,
 }, root)
 
-local panel = frame(shade, UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y), UDim2.new(0.5, -220, 0.5, -211), C.Paper, 21)
+local panel = frame(shade, UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y), UDim2.new(0.5, -220, 0.5, -211), C.Panel, 21)
 panel.Active = true
-WebtoonPanel.dress(panel, { surface = "paper", borderColor = C.Border })
-panel.BackgroundColor3 = C.Paper
+panel.ClipsDescendants = false
+WebtoonPanel.chunkyFrame(panel, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
 local body = frame(panel, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), nil, 22)
 
-local titlePlate = frame(panel, UDim2.fromOffset(220, 36), UDim2.new(0.5, -110, 0, -16), C.Navy, 26)
-WebtoonPanel.dress(titlePlate, { surface = "dark", borderColor = C.Border })
-titlePlate.BackgroundColor3 = C.Navy
-label(titlePlate, "Idle Rewards", UDim2.fromScale(1, 1), UDim2.new(), 20, C.LightText, TITLE_FONT, 27)
+local titlePlate = frame(panel, UDim2.fromOffset(220, Chrome.RibbonHeight), UDim2.new(0.5, -110, 0, -16), C.Panel, 26)
+WebtoonPanel.chunkyFrame(titlePlate, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+label(titlePlate, "Idle Rewards", UDim2.fromScale(1, 1), UDim2.new(), 20, Chrome.InkOuter, TITLE_FONT, 27)
 local closeButton: TextButton = make("TextButton", {
-	Size = UDim2.fromOffset(32, 32),
-	Position = UDim2.new(1, -40, 0, 8),
-	BackgroundColor3 = C.Navy,
-	Text = UITheme.Glyphs.Close,
-	TextColor3 = C.LightText,
-	TextSize = 16,
-	FontFace = BOLD_FONT,
+	Name = "Close",
+	Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -8, 0, 8),
 	ZIndex = 27,
 }, panel)
-WebtoonPanel.button(closeButton, { surface = "dark", minTouch = false })
+WebtoonPanel.chunkyButton(closeButton, {
+	tone = "Crimson",
+	text = UITheme.Glyphs.Close,
+	textSize = 22,
+	bevel = Chrome.CloseRedHighlight,
+	minTouch = false,
+})
+closeButton.BackgroundColor3 = Chrome.CloseRed
+-- The desktop board inherits the chest root scale. PhoneSheet reparents it at full size.
+local function fitClose()
+	local size = math.ceil(Viewport.TOUCH_MIN / (if Viewport.isPhone() then 1 else math.min(1, rootScale.Scale)))
+	closeButton.Size = UDim2.fromOffset(size, size)
+end
+rootScale:GetPropertyChangedSignal("Scale"):Connect(fitClose)
+Viewport.onChanged(fitClose)
 InfoTip.attachBeside(closeButton, "IdleSpoils")
 
-local stageLine = label(body, "", UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 30), 16, C.Navy, TITLE_FONT, 23)
+local stageLine = label(body, "", UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 54), 16, C.LightText, TITLE_FONT, 23)
 stageLine.TextWrapped = true
 
-local barBack = frame(body, UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 58), C.Navy, 23)
+local barBack = frame(body, UDim2.new(1, -40, 0, 20), UDim2.fromOffset(20, 78), C.Navy, 23)
 round(barBack, 3)
 local barFill = frame(barBack, UDim2.fromScale(0, 1), UDim2.new(), C.Collect, 24)
 round(barFill, 3)
@@ -255,15 +265,15 @@ local barText = label(barBack, "", UDim2.fromScale(1, 1), UDim2.new(), 15, C.Lig
 type RewardRow = { frame: Frame, title: TextLabel, amount: TextLabel, rate: TextLabel }
 
 local function rewardRow(order: number, name: string): RewardRow
-	local row = frame(body, UDim2.new(1, -40, 0, 40), UDim2.fromOffset(20, 88 + (order - 1) * 46), C.Card, 23)
+	local row = frame(body, UDim2.new(1, -40, 0, 40), UDim2.fromOffset(20, 106 + (order - 1) * 46), C.Card, 23)
 	round(row, 3)
 	stroke(row, C.Border, 1)
 	frame(row, UDim2.fromOffset(4, 18), UDim2.fromOffset(12, 11), C.Collect, 24)
-	local title = label(row, name, UDim2.fromOffset(112, 40), UDim2.fromOffset(40, 0), 15, C.Ink, BOLD_FONT, 24)
+	local title = label(row, name, UDim2.fromOffset(112, 40), UDim2.fromOffset(40, 0), 15, C.LightText, BOLD_FONT, 24)
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	local rate = label(row, "", UDim2.fromOffset(110, 40), UDim2.new(1, -230, 0, 0), 15, C.MutedInk, BODY_FONT, 24)
+	local rate = label(row, "", UDim2.fromOffset(110, 40), UDim2.new(1, -230, 0, 0), 15, C.MutedText, BODY_FONT, 24)
 	rate.TextXAlignment = Enum.TextXAlignment.Right
-	local amount = label(row, "0", UDim2.fromOffset(100, 40), UDim2.new(1, -112, 0, 0), 18, C.Navy, BOLD_FONT, 24)
+	local amount = label(row, "0", UDim2.fromOffset(100, 40), UDim2.new(1, -112, 0, 0), 18, C.LightText, BOLD_FONT, 24)
 	amount.TextXAlignment = Enum.TextXAlignment.Right
 	return { frame = row, title = title, amount = amount, rate = rate }
 end
@@ -272,7 +282,7 @@ local coinRow = rewardRow(1, "Won")
 local xpRow = rewardRow(2, "Hero XP")
 local rewardRows = { coinRow, xpRow }
 
-local noticeText = label(body, "", UDim2.new(1, -40, 0, 100), UDim2.fromOffset(20, 182), 15, C.MutedInk, BODY_FONT, 23)
+local noticeText = label(body, "", UDim2.new(1, -40, 0, 84), UDim2.fromOffset(20, 198), 15, C.MutedText, BODY_FONT, 23)
 noticeText.TextWrapped = true
 noticeText.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -283,7 +293,6 @@ local swiftButton = actionButton("SwiftHunt", body, `Swift Hunt +{SWIFT_HOURS}h`
 local followButton = actionButton("RewardFollowUp", body, "", UDim2.new(0.5, -95, 1, -Viewport.TOUCH_MIN - 14))
 followButton.Size = UDim2.fromOffset(190, Viewport.TOUCH_MIN)
 followButton.Active = true
-followButton.AutoButtonColor = true
 followButton.BackgroundColor3 = C.Collect
 followButton.TextColor3 = C.LightText
 followButton.Visible = false
@@ -294,12 +303,12 @@ local function measurePanel(room: Vector2): Vector2
 	local height = if compact then 510 else PANEL_SIZE.Y
 	panel.Size = UDim2.fromOffset(width, height)
 	titlePlate.Visible = not phone
-	stageLine.Position = UDim2.fromOffset(20, if compact then 14 else 30)
+	stageLine.Position = UDim2.fromOffset(20, if compact then 14 else 54)
 	-- Keep the stage text clear of the info seal when the phone sheet supplies the close button.
 	stageLine.Size = UDim2.new(1, if phone then -108 else -40, 0, if compact then 36 else 20)
-	barBack.Position = UDim2.fromOffset(20, if compact then 54 else 58)
+	barBack.Position = UDim2.fromOffset(20, if compact then 54 else 78)
 	for order, row in rewardRows do
-		row.frame.Position = UDim2.fromOffset(20, if compact then 88 + (order - 1) * 58 else 88 + (order - 1) * 46)
+		row.frame.Position = UDim2.fromOffset(20, if compact then 88 + (order - 1) * 58 else 106 + (order - 1) * 46)
 		row.frame.Size = UDim2.new(1, -40, 0, if compact then 50 else 40)
 		row.title.Position = UDim2.fromOffset(if compact then 26 else 40, 0)
 		row.title.Size = if compact then UDim2.new(0.5, -30, 1, 0) else UDim2.fromOffset(112, 40)
@@ -308,8 +317,8 @@ local function measurePanel(room: Vector2): Vector2
 		row.rate.Position = if compact then UDim2.new(0.5, 0, 0, 27) else UDim2.new(1, -230, 0, 0)
 		row.rate.Size = if compact then UDim2.new(0.5, -12, 0, 20) else UDim2.fromOffset(110, 40)
 	end
-	noticeText.Position = UDim2.fromOffset(20, if compact then 204 else 182)
-	noticeText.Size = UDim2.new(1, -40, 0, if compact then 124 else 100)
+	noticeText.Position = UDim2.fromOffset(20, if compact then 204 else 198)
+	noticeText.Size = UDim2.new(1, -40, 0, if compact then 124 else 84)
 	local actionHeight = if phone then Viewport.TOUCH_MIN else 40
 	local actionSize = if compact then UDim2.new(1, -40, 0, actionHeight) else UDim2.fromOffset(190, actionHeight)
 	collectButton.Size = actionSize
@@ -420,12 +429,10 @@ local function render()
 	xpRow.amount.Text = `+{formatNumber(rewards.xp)}`
 	xpRow.rate.Text = perHour(StageConfig.xpPerCycle(s.stage))
 	collectButton.Active = ready
-	collectButton.AutoButtonColor = ready
 	collectButton.BackgroundColor3 = if ready then C.Collect else C.Disabled
 	collectButton.TextColor3 = if ready then C.LightText else C.MutedText
 	swiftButton.Text = if s.swiftReady then `Swift Hunt +{SWIFT_HOURS}h` else "Swift Hunt"
 	swiftButton.Active = s.swiftReady
-	swiftButton.AutoButtonColor = s.swiftReady
 	swiftButton.BackgroundColor3 = if s.swiftReady then C.Swift else C.Disabled
 	swiftButton.TextColor3 = if s.swiftReady then C.LightText else C.MutedText
 end
@@ -441,7 +448,7 @@ local function showSummary(summary: StageRemotes.Summary)
 		text ..= "\n" .. table.concat(lines, "\n")
 	end
 	noticeText.Text = text
-	noticeText.TextColor3 = C.Navy
+	noticeText.TextColor3 = C.LightText
 	followButton.Visible = isOpen
 	updateFollowUp()
 end
@@ -454,7 +461,7 @@ end
 
 local function showHint(text: string)
 	noticeText.Text = text
-	noticeText.TextColor3 = C.MutedInk
+	noticeText.TextColor3 = C.MutedText
 end
 
 -- The disabled action still owns its appearance while a transparent button handles the hint.
@@ -495,7 +502,7 @@ local function setOpen(open: boolean)
 	followAction = nil
 	if open then
 		noticeText.Text = ""
-		noticeText.TextColor3 = C.Navy
+		noticeText.TextColor3 = C.LightText
 		if refreshTickets then
 			refreshTickets()
 		end
@@ -570,6 +577,7 @@ end)
 
 Viewport.onChanged(rescale)
 rescale()
+fitClose()
 
 gui.Parent = playerGui
 -- The chest draws above the arena, so on a phone it would sit on top of whichever sheet is open.
@@ -599,6 +607,29 @@ end
 PanelRouter.onChanged(showChest)
 Viewport.onChanged(showChest)
 MurimFrame.onDockChanged(showChest)
+-- Style the header controls PhoneSheet already owns.
+panel:GetPropertyChangedSignal("Parent"):Connect(function()
+	local sheet = panel:FindFirstAncestor("PhoneSheet")
+	if not sheet then
+		return
+	end
+	local header = sheet:FindFirstChild("Header")
+	local sheetTitle = if header then header:FindFirstChild("Title") else nil
+	if header and header:IsA("Frame") and sheetTitle and sheetTitle:IsA("TextLabel") then
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		sheetTitle.TextColor3 = Chrome.InkOuter
+		sheetTitle.TextSize = UITheme.Webtoon.TextSize.Button
+		sheetTitle.TextWrapped = true
+		sheetTitle.TextTruncate = Enum.TextTruncate.None
+		sheetTitle.Position = UDim2.fromOffset(8, 0)
+		sheetTitle.Size = UDim2.new(1, -16, 1, 0)
+	end
+	local sheetClose = sheet:FindFirstChild("SheetClose")
+	if sheetClose and sheetClose:IsA("TextButton") and not sheetClose:FindFirstChild("ChunkyInnerBevel") then
+		WebtoonPanel.chunkyButton(sheetClose, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+		sheetClose.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
