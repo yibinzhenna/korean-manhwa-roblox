@@ -26,6 +26,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = BountyRemotes.getRemote(BountyRemotes.ACTION)
 local syncRemote = BountyRemotes.getRemote(BountyRemotes.SYNC)
 
+local Chrome = UITheme.Webtoon.Chrome
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
 local TextSize = UITheme.Webtoon.TextSize
@@ -36,8 +37,8 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 3
 local RESYNC_SECONDS = 5
 
-local SLATE = Color3.fromRGB(15, 29, 48)
-local TILE = Color3.fromRGB(24, 43, 66)
+local SLATE = Chrome.NavyDeep
+local TILE = Chrome.NavyElevated
 local BORDER = Color3.fromRGB(60, 92, 120)
 local ICE = Color3.fromRGB(134, 220, 255)
 local LIGHT = Colors.TextLight
@@ -109,14 +110,12 @@ local function claimButton(parent: Instance, size: UDim2, position: UDim2): (Tex
 	b.Size = size
 	b.Position = position
 	b.Parent = parent
-	WebtoonPanel.button(b, { surface = "dark", text = "Claim", minTouch = false, radius = 4 })
+	local s = WebtoonPanel.chunkyButton(b, { tone = "Gold", text = "Claim" })
 	b.Active = false
 	b.Selectable = false
 	b.AutoButtonColor = false
 	b.BackgroundColor3 = TRACK_COLOR
 	b.TextColor3 = DIM
-	local s = b:FindFirstChildOfClass("UIStroke") :: UIStroke
-	s.Color = BORDER
 	return b, s
 end
 
@@ -127,8 +126,8 @@ local function styleClaim(b: TextButton, s: UIStroke, state: string, waitingText
 	b.AutoButtonColor = ready
 	if state == "ready" then
 		b.BackgroundTransparency = 0
-		b.BackgroundColor3 = Colors.SystemCyanDeep
-		b.TextColor3 = LIGHT
+		b.BackgroundColor3 = Chrome.RibbonFill
+		b.TextColor3 = Chrome.InkOuter
 		b.Text = "Claim"
 		s.Transparency = 0.1
 	elseif state == "done" then
@@ -205,6 +204,10 @@ local function measure(room: Vector2): Vector2
 	local width = if Viewport.isPhone() then math.min(room.X, SCROLL_SIZE.X) else SCROLL_SIZE.X
 	local size = Vector2.new(width, SCROLL_SIZE.Y)
 	scroll.Size = UDim2.fromOffset(size.X, size.Y)
+	if Viewport.isPhone() then
+		-- The sheet centers the board in its holder. Add 16px at each end for the ribbon.
+		size += Vector2.new(0, 32)
+	end
 	return size
 end
 
@@ -213,39 +216,31 @@ local function fitScale(): number
 		-- The phone sheet shows the scroll at its design size and scrolls instead of shrinking it.
 		return 1
 	end
-	local camera = Workspace.CurrentCamera
-	local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 720)
-	return math.min(1, (viewport.Y - 32) / SCROLL_SIZE.Y, (viewport.X - 32) / SCROLL_SIZE.X)
+	local viewport = Viewport.safeSize()
+	return math.min(1, (viewport.Y - 48) / SCROLL_SIZE.Y, (viewport.X - 32) / SCROLL_SIZE.X)
 end
 
 local body = frame(scroll, UDim2.fromScale(1, 1), UDim2.new())
 body.Active = true
-WebtoonPanel.dress(body, { surface = "dark", borderColor = BORDER, radius = 6 })
-body.BackgroundColor3 = SLATE
+WebtoonPanel.chunkyFrame(body, { fill = Chrome.NavyPanel, bevel = Chrome.IceBevel })
+WebtoonPanel.titlePlaque(body, "Daily Bounties")
 
-label(body, "Daily Bounties", {
-	Position = UDim2.fromOffset(16, 12),
-	Size = UDim2.new(1, -128, 0, 32),
-	FontFace = Faces.Heading,
-	TextSize = TextSize.ChapterTitle,
-})
 local subtitle = label(body, "", {
-	Position = UDim2.fromOffset(16, 49),
+	Position = UDim2.fromOffset(16, 72),
 	Size = UDim2.new(1, -144, 0, 44),
 	TextColor3 = DIM,
 	TextWrapped = true,
 })
 
-local closeButton = Instance.new("TextButton")
-closeButton.Name = "Close"
+local closeButton = WebtoonPanel.chunkyCloseButton(body, nil, {
+	name = "Close",
+	position = UDim2.new(1, -12, 0, 24),
+})
 closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
-closeButton.Position = UDim2.new(1, -60, 0, 8)
-closeButton.Parent = body
-WebtoonPanel.button(closeButton, { surface = "dark", text = UITheme.Glyphs.Close, minTouch = false, radius = 4 })
 InfoTip.attachBeside(closeButton, "Bounties")
 
 local claimAllButton, claimAllStroke =
-	claimButton(body, UDim2.fromOffset(100, Viewport.TOUCH_MIN), UDim2.new(1, -116, 0, 64))
+	claimButton(body, UDim2.fromOffset(100, Viewport.TOUCH_MIN), UDim2.new(1, -116, 0, 72))
 claimAllButton.Name = "ClaimAll"
 claimAllButton.Text = "Claim all"
 claimAllButton.Activated:Connect(function()
@@ -535,7 +530,25 @@ end
 watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
+for _, view in chestViews do
+	local card = view.button.Parent :: Frame
+	WebtoonPanel.chunkyFrame(card, { fill = Chrome.NavyElevated, bevel = Chrome.GoldBevel })
+end
+
 screenGui.Parent = playerGui
+-- The sheet keeps its header and close control pinned above the scrolling board.
+shade.ChildAdded:Connect(function(child)
+	if child:IsA("Frame") and child:GetAttribute("PhoneSheet") == true then
+		local header = child:FindFirstChild("Header") :: Frame
+		local title = header:FindFirstChild("Title") :: TextLabel
+		local close = child:FindFirstChild("SheetClose") :: TextButton
+		WebtoonPanel.chunkyFrame(child, { fill = Chrome.NavyDeep, bevel = Chrome.IceBevel })
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		title.TextColor3 = Chrome.InkOuter
+		WebtoonPanel.chunkyButton(close, { tone = "Crimson", bevel = Chrome.CloseRedHighlight })
+		close.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = scroll,
 	designSize = SCROLL_SIZE,

@@ -1,6 +1,6 @@
 --!strict
 
--- 論劍 Duels: a dark lacquer board with the three rivals this server offers, the duels left today, the
+-- Duels: a challenge board with the three rivals this server offers, the duels left today, the
 -- week's points and a button to seek new rivals. Opened from the Tower board. Display only: the client
 -- sends an action name and, for a duel, which of the offered rivals to fight; the rivals, their teams, the
 -- points and the Gems are all decided by the Duels service.
@@ -15,7 +15,6 @@ local Workspace = game:GetService("Workspace")
 
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
@@ -23,6 +22,7 @@ local FestivalConfig = require(ReplicatedStorage.Shared.FestivalConfig)
 local DuelRemotes = require(ReplicatedStorage.Shared.DuelRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = DuelRemotes.Snapshot
 
@@ -32,9 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = DuelRemotes.getRemote(DuelRemotes.ACTION)
 local syncRemote = DuelRemotes.getRemote(DuelRemotes.SYNC)
 
+local Chrome = UITheme.Webtoon.Chrome
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
-local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = DuelRemotes.Actions
 
@@ -43,9 +43,6 @@ local PANEL_TITLE = "Duels"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
--- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
--- no asset ids.
-local PLACEHOLDER_DUEL_BANNER = "VS"
 local LOG_LINE_HEIGHT = 18
 local LOG_HEIGHT = 30 + DuelConfig.LOG_SHOWN * LOG_LINE_HEIGHT
 local BOARD_SIZE = Vector2.new(460, 516 + LOG_HEIGHT + 6)
@@ -56,7 +53,7 @@ local ROWS_TOP = 112
 local RUNG_HEIGHT = 72
 
 local LIGHT = Colors.TextLight
-local ICE = MurimFrame.BRASS_DARK
+local ICE = Chrome.IceText
 local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
@@ -74,21 +71,6 @@ local function reducedMotion(): boolean
 		return GuiService.ReducedMotionEnabled
 	end)
 	return ok and enabled == true
-end
-
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?)
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Transparency = transparency
-	s.Thickness = thickness or 1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
 end
 
 local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?): Frame
@@ -109,7 +91,7 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = BodyFace
+	l.FontFace = Faces.Caption
 	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
@@ -150,20 +132,18 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "DuelShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
+shade.BackgroundColor3 = Chrome.NavyDeep
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board =
-	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
+local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Chrome.NavyDeep)
 board.Name = "DuelBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, ICE, 0.15, 2)
+WebtoonPanel.chunkyFrame(board, { fill = Chrome.NavyPanel, bevel = Chrome.IceBevel })
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -172,41 +152,25 @@ local function fitScale(): number
 		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
-	local viewport = Viewport.size()
-	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
+	local viewport = Viewport.safeSize()
+	return math.min(1, (viewport.Y - 48) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
 end
 
-local titleSeal = label(board, PLACEHOLDER_DUEL_BANNER, {
-	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
-	TextXAlignment = Enum.TextXAlignment.Center,
-})
-MurimFrame.title(titleSeal, TextSize.Body)
-local title = label(board, PANEL_TITLE, {
-	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
-	Size = UDim2.new(1, -96, 0, 24),
-	TextXAlignment = Enum.TextXAlignment.Center,
-})
-MurimFrame.title(title, TextSize.Heading)
+WebtoonPanel.titlePlaque(board, PANEL_TITLE)
 local subtitle = label(board, "", {
 	TextWrapped = true,
 	Name = "Subtitle",
-	Position = UDim2.fromOffset(20, 78),
-	Size = UDim2.new(1, -40, 0, 20),
+	Position = UDim2.fromOffset(20, 72),
+	Size = UDim2.new(1, -40, 0, 30),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = DIM,
 	TextSize = TextSize.Caption,
 })
 
-local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.TextSize = TextSize.Caption
-closeButton.Parent = board
-MurimFrame.closeSeal(closeButton)
+local closeButton = WebtoonPanel.chunkyCloseButton(board, nil, {
+	name = "Close",
+	position = UDim2.new(1, -12, 0, 24),
+})
 InfoTip.attachBeside(closeButton, "Duels")
 
 local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
@@ -221,25 +185,20 @@ for index = 1, DuelConfig.RIVAL_COUNT do
 		board,
 		UDim2.new(1, -32, 0, RUNG_HEIGHT),
 		UDim2.fromOffset(16, ROWS_TOP + (index - 1) * (RUNG_HEIGHT + ROW_GAP)),
-		MurimFrame.ROSEWOOD
+		Chrome.NavyElevated
 	)
 	strip.Name = `Rival{index}`
-	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, ICE, 0.6)
+	WebtoonPanel.chunkyFrame(strip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
 	local button = Instance.new("TextButton")
 	button.Name = "Duel"
-	button.AutoButtonColor = false
+
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Size = UDim2.fromOffset(DUEL_WIDTH, Viewport.TOUCH_MIN)
 	button.Position = UDim2.new(1, -10, 0.5, 0)
-	button.BackgroundColor3 = MurimFrame.ROSEWOOD
-	button.FontFace = Faces.Action
-	button.TextSize = TextSize.Small
-	button.TextColor3 = DIM
+
 	button.Text = "Duel"
 	button.Parent = strip
-	corner(button, UITheme.Sizes.CornerRadiusSmall)
-	MurimFrame.button(button, { textStroke = true })
+	WebtoonPanel.chunkyButton(button, { tone = "Gold" })
 	button.Activated:Connect(function()
 		onDuel(index)
 	end)
@@ -270,11 +229,10 @@ local function row(index: number, caption: string): TextLabel
 		board,
 		UDim2.new(1, -32, 0, ROW_HEIGHT),
 		UDim2.fromOffset(16, INFO_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		MurimFrame.ROSEWOOD
+		Chrome.NavyElevated
 	)
 	strip.Name = `Row{index}`
-	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, ICE, 0.6)
+	WebtoonPanel.chunkyFrame(strip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
 	label(strip, caption, {
 		Position = UDim2.fromOffset(12, 0),
 		Size = UDim2.new(0.5, -16, 1, 0),
@@ -298,45 +256,38 @@ local pointsValue = row(2, "Points this week")
 
 local rerollButton = Instance.new("TextButton")
 rerollButton.Name = "Reroll"
-rerollButton.AutoButtonColor = false
+
 rerollButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
 rerollButton.Position = UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
-rerollButton.BackgroundColor3 = MurimFrame.ROSEWOOD
-rerollButton.FontFace = Faces.Action
-rerollButton.TextSize = TextSize.Small
+
 rerollButton.TextWrapped = true
-rerollButton.TextColor3 = LIGHT
+
 rerollButton.Text = "Seek new rivals"
 rerollButton.Parent = board
-corner(rerollButton, UITheme.Sizes.CornerRadiusSmall)
-MurimFrame.button(rerollButton, { textStroke = true })
+WebtoonPanel.chunkyButton(rerollButton, { tone = "Ice" })
 
--- 心魔 Fights the player's own team once a day for DuelConfig.DEMON_GEMS.
+-- Fights the player's own team once a day for DuelConfig.DEMON_GEMS.
 local demonButton = Instance.new("TextButton")
 demonButton.Name = "Demon"
-demonButton.AutoButtonColor = false
+
 demonButton.Size = UDim2.new(0.5, -20, 0, Viewport.TOUCH_MIN)
 demonButton.Position = UDim2.new(0.5, 4, 0, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8)
-demonButton.BackgroundColor3 = MurimFrame.ROSEWOOD
-demonButton.FontFace = Faces.Action
-demonButton.TextSize = TextSize.Small
+
 demonButton.TextWrapped = true
-demonButton.TextColor3 = DIM
+
 demonButton.Text = DuelConfig.DEMON_NAME
 demonButton.Parent = board
-corner(demonButton, UITheme.Sizes.CornerRadiusSmall)
-MurimFrame.button(demonButton, { textStroke = true })
+WebtoonPanel.chunkyButton(demonButton, { tone = "Crimson" })
 
--- 戰書 Challenges to the player's saved team while they were away, newest first.
+-- Challenges to the player's saved team while they were away, newest first.
 local logStrip = frame(
 	board,
 	UDim2.new(1, -32, 0, LOG_HEIGHT),
 	UDim2.fromOffset(16, INFO_TOP + 2 * (ROW_HEIGHT + ROW_GAP) + 8 + Viewport.TOUCH_MIN + ROW_GAP),
-	MurimFrame.ROSEWOOD
+	Chrome.NavyElevated
 )
 logStrip.Name = "ChallengeLog"
-corner(logStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(logStrip, ICE, 0.6)
+WebtoonPanel.chunkyFrame(logStrip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
 label(logStrip, "Challenges to your team", {
 	Name = "Caption",
 	Position = UDim2.fromOffset(12, 4),
@@ -356,24 +307,21 @@ for index = 1, DuelConfig.LOG_SHOWN do
 	})
 end
 
--- 守擂 Claims the Gems for held challenges when there are any; otherwise 雪恥 duels back the newest
+-- Claims the Gems for held challenges when there are any; otherwise duels back the newest
 -- challenger who beat the player's team. Hidden when there is neither.
 local avengeButton = Instance.new("TextButton")
 avengeButton.Name = "Avenge"
-avengeButton.AutoButtonColor = false
+
 avengeButton.AnchorPoint = Vector2.new(1, 0.5)
 avengeButton.Size = UDim2.fromOffset(DUEL_WIDTH, Viewport.TOUCH_MIN)
 avengeButton.Position = UDim2.new(1, -10, 0.5, 0)
-avengeButton.BackgroundColor3 = Colors.SystemCyanDeep
-avengeButton.FontFace = Faces.Action
-avengeButton.TextSize = TextSize.Small
+
 avengeButton.TextWrapped = true
-avengeButton.TextColor3 = LIGHT
+
 avengeButton.Text = "Avenge"
 avengeButton.Visible = false
 avengeButton.Parent = logStrip
-corner(avengeButton, UITheme.Sizes.CornerRadiusSmall)
-MurimFrame.button(avengeButton, { textStroke = true })
+WebtoonPanel.chunkyButton(avengeButton, { tone = "Gold" })
 
 -- Rendering --------------------------------------------------------------------------------------------
 
@@ -399,7 +347,7 @@ local function renderClock()
 	local s = snapshot
 	if not s then
 		demonButton.Text = DuelConfig.DEMON_NAME
-		demonButton.BackgroundColor3 = MurimFrame.ROSEWOOD
+		demonButton.BackgroundColor3 = Chrome.NavyElevated
 		demonButton.TextColor3 = DIM
 		attemptsValue.Text = "..."
 		pointsValue.Text = "..."
@@ -415,8 +363,8 @@ local function renderClock()
 			then "Won"
 			elseif rival and s.unlocked and not s.fighting and s.attemptsLeft > 0 and rest > 0 then `{rest}s`
 			else "Duel"
-		rivalRow.button.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
-		rivalRow.button.TextColor3 = if ready then LIGHT else DIM
+		rivalRow.button.BackgroundColor3 = if ready then Chrome.RibbonFill else Chrome.NavyElevated
+		rivalRow.button.TextColor3 = if ready then Chrome.InkOuter else DIM
 	end
 	attemptsValue.Text = if not s.unlocked
 		then "Locked"
@@ -436,7 +384,7 @@ local function renderClock()
 		elseif not s.fighting and rest > 0 then `{DuelConfig.DEMON_NAME} {rest}s`
 		else `{DuelConfig.DEMON_NAME} · {DuelConfig.DEMON_GEMS} Gems`
 	local demonReady = canFaceDemon(s)
-	demonButton.BackgroundColor3 = if demonReady then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+	demonButton.BackgroundColor3 = if demonReady then Chrome.Crimson else Chrome.NavyElevated
 	demonButton.TextColor3 = if demonReady then LIGHT else DIM
 end
 
@@ -462,13 +410,13 @@ local function renderLog()
 	avengeButton.Visible = holds > 0 or target ~= nil
 	if holds > 0 then
 		avengeButton.Text = `Claim {holds * DuelConfig.HOLD_GEMS}`
-		avengeButton.BackgroundColor3 = Colors.SystemCyanDeep
-		avengeButton.TextColor3 = LIGHT
+		avengeButton.BackgroundColor3 = Chrome.RibbonFill
+		avengeButton.TextColor3 = Chrome.InkOuter
 	elseif s and target then
 		local ready = canAvenge(s)
 		avengeButton.Text = "Avenge"
-		avengeButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
-		avengeButton.TextColor3 = if ready then LIGHT else DIM
+		avengeButton.BackgroundColor3 = if ready then Chrome.RibbonFill else Chrome.NavyElevated
+		avengeButton.TextColor3 = if ready then Chrome.InkOuter else DIM
 	end
 	for index, line in logLines do
 		local entry = if s then s.log[index] else nil
@@ -649,18 +597,30 @@ screenGui.Parent = playerGui
 local function measureBoard(room: Vector2): Vector2
 	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
 	board.Size = UDim2.fromOffset(size.X, size.Y)
-	local narrow = size.X < BOARD_SIZE.X
-	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
-	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
-	return size
+	-- The sheet centers the board in its holder. Reserve another 16px at each end for the ribbon.
+	return size + Vector2.new(0, if Viewport.isPhone() then 32 else 0)
 end
 
+-- The sheet keeps its header and close control pinned above the scrolling board.
+shade.ChildAdded:Connect(function(child)
+	if child:IsA("Frame") and child:GetAttribute("PhoneSheet") == true then
+		local header = child:FindFirstChild("Header") :: Frame
+		local title = header:FindFirstChild("Title") :: TextLabel
+		local close = child:FindFirstChild("SheetClose") :: TextButton
+		WebtoonPanel.chunkyFrame(child, { fill = Chrome.NavyDeep, bevel = Chrome.IceBevel })
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		title.TextColor3 = Chrome.InkOuter
+		WebtoonPanel.chunkyButton(close, { tone = "Crimson", bevel = Chrome.CloseRedHighlight })
+		close.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
 	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()

@@ -587,6 +587,8 @@ tool("seasonal arc", "lune", { "run", "tools/verify/seasonalarc.luau" }, lastLin
 tool("de-murim UI", "lune", { "run", "tools/verify/demurimui.luau" }, lastLines(1))
 tool("arena HUD revamp", "lune", { "run", "tools/verify/arenahudrevamp.luau" }, lastLines(1))
 tool("play hub settings", "lune", { "run", "tools/verify/playhubsettings.luau" }, lastLines(1))
+tool("mode modals chrome", "lune", { "run", "tools/verify/modemodalschrome.luau" }, lastLines(1))
+tool("heroes split pane", "lune", { "run", "tools/verify/heroessplitpane.luau" }, lastLines(1))
 tool("legacy panels", "lune", { "run", "tools/verify/legacypanels.luau" }, lastLines(1))
 tool("core panels", "lune", { "run", "tools/verify/corepanels.luau" }, lastLines(1))
 tool("remaining panels", "lune", { "run", "tools/verify/remainingpanels.luau" }, lastLines(1))
