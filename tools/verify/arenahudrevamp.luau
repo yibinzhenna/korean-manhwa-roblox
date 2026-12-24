@@ -10,11 +10,18 @@ local sources = {
 	theme = fs.readFile(shared .. "UITheme.luau"),
 	panel = fs.readFile(shared .. "WebtoonPanel.luau"),
 	arena = fs.readFile(client .. "MurimArenaUI.client.luau"),
+	idle = fs.readFile(client .. "IdleSpoilsUI.client.luau"),
 	retired = fs.readFile(client .. "CultivationHUD.client.luau"),
 }
 
 local function requireText(source: string, fragment: string)
 	assert(source:find(fragment, 1, true), "missing " .. fragment)
+end
+
+local function slice(source: string, start: string, stop: string): string
+	local first = assert(source:find(start, 1, true), start)
+	local last = assert(source:find(stop, first + #start, true), stop)
+	return source:sub(first, last - 1)
 end
 
 local function checkCopy(source: string)
@@ -484,10 +491,85 @@ local function checkChrome(input: typeof(sources))
 	assert(small.Size == roblox.UDim2.fromOffset(36, 36) and not small:FindFirstChild("WebtoonPress"))
 end
 
+local function checkGuidance(input: typeof(sources))
+	local panel = "Battle"
+	local pin: any = nil
+	local env: any = {
+		PanelRouter = {
+			current = function()
+				return panel
+			end,
+			NONE = "Battle",
+		},
+		MurimFrame = {
+			isDockOpen = function()
+				return false
+			end,
+		},
+		drawer = { Visible = false },
+		dialogue = { Visible = false },
+		bossReady = function()
+			return false
+		end,
+		pulseBoss = function() end,
+		pulseGoal = function() end,
+		goalTracker = {},
+		goalCaption = {},
+		summonBadge = {},
+		summonReady = true,
+		GoalTracker = {
+			getPin = function()
+				return pin
+			end,
+			evaluate = function()
+				return pin
+			end,
+		},
+	}
+	local pulsing = false
+	env.pulseSummon = function(active: boolean)
+		pulsing = active
+	end
+	local refresh = luau.load(
+		slice(input.arena, "local function refresh()\n\t\tlocal atHome", "local function refreshPrestige")
+			.. "\nreturn refresh",
+		{ environment = env }
+	)()
+	refresh()
+	assert(env.summonBadge.Visible and pulsing and not env.goalTracker.Visible, "Ready summon belongs on its button")
+	pin = { panel = "SummoningHall", status = "progress", summary = "Pinned fighter" }
+	refresh()
+	assert(
+		env.goalTracker.Visible and env.goalCaption.Text == pin.summary and not env.summonBadge.Visible and not pulsing,
+		"Pinned guidance must keep its routed card even when it leads to Summon"
+	)
+	pin = nil
+	panel = "PlayHub"
+	refresh()
+	assert(not env.summonBadge.Visible and not pulsing and not env.goalTracker.Visible, "Hide guidance over PLAY")
+	local badge = slice(input.arena, "local summonBadge = frame(", "local prestige:")
+	for _, fragment in
+		{
+			"summonNav.button",
+			"summonBadge.Interactable = false",
+			"bindReadyPulse(summonBadge, Chrome.GoldBevel)",
+		}
+	do
+		requireText(badge, fragment)
+	end
+	requireText(input.arena, "chunkyFrame(goalTracker, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })")
+	requireText(
+		slice(input.panel, "function WebtoonPanel.bindReadyPulse", "-- A single peripheral impact"),
+		"local animate = shown and not WebtoonPanel.isReducedMotion()"
+	)
+end
+
 local function checkLayout(input: typeof(sources))
 	local first = assert(input.arena:find("local function layoutChrome()", 1, true))
 	local last = assert(input.arena:find("function arenaHud.refreshChallenge", first, true))
 	local source = input.arena:sub(first, last - 1) .. "return layoutChrome"
+	local pivot = assert(tonumber(input.arena:match("local FIELD_PIVOT_Y = ([%d.]+)")))
+	requireText(input.arena, "frame(root, UDim2.fromScale(1, 1), UDim2.fromScale(0, FIELD_PIVOT_Y))")
 	for _, size in { { 844, 390 }, { 390, 844 }, { 360, 780 }, { 320, 568 }, { 1024, 768 } } do
 		local w, h = size[1], size[2]
 		local scale = math.min(w / 1280, math.max(0.6, h / 720))
@@ -510,7 +592,8 @@ local function checkLayout(input: typeof(sources))
 			},
 			WebtoonPanel = { TOPBAR_BUTTONS = 168 },
 			rootScale = { Scale = scale },
-			fighterArea = { left = 0, right = 1, top = 0 },
+			FIELD_PIVOT_Y = pivot,
+			fighterArea = { left = 0, right = 1, top = 0, bottom = 1 },
 			views = {},
 			chromeScales = { { Scale = 1 } },
 			make = function()
@@ -547,6 +630,7 @@ local function checkLayout(input: typeof(sources))
 		do
 			env[name] = fakeInstance("Frame")
 		end
+		env.field.Position = roblox.UDim2.fromScale(0, pivot)
 		local audio = fakeInstance("Frame")
 		audio.Name = "AudioToggle"
 		audio.Parent = env.root
@@ -609,6 +693,54 @@ local function checkLayout(input: typeof(sources))
 			return box(node, 0, 0, w, h, scale)
 		end
 
+		local idleEnv: any = {
+			Viewport = env.Viewport,
+			WebtoonPanel = env.WebtoonPanel,
+			UDim2 = roblox.UDim2,
+			chestButton = fakeInstance("TextButton"),
+			chestScale = { Scale = 1 },
+			PanelRouter = { NONE = "Battle" },
+			MurimFrame = {
+				isDockOpen = function()
+					return false
+				end,
+			},
+			sceneShowing = function()
+				return false
+			end,
+		}
+		idleEnv.Viewport.isPhone = function()
+			return math.min(w, h) <= 500
+		end
+		local panel = "Battle"
+		idleEnv.PanelRouter.current = function()
+			return panel
+		end
+		local placeChest = luau.load(
+			slice(input.idle, "function placeChest(", "-- Panel ") .. "\nreturn placeChest",
+			{ environment = idleEnv }
+		)()
+		local showChest = luau.load(
+			slice(input.idle, "local function showChest()", "local function watchScene") .. "\nreturn showChest",
+			{ environment = idleEnv }
+		)()
+		for _, route in { "Battle", "PlayHub", "Shop", "IdleSpoils" } do
+			panel = route
+			showChest()
+			assert(idleEnv.chestButton.Visible == (panel == "Battle"), `Idle status leaked over {panel} at {w}x{h}`)
+		end
+		placeChest(scale)
+		local idle = box(idleEnv.chestButton, inset.left, inset.top, w - inset.left - inset.right, h, scale)
+		idle.x -= idle.w
+		check(idle, true)
+		local slotPosition = luau.load(
+			slice(input.arena, "local ALLY_SLOTS", "local function stopEnergyTween"):gsub(
+				"local fighterArea = {[^\n]+}",
+				""
+			) .. "\nreturn slotPosition",
+			{ environment = env }
+		)()
+
 		local layout = luau.load(source, { environment = env })()
 		for _, mode in { "idle", "ready", "tutorial", "story" } do
 			env.challengeButton.Visible = mode == "ready" or mode == "tutorial"
@@ -643,6 +775,26 @@ local function checkLayout(input: typeof(sources))
 				check(bounds, true)
 				assert(outside(bounds, stage) and outside(bounds, audioBounds), "top controls overlap")
 			end
+			for _, part in { env.topParts.Settings, env.topParts.Ranks, env.topParts.Rewards } do
+				assert(outside(idle, child(part, header)), "Idle status overlaps the currency row")
+			end
+			for _, obstacle in { wallet, audioBounds, stage, controls, top(goal), top(env.leftRail) } do
+				assert(outside(idle, obstacle), `Idle status overlaps arena chrome at {w}x{h}`)
+			end
+			assert(
+				env.field.Position == roblox.UDim2.fromScale(0, pivot),
+				"Layout must preserve the combat shake rest point"
+			)
+			local fieldHeight = env.field.Size.Y.Offset * scale
+			local fieldY = h * pivot - env.field.AnchorPoint.Y * fieldHeight
+			for _, side in { "ally", "enemy" } do
+				local front = slotPosition(side, 3)
+				local lowest = slotPosition(side, 5)
+				assert(lowest.Y > front.Y, "Formation lost depth")
+				local feet = fieldY + lowest.Y * fieldHeight
+				assert(feet + 8 + 36 * scale <= dock.y, `Fighter art can overlap the dock at {w}x{h}`)
+			end
+
 			for _, button in { env.pauseButton, env.speedButton, env.autoButton } do
 				check(child(button, controls), true)
 			end
@@ -693,12 +845,32 @@ end
 local function check(input: typeof(sources))
 	checkSources(input)
 	checkChrome(input)
+	checkGuidance(input)
 	checkLayout(input)
 end
 
 check(sources)
 
 local mutations = {
+	{
+		key = "idle",
+		before = "chestButton.Visible = PanelRouter.current() == PanelRouter.NONE",
+		after = "chestButton.Visible = (not Viewport.isPhone() or PanelRouter.current() == PanelRouter.NONE)",
+	},
+	{ key = "idle", before = "2 * gap + touch", after = "0" },
+	{ key = "arena", before = "(fighterArea.bottom - fighterArea.top)", after = "(1 - fighterArea.top)" },
+	{
+		key = "arena",
+		before = "field.AnchorPoint = Vector2.new(0, (viewport.Y * FIELD_PIVOT_Y - fieldTop) / fieldHeight)",
+		after = "field.Position = UDim2.fromOffset(0, fieldTop * unit)",
+	},
+	{
+		key = "arena",
+		before = "goalTracker.Visible = showGuidance and not badgeReady",
+		after = "goalTracker.Visible = showGuidance",
+	},
+	{ key = "arena", before = "summonBadge.Interactable = false", after = "summonBadge.Interactable = true" },
+
 	{
 		key = "arena",
 		before = 'leftRail.Name = "LeftRail"',
@@ -747,7 +919,7 @@ local mutations = {
 }
 for _, mutation in mutations do
 	local input = table.clone(sources)
-	local key = mutation.key :: "arena" | "panel" | "theme" | "retired"
+	local key = mutation.key :: "arena" | "idle" | "panel" | "theme" | "retired"
 	local from, through = assert(input[key]:find(mutation.before, 1, true))
 	input[key] = input[key]:sub(1, from - 1) .. mutation.after .. input[key]:sub(through + 1)
 	local passed = pcall(check, input)

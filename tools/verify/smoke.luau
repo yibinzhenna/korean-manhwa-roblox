@@ -2312,6 +2312,29 @@ do
 	then
 		fail(where, "missing the primary rail, contextual tutorial shortcut, or More menu")
 	else
+		local idle = childPath(playerGui, "IdleSpoils/Frame/IdleSpoilsButton")
+		if not idle or not isShown(idle) then
+			fail(where, "Idle status must be reachable on the arena HUD")
+		elseif LAYOUT then
+			local box = layoutOf(idle)
+			if
+				box.w < 43.9
+				or box.h < 43.9
+				or box.x < SAFE_SIDE - 0.5
+				or box.y < 0
+				or box.x + box.w > VIEW_W - SAFE_SIDE + 0.5
+				or box.y + box.h > VIEW_H - SAFE_BOTTOM + 0.5
+			then
+				fail(where, "Idle status leaves the safe area or loses its touch target")
+			end
+			for _, path in { "Wallet", "TopHUD/Rewards", "TopHUD/Settings", "TopHUD/Ranks", "AudioToggle", "LeftRail" } do
+				local control = childPath(arena, path)
+				if not control or overlaps(box, layoutOf(control)) then
+					fail(where, `Idle status overlaps or cannot be checked against {path}`)
+				end
+			end
+		end
+
 		local previousStep = player:GetAttribute("OnboardingStep")
 		local function setStep(step: number?)
 			asClient(function()
@@ -2421,6 +2444,38 @@ do
 			if route[2] then
 				press(button)
 				checkPanels(where, route[2])
+				if idle and isShown(idle) then
+					fail(where, `Idle status stayed visible over {route[2]}`)
+				end
+				if route[2] == "Shop" then
+					local shop = findGui("StoryEconomyUI")
+					local sheet = shop and childPath(shop, "PhoneSheet")
+					local header = if PHONE then sheet else shop and childPath(shop, "ShopPanel")
+					local info = header and childPath(header, "InfoButton")
+					local close = header and childPath(header, if PHONE then "SheetClose" else "Close")
+					if
+						not (
+							shop
+							and not childPath(shop, "ShopButton")
+							and info
+							and close
+							and isShown(info)
+							and childPath(info, "ChunkyInnerBevel")
+							and childPath(info, "Seal/Glyph")
+						)
+					then
+						fail(where, "Shop must show a framed help seal and no root tab")
+					elseif LAYOUT then
+						local infoBox, closeBox = layoutOf(info), layoutOf(close)
+						if
+							(PHONE and (infoBox.w < 43.9 or infoBox.h < 43.9))
+							or overlaps(infoBox, closeBox)
+							or math.abs(infoBox.y + infoBox.h / 2 - closeBox.y - closeBox.h / 2) > 0.5
+						then
+							fail(where, "Shop help seal is too small or misaligned with Close")
+						end
+					end
+				end
 				local accent = childPath(button, "NavAccent")
 				if not accent or not accent.Visible then
 					fail(where, `{button.Name} is missing its selected state`)
@@ -2491,13 +2546,71 @@ do
 		end
 
 		local goal = childPath(arena, "GoalTracker")
-		if not goal or not isShown(goal) then
+		local badge = childPath(summon, "SummonReadyBadge")
+		if badge and isShown(badge) then
+			local light = childPath(badge, "ReadyAccent")
+			if
+				not goal
+				or isShown(goal)
+				or childPath(goal, "GoalAction").Text ~= "Summon ready"
+				or badge.Interactable ~= false
+				or badge.Active ~= false
+				or not light
+				or not isShown(light)
+			then
+				fail(where, "Summon badge must replace the floating guidance without intercepting the button")
+			elseif LAYOUT then
+				local buttonBox, badgeBox = layoutOf(summon), layoutOf(badge)
+				if
+					badgeBox.x < buttonBox.x
+					or badgeBox.y < buttonBox.y
+					or badgeBox.x + badgeBox.w > buttonBox.x + buttonBox.w
+					or badgeBox.y + badgeBox.h > buttonBox.y + buttonBox.h
+				then
+					fail(where, "Summon badge must stay inside its safe-area button")
+				end
+			end
+			local pulse
+			for _, state in tweenState do
+				if state.target == light and state.info.RepeatCount < 0 then
+					pulse = state
+					break
+				end
+			end
+			local previousReduced = player:GetAttribute("ReduceMotion")
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", true)
+			end)
+			ltask.wait(SETTLE)
+			if not pulse or not light or not isShown(light) or light.BackgroundTransparency ~= 0.18 then
+				fail(where, "Reduced motion must show a still Summon badge")
+			else
+				local stillToken = pulse.token
+				asClient(function()
+					METHODS.SetAttribute(player, "ReduceMotion", false)
+				end)
+				if not waitUntil(2, function()
+					return pulse.token > stillToken
+				end) then
+					fail(where, "Summon badge stopped responding to the reduced-motion toggle")
+				end
+			end
+			asClient(function()
+				METHODS.SetAttribute(player, "ReduceMotion", previousReduced)
+			end)
+			press(summon)
+			checkPanels(where, "SummoningHall")
+			if isShown(badge) then
+				fail(where, "Summon badge stayed visible while its panel was open")
+			end
+			press(summon)
+			checkPanels(where, nil)
+		elseif not goal or not isShown(goal) then
 			fail(where, "returning players should see the Goal Tracker on the arena HUD")
 		else
 			local caption = childPath(goal, "GoalAction")
 			local routes = {
 				["Prestige ready"] = "Rebirth",
-				["Summon ready"] = "SummoningHall",
 				["Train a fighter"] = "Heroes",
 				["Next Campaign act"] = "Storyline",
 				["Challenge the Boss"] = "Story",
@@ -3199,8 +3312,8 @@ else
 			wave = 1,
 			wavesPerStage = 3,
 			roundCap = 20,
-			allies = { unit("a1", "ally", 1, 500, false) },
-			enemies = { unit("e1", "enemy", 1, 40, false), unit("e2", "enemy", 2, 900, true) },
+			allies = { unit("a1", "ally", 1, 500, false), unit("a5", "ally", 5, 500, false) },
+			enemies = { unit("e1", "enemy", 1, 40, false), unit("e2", "enemy", 5, 900, true) },
 			reward = { gold = 1, xp = 1 },
 		})
 		local field = findPath(playerGui, "MurimArena/Root/Field")
@@ -3214,6 +3327,35 @@ else
 			problem = "synthetic battle did not spawn enemy e1"
 			continue
 		end
+		if LAYOUT then
+			local squad = findPath(playerGui, "MurimArena/Root/SquadDock")
+			local lowestAlly = findPath(field, "a5")
+			local boss = findPath(field, "e2")
+			if not (squad and lowestAlly and boss) then
+				problem = "missing lowest-slot ally, boss, or SquadDock"
+				continue
+			end
+			local dockBox, fieldBox = layoutOf(squad), layoutOf(field)
+			local function clearsDock(fighterBox: Box): boolean
+				return fighterBox.y + fighterBox.h + 8 + 36 * fieldBox.scale <= dockBox.y
+			end
+			for _, fighter in { lowestAlly, boss } do
+				local box = layoutOf(fighter)
+				local oldHome = table.clone(box)
+				oldHome.y = fieldBox.y + fieldBox.h - box.h
+				if not clearsDock(box) then
+					problem = `{fighter.Name} needs room above SquadDock (feet {box.y + box.h}, dock {dockBox.y})`
+					break
+				elseif clearsDock(oldHome) then
+					problem = "Fighter clearance check must reject a home at the field edge"
+					break
+				end
+			end
+			if problem then
+				continue
+			end
+		end
+
 		-- Crit that fells e1 (enemy death; the boss still stands, so not the killing blow).
 		toClient(battleAction, {
 			id = id,

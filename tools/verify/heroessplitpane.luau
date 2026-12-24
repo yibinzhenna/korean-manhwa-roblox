@@ -16,10 +16,11 @@ local function includes(source: string, fragments: { string })
 	end
 end
 
-local function between(start: string, stop: string): string
-	local first = assert(ui:find(start, 1, true), start)
-	local last = assert(ui:find(stop, first + #start, true), stop)
-	return ui:sub(first, last - 1)
+local function between(start: string, stop: string, source: string?): string
+	local body = source or ui
+	local first = assert(body:find(start, 1, true), start)
+	local last = assert(body:find(stop, first + #start, true), stop)
+	return body:sub(first, last - 1)
 end
 
 includes(between('local panel = new("Frame", {', "local walletLabel"), {
@@ -106,10 +107,10 @@ includes(between("function TeamUI.renderInspector", "function TeamUI.paneWidths"
 	'{ key = "HP", value = stats.HP }',
 	'{ key = "ATK", value = stats.ATK }',
 	'{ key = "PWR", value = HeroRoster.computeCP(stats) }',
-	'"RarityStars"',
+	'Name = "UpgradeStars"',
 	'"REMOVE" else "DEPLOY"',
 	"PreviewUI.commitHero(hero.id)",
-	'GoalUI.openDetail(hero.id, "Upgrade")',
+	'GoalUI.openDetail(hero.id, "Arts")',
 	"PASSIVE",
 	"SPECIAL",
 	"AWAKENING",
@@ -169,6 +170,89 @@ for _, point in utf8.codes(ui) do
 end
 for size in ui:gmatch("TextSize%s*=%s*(%d+)") do
 	assert(tonumber(size) :: number >= 15, "Heroes text falls below the readable minimum")
+end
+
+local theme = luau.load(fs.readFile("src/ReplicatedStorage/Shared/UITheme.luau"), {
+	environment = { Color3 = roblox.Color3, Font = roblox.Font, Enum = roblox.Enum },
+})()
+
+local function luminance(color: any): number
+	local function linear(channel: number): number
+		return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
+	end
+	return 0.2126 * linear(color.R) + 0.7152 * linear(color.G) + 0.0722 * linear(color.B)
+end
+
+local function checkTitle(source: string)
+	local ribbon, title = luau.load(
+		between("local ribbon = WebtoonPanel.frame", "local walletLabel", source) .. "\nreturn ribbon, titleLabel",
+		{
+			environment = {
+				UDim2 = roblox.UDim2,
+				Vector2 = roblox.Vector2,
+				Enum = roblox.Enum,
+				UITheme = theme,
+				TS = { ModalTitle = 28 },
+				C = { Ink = theme.Webtoon.Chrome.InkOuter },
+				darkSurface = "dark",
+				WebtoonPanel = {
+					frame = function()
+						return {}
+					end,
+					chunkyFrame = function(target, options)
+						target.BackgroundColor3 = options.fill
+					end,
+				},
+				label = function(_, value, _, surface)
+					return { Text = value, TextColor3 = theme.webtoonTextOn(surface) }
+				end,
+			},
+		}
+	)()
+	assert(
+		title.Text == "HEROES"
+			and (luminance(title.TextColor3) + 0.05) / (luminance(ribbon.BackgroundColor3) + 0.05) >= 7,
+		"Heroes title must reach 7:1 light-on-navy contrast"
+	)
+end
+
+local function checkStarsAndActions(source: string)
+	local slots = between("local function renderSlots", "local function sortedHeroes", source)
+	local cards = between("local function buildHeroCard", "local function renderGrid", source)
+	local inspector = between("function TeamUI.renderInspector", "function TeamUI.paneWidths", source)
+	includes(slots, { "starRow(card, upgradeStars(state)", 'Name = "UpgradeStars"' })
+	includes(cards, { "starRow(plate, upgradeStars(state)", 'Name = "UpgradeStars"', '"Level ready"' })
+	includes(inspector, { "starRow(teamInspector, upgradeStars(state)", 'Name = "UpgradeStars"' })
+	includes(source, { 'tool("TrainTeam", "LEVEL UP TEAM", C.Blue', "send(Actions.TrainTeam)" })
+	local _, levelLabels = inspector:gsub('"LEVEL UP"', "")
+	local _, levelSends = inspector:gsub("send%(Actions%.Level,", "")
+	assert(levelLabels == 1 and levelSends == 1, "Inspector must offer one single-fighter Level Up action")
+	assert(
+		not inspector:find('"UPGRADE"', 1, true) and not slots:find('string.rep("★"', 1, true),
+		"Duplicate level CTA or rarity-star display"
+	)
+	local getStars =
+		luau.load(between("local function upgradeStars", "local function starRow", source) .. "\nreturn upgradeStars")()
+	assert(
+		getStars({ stars = 1 }) == 1 and getStars({ stars = 4 }) == 4 and getStars(nil) == 0,
+		"Use confirmed upgrade stars, with zero lit for unowned heroes"
+	)
+end
+
+checkTitle(ui)
+checkStarsAndActions(ui)
+for _, mutation in
+	{
+		{ checkTitle, '}, "dark")\nlocal walletLabel', '}, "paper")\nlocal walletLabel' },
+		{ checkStarsAndActions, "starRow(card, upgradeStars(state)", "starRow(card, hero.stars" },
+		{ checkStarsAndActions, "starRow(teamInspector, upgradeStars(state)", "starRow(teamInspector, shown.stars" },
+		{ checkStarsAndActions, '"DETAILS",', '"UPGRADE",' },
+		{ checkStarsAndActions, '"DETAILS",', '"LEVEL UP",' },
+	}
+do
+	local first, last = assert(ui:find(mutation[2], 1, true))
+	local mutant = ui:sub(1, first - 1) .. mutation[3] .. ui:sub(last + 1)
+	assert(not pcall(mutation[1], mutant), `Heroes regression accepted: {mutation[3]}`)
 end
 
 -- Execute the production selection policy against confirmed roster snapshots.

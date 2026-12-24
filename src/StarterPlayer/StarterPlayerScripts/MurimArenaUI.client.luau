@@ -283,7 +283,10 @@ local NAV_HEIGHT = 118
 
 local scenery = ArenaScenery.build(root, WALL_HEIGHT)
 
-local field = frame(root, UDim2.new(1, 0, 1 - WALL_HEIGHT - 0.02, -NAV_HEIGHT), UDim2.fromScale(0, WALL_HEIGHT + 0.02))
+-- CombatVFX captures the field's Position as its rest point. Layout moves the anchor
+-- around that fixed pivot so a shake always returns to the current layout.
+local FIELD_PIVOT_Y = 0.6
+local field = frame(root, UDim2.fromScale(1, 1), UDim2.fromScale(0, FIELD_PIVOT_Y))
 field.Name = "Field"
 field.ZIndex = 5
 
@@ -489,14 +492,14 @@ local ALLY_SLOTS = {
 
 local views: { [string]: UnitView } = {}
 
-local fighterArea = { left = 0, right = 1, top = 0 }
+local fighterArea = { left = 0, right = 1, top = 0, bottom = 1 }
 
 local function slotPosition(side: string, slot: number): Vector2
 	local spot = ALLY_SLOTS[math.clamp(slot, 1, #ALLY_SLOTS)]
 	local x = if side == "enemy" then 1 - spot.X else spot.X
 	return Vector2.new(
 		fighterArea.left + (fighterArea.right - fighterArea.left) * x,
-		fighterArea.top + (1 - fighterArea.top) * spot.Y
+		fighterArea.top + (fighterArea.bottom - fighterArea.top) * spot.Y
 	)
 end
 
@@ -1792,7 +1795,7 @@ do
 		ZIndex = 35,
 	}, root)
 	local goalScale: UIScale = make("UIScale", {}, goalTracker)
-	WebtoonPanel.dress(goalTracker, { surface = "paper", borderColor = HUD.Border, radius = 12 })
+	WebtoonPanel.chunkyFrame(goalTracker, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
 	WebtoonPanel.shadow(goalTracker, goalScale)
 	WebtoonPanel.bindNavFeedback(
 		goalTracker,
@@ -1802,7 +1805,7 @@ do
 			UDim2.new(0, 54, 1, 0),
 			UDim2.fromOffset(5, 0),
 			UITheme.Webtoon.TextSize.Min,
-			HUD.Action,
+			Chrome.GoldBevel,
 			UITheme.Webtoon.Faces.Caption,
 			36
 		),
@@ -1815,7 +1818,7 @@ do
 		UDim2.new(1, -68, 1, 0),
 		UDim2.fromOffset(61, 0),
 		UITheme.Webtoon.TextSize.Button,
-		HUD.Ink,
+		Chrome.IceText,
 		UITheme.Webtoon.Faces.Action,
 		36
 	)
@@ -1829,6 +1832,18 @@ do
 
 	local pulseBoss = WebtoonPanel.bindReadyPulse(challengeButton, HUD.Active)
 	local pulseGoal = WebtoonPanel.bindReadyPulse(goalTracker, HUD.Action)
+	local summonBadge = frame(summonNav.button, UDim2.fromOffset(15, 15), UDim2.new(1, -21, 0, 6), Chrome.NavyDeep, 54)
+	summonBadge.Name = "SummonReadyBadge"
+	summonBadge.Visible = false
+	summonBadge.Active = false
+	summonBadge.Interactable = false
+	round(summonBadge)
+	local pulseSummon = WebtoonPanel.bindReadyPulse(summonBadge, Chrome.GoldBevel)
+	local badgeLight = summonBadge:FindFirstChild("ReadyAccent") :: Frame
+	badgeLight.Size = UDim2.new(1, -4, 1, -4)
+	badgeLight.Position = UDim2.fromOffset(2, 2)
+	round(badgeLight)
+
 	local prestige: RebirthRemotes.Snapshot? = nil
 	local roster: HeroLineupRemotes.Snapshot? = nil
 	local coins: number? = nil
@@ -1843,7 +1858,7 @@ do
 		local atHome = PanelRouter.current() == PanelRouter.NONE and not MurimFrame.isDockOpen() and not drawer.Visible
 		local ready = bossReady()
 		pulseBoss(atHome and ready)
-		goalTracker.Visible = atHome
+		local showGuidance = atHome
 			and not dialogue.Visible
 			and not (guide and guide.Enabled)
 			and not (ceremony and ceremony.Enabled)
@@ -1866,6 +1881,10 @@ do
 		else
 			goalCaption.Text, route = if ready then "Challenge the Boss" else "Keep fighting", "Story"
 		end
+		local badgeReady = showGuidance and not showingPin and route == "SummoningHall"
+		summonBadge.Visible = badgeReady
+		pulseSummon(badgeReady)
+		goalTracker.Visible = showGuidance and not badgeReady
 		pulseGoal(route ~= "Story" or ready)
 	end
 
@@ -2316,7 +2335,8 @@ local function layoutChrome()
 
 	local goalX = if portrait then railRight else stageX + stageWidth + gap
 	local goalY = if portrait then dockTop - touch - 4 else headerY + touch + gap
-	arenaHud.layoutGoal(scale, goalX, goalY, right - goalX)
+	-- Leave the wide header's right end for the 68px idle status.
+	arenaHud.layoutGoal(scale, goalX, goalY, right - goalX - (if portrait then 0 else 68 + gap))
 	if audio then
 		local audioScale = audio:FindFirstChildOfClass("UIScale") or make("UIScale", {}, audio)
 		audioScale.Scale = unit
@@ -2330,12 +2350,21 @@ local function layoutChrome()
 	-- CombatFeel centers full-width callouts and uses two rows for skills and charge warnings.
 	local fieldTop = math.min(fightingTop, fightingBottom - 148)
 	local fieldHeight = fightingBottom - fieldTop
-	field.Position = UDim2.fromOffset(0, fieldTop * unit)
+	field.AnchorPoint = Vector2.new(0, (viewport.Y * FIELD_PIVOT_Y - fieldTop) / fieldHeight)
 	field.Size = UDim2.new(1, 0, 0, fieldHeight * unit)
 	local fighterLeft, fighterRight = railRight / viewport.X, right / viewport.X
 	local fighterTop = math.clamp((fightingTop - fieldTop) / fieldHeight, 0, 0.5)
-	if fighterArea.left ~= fighterLeft or fighterArea.right ~= fighterRight or fighterArea.top ~= fighterTop then
-		fighterArea.left, fighterArea.right, fighterArea.top = fighterLeft, fighterRight, fighterTop
+	-- Homes are bottom anchors in field coordinates. Reserve screen pixels for the
+	-- dock bevel and scaled art/attack overshoot, including the 1.3x boss figures.
+	local fighterBottom = 1 - (gap + 48 * scale) / fieldHeight
+	if
+		fighterArea.left ~= fighterLeft
+		or fighterArea.right ~= fighterRight
+		or fighterArea.top ~= fighterTop
+		or fighterArea.bottom ~= fighterBottom
+	then
+		fighterArea.left, fighterArea.right = fighterLeft, fighterRight
+		fighterArea.top, fighterArea.bottom = fighterTop, fighterBottom
 		for _, view in views do
 			local spot = slotPosition(view.snapshot.side, view.snapshot.slot)
 			view.home = UDim2.fromScale(spot.X, spot.Y)
