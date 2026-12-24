@@ -38,9 +38,10 @@ local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
 local BOARD_SIZE = Vector2.new(504, 624)
-local SLATE = Color3.fromRGB(15, 29, 48)
-local TILE = Color3.fromRGB(23, 44, 67)
-local BORDER = Color3.fromRGB(65, 99, 132)
+-- The headless layout fixture supplies a minimal theme without chrome.
+local Chrome = UITheme.Webtoon and UITheme.Webtoon.Chrome
+local SLATE = if Chrome then Chrome.NavyDeep else Colors.PanelDark
+local TILE = if Chrome then Chrome.NavyElevated else Colors.PanelDarkElevated
 local LIGHT = Colors.TextLight
 local DIM = Colors.TextLightMuted
 
@@ -110,16 +111,11 @@ local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.f
 board.Name = "RaidBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
-WebtoonPanel.dress(board, { surface = "dark", borderColor = BORDER, radius = 8 })
-board.BackgroundColor3 = SLATE
+if Chrome then
+	WebtoonPanel.chunkyFrame(board, { fill = Chrome.NavyPanel, bevel = Chrome.IceBevel })
+	WebtoonPanel.titlePlaque(board, PANEL_TITLE)
+end
 
-local title = label(board, PANEL_TITLE, {
-	Name = "Title",
-	Position = UDim2.fromOffset(14, 10),
-	Size = UDim2.new(1, -130, 0, Viewport.TOUCH_MIN),
-	FontFace = Faces.Heading,
-	TextSize = TextSize.ChapterTitle,
-})
 local subtitle = label(board, "", {
 	Name = "Subtitle",
 	TextColor3 = DIM,
@@ -128,12 +124,10 @@ local subtitle = label(board, "", {
 	TextYAlignment = Enum.TextYAlignment.Center,
 })
 
-local closeButton = Instance.new("TextButton")
-closeButton.Name = "Close"
+local closeButton = if Chrome
+	then WebtoonPanel.chunkyCloseButton(board, nil, { name = "Close", position = UDim2.new(1, -12, 0, 24) })
+	else Instance.new("TextButton")
 closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
-closeButton.Position = UDim2.new(1, -56, 0, 10)
-closeButton.Parent = board
-WebtoonPanel.button(closeButton, { text = UITheme.Glyphs.Close, surface = "dark", minTouch = false, radius = 4 })
 InfoTip.attachBeside(closeButton, "Raid")
 
 local content = Instance.new("ScrollingFrame")
@@ -155,24 +149,32 @@ list.Parent = content
 local function measureRaid(room: Vector2): Vector2
 	local phone = Viewport.isPhone()
 	local available = if phone then room else Viewport.safeSize() - Vector2.new(24, 24)
+	-- Reserve room for the plaque above the board on either host.
+	local ribbonRoom = if phone then 32 else 24
+	available -= Vector2.new(0, ribbonRoom)
 	local size = Vector2.new(math.min(available.X, BOARD_SIZE.X), math.min(available.Y, BOARD_SIZE.Y))
-	local header = if phone then 64 else 106
+	local header = 76
 	board.Size = UDim2.fromOffset(size.X, size.Y)
-	title.Visible = not phone
-	subtitle.Position = UDim2.fromOffset(14, if phone then 6 else 55)
-	subtitle.Size = UDim2.new(1, if phone then -124 else -28, 0, if phone then 48 else 44)
+	subtitle.Position = UDim2.fromOffset(14, 24)
+	subtitle.Size = UDim2.new(1, -124, 0, 48)
 	content.Position = UDim2.fromOffset(12, header)
 	content.Size = UDim2.new(1, -18, 1, -header - 10)
+	if phone then
+		size += Vector2.new(0, ribbonRoom)
+	end
 	return size
 end
 
-local function card(name: string, order: number, height: number): (Frame, UIStroke)
+local function card(name: string, order: number, height: number): (Frame, UIStroke?)
 	local strip = frame(content, UDim2.new(1, -6, 0, height), UDim2.new(), TILE)
 	strip.Name = name
 	strip.LayoutOrder = order
-	local border = WebtoonPanel.dress(strip, { surface = "dark", borderColor = BORDER, radius = 6 })
-	strip.BackgroundColor3 = TILE
-	return strip, border
+	if Chrome then
+		WebtoonPanel.chunkyFrame(strip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+		local bevel = strip:FindFirstChild("ChunkyInnerBevel")
+		return strip, bevel and bevel:FindFirstChildOfClass("UIStroke")
+	end
+	return strip, nil
 end
 
 local function action(parent: Instance, name: string, caption: string, y: number): TextButton
@@ -181,7 +183,10 @@ local function action(parent: Instance, name: string, caption: string, y: number
 	button.Position = UDim2.fromOffset(12, y)
 	button.Size = UDim2.new(1, -24, 0, Viewport.TOUCH_MIN)
 	button.Parent = parent
-	WebtoonPanel.button(button, { text = caption, surface = "system", minTouch = false, radius = 4 })
+	button.Text = caption
+	if Chrome then
+		WebtoonPanel.chunkyButton(button, { tone = "Gold" })
+	end
 	button.TextWrapped = true
 	return button
 end
@@ -299,8 +304,10 @@ local function styleAction(button: TextButton, text: string, ready: boolean)
 	button.Active = ready
 	button.Selectable = ready
 	button.AutoButtonColor = ready
-	button.BackgroundColor3 = if ready then Colors.SystemCyanDeep else Colors.PanelDark
-	button.TextColor3 = if ready then LIGHT else DIM
+	if Chrome then
+		button.BackgroundColor3 = if ready then Chrome.RibbonFill else Chrome.NavyDeep
+		button.TextColor3 = if ready then Chrome.InkOuter else DIM
+	end
 end
 
 local function renderClock()
@@ -370,10 +377,6 @@ local function renderJoint()
 	styleAction(claimButton, caption, ready and not s.fighting)
 end
 
-local function displayCopy(text: string): string
-	return (text:gsub("Murim Chronicles", "Legacy Campaign"))
-end
-
 local function render()
 	renderJoint()
 	local s = snapshot
@@ -390,7 +393,9 @@ local function render()
 			else `Raid Tier {boss.stage}`
 	end
 	bossStage.TextColor3 = accent
-	bossBorder.Color = accent
+	if bossBorder and accent then
+		bossBorder.Color = accent
+	end
 	if not s then
 		bossName.Text = "Loading boss…"
 		bossName.TextColor3 = DIM
@@ -401,7 +406,7 @@ local function render()
 	elseif not boss then
 		bossName.Text = "Locked"
 		bossName.TextColor3 = DIM
-		bossDetail.Text = displayCopy(RaidConfig.UNLOCK_HINT)
+		bossDetail.Text = RaidConfig.UNLOCK_HINT
 		bossReward.Text = ""
 		damageValue.Text = "0"
 		bestValue.Text = "0"
@@ -426,7 +431,7 @@ end
 local function showNotice(notice: RaidRemotes.Notice)
 	noticeToken += 1
 	local token = noticeToken
-	subtitle.Text = displayCopy(notice.message)
+	subtitle.Text = notice.message
 	subtitle.TextColor3 = if notice.ok then Colors.SystemCyan else Colors.CaptionAccent
 	task.delay(NOTICE_SECONDS, function()
 		if noticeToken == token then
@@ -523,6 +528,19 @@ end)
 
 screenGui.Parent = playerGui
 measureRaid(if Viewport.isPhone() then PhoneSheet.room() else Viewport.safeSize())
+-- The sheet keeps its header and close control pinned above the scrolling board.
+shade.ChildAdded:Connect(function(child)
+	if Chrome and child:IsA("Frame") and child:GetAttribute("PhoneSheet") == true then
+		local header = child:FindFirstChild("Header") :: Frame
+		local title = header:FindFirstChild("Title") :: TextLabel
+		local close = child:FindFirstChild("SheetClose") :: TextButton
+		WebtoonPanel.chunkyFrame(child, { fill = Chrome.NavyDeep, bevel = Chrome.IceBevel })
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		title.TextColor3 = Chrome.InkOuter
+		WebtoonPanel.chunkyButton(close, { tone = "Crimson", bevel = Chrome.CloseRedHighlight })
+		close.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,

@@ -1,6 +1,6 @@
 --!strict
 
--- 秘境 Secret Realm: a dark lacquer board with the next floor's guardian, its power and reward, the relics
+-- Secret Realm: a challenge board with the next floor's guardian, its power and reward, the relics
 -- held, the three relics offered after a cleared floor, the attempt cooldown and the time left until the
 -- realm resets. Opened from the Tower board. Display only: the client sends an action name (and, for a
 -- relic, which of the three) and renders whatever the server syncs back; the floors, the offers, the
@@ -16,13 +16,13 @@ local Workspace = game:GetService("Workspace")
 
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RealmConfig = require(ReplicatedStorage.Shared.RealmConfig)
 local RealmRemotes = require(ReplicatedStorage.Shared.RealmRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 type Snapshot = RealmRemotes.Snapshot
 
@@ -32,9 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = RealmRemotes.getRemote(RealmRemotes.ACTION)
 local syncRemote = RealmRemotes.getRemote(RealmRemotes.SYNC)
 
+local Chrome = UITheme.Webtoon.Chrome
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
-local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 local Actions = RealmRemotes.Actions
 
@@ -43,9 +43,6 @@ local PANEL_TITLE = "Secret Realm"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local NOTICE_SECONDS = 4
 local RESYNC_SECONDS = 5
--- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art. No images,
--- no asset ids.
-local PLACEHOLDER_REALM_BANNER = "SR"
 local BOARD_SIZE = Vector2.new(460, 592)
 local ROW_HEIGHT = 44
 local ROW_GAP = 6
@@ -54,7 +51,7 @@ local FLOOR_HEIGHT = 72
 local RELIC_HEIGHT = Viewport.TOUCH_MIN + 8
 
 local LIGHT = Colors.TextLight
-local ICE = MurimFrame.BRASS_DARK
+local ICE = Chrome.IceText
 local DIM = Colors.TextLightMuted
 
 local snapshot: Snapshot? = nil
@@ -72,21 +69,6 @@ local function reducedMotion(): boolean
 		return GuiService.ReducedMotionEnabled
 	end)
 	return ok and enabled == true
-end
-
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?)
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Transparency = transparency
-	s.Thickness = thickness or 1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
 end
 
 local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?): Frame
@@ -107,7 +89,7 @@ local function label(parent: Instance, text: string, props: { [string]: any }): 
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.FontFace = BodyFace
+	l.FontFace = Faces.Caption
 	l.TextColor3 = LIGHT
 	l.TextSize = TextSize.Body
 	l.TextTruncate = Enum.TextTruncate.AtEnd
@@ -148,20 +130,18 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "RealmShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
+shade.BackgroundColor3 = Chrome.NavyDeep
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
 PanelRouter.hide(shade)
 shade.Parent = screenGui
 
-local board =
-	frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), MurimFrame.PAPER_BOTTOM)
+local board = frame(shade, UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y), UDim2.fromScale(0.5, 0.5), Chrome.NavyDeep)
 board.Name = "RealmBoard"
 board.AnchorPoint = Vector2.new(0.5, 0.5)
 board.Active = true
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, ICE, 0.15, 2)
+WebtoonPanel.chunkyFrame(board, { fill = Chrome.NavyPanel, bevel = Chrome.IceBevel })
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -170,51 +150,34 @@ local function fitScale(): number
 		-- The phone sheet measures the board width and scrolls vertically at full scale.
 		return 1
 	end
-	local viewport = Viewport.size()
-	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
+	local viewport = Viewport.safeSize()
+	return math.min(1, (viewport.Y - 48) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
 end
 
-local titleSeal = label(board, PLACEHOLDER_REALM_BANNER, {
-	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
-	TextXAlignment = Enum.TextXAlignment.Center,
-})
-MurimFrame.title(titleSeal, TextSize.Body)
-local title = label(board, PANEL_TITLE, {
-	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
-	Size = UDim2.new(1, -96, 0, 24),
-	TextXAlignment = Enum.TextXAlignment.Center,
-})
-MurimFrame.title(title, TextSize.Heading)
+WebtoonPanel.titlePlaque(board, PANEL_TITLE)
 local subtitle = label(board, "", {
 	TextWrapped = true,
 	Name = "Subtitle",
-	Position = UDim2.fromOffset(20, 78),
-	Size = UDim2.new(1, -40, 0, 20),
+	Position = UDim2.fromOffset(20, 72),
+	Size = UDim2.new(1, -40, 0, 30),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = DIM,
 	TextSize = TextSize.Caption,
 })
 
-local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.TextSize = TextSize.Caption
-closeButton.Parent = board
-MurimFrame.closeSeal(closeButton)
+local closeButton = WebtoonPanel.chunkyCloseButton(board, nil, {
+	name = "Close",
+	position = UDim2.new(1, -12, 0, 24),
+})
 InfoTip.attachBeside(closeButton, "Realm")
 
 local rule = frame(board, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 104), ICE)
 rule.BackgroundTransparency = 0.3
 
 -- The next floor: "Floor 4 of 9 · <guardian>" with its state on the right, its power and reward underneath.
-local floorStrip = frame(board, UDim2.new(1, -32, 0, FLOOR_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), MurimFrame.ROSEWOOD)
+local floorStrip = frame(board, UDim2.new(1, -32, 0, FLOOR_HEIGHT), UDim2.fromOffset(16, ROWS_TOP), Chrome.NavyElevated)
 floorStrip.Name = "Floor"
-corner(floorStrip, UITheme.Sizes.CornerRadiusSmall)
-stroke(floorStrip, ICE, 0.6)
+WebtoonPanel.chunkyFrame(floorStrip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
 local floorName = label(floorStrip, "", {
 	Name = "Guardian",
 	Position = UDim2.fromOffset(12, 6),
@@ -252,18 +215,14 @@ local relicButtons: { TextButton } = {}
 for index = 1, RealmConfig.OFFER_COUNT do
 	local button = Instance.new("TextButton")
 	button.Name = `Relic{index}`
-	button.AutoButtonColor = false
+
 	button.Size = UDim2.new(1, -32, 0, RELIC_HEIGHT)
 	button.Position = UDim2.fromOffset(16, RELICS_TOP + 24 + (index - 1) * (RELIC_HEIGHT + ROW_GAP))
-	button.BackgroundColor3 = MurimFrame.ROSEWOOD
-	button.FontFace = Faces.Action
-	button.TextSize = TextSize.Small
-	button.TextColor3 = DIM
+
 	button.TextWrapped = true
 	button.Text = ""
 	button.Parent = board
-	corner(button, UITheme.Sizes.CornerRadiusSmall)
-	stroke(button, ICE, 0.4)
+	WebtoonPanel.chunkyButton(button, { tone = "Ice" })
 	relicButtons[index] = button
 end
 
@@ -274,11 +233,10 @@ local function row(index: number, caption: string): TextLabel
 		board,
 		UDim2.new(1, -32, 0, ROW_HEIGHT),
 		UDim2.fromOffset(16, INFO_TOP + (index - 1) * (ROW_HEIGHT + ROW_GAP)),
-		MurimFrame.ROSEWOOD
+		Chrome.NavyElevated
 	)
 	strip.Name = `Row{index}`
-	corner(strip, UITheme.Sizes.CornerRadiusSmall)
-	stroke(strip, ICE, 0.6)
+	WebtoonPanel.chunkyFrame(strip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
 	label(strip, caption, {
 		Position = UDim2.fromOffset(12, 0),
 		Size = UDim2.new(0.5, -16, 1, 0),
@@ -303,17 +261,13 @@ local resetValue = row(3, "Realm resets in")
 
 local attemptButton = Instance.new("TextButton")
 attemptButton.Name = "Attempt"
-attemptButton.AutoButtonColor = false
+
 attemptButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
 attemptButton.Position = UDim2.fromOffset(16, INFO_TOP + 3 * (ROW_HEIGHT + ROW_GAP) + 8)
-attemptButton.BackgroundColor3 = Colors.SystemCyanDeep
-attemptButton.FontFace = Faces.Action
-attemptButton.TextSize = TextSize.Button
-attemptButton.TextColor3 = LIGHT
+
 attemptButton.Text = "Enter"
 attemptButton.Parent = board
-corner(attemptButton, UITheme.Sizes.CornerRadiusSmall)
-MurimFrame.button(attemptButton, { textStroke = true })
+WebtoonPanel.chunkyButton(attemptButton, { tone = "Gold" })
 
 -- Rendering --------------------------------------------------------------------------------------------
 
@@ -338,8 +292,8 @@ end
 
 local function setAttempt(text: string, ready: boolean)
 	attemptButton.Text = text
-	attemptButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
-	attemptButton.TextColor3 = if ready then LIGHT else DIM
+	attemptButton.BackgroundColor3 = if ready then Chrome.RibbonFill else Chrome.NavyElevated
+	attemptButton.TextColor3 = if ready then Chrome.InkOuter else DIM
 end
 
 local function renderClock()
@@ -384,7 +338,7 @@ local function renderRelics(s: Snapshot?)
 	for index, button in relicButtons do
 		local relic = if offers then offers[index] else nil
 		button.Text = if relic then `{relic.name}\n{RealmConfig.describeRelic(relic)}` else "-"
-		button.BackgroundColor3 = if relic then Colors.SystemCyanDeep else MurimFrame.ROSEWOOD
+		button.BackgroundColor3 = if relic then Chrome.Ice else Chrome.NavyElevated
 		button.TextColor3 = if relic then LIGHT else DIM
 	end
 end
@@ -531,19 +485,32 @@ local function measureBoard(room: Vector2): Vector2
 	local size = if Viewport.isPhone() then Vector2.new(math.min(BOARD_SIZE.X, room.X), BOARD_SIZE.Y) else BOARD_SIZE
 	board.Size = UDim2.fromOffset(size.X, size.Y)
 	local narrow = size.X < BOARD_SIZE.X
-	subtitle.Position = UDim2.fromOffset(20, if narrow then 74 else 78)
-	subtitle.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
 	relicCaption.Position = UDim2.fromOffset(20, RELICS_TOP - (if narrow then 6 else 0))
 	relicCaption.Size = UDim2.new(1, -40, 0, if narrow then 30 else 20)
-	return size
+	-- The sheet centers the board in its holder. Reserve another 16px at each end for the ribbon.
+	return size + Vector2.new(0, if Viewport.isPhone() then 32 else 0)
 end
 
+-- The sheet keeps its header and close control pinned above the scrolling board.
+shade.ChildAdded:Connect(function(child)
+	if child:IsA("Frame") and child:GetAttribute("PhoneSheet") == true then
+		local header = child:FindFirstChild("Header") :: Frame
+		local title = header:FindFirstChild("Title") :: TextLabel
+		local close = child:FindFirstChild("SheetClose") :: TextButton
+		WebtoonPanel.chunkyFrame(child, { fill = Chrome.NavyDeep, bevel = Chrome.IceBevel })
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		title.TextColor3 = Chrome.InkOuter
+		WebtoonPanel.chunkyButton(close, { tone = "Crimson", bevel = Chrome.CloseRedHighlight })
+		close.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
 	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()

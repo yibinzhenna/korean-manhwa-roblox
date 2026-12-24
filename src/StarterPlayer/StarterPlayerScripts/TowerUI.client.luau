@@ -25,6 +25,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = TowerRemotes.getRemote(TowerRemotes.ACTION)
 local syncRemote = TowerRemotes.getRemote(TowerRemotes.SYNC)
 
+local Chrome = UITheme.Webtoon.Chrome
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
 local TextSize = UITheme.Webtoon.TextSize
@@ -39,11 +40,13 @@ local RESYNC_SECONDS = 5
 local CREAM = UITheme.webtoonTextOn("dark")
 local GOLD = UITheme.webtoonTextOn("dark", "accent")
 local DIM = UITheme.webtoonTextOn("dark", "soft")
-local SLATE = Color3.fromRGB(13, 21, 36)
-local SURFACE = Color3.fromRGB(24, 38, 58)
+local SLATE = Chrome.NavyDeep
+local SURFACE = Chrome.NavyElevated
 local BORDER = Color3.fromRGB(74, 111, 146)
-local ICE = Color3.fromRGB(145, 219, 255)
+local ICE = Chrome.IceText
 local GUTTER = 12
+local ACTION_FILL = Chrome.RibbonFill
+local ACTION_TEXT = Chrome.InkOuter
 
 local snapshot: Snapshot? = nil
 local noticeToken = 0
@@ -84,7 +87,7 @@ end
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "TowerUI"
 screenGui.ResetOnSpawn = false
-screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 6
 
@@ -100,10 +103,25 @@ local function button(
 	control.Name = name
 	control.Position = position
 	control.Size = size
-	WebtoonPanel.button(control, { text = text, surface = surface, minTouch = false })
+	local tone: WebtoonPanel.ChunkyTone = if surface == "system"
+		then "Gold"
+		elseif surface == "paper" then "Ice"
+		else "Navy"
+	WebtoonPanel.chunkyButton(control, { text = text, tone = tone })
 	control.TextWrapped = true
 	control.Parent = parent
 	return control
+end
+
+local function fitPage(root: Frame)
+	local function layout()
+		local padding = WebtoonPanel.safePadding({ avoidTopbar = true, margin = GUTTER })
+		local top = padding.top + 24
+		root.Size = UDim2.new(1, -2 * GUTTER, 1, -(top + padding.bottom))
+		root.Position = UDim2.new(0.5, 0, 0.5, (top - padding.bottom) / 2)
+	end
+	layout()
+	Viewport.onChanged(layout)
 end
 
 local function page(name: string, title: string, tag: string?, contentHeight: number, headerHeight: number)
@@ -122,29 +140,26 @@ local function page(name: string, title: string, tag: string?, contentHeight: nu
 		borderColor = BORDER,
 		active = true,
 	})
-	root.BackgroundColor3 = SLATE
+	fitPage(root)
+	WebtoonPanel.chunkyFrame(root, { fill = Chrome.NavyPanel, bevel = Chrome.IceBevel })
+	WebtoonPanel.titlePlaque(root, title)
+	WebtoonPanel.chunkyCloseButton(root, function()
+		PanelRouter.close(if name == "Hub" then HUB_PANEL else PANEL_NAME)
+	end, { name = "Close", position = UDim2.fromOffset(56, 24) })
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = Vector2.new(520, headerHeight + contentHeight)
 	limit.Parent = root
 
-	local tagLabel = label(root, tag or "", {
+	label(root, tag or "", {
 		Name = "Tag",
-		Position = UDim2.fromOffset(14, 8),
-		Size = UDim2.new(1, -124, 0, 20),
+		Position = UDim2.fromOffset(64, 36),
+		Size = UDim2.new(1, -168, 0, 20),
 		TextColor3 = ICE,
 		Visible = tag ~= nil,
 	})
-	label(root, title, {
-		Name = "Title",
-		Position = UDim2.fromOffset(14, if tag then 28 else 14),
-		Size = UDim2.new(1, -124, 0, 34),
-		FontFace = Faces.Heading,
-		TextSize = TextSize.ChapterTitle,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	})
 	local back =
 		button(root, "Back", "Arena", UDim2.new(1, -96, 0, 12), UDim2.fromOffset(84, Viewport.TOUCH_MIN), "dark")
-	back.BackgroundColor3 = SURFACE
+	back.Position += UDim2.fromOffset(0, 12)
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "Scroll"
@@ -157,7 +172,7 @@ local function page(name: string, title: string, tag: string?, contentHeight: nu
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.Parent = root
-	return shade, root, scroll, back, tagLabel
+	return shade, root, scroll, back
 end
 
 local function route(parent: Instance, name: string, text: string, y: number, column: number): TextButton
@@ -168,7 +183,7 @@ local function route(parent: Instance, name: string, text: string, y: number, co
 	return control
 end
 
-local hubShade, _, hub, hubBack = page("Hub", "Tower Hub", nil, 588, 68)
+local hubShade, _, hub, hubBack = page("Hub", "Tower Hub", nil, 588, 76)
 local campaign = WebtoonPanel.frame(hub, {
 	name = "Campaign",
 	surface = "dark" :: "dark",
@@ -271,11 +286,11 @@ end
 player:GetAttributeChangedSignal(AgendaConfig.ALERT_ATTRIBUTE):Connect(renderAgenda)
 renderAgenda()
 
-local shade, climb, board, closeButton = page("Climb", "Weekly Climb", nil, 598, 104)
-InfoTip.attach(climb, "Tower", UDim2.new(1, -56, 0, 80))
+local shade, climb, board, closeButton = page("Climb", "Weekly Climb", nil, 598, 116)
+InfoTip.attach(climb, "Tower", UDim2.new(1, -36, 0, 92))
 local subtitle = label(climb, "", {
 	Name = "Notice",
-	Position = UDim2.fromOffset(14, 64),
+	Position = UDim2.fromOffset(14, 72),
 	Size = UDim2.new(1, -96, 0, 36),
 	TextColor3 = DIM,
 	TextWrapped = true,
@@ -357,7 +372,7 @@ local TRIAL_ACCENTS: { [string]: Color3 } = {
 }
 
 local trialStrip = strip("Trial", 330, 104, Colors.SystemCyan)
-local trialBorder = trialStrip:FindFirstChildWhichIsA("UIStroke")
+local trialBorder: UIStroke? = nil
 local trialName = label(trialStrip, "", {
 	Name = "TrialName",
 	Position = UDim2.fromOffset(10, 4),
@@ -421,8 +436,8 @@ end
 local function setAttempt(text: string, ready: boolean)
 	attemptButton.Text = text
 	attemptButton.AutoButtonColor = ready
-	attemptButton.BackgroundColor3 = if ready then Colors.SystemCyanDeep else Colors.PanelDarkElevated
-	attemptButton.TextColor3 = if ready then CREAM else DIM
+	attemptButton.BackgroundColor3 = if ready then ACTION_FILL else Colors.PanelDarkElevated
+	attemptButton.TextColor3 = if ready then ACTION_TEXT else DIM
 end
 
 local function renderFestival(now: number)
@@ -585,6 +600,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 	renderClock()
 end)
+
+WebtoonPanel.chunkyFrame(campaign, { fill = Chrome.NavyElevated, bevel = Chrome.GoldBevel })
+WebtoonPanel.chunkyFrame(progress, { fill = Chrome.NavyElevated, bevel = Chrome.GoldBevel })
+for _, card in { encounter, trialStrip, schedule, festivalStrip } do
+	WebtoonPanel.chunkyFrame(card, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+end
+local trialBevel = trialStrip:FindFirstChild("ChunkyInnerBevel")
+trialBorder = if trialBevel then trialBevel:FindFirstChildOfClass("UIStroke") else nil
 
 screenGui.Parent = playerGui
 showSubtitle()
