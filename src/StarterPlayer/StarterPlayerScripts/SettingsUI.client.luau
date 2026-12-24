@@ -9,7 +9,105 @@ local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
-local playerGui = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
+local SAVE_DELAY = 0.5
+local player = Players.LocalPlayer :: Player
+local hydrated = false
+local lastSettings = ClientSettings.getAll()
+local pendingEdits: { [ClientSettings.SettingKey]: boolean | number } = {}
+local saveTask: thread? = nil
+local updateRemote: RemoteEvent? = nil
+
+local function scheduleSettingsSave()
+	if saveTask then
+		task.cancel(saveTask)
+	end
+	saveTask = task.delay(SAVE_DELAY, function()
+		saveTask = nil
+		local remote = updateRemote
+		if not remote or not hydrated then
+			return
+		end
+		local settings: { [string]: unknown } = table.clone(lastSettings) :: any
+		local changed = false
+		for key, value in pendingEdits do
+			if lastSettings[key] ~= value then
+				settings[key] = value
+				changed = true
+			end
+		end
+		table.clear(pendingEdits)
+		if changed then
+			lastSettings = ClientSettings.sanitize(settings)
+			remote:FireServer(lastSettings)
+		end
+	end)
+end
+
+-- Only the toggle actions queue a save. Replicated attributes also refresh the UI.
+local function queueSettingsSave(key: ClientSettings.SettingKey)
+	pendingEdits[key] = ClientSettings.getAll()[key]
+	scheduleSettingsSave()
+end
+
+local function hydrateSettings(snapshot: ClientSettings.Snapshot, fromSync: boolean)
+	if hydrated then
+		return
+	end
+	hydrated = true
+	lastSettings = snapshot
+	if not next(pendingEdits) then
+		if fromSync then
+			ClientSettings.applySnapshot(lastSettings)
+		end
+		return
+	end
+
+	local merged: { [string]: unknown } = table.clone(lastSettings) :: any
+	for key, value in pendingEdits do
+		merged[key] = value
+	end
+	local current = ClientSettings.getAll()
+	for key, value in current do
+		if merged[key :: string] ~= value then
+			ClientSettings.applySnapshot(merged)
+			break
+		end
+	end
+	if not saveTask then
+		scheduleSettingsSave()
+	end
+end
+
+local function hydrateFromAttributes()
+	if not hydrated and player:GetAttribute(ClientSettings.HYDRATED_ATTRIBUTE) == true then
+		hydrateSettings(ClientSettings.getAll(), false)
+	end
+end
+
+local function connectSettingsPersistence()
+	player:GetAttributeChangedSignal(ClientSettings.HYDRATED_ATTRIBUTE):Connect(hydrateFromAttributes)
+	hydrateFromAttributes()
+	local remotes = ReplicatedStorage:WaitForChild("Remotes", 5)
+	if not remotes then
+		return
+	end
+	local sync = remotes:WaitForChild("ClientSettingsSync", 5)
+	if sync and sync:IsA("RemoteEvent") then
+		sync.OnClientEvent:Connect(function(snapshot)
+			hydrateSettings(ClientSettings.sanitize(snapshot), true)
+		end)
+	end
+	hydrateFromAttributes()
+	local update = remotes:WaitForChild("ClientSettingsUpdate", 5)
+	if update and update:IsA("RemoteEvent") then
+		updateRemote = update
+		if next(pendingEdits) and not saveTask then
+			scheduleSettingsSave()
+		end
+	end
+end
+
+local playerGui = player:WaitForChild("PlayerGui")
 local Webtoon = UITheme.Webtoon
 local darkSurface: WebtoonPanel.Surface = "dark"
 local Type = Webtoon.TextSize
@@ -206,6 +304,7 @@ type RowSpec = {
 local function boolToggle(key: ClientSettings.BoolKey): () -> ()
 	return function()
 		ClientSettings.toggleBool(key)
+		queueSettingsSave(key)
 	end
 end
 
@@ -217,6 +316,7 @@ local gameSettings: { RowSpec } = {
 		icon = ">>",
 		toggle = function()
 			ClientSettings.toggleBattleSpeed()
+			queueSettingsSave("BattleSpeed")
 		end,
 	},
 	{
@@ -257,6 +357,7 @@ local audioSettings: { RowSpec } = {
 		icon = "",
 		toggle = function()
 			ClientSettings.toggleBgm()
+			queueSettingsSave("BgmEnabled")
 		end,
 	},
 	{
@@ -266,6 +367,7 @@ local audioSettings: { RowSpec } = {
 		icon = "",
 		toggle = function()
 			ClientSettings.toggleSfx()
+			queueSettingsSave("SfxEnabled")
 		end,
 	},
 }
@@ -455,5 +557,6 @@ for _, tab in settingTabs do
 	end
 end
 
+task.spawn(connectSettingsPersistence)
 gui.Parent = playerGui
 PanelRouter.register("Settings", { roots = { gui }, close = { backdrop, closeButton }, onOpen = refresh })

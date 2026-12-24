@@ -24,6 +24,7 @@ local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
 local FeatConfig = require(ReplicatedStorage.Shared.FeatConfig)
 local BountyConfig = require(ReplicatedStorage.BountyConfig)
 local Characters = require(ReplicatedStorage.Shared.Characters)
+local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local GearConfig = require(ReplicatedStorage.GearConfig)
@@ -53,6 +54,7 @@ export type StoryProgress = {
 
 export type Profile = {
 	version: number,
+	clientSettings: ClientSettings.Snapshot,
 	qi: number,
 	realm: number,
 	coins: number,
@@ -92,7 +94,7 @@ export type Profile = {
 	rebirth: RebirthConfig.SaveData,
 	archive: ArchiveConfig.SaveData,
 	redeem: RedeemConfig.SaveData,
-	-- 榜賞: the last week whose ranking prizes were paid.
+	-- The last week whose ranking prizes were paid.
 	rankPrizes: LeaderboardConfig.PrizeSave,
 	bossRush: BossRushConfig.SaveData,
 	secretRealm: RealmConfig.SaveData,
@@ -135,6 +137,7 @@ end
 function ProfileSchema.createDefault(): Profile
 	return {
 		version = ProfileSchema.VERSION,
+		clientSettings = table.clone(ClientSettings.DEFAULTS),
 		qi = 0,
 		realm = 1,
 		coins = Economy.STARTING_COINS,
@@ -316,6 +319,7 @@ function ProfileSchema.migrate(raw: unknown): (Profile, boolean)
 
 	local profile: Profile = {
 		version = ProfileSchema.VERSION,
+		clientSettings = ClientSettings.sanitize(data.clientSettings),
 		qi = readNumber(data.qi, defaults.qi, 0, MAX_AMOUNT),
 		realm = readInteger(data.realm, defaults.realm, 1, #Realms),
 		coins = readInteger(data.coins, defaults.coins, 0, MAX_AMOUNT),
