@@ -2757,6 +2757,12 @@ ltask.wait(1.5)
 
 -- 5. Combat and breakthrough effects: synthetic server events fired straight at the client, so the
 -- crit, boss-hit, enemy-death and breakthrough paths run whatever the live auto-battle is doing.
+-- Restore the GAME defaults after the button sweep changes the settings.
+METHODS.SetAttribute(player, "BattleSpeed", nil)
+METHODS.SetAttribute(player, "ScreenShake", nil)
+METHODS.SetAttribute(player, "DamageNumbers", nil)
+METHODS.SetAttribute(player, "AbilityEffects", nil)
+METHODS.SetAttribute(player, "FlashingLights", nil)
 phase("combat fx")
 local function remoteNamed(name: string): any
 	for _, inst in METHODS.GetDescendants(METHODS.GetService(game, "ReplicatedStorage")) do

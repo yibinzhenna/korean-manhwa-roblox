@@ -1027,6 +1027,9 @@ local function toast(text: string, color: Color3?)
 end
 
 local function impactRing(view: UnitView, color: Color3)
+	if not CombatVFX.isEffectEnabled("AbilityEffects") then
+		return
+	end
 	local ring = frame(field, UDim2.fromOffset(16, 16), view.container.Position + UDim2.fromOffset(0, -60))
 	ring.AnchorPoint = Vector2.new(0.5, 0.5)
 	ring.ZIndex = 119
@@ -2666,6 +2669,29 @@ function arenaHud.syncChrome(payload: BattleRemotes.SyncPayload, ready: boolean)
 	end
 end
 
+do
+	local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
+	ClientSettings.onChanged("FlashingLights", CombatFeelFX.refreshChargeFlash)
+
+	function arenaHud.mirrorBattleSpeed(serverSpeed: number)
+		local setting = if serverSpeed == 1 then 1 else 2
+		if ClientSettings.getBattleSpeed() ~= setting then
+			ClientSettings.setBattleSpeed(setting)
+		end
+	end
+
+	ClientSettings.onChanged("BattleSpeed", function()
+		if not syncState then
+			return
+		end
+		local desired = ClientSettings.getBattleSpeed()
+		local currentSetting = if speed == 1 then 1 else 2
+		if desired ~= currentSetting then
+			BattleRemotes.get(BattleRemotes.SetSpeed):FireServer(desired)
+		end
+	end)
+end
+
 local function onSync(payload: BattleRemotes.SyncPayload)
 	local prior = syncState
 	local wasReady = prior ~= nil
@@ -2673,6 +2699,9 @@ local function onSync(payload: BattleRemotes.SyncPayload)
 		and prior.wavesCleared >= prior.wavesPerStage
 	syncState = payload
 	speed = payload.speed
+	if arenaHud.mirrorBattleSpeed then
+		arenaHud.mirrorBattleSpeed(speed)
+	end
 	CombatVFX.setSpeed(payload.speed)
 	CombatFeelFX.setSpeed(payload.speed)
 	speedButton.Text = `>> {payload.speed}x`

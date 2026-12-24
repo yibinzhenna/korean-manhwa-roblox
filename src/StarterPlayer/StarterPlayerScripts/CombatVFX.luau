@@ -47,6 +47,26 @@ local TITLE_FONT = UITheme.Webtoon.Faces.Heading
 local CombatVFX = {}
 CombatVFX.resolveSignature = SignatureCastStyles.resolve
 
+type EffectSetting = "ScreenShake" | "DamageNumbers" | "AbilityEffects" | "FlashingLights"
+local getEffectSetting: ((EffectSetting) -> boolean)? = nil
+
+function CombatVFX.isEffectEnabled(key: EffectSetting): boolean
+	if not Players.LocalPlayer then
+		return true
+	end
+	if not getEffectSetting then
+		-- Combat can also run in preview environments that omit the settings module.
+		local ok, settings = pcall(function()
+			return require(ReplicatedStorage.Shared.ClientSettings)
+		end)
+		if ok and type(settings) == "table" and type(settings.getBool) == "function" then
+			getEffectSetting = settings.getBool
+		end
+	end
+	local getBool = getEffectSetting
+	return getBool == nil or getBool(key) ~= false
+end
+
 local layer: Frame? = nil
 local figureHeight = 150
 local speed = 1
@@ -256,7 +276,7 @@ local function impactCuts(style: Style, center: UDim2, facing: number, crit: boo
 		parts.ink.Visible = false
 		parts.edge.Visible = false
 	end
-	if not still then
+	if not still and CombatVFX.isEffectEnabled("FlashingLights") then
 		local point = slot.point or buildImpactPoint(holder)
 		slot.point = point
 		point.BackgroundColor3 = if crit then P.Signal else style.flash
@@ -460,7 +480,7 @@ end
 -- Small decaying nudge of the battlefield, `pixels` at its widest. Skipped under reduced motion.
 function CombatVFX.shake(pixels: number)
 	local target = shakeTarget
-	if not target or reducedMotion() then
+	if not target or reducedMotion() or not CombatVFX.isEffectEnabled("ScreenShake") then
 		return
 	end
 	shakeToken += 1
@@ -540,7 +560,13 @@ local function drawSignature(
 	move: boolean
 )
 	local player = Players.LocalPlayer
-	if not layer or not hasRoom() or not player or not IntroGate.isOpen(player) then
+	if
+		not layer
+		or not hasRoom()
+		or not player
+		or not IntroGate.isOpen(player)
+		or not CombatVFX.isEffectEnabled("AbilityEffects")
+	then
 		return
 	end
 	local ink, light = Color3.fromHex(style.ink), Color3.fromHex(style.light)
@@ -677,7 +703,13 @@ end
 -- Focus marks around the caster as a signature technique begins.
 function CombatVFX.qiGathering(at: UDim2, style: Style)
 	local player = Players.LocalPlayer
-	if not layer or not hasRoom() or not player or not IntroGate.isOpen(player) then
+	if
+		not layer
+		or not hasRoom()
+		or not player
+		or not IntroGate.isOpen(player)
+		or not CombatVFX.isEffectEnabled("AbilityEffects")
+	then
 		return
 	end
 	local holder = blank(UDim2.fromOffset(96, 96), body(at), 3)
@@ -712,7 +744,7 @@ function CombatVFX.strike(info: StrikeInfo)
 			AudioConfig.cue("crit_impact")
 		end
 	end
-	if info.signature then
+	if info.signature or not CombatVFX.isEffectEnabled("AbilityEffects") then
 		return
 	end
 	for index, hit in info.hits do
