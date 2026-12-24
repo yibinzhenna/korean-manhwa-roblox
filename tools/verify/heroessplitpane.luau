@@ -47,8 +47,10 @@ includes(ui, {
 	"UITheme.Webtoon",
 })
 includes(between("local SLOT_HEIGHT", "local function matchesSearch"), {
-	'"EQUIPPED TEAM"',
-	'"TEAM POWER  ·  CP 0"',
+	'local equippedHeading = label(leftPanel, "EQUIPPED TEAM"',
+	'local cpValue = label(leftPanel, "TEAM POWER  ·  CP 0"',
+	'local teamTabs = frame(leftPanel, { Name = "TeamPresets"',
+	'local map = frame(leftPanel, { Name = "FormationMap"',
 	'Name = "FormationMap"',
 	'"Front line", "Back line"',
 	'PlaceholderText = "SEARCH FIGHTER..."',
@@ -58,6 +60,18 @@ includes(between("local SLOT_HEIGHT", "local function matchesSearch"), {
 	"local teamInspector = frame(lineupView, {",
 	"selectedHeroId = heroId",
 	"TeamUI.scrollTo(body.Position.Y.Offset + teamInspector.Position.Y.Offset)",
+})
+local presetList = between("local TEAM_TAB_GAP", "local map")
+includes(presetList, {
+	'new("UIListLayout"',
+	"Enum.FillDirection.Horizontal",
+	"Padding = UDim.new(0, TEAM_TAB_GAP)",
+	"SortOrder = Enum.SortOrder.LayoutOrder",
+	"}, teamTabs)",
+})
+includes(between("local function renderLineup", "-- Bonds popup"), { "renderTeamTabs()", "renderSlots()" })
+includes(between("local bondsButton = button", "chunky(bondsButton"), {
+	'button(bondsButtonHolder, "Bonds", C.JadeButton, UDim2.fromScale(1, 1), UDim2.new()',
 })
 includes(between("local function renderSlots", "local function sortedHeroes"), {
 	'if slot <= 2 then "FRONT" else "BACK"',
@@ -188,6 +202,131 @@ assert(selection({}, {}) == nil, "An empty roster has no default fighter")
 local function node(): any
 	return { Position = roblox.UDim2.new(), Size = roblox.UDim2.new() }
 end
+
+-- Exercise the production preset renderer, button styling, and remote dispatch.
+local presetEnv: any = {
+	UDim2 = roblox.UDim2,
+	HeroRoster = {
+		TEAM_COUNT = assert(tonumber(fs.readFile("src/ReplicatedStorage/HeroRoster.luau"):match("TEAM_COUNT = (%d+)"))),
+	},
+	Actions = { SetActiveTeam = "SetActiveTeam" },
+	C = {
+		NavyRaised = roblox.Color3.fromRGB(29, 44, 72),
+		Gold = roblox.Color3.fromRGB(246, 200, 68),
+		GoldShade = roblox.Color3.fromRGB(178, 132, 32),
+		Ink = roblox.Color3.fromRGB(12, 13, 18),
+		White = roblox.Color3.new(1, 1, 1),
+	},
+	TS = { Caption = 15, Button = 18 },
+	teamTabs = {},
+}
+presetEnv.UITheme = {
+	textOn = function(surface)
+		assert(surface == "parchment", "The active preset uses the dark text color for light surfaces")
+		return presetEnv.C.Ink
+	end,
+}
+local calls = {}
+presetEnv.actionRemote = {
+	FireServer = function(_, action, index)
+		table.insert(calls, { action, index })
+	end,
+}
+local previewEvents = {}
+presetEnv.PreviewUI = {
+	clear = function()
+		table.insert(previewEvents, "clear")
+	end,
+	update = function()
+		table.insert(previewEvents, presetEnv.PreviewUI.switchingTo)
+	end,
+}
+presetEnv.clear = table.clear
+presetEnv.button = function(parent, text, _, size, position, onClick)
+	assert(parent == presetEnv.teamTabs, "Preset must be parented to the header switcher")
+	local tab = {
+		Text = text,
+		Size = size,
+		Position = position,
+		activate = onClick,
+		FindFirstChild = function()
+			return nil
+		end,
+	}
+	table.insert(parent, tab)
+	return tab
+end
+presetEnv.rim = function(tab, color, thickness)
+	tab.OutlineColor = color
+	tab.OutlineThickness = thickness
+end
+presetEnv.corner = function() end
+presetEnv.frame = function(tab, props)
+	tab.Bevel = props
+	return props
+end
+local renderPresets, setSnapshot, getSnapshot = luau.load(
+	"local snapshot\n"
+		.. presetList:sub(1, assert(presetList:find("\nnew", 1, true)) - 1)
+		.. "\n"
+		.. between("local function send(", "local function getHeroState")
+		.. between("local function chunky", "local function plaqueTab")
+		.. between("local function renderTeamTabs", "local AwakenUI")
+		.. "\nreturn renderTeamTabs, function(value) snapshot = value end, function() return snapshot end",
+	{ debugName = "Heroes preset renderer", environment = presetEnv }
+)()
+local function checkPresets(active: number?)
+	renderPresets()
+	assert(#presetEnv.teamTabs == 4, "The header must show four team presets")
+	for index, tab in presetEnv.teamTabs do
+		assert(
+			tab.Name == tostring(index) and tab.Text == tab.Name and tab.LayoutOrder == index,
+			"Preset names and order must be 1 through 4"
+		)
+		local selected = index == active
+		assert(
+			tab.BackgroundColor3 == (if selected then presetEnv.C.Gold else presetEnv.C.NavyRaised),
+			"Preset gold must follow the confirmed active team"
+		)
+		assert(
+			tab.TextColor3 == (if selected then presetEnv.C.Ink else presetEnv.C.White) and tab.TextSize >= 15,
+			"Preset text must stay readable"
+		)
+		assert(
+			tab.OutlineThickness >= 3 and tab.OutlineColor == presetEnv.C.Ink and tab.Bevel.Name == "BottomBevel",
+			"Presets need the chunky outline and bevel"
+		)
+	end
+end
+checkPresets(nil)
+presetEnv.teamTabs[1].activate()
+assert(#calls == 0 and #previewEvents == 0, "Ignore presets until a snapshot arrives")
+local initialTeam = { "owned" }
+local emptyTeam = {}
+local teams = { {}, {}, initialTeam, emptyTeam }
+local heroes = { owned = true }
+setSnapshot({ activeTeam = 3, teams = teams, heroes = heroes })
+checkPresets(3)
+presetEnv.teamTabs[3].activate()
+assert(#calls == 0 and #previewEvents == 0, "Clicking the active preset must do nothing")
+presetEnv.teamTabs[4].activate()
+assert(
+	#calls == 1 and calls[1][1] == "SetActiveTeam" and calls[1][2] == 4,
+	"Switch via SetActiveTeam with the clicked index"
+)
+assert(
+	#previewEvents == 2 and previewEvents[1] == "clear" and previewEvents[2] == 4,
+	"Preset switching must update the lineup preview"
+)
+assert(
+	getSnapshot().activeTeam == 3 and initialTeam[1] == "owned" and #emptyTeam == 0,
+	"Switch requests must leave confirmed teams intact"
+)
+checkPresets(3)
+setSnapshot({ activeTeam = 4, teams = teams, heroes = heroes })
+presetEnv.PreviewUI.switchingTo = nil
+checkPresets(4)
+
 local env: any = {
 	UDim2 = roblox.UDim2,
 	PHONE_WIDTH = 648,
@@ -197,6 +336,8 @@ local env: any = {
 	CARD_GAP = roblox.Vector2.new(6, 8),
 	BondConfig = { SeriesBonds = table.create(7, true) },
 	Viewport = { TOUCH_MIN = 44 },
+	HeroRoster = presetEnv.HeroRoster,
+	TEAM_TAB_GAP = assert(tonumber(presetList:match("local TEAM_TAB_GAP = (%d+)"))),
 	PreviewUI = { height = 58, space = 66, lineupStrip = node() },
 	TeamUI = {
 		lanes = { node(), node() },
@@ -218,6 +359,8 @@ for _, name in
 		"rightPanel",
 		"teamInspector",
 		"teamTabs",
+		"equippedHeading",
+		"cpValue",
 		"bondsButtonHolder",
 		"map",
 		"searchStrip",
@@ -229,6 +372,18 @@ for _, name in
 	}
 do
 	env[name] = node()
+end
+
+local function disjoint(first: any, second: any)
+	local ax, ay = first.Position.X.Offset, first.Position.Y.Offset
+	local bx, by = second.Position.X.Offset, second.Position.Y.Offset
+	assert(
+		ax + first.Size.X.Offset <= bx
+			or bx + second.Size.X.Offset <= ax
+			or ay + first.Size.Y.Offset <= by
+			or by + second.Size.Y.Offset <= ay,
+		"Heroes header controls overlap"
+	)
 end
 
 local measure = luau.load(
@@ -298,8 +453,53 @@ do
 		contained(tool, rosterPane.Size.X.Offset, rosterPane.Size.Y.Offset, phone)
 	end
 	contained(env.bondsButtonHolder, board.Size.X.Offset, board.Size.Y.Offset, phone)
-	if phone then
-		assert(env.teamTabs.Size.X.Offset / 4 - 5 >= 44, "Team presets need 44px tap targets")
+	local header = { env.equippedHeading, env.cpValue, env.teamTabs, env.bondsButtonHolder, env.map }
+	for index, item in header do
+		contained(item, board.Size.X.Offset, board.Size.Y.Offset)
+		for other = 1, index - 1 do
+			disjoint(item, header[other])
+		end
+	end
+	local tabs, heading = env.teamTabs, env.equippedHeading
+	assert(
+		env.map.Position.Y.Offset < 38 + (if phone then 44 else 34) + 8,
+		"The formation map should reclaim header space"
+	)
+	if fixture[1] <= 360 then
+		assert(
+			tabs.Position.X == heading.Position.X
+				and heading.Position.Y.Offset + heading.Size.Y.Offset <= tabs.Position.Y.Offset,
+			"The narrow header should wrap its presets below the heading"
+		)
+	else
+		assert(
+			tabs.Position.X.Offset == heading.Position.X.Offset + heading.Size.X.Offset + 6,
+			"Presets must sit immediately beside the heading"
+		)
+		assert(
+			tabs.Position.Y.Offset < heading.Position.Y.Offset + heading.Size.Y.Offset
+				and heading.Position.Y.Offset < tabs.Position.Y.Offset + tabs.Size.Y.Offset,
+			"Presets and heading must share the header row"
+		)
+	end
+	local x = 0
+	for _, tab in presetEnv.teamTabs do
+		local tabWidth = tabs.Size.X.Offset
+		local tabHeight = tabs.Size.Y.Offset
+		local size = roblox.UDim2.fromOffset(
+			tab.Size.X.Scale * tabWidth + tab.Size.X.Offset,
+			tab.Size.Y.Scale * tabHeight + tab.Size.Y.Offset
+		)
+		local position = roblox.UDim2.fromOffset(x, 0)
+		contained({ Size = size, Position = position }, tabWidth, tabHeight, phone)
+		local button = {
+			Size = size,
+			Position = roblox.UDim2.fromOffset(tabs.Position.X.Offset + x, tabs.Position.Y.Offset),
+		}
+		for _, control in { heading, env.cpValue, env.bondsButtonHolder, env.map } do
+			disjoint(button, control)
+		end
+		x += size.X.Offset + env.TEAM_TAB_GAP
 	end
 	for slot, item in env.slotHolders do
 		local lane = env.TeamUI.lanes[if slot <= 2 then 1 else 2]
@@ -308,4 +508,4 @@ do
 	assert(env.seriesGrid.CellSize.Y.Offset >= (if phone then 44 else 34), "Series filters do not meet the row height")
 end
 
-print("Heroes split pane: framing, inspector, remote dispatch, selection, and five responsive layouts verified")
+print("Heroes split pane: framing, inspector, preset switching, selection, and five responsive layouts verified")
