@@ -46,19 +46,22 @@ end
 local function checkSources(input: typeof(sources))
 	assert(luau.load(input.arena, { debugName = "Arena HUD" }))
 	assert(luau.load(input.retired, { debugName = "Retired HUD" }))
+	for _, fragment in { 'nav.Name = "BottomNav"', 'primaryButton(root, "More"' } do
+		assert(not input.arena:find(fragment, 1, true), "legacy Arena opener: " .. fragment)
+	end
 	for _, fragment in
 		{
 			'PanelRouter.open("PlayHub")',
-			'"PLAY"',
-			'"HEROES"',
-			'"GEAR"',
-			'"CREW"',
-			'"SHOP"',
-			'"MORE"',
-			'PanelRouter.opener(heroinesNav.button, "Heroes")',
+			'navTile(leftRail, "Play", "PLAY",',
+			'navTile(leftRail, "Heroes", "HEROES",',
+			'navTile(leftRail, "Gear", "GEAR",',
+			'navTile(leftRail, "Crew", "CREW",',
+			'navTile(leftRail, "Shop", "SHOP",',
+			'navTile(leftRail, "More", "MORE",',
+			'PanelRouter.opener(heroesRail.button, "Heroes")',
 			'PanelRouter.opener(gearNav.button, "Heroes")',
 			'PanelRouter.opener(crewNav.button, "Crews")',
-			'PanelRouter.opener(shopNav.button, "Shop")',
+			'PanelRouter.opener(shopRail.button, "Shop")',
 			"PanelRouter.open(StorylineRemotes.PANEL_NAME)",
 			'{ "Tower", "TowerHub" }',
 			'{ "Index", "ManhwaIndex" }',
@@ -88,9 +91,10 @@ local function checkSources(input: typeof(sources))
 			"[Economy.COINS_ATTRIBUTE] = goldValue",
 			"[Economy.GEMS_ATTRIBUTE] = gemValue",
 			'PanelRouter.open("Settings")',
-			'nav.Name = "BottomNav"',
 			'leftRail.Name = "LeftRail"',
-			"MurimFrame.setDockOpen(not MurimFrame.isDockOpen())",
+			'drawer.Name = "MoreDrawer"',
+			'Name = "Settings"',
+			"MurimFrame.setDockOpen(false)",
 			'controlButton(controls, "Pause", "PAUSE"',
 			'"RESUME"',
 			"arenaHud.setPaused(not playback.paused)",
@@ -531,7 +535,6 @@ local function checkLayout(input: typeof(sources))
 				"pauseButton",
 				"speedButton",
 				"autoButton",
-				"nav",
 				"leftRail",
 				"drawer",
 				"squadDock",
@@ -562,9 +565,7 @@ local function checkLayout(input: typeof(sources))
 				caption = fakeInstance("TextLabel"),
 			}
 		end
-		env.bottomTiles = { tile(), tile(), tile(), tile() }
 		env.railTiles = { tile(), tile(), tile(), tile(), tile(), tile() }
-		env.moreNav = tile()
 		env.summonNav = tile()
 		local goal = fakeInstance("TextButton")
 		env.arenaHud.layoutGoal = function(rootScale, x, y, width)
@@ -615,8 +616,8 @@ local function checkLayout(input: typeof(sources))
 			env.current = if mode == "story" then { mode = "story" } else nil
 			layout()
 			assert(math.abs(env.chromeScales[1].Scale * scale - 1) < 0.001, "chrome must render in screen pixels")
-			local stage, controls, nav, drawer, header =
-				top(env.stagePanel), top(env.controls), top(env.nav), top(env.drawer), top(env.topHUD)
+			local stage, controls, drawer, header =
+				top(env.stagePanel), top(env.controls), top(env.drawer), top(env.topHUD)
 			local summon, dock, audioBounds = top(env.summonNav.button), top(env.squadDock), top(audio)
 			assert(stage.y >= 44 or stage.x >= 168, "stage overlaps Roblox top bar")
 			assert(header.y >= 44 or header.x >= 168, "player bar overlaps Roblox top bar")
@@ -645,20 +646,35 @@ local function checkLayout(input: typeof(sources))
 			for _, button in { env.pauseButton, env.speedButton, env.autoButton } do
 				check(child(button, controls), true)
 			end
-			local rail, more, goalBounds = top(env.leftRail), top(env.moreNav.button), top(goal)
-			check(nav)
-			check(more, true)
+			local rail, goalBounds = top(env.leftRail), top(goal)
+			local ribbon = { x = summon.x, y = summon.y - 27, w = summon.w, h = 22 }
+			local safeBottom = h - inset.bottom - 9
+			assert(math.abs(dock.y + dock.h - safeBottom) < 0.9, "squad dock must reach the safe bottom")
+			assert(math.abs(summon.y + summon.h - safeBottom) < 0.9, "summon must reach the safe bottom")
+			check(rail)
+			check(ribbon)
 			check(goalBounds, true)
-			for _, obstacle in { stage, controls, nav, dock, badge, goalBounds, more } do
+			for _, obstacle in { stage, controls, dock, badge, goalBounds, summon, ribbon, drawer } do
 				assert(outside(rail, obstacle), `left rail overlaps HUD at {w}x{h}`)
 			end
-			for _, obstacle in { stage, controls, nav, more, wallet, audioBounds, summon, dock } do
+			for _, obstacle in { stage, controls, wallet, audioBounds, summon, dock, ribbon, drawer } do
 				assert(outside(goalBounds, obstacle), `goal overlaps HUD at {w}x{h} in {mode}`)
 			end
-			assert(nav.y >= dock.y + dock.h + 7, "bottom navigation must sit below the squad dock")
-			assert(outside(nav, more) and outside(nav, summon), "bottom chrome overlaps")
-			for _, entry in env.bottomTiles do
-				check(child(entry.button, nav), true)
+			for _, obstacle in { stage, controls, header, drawer } do
+				assert(
+					outside(dock, obstacle) and outside(summon, obstacle) and outside(ribbon, obstacle),
+					`bottom chrome overlaps HUD at {w}x{h} in {mode}`
+				)
+			end
+			local position = env.dialogue.Position
+			local dialogue = {
+				x = position.X.Offset * scale - env.dialogue.Size.X.Offset / 2,
+				y = position.Y.Offset * scale - env.dialogue.Size.Y.Offset,
+				w = env.dialogue.Size.X.Offset,
+				h = env.dialogue.Size.Y.Offset,
+			}
+			for _, obstacle in { rail, dock, summon, ribbon } do
+				assert(outside(dialogue, obstacle), `dialogue overlaps HUD at {w}x{h}`)
 			end
 			for _, entry in env.railTiles do
 				check(child(entry.button, rail), true)
@@ -683,6 +699,21 @@ end
 check(sources)
 
 local mutations = {
+	{
+		key = "arena",
+		before = 'leftRail.Name = "LeftRail"',
+		after = 'leftRail.Name = "LeftRail"\nlocal nav = frame(root, UDim2.new(), UDim2.new(), nil, 45)\nnav.Name = "BottomNav"',
+	},
+	{
+		key = "arena",
+		before = 'summonNav = primaryButton(root, "Summon"',
+		after = 'primaryButton(root, "More", "More", moreAccent)\nsummonNav = primaryButton(root, "Summon"',
+	},
+	{
+		key = "arena",
+		before = "local dockTop = dockBottom - 92",
+		after = "local dockTop = dockBottom - 100",
+	},
 	{
 		key = "arena",
 		before = 'PanelRouter.open("PlayHub")',

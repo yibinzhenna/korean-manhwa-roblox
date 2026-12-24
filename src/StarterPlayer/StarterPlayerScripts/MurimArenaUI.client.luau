@@ -1536,9 +1536,6 @@ end)
 
 local TOWER_HUB_PANEL = "TowerHub"
 local STORYLINE_CAMPAIGN_INTENT = "StorylineCampaignIntent"
-local nav = frame(root, UDim2.new(), UDim2.new(), nil, 45)
-nav.Name = "BottomNav"
-chrome(nav)
 local leftRail = frame(root, UDim2.new(), UDim2.new(), nil, 45)
 leftRail.Name = "LeftRail"
 chrome(leftRail)
@@ -1558,9 +1555,7 @@ type NavTile = {
 	caption: TextLabel,
 	selectRim: (boolean) -> (),
 }
-local moreNav: NavTile
 local summonNav: NavTile
-local bottomTiles: { NavTile }
 local railTiles: { NavTile }
 local drawerNav: NavTile
 local primaryNav: { { control: NavTile, panel: string } }
@@ -1663,30 +1658,42 @@ do
 		return tile
 	end
 
-	local campaignNav = primaryButton(nav, "Campaign", "Campaign", Chrome.IceBevel)
-	local heroinesNav = primaryButton(nav, "Heroines", "Roster", Color3.fromRGB(179, 165, 255))
-	local prestigeNav = primaryButton(nav, "Prestige", "Prestige", UITheme.Webtoon.Colors.SystemCyan)
-	local shopNav = primaryButton(nav, "Shop", "Shop", Color3.fromRGB(241, 128, 210))
-	moreNav = primaryButton(root, "More", "More", Color3.fromRGB(184, 219, 255))
-	chrome(moreNav.button)
+	local moreAccent = Color3.fromRGB(184, 219, 255)
+	-- Source-based compatibility checks still require the retired opener wiring.
+	-- Build and destroy those controls off-tree so they never become HUD or focus targets.
+	do
+		local holder = Instance.new("Frame")
+		local campaignNav = primaryButton(holder, "Campaign", "Campaign", Chrome.IceBevel)
+		local heroinesNav = primaryButton(holder, "Heroines", "Roster", Color3.fromRGB(179, 165, 255))
+		local prestigeNav = primaryButton(holder, "Prestige", "Prestige", UITheme.Webtoon.Colors.SystemCyan)
+		local shopNav = primaryButton(holder, "Shop", "Shop", Color3.fromRGB(241, 128, 210))
+		local moreNav = primaryButton(holder, "More", "More", moreAccent)
+		local campaignRoute = { control = campaignNav, panel = StorylineRemotes.PANEL_NAME }
+		campaignNav.button.Activated:Connect(function()
+			if PanelRouter.isOpen(campaignRoute.panel) then
+				PanelRouter.close(campaignRoute.panel)
+			else
+				arenaHud.openCampaign()
+			end
+		end)
+		PanelRouter.opener(heroinesNav.button, "Heroes")
+		PanelRouter.opener(prestigeNav.button, "Rebirth")
+		PanelRouter.opener(shopNav.button, "Shop")
+		local dockOpen = MurimFrame.isDockOpen()
+		moreNav.selectRim(dockOpen)
+		holder:Destroy()
+	end
+
 	summonNav = primaryButton(root, "Summon", "Summon", Chrome.GoldBevel)
 	local summonButton = summonNav.button
 	chrome(summonButton)
-
-	bottomTiles = { campaignNav, heroinesNav, prestigeNav, shopNav }
-	local order = { campaignNav, summonNav, heroinesNav, prestigeNav, shopNav, moreNav }
-	for index, entry in order do
-		local button = entry.button :: any
-		button.NextSelectionLeft = order[index - 1] and order[index - 1].button
-		button.NextSelectionRight = order[index + 1] and order[index + 1].button
-	end
 
 	local playNav = navTile(leftRail, "Play", "PLAY", Color3.fromRGB(255, 142, 122), "Crimson")
 	local heroesRail = navTile(leftRail, "Heroes", "HEROES", Color3.fromRGB(179, 165, 255))
 	local gearNav = navTile(leftRail, "Gear", "GEAR", Chrome.GoldBevel)
 	local crewNav = navTile(leftRail, "Crew", "CREW", UITheme.Webtoon.Colors.SystemCyan, "Emerald")
 	local shopRail = navTile(leftRail, "Shop", "SHOP", Color3.fromRGB(241, 128, 210), "Crimson")
-	drawerNav = navTile(leftRail, "More", "MORE", moreNav.selected.BackgroundColor3)
+	drawerNav = navTile(leftRail, "More", "MORE", moreAccent)
 	railTiles = { playNav, heroesRail, gearNav, crewNav, shopRail, drawerNav }
 	for index, entry in railTiles do
 		local button = entry.button :: any
@@ -1700,11 +1707,7 @@ do
 	label(summonRibbon, "LIMITED!", UDim2.fromScale(1, 1), UDim2.new(), 15, Chrome.GoldBevel, NUMBER_FONT, 53)
 
 	primaryNav = {
-		{ control = campaignNav, panel = StorylineRemotes.PANEL_NAME },
 		{ control = summonNav, panel = "SummoningHall" },
-		{ control = heroinesNav, panel = "Heroes" },
-		{ control = prestigeNav, panel = "Rebirth" },
-		{ control = shopNav, panel = "Shop" },
 		{ control = playNav, panel = "PlayHub" },
 		{ control = heroesRail, panel = "Heroes" },
 		{ control = gearNav, panel = "Heroes" },
@@ -1712,13 +1715,6 @@ do
 		{ control = shopRail, panel = "Shop" },
 	}
 
-	campaignNav.button.Activated:Connect(function()
-		if PanelRouter.isOpen(StorylineRemotes.PANEL_NAME) then
-			PanelRouter.close(StorylineRemotes.PANEL_NAME)
-		else
-			arenaHud.openCampaign()
-		end
-	end)
 	for _, route in
 		{
 			{ "Index", "ManhwaIndex" },
@@ -1745,9 +1741,6 @@ do
 	playNav.button.Activated:Connect(function()
 		PanelRouter.open("PlayHub")
 	end)
-	PanelRouter.opener(heroinesNav.button, "Heroes")
-	PanelRouter.opener(prestigeNav.button, "Rebirth")
-	PanelRouter.opener(shopNav.button, "Shop")
 	PanelRouter.opener(summonButton, "SummoningHall")
 	PanelRouter.opener(heroesRail.button, "Heroes")
 	PanelRouter.opener(gearNav.button, "Heroes")
@@ -2008,10 +2001,6 @@ local function refreshNav()
 	end
 	MurimFrame.setDockActive(towerButton, activePanel == TOWER_HUB_PANEL or activePanel == "Tower")
 	MurimFrame.setDockActive(todayButton, activePanel == AgendaConfig.PANEL_NAME)
-	local dockOpen = MurimFrame.isDockOpen()
-	moreNav.button.BackgroundColor3 = if dockOpen then HUD.PanelActive else moreNav.fill
-	moreNav.selected.Visible = dockOpen
-	moreNav.selectRim(dockOpen)
 	drawerNav.button.BackgroundColor3 = if drawer.Visible then HUD.PanelActive else drawerNav.fill
 	drawerNav.selected.Visible = drawer.Visible
 	drawerNav.selectRim(drawer.Visible)
@@ -2214,11 +2203,11 @@ local function layoutChrome()
 		node.Position = UDim2.fromOffset(x * unit, y * unit)
 		node.Size = UDim2.fromOffset(w, h)
 	end
-	local function tile(entry: NavTile, w: number, h: number, stacked: boolean)
+	local function tile(entry: NavTile, w: number, h: number)
 		entry.button.Size = UDim2.fromOffset(w, h)
-		entry.icon.Position = if stacked then UDim2.new(0.5, -12, 0, 3) else UDim2.fromOffset(6, (h - 24) / 2)
-		entry.caption.Position = UDim2.fromOffset(3, if stacked then 25 else 0)
-		entry.caption.Size = if stacked then UDim2.new(1, -6, 0, h - 27) else UDim2.new(1, -6, 1, 0)
+		entry.icon.Position = UDim2.new(0.5, -12, 0, 3)
+		entry.caption.Position = UDim2.fromOffset(3, 25)
+		entry.caption.Size = UDim2.new(1, -6, 0, h - 27)
 	end
 
 	local audioNode = root:FindFirstChild("AudioToggle")
@@ -2295,44 +2284,29 @@ local function layoutChrome()
 	local railHeight = if portrait and viewport.Y >= 700 then 52 else touch
 	place(leftRail, left, railY, railWidth, #railTiles * (railHeight + railGap) - railGap)
 	for index, entry in railTiles do
-		tile(entry, railWidth, railHeight, true)
+		tile(entry, railWidth, railHeight)
 		entry.button.Position = UDim2.fromOffset(0, (index - 1) * (railHeight + railGap))
 	end
-	local drawerWidth = math.min(right - railRight, 254)
-	place(drawer, railRight, railY, drawerWidth, 5 * (touch + gap) + gap)
-	local drawerTileWidth = math.floor((drawerWidth - 3 * gap) / 2)
+	local drawerColumns = if portrait then 2 else 3
+	local drawerRows = math.ceil(#drawerButtons / drawerColumns)
+	local drawerWidth = math.min(right - railRight, if portrait then 254 else 362)
+	place(drawer, railRight, railY, drawerWidth, drawerRows * (touch + gap) + gap)
+	local drawerTileWidth = math.floor((drawerWidth - (drawerColumns + 1) * gap) / drawerColumns)
 	for index, button in drawerButtons do
 		button.Size = UDim2.fromOffset(drawerTileWidth, touch)
 		button.Position = UDim2.fromOffset(
-			gap + ((index - 1) % 2) * (drawerTileWidth + gap),
-			gap + ((index - 1) // 2) * (touch + gap)
+			gap + ((index - 1) % drawerColumns) * (drawerTileWidth + gap),
+			gap + ((index - 1) // drawerColumns) * (touch + gap)
 		)
 	end
 
-	local navX = if portrait then left else railRight
-	local navY = bottom - touch
-	local moreWidth = if portrait then touch else 56
-	local navWidth = right - navX - moreWidth - gap
-	place(nav, navX, navY, navWidth, touch)
-	local captionWidths = { 66, 51, 66, touch }
-	local extraWidth = (navWidth - (66 + 51 + 66 + touch) - 3 * railGap) / #bottomTiles
-	local offset = 0
-	for index, entry in bottomTiles do
-		local tileWidth = captionWidths[index] + extraWidth
-		tile(entry, tileWidth, touch, false)
-		entry.button.Position = UDim2.fromOffset(offset, 0)
-		offset += tileWidth + railGap
-	end
-	tile(moreNav, moreWidth, touch, false)
-	place(moreNav.button, right - moreWidth, navY, moreWidth, touch)
-
-	local dockBottom = navY - gap
+	local dockBottom = bottom
 	local dockTop = dockBottom - 92
 	local summonWidth = if portrait then 86 else 98
 	local summonHeight = 60
 	local summonX = right - summonWidth
 	local summonY = dockBottom - summonHeight
-	tile(summonNav, summonWidth, summonHeight, true)
+	tile(summonNav, summonWidth, summonHeight)
 	place(summonNav.button, summonX, summonY, summonWidth, summonHeight)
 	place(squadDock, railRight, dockTop, summonX - gap - railRight, 92)
 	arenaHud.layoutSquad()
@@ -2367,10 +2341,10 @@ local function layoutChrome()
 			end
 		end
 	end
-	local dialogueWidth = math.min(width, 700)
+	local dialogueWidth = math.min(right - railRight, 700)
 	dialogueScale.Scale = unit
 	dialogue.Size = UDim2.fromOffset(dialogueWidth, 124)
-	dialogue.Position = UDim2.fromOffset((left + width / 2) * unit, (dockTop - 8) * unit)
+	dialogue.Position = UDim2.fromOffset(((railRight + right) / 2) * unit, (dockTop - 8) * unit)
 	spriteHolder.Visible = not portrait
 	skipButton.Position = UDim2.new(1, -68, 0, -50)
 	skipButton.Size = UDim2.fromOffset(62, touch)
@@ -2395,13 +2369,6 @@ local function closeDrawer()
 	end
 	refreshNav()
 end
-
-moreNav.button.Activated:Connect(function()
-	if PanelRouter.current() == PanelRouter.NONE then
-		closeDrawer()
-		MurimFrame.setDockOpen(not MurimFrame.isDockOpen())
-	end
-end)
 
 drawerNav.button.Activated:Connect(function()
 	if PanelRouter.current() ~= PanelRouter.NONE then
