@@ -8,7 +8,6 @@ local Workspace = game:GetService("Workspace")
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local StoryEconomyNet = require(ReplicatedStorage.Shared.StoryEconomyNet)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -21,26 +20,8 @@ type Notice = StoryEconomyNet.Notice
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Parchment scroll surfaces with sumi ink text; keys keep their old roles (base, raised card, hover, text).
-local Palette = {
-	Lacquer = UITheme.Colors.Parchment,
-	LacquerRaised = UITheme.Colors.ParchmentDeep,
-	LacquerHover = UITheme.Colors.ParchmentShade,
-	Jade = UITheme.Colors.Jade,
-	JadeHover = UITheme.Colors.JadeDark,
-	JadeMuted = UITheme.Colors.JadeDark,
-	Gold = UITheme.Colors.Cinnabar,
-	GoldDim = UITheme.Colors.GoldMuted,
-	Paper = UITheme.Colors.Ink,
-	PaperDim = UITheme.Colors.InkSoft,
-	Cinnabar = UITheme.Colors.CinnabarBright,
-}
-
-local Faces = {
-	Title = UITheme.Faces.Title,
-	Body = UITheme.Faces.Body,
-	Button = UITheme.Faces.Button,
-}
+local Webtoon = UITheme.Webtoon
+local Chrome = Webtoon.Chrome
 
 local EASE = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local PANEL_POSITION = UDim2.fromScale(0.5, 0.5)
@@ -107,9 +88,9 @@ local function label(parent: Instance, text: string, size: UDim2, options: Label
 	l.Size = size
 	l.Position = opts.position or UDim2.fromOffset(0, 0)
 	l.Text = text
-	l.TextColor3 = opts.color or Palette.Paper
-	l.FontFace = opts.font or Faces.Body
-	l.TextSize = opts.textSize or UITheme.Sizes.SmallText
+	l.TextColor3 = opts.color or Webtoon.Colors.TextLight
+	l.FontFace = opts.font or Webtoon.Faces.Caption
+	l.TextSize = opts.textSize or Webtoon.TextSize.Caption
 	l.TextXAlignment = opts.xAlign or Enum.TextXAlignment.Left
 	l.TextYAlignment = opts.yAlign or Enum.TextYAlignment.Center
 	l.TextWrapped = true
@@ -144,7 +125,13 @@ screenGui.DisplayOrder = 5
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
-local shopTab = MurimFrame.dockButton(screenGui, playerGui, "Shop", "◇", "Shop")
+-- Shop opens from the HUD and Play menu. Keep the named route opener for PanelRouter.
+local shopTab = Instance.new("TextButton")
+shopTab.Name = "ShopButton"
+shopTab.Text = "Shop"
+shopTab.Visible = false
+shopTab.Selectable = false
+shopTab.Parent = screenGui
 
 -- Toast
 
@@ -153,24 +140,24 @@ toast.Name = "Toast"
 toast.Size = UDim2.fromOffset(420, 64)
 toast.AnchorPoint = Vector2.new(0.5, 0)
 toast.Position = UDim2.new(0.5, 0, 0, 24)
-toast.BackgroundColor3 = Palette.Lacquer
+toast.BackgroundColor3 = Chrome.NavyPanel
 toast.BorderSizePixel = 0
 toast.GroupTransparency = 1
 toast.Visible = false
 toast.Parent = screenGui
 corner(toast, 6)
-stroke(toast, Palette.GoldDim, 0.35)
-local toastAccent = frame(toast, UDim2.new(0, 3, 1, -16), UDim2.fromOffset(10, 8), Palette.Gold)
+stroke(toast, Chrome.GoldBevel, 0.35)
+local toastAccent = frame(toast, UDim2.new(0, 3, 1, -16), UDim2.fromOffset(10, 8), Chrome.Gold)
 local toastTitle = label(toast, "", UDim2.new(1, -34, 0, 22), {
 	position = UDim2.fromOffset(22, 8),
-	font = Faces.Title,
+	font = Webtoon.Faces.Heading,
 	textSize = 15,
-	color = Palette.Gold,
+	color = Chrome.Gold,
 })
 local toastText = label(toast, "", UDim2.new(1, -34, 0, 26), {
 	position = UDim2.fromOffset(22, 30),
 	textSize = 15,
-	color = Palette.Paper,
+	color = Webtoon.Colors.TextLight,
 	yAlign = Enum.TextYAlignment.Top,
 })
 
@@ -189,11 +176,11 @@ local function layoutToast(): number
 end
 
 local function showNotice(notice: Notice)
-	local accent = Palette.Jade
+	local accent = Chrome.IceBevel
 	if notice.kind == "victory" then
-		accent = Palette.Gold
+		accent = Chrome.Gold
 	elseif notice.kind == "defeat" or notice.kind == "error" then
-		accent = Palette.Cinnabar
+		accent = Webtoon.Colors.ImpactBright
 	end
 	toastAccent.BackgroundColor3 = accent
 	toastTitle.TextColor3 = accent
@@ -204,10 +191,20 @@ local function showNotice(notice: Notice)
 	local token = toastToken
 	local top = layoutToast()
 	toast.Visible = true
-	toast.Position = UDim2.new(0.5, 0, 0, top - 10)
-	tween(toast, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0, top) })
+	if WebtoonPanel.isReducedMotion() then
+		toast.GroupTransparency = 0
+		toast.Position = UDim2.new(0.5, 0, 0, top)
+	else
+		toast.Position = UDim2.new(0.5, 0, 0, top - 10)
+		tween(toast, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0, top) })
+	end
 	task.delay(2.8, function()
 		if token ~= toastToken then
+			return
+		end
+		if WebtoonPanel.isReducedMotion() then
+			toast.GroupTransparency = 1
+			toast.Visible = false
 			return
 		end
 		tween(toast, { GroupTransparency = 1 }).Completed:Connect(function()
@@ -220,17 +217,18 @@ end
 
 -- Shop page ---------------------------------------------------------------------
 
-local SHOP_BG = MurimFrame.PAPER_BOTTOM
-local SHOP_CARD = Color3.fromRGB(24, 38, 58)
+local shopChrome = UITheme.Webtoon.Chrome
+local SHOP_BG = if shopChrome then shopChrome.NavyPanel else Color3.fromRGB(20, 22, 30)
+local SHOP_CARD = if shopChrome then shopChrome.NavyElevated else Color3.fromRGB(27, 35, 54)
 local SHOP_LINE = Color3.fromRGB(74, 111, 146)
 local SHOP_ICE = UITheme.Webtoon.Colors.SystemCyan
 local SHOP_TEXT = UITheme.Webtoon.Colors.TextLight
 local SHOP_DIM = UITheme.Webtoon.Colors.TextLightMuted
 local SHOP_FACES = UITheme.Webtoon.Faces
 local SHOP_WIDTH = 656
-local SHOP_HEADER = 144
+local SHOP_HEADER = 152
 local SHOP_PAD = 12
-local SHOP_TITLE_HEIGHT = 44
+local SHOP_CLOSE_SIZE = 44
 local SHOP_GAP = 8
 local SHOP_CARD_HEIGHT = 120
 
@@ -259,17 +257,17 @@ local shopPanel = WebtoonPanel.frame(screenGui, {
 	active = true,
 })
 shopPanel.BackgroundColor3 = SHOP_BG
-local shopAccent = frame(shopPanel, UDim2.new(1, -SHOP_PAD * 2, 0, 3), UDim2.fromOffset(SHOP_PAD, 3), SHOP_ICE)
-corner(shopAccent, 2)
+shopPanel.ClipsDescendants = false
 
-local shopTitle = label(shopPanel, "Shop", UDim2.new(1, -140, 0, SHOP_TITLE_HEIGHT), {
-	position = UDim2.fromOffset(14, 8),
-	color = SHOP_TEXT,
-	font = SHOP_FACES.Heading,
-	textSize = UITheme.Webtoon.TextSize.ChapterTitle,
-})
+local shopTitle: Frame? = nil
+if shopChrome and WebtoonPanel.titlePlaque then
+	local plaque = WebtoonPanel.titlePlaque(shopPanel, "SHOP", { width = 220 }).plaque
+	plaque.AnchorPoint = Vector2.new(0, 0.5)
+	plaque.Size = UDim2.new(1, -120, 0, shopChrome.RibbonHeight)
+	shopTitle = plaque
+end
 local shopClose = shopControl(shopPanel, "Close", UITheme.Glyphs.Close, UDim2.fromOffset(44, 44))
-shopClose.Position = UDim2.new(1, -SHOP_PAD - SHOP_TITLE_HEIGHT, 0, 8)
+shopClose.Position = UDim2.new(1, -SHOP_PAD - SHOP_CLOSE_SIZE, 0, 8)
 local shopInfo = InfoTip.attach(shopPanel, "Shop", UDim2.new())
 
 local balanceBar = WebtoonPanel.frame(shopPanel, {
@@ -369,13 +367,22 @@ for _, category in Economy.CategoryOrder do
 end
 
 local function layoutShopHeader(phone: boolean)
+	local sheet = if phone and shopChrome then shopPanel:FindFirstAncestor("PhoneSheet") else nil
+	local sheetClose = if sheet then sheet:FindFirstChild("SheetClose") else nil
+	local close = if sheetClose and sheetClose:IsA("TextButton") then sheetClose else shopClose
+	if
+		close ~= shopClose
+		and shopChrome
+		and WebtoonPanel.chunkyButton
+		and not close:FindFirstChild("ChunkyInnerBevel")
+	then
+		WebtoonPanel.chunkyButton(close, { tone = "Crimson", bevel = shopChrome.CloseRedHighlight, textSize = 22 })
+		close.BackgroundColor3 = shopChrome.CloseRed
+	end
 	local info = shopInfo
 	if not info then
 		return
 	end
-	local sheet = if phone then shopPanel:FindFirstAncestor("PhoneSheet") else nil
-	local sheetClose = if sheet then sheet:FindFirstChild("SheetClose") else nil
-	local close = if sheetClose and sheetClose:IsA("GuiButton") then sheetClose else shopClose
 	local hit = if phone then Viewport.TOUCH_MIN else InfoTip.HIT_SIZE
 	local gap = if phone then Viewport.GAP_MIN else 6
 	local closeLeft = close.Position.X.Offset - close.AnchorPoint.X * close.Size.X.Offset
@@ -410,16 +417,16 @@ local function layoutShop(room: Vector2, phone: boolean): Vector2
 		end
 		y += height + SHOP_GAP
 	end
-	-- The sheet already titles the page on a phone.
-	local titleOffset = if phone then SHOP_TITLE_HEIGHT else 0
-	local headerHeight = SHOP_HEADER - titleOffset
-	shopTitle.Visible = not phone
-	balanceBar.Position = UDim2.fromOffset(SHOP_PAD, 56 - titleOffset)
-	shopDeal.Position = UDim2.fromOffset(SHOP_PAD, 114 - titleOffset)
-	shopOffers.Position = UDim2.fromOffset(0, headerHeight)
-	shopOffers.Size = UDim2.new(1, 0, 1, -headerHeight - 4)
+	-- The phone sheet provides an 8px scroll gutter above the board.
+	if shopTitle then
+		shopTitle.Position = UDim2.fromOffset(SHOP_PAD, if phone then 16 else 0)
+	end
+	balanceBar.Position = UDim2.fromOffset(SHOP_PAD, 58)
+	shopDeal.Position = UDim2.fromOffset(SHOP_PAD, 118)
+	shopOffers.Position = UDim2.fromOffset(0, SHOP_HEADER)
+	shopOffers.Size = UDim2.new(1, 0, 1, -SHOP_HEADER - 4)
 	layoutShopHeader(phone)
-	local height = headerHeight + y + 4
+	local height = SHOP_HEADER + y + 4
 	local size = Vector2.new(width, if phone then height else math.min(height, room.Y))
 	shopPanel.Size = UDim2.fromOffset(size.X, size.Y)
 	-- The phone sheet provides the outer scroll. Desktop keeps the Shop header fixed.
@@ -435,7 +442,7 @@ end
 
 local function layoutDesktopShop(): Vector2
 	local safe = Viewport.safeSize()
-	return layoutShop(Vector2.new(safe.X - 24, safe.Y - 24), false)
+	return layoutShop(Vector2.new(safe.X - 24, safe.Y - 56), false)
 end
 
 PhoneSheet.attach({
@@ -488,14 +495,29 @@ local function renderShop()
 			offer.buy.Text = if affordable then `Buy · {formatNumber(cost)} Gems` else `{formatNumber(cost)} Gems`
 			offer.buy.Active = affordable
 			offer.buy.Selectable = affordable
-			offer.buy.AutoButtonColor = affordable
-			offer.buy.BackgroundColor3 = if affordable then SHOP_ICE else SHOP_BG
-			offer.buy.TextColor3 = if affordable then SHOP_BG else SHOP_DIM
+			offer.buy.AutoButtonColor = false
+			offer.buy.BackgroundColor3 = if affordable and shopChrome then shopChrome.RibbonFill else SHOP_BG
+			offer.buy.TextColor3 = if affordable and shopChrome then shopChrome.InkOuter else SHOP_DIM
 		end
 	end
 end
 
 -- Page switching ------------------------------------------------------------------
+
+-- Chunky Webtoon chrome
+WebtoonPanel.chunkyFrame(shopPanel, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
+WebtoonPanel.chunkyFrame(balanceBar, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+WebtoonPanel.chunkyButton(shopClose, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+shopClose.BackgroundColor3 = Chrome.CloseRed
+WebtoonPanel.chunkyButton(giftButton, { tone = "Ice" })
+for _, section in shopSections do
+	for _, offer in section.offers do
+		WebtoonPanel.chunkyButton(offer.buy, { tone = "Gold" })
+		offer.buy.BackgroundColor3 = Chrome.NavyPanel
+		offer.buy.TextColor3 = Webtoon.Colors.TextLightMuted
+		offer.buy.Selectable = false
+	end
+end
 
 local function renderActive()
 	if activePage == "Shop" then
