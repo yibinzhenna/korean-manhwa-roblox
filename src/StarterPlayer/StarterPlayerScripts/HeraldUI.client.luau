@@ -11,9 +11,12 @@ local HeraldConfig = require(ReplicatedStorage.Shared.HeraldConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
+
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local Colors = UITheme.Webtoon.Colors
+local Chrome = UITheme.Webtoon.Chrome
 local BANNER_SIZE = Vector2.new(440, 30)
 local FADE = TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
@@ -32,30 +35,29 @@ banner.Name = "Banner"
 banner.AnchorPoint = Vector2.new(0.5, 0)
 banner.Position = UDim2.new(0.5, 0, 0, 6)
 banner.Size = UDim2.fromOffset(BANNER_SIZE.X, BANNER_SIZE.Y)
-banner.BackgroundColor3 = Colors.PanelDark
-banner.BackgroundTransparency = 1
 banner.BorderSizePixel = 0
 banner.Active = false
 banner.Parent = screenGui
 
-local bannerCorner = Instance.new("UICorner")
-bannerCorner.CornerRadius = UDim.new(0, 4)
-bannerCorner.Parent = banner
-
-local bannerStroke = Instance.new("UIStroke")
+local bannerStroke = WebtoonPanel.chunkyFrame(banner, { fill = Chrome.NavyDeep, bevel = Chrome.GoldBevel })
+banner.BackgroundColor3 = Colors.PanelDark
 bannerStroke.Color = Colors.SystemCyan
-bannerStroke.Thickness = 1
+local bevel = banner:WaitForChild("ChunkyInnerBevel")
+local bevelStroke = assert(bevel:FindFirstChildOfClass("UIStroke"), "Missing banner bevel")
+local highlight = bevel:WaitForChild("ChunkyHighlight") :: Frame
+
+banner.BackgroundTransparency = 1
 bannerStroke.Transparency = 1
-bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-bannerStroke.Parent = banner
+bevelStroke.Transparency = 1
+highlight.BackgroundTransparency = 1
 
 local bannerScale = Instance.new("UIScale")
 bannerScale.Parent = banner
 
 local text = Instance.new("TextLabel")
 text.BackgroundTransparency = 1
-text.Position = UDim2.fromOffset(10, 0)
-text.Size = UDim2.new(1, -20, 1, 0)
+text.Position = UDim2.fromOffset(10, 4)
+text.Size = UDim2.new(1, -20, 1, -4)
 text.FontFace = UITheme.Webtoon.Faces.Caption
 text.TextSize = UITheme.Sizes.BodyText
 text.TextColor3 = Colors.TextLight
@@ -66,6 +68,7 @@ text.Parent = banner
 
 local function fit()
 	bannerScale.Scale = math.min(1, (Viewport.size().X - 24) / BANNER_SIZE.X)
+	bannerScale.Scale = math.min(bannerScale.Scale, (Viewport.safeSize().X - 24) / BANNER_SIZE.X)
 end
 fit()
 Viewport.onChanged(fit)
@@ -73,6 +76,8 @@ Viewport.onChanged(fit)
 local function fade(shown: boolean)
 	TweenService:Create(banner, FADE, { BackgroundTransparency = if shown then 0.15 else 1 }):Play()
 	TweenService:Create(bannerStroke, FADE, { Transparency = if shown then 0.2 else 1 }):Play()
+	TweenService:Create(bevelStroke, FADE, { Transparency = if shown then 0 else 1 }):Play()
+	TweenService:Create(highlight, FADE, { BackgroundTransparency = if shown then 0.25 else 1 }):Play()
 	TweenService:Create(text, FADE, { TextTransparency = if shown then 0 else 1 }):Play()
 end
 

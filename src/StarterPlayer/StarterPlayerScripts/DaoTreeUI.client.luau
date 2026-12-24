@@ -24,6 +24,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local actionRemote = RebirthRemotes.getRemote(RebirthRemotes.ACTION)
 local syncRemote = RebirthRemotes.getRemote(RebirthRemotes.SYNC)
 
+local Chrome = UITheme.Webtoon.Chrome
 local Webtoon = UITheme.Webtoon
 local Faces = Webtoon.Faces
 local Actions = RebirthRemotes.Actions
@@ -32,14 +33,14 @@ local rgb = Color3.fromRGB
 local INK = Webtoon.Colors.TextLight
 local MUTED = rgb(168, 188, 210)
 local BORDER = rgb(77, 124, 157)
-local ACCENT = rgb(73, 198, 242)
-local PRIMARY = rgb(18, 90, 132)
+local ACCENT = Chrome.IceBevel
+local PRIMARY = Chrome.Ice
 local OWNED = rgb(19, 78, 105)
-local DANGER = rgb(160, 56, 79)
+local DANGER = Chrome.Crimson
 local GOOD = rgb(137, 226, 243)
 local ERROR_TEXT = rgb(255, 159, 175)
-local SURFACE = rgb(20, 35, 59)
-local ROW_COLOR = rgb(28, 53, 80)
+local SURFACE = Chrome.NavyDeep
+local ROW_COLOR = Chrome.NavyElevated
 
 local PANEL_NAME = "DaoTree"
 local REBIRTH_PANEL = "Rebirth"
@@ -56,22 +57,6 @@ local noticeToken = 0
 local noticeActive = false
 local confirmingRespec = false
 local confirmToken = 0
-
-local function corner(parent: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stroke(parent: GuiObject, color: Color3, transparency: number, thickness: number?): UIStroke
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Transparency = transparency
-	s.Thickness = thickness or 1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
-	return s
-end
 
 local function frame(parent: Instance, size: UDim2, position: UDim2, color: Color3?): Frame
 	local f = Instance.new("Frame")
@@ -114,7 +99,7 @@ local function textButton(parent: Instance, name: string, size: Vector2, positio
 	)
 	button.Position = position
 	button.Parent = parent
-	WebtoonPanel.button(button, { surface = "system", textSize = 17, radius = 4, borderThickness = 1 })
+	WebtoonPanel.chunkyButton(button, { tone = "Ice", textSize = 17, minTouch = false })
 	return button
 end
 
@@ -149,12 +134,18 @@ end
 
 local body = frame(scroll, UDim2.new(1, -20, 1, -20), UDim2.fromOffset(10, 10))
 body.Active = true
-WebtoonPanel.dress(body, { surface = "dark", borderColor = BORDER, borderThickness = 2 })
+WebtoonPanel.chunkyFrame(body, { fill = Chrome.NavyDeep, bevel = Chrome.IceBevel })
+
+local ribbon = WebtoonPanel.titlePlaque(scroll, "PRESTIGE TREE", { width = 280 })
+ribbon.plaque.AnchorPoint = Vector2.new(0, 0.5)
+ribbon.plaque.Position = UDim2.fromOffset(26, 37)
+ribbon.plaque.Size = UDim2.new(1, -144, 0, Chrome.RibbonHeight)
 
 local title = label(body, "Prestige Tree", {
 	Position = UDim2.fromOffset(16, 12),
 	Size = UDim2.new(1, -116, 0, 34),
 	TextSize = 28,
+	TextTransparency = 1,
 	FontFace = Faces.Heading,
 })
 local insightLabel = label(body, "", {
@@ -168,14 +159,10 @@ local insightLabel = label(body, "", {
 	TextWrapped = true,
 })
 
-local closeButton = Instance.new("TextButton")
-closeButton.Name = "Close"
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 18)
-closeButton.Text = UITheme.Glyphs.Close
-closeButton.Parent = body
-WebtoonPanel.button(closeButton, { surface = "dark", radius = 3 })
+local closeButton = WebtoonPanel.chunkyCloseButton(body, nil, {
+	name = "Close",
+	position = UDim2.new(1, -12, 0, 8),
+})
 InfoTip.attachBeside(closeButton, "DaoTree")
 
 local rule = frame(body, UDim2.new(1, -32, 0, 1), UDim2.fromOffset(16, 94), BORDER)
@@ -218,12 +205,12 @@ for _, node in DaoTreeConfig.NODES do
 	button.Name = `Node_{node.id}`
 	button.AutoButtonColor = false
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
-	button.BackgroundColor3 = ROW_COLOR
 	button.Text = ""
 	button.ZIndex = 2
 	button.Parent = tree
-	corner(button, 6)
-	local border = stroke(button, BORDER, 0.3, 1.5)
+	WebtoonPanel.chunkyButton(button, { tone = "Navy", textSize = 15, minTouch = false })
+	local bevel = button:FindFirstChild("ChunkyInnerBevel")
+	local border = assert(bevel and bevel:FindFirstChildOfClass("UIStroke"), "Missing node bevel")
 	local rank = label(button, "", {
 		Name = "Rank",
 		Position = UDim2.fromOffset(6, 42),
@@ -252,8 +239,7 @@ end
 
 local detail = frame(body, UDim2.new(1, -32, 0, 84), UDim2.fromOffset(16, 430), ROW_COLOR)
 detail.Name = "Detail"
-corner(detail, 6)
-stroke(detail, BORDER, 0.45)
+WebtoonPanel.chunkyFrame(detail, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
 detailTitle = label(detail, "", {
 	Name = "DetailTitle",
 	Position = UDim2.fromOffset(12, 8),
@@ -387,8 +373,7 @@ render = function()
 		view.button.BackgroundColor3 = if rank > 0 then OWNED elseif parentOwned then ROW_COLOR else SURFACE
 		view.rank.TextColor3 = if rank >= top then GOOD elseif parentOwned then INK else MUTED
 		view.name.TextColor3 = if parentOwned then INK else MUTED
-		view.border.Color = if id == selected then ACCENT else BORDER
-		view.border.Thickness = if id == selected then 2.5 else 1.5
+		view.border.Color = if id == selected then Chrome.GoldBevel elseif parentOwned then ACCENT else BORDER
 		view.border.Transparency = if id == selected then 0 else 0.3
 	end
 	for _, link in links do
@@ -480,6 +465,7 @@ syncRemote.OnClientEvent:Connect(function(newSnapshot: Snapshot, notice: Rebirth
 end)
 
 local function onViewportChanged()
+	ribbon.plaque.Visible = not Viewport.isPhone()
 	scrollScale.Scale = fitScale()
 end
 Viewport.onChanged(onViewportChanged)
@@ -499,6 +485,7 @@ PhoneSheet.attach({
 		PanelRouter.close(PANEL_NAME)
 	end,
 })
+WebtoonPanel.chunkyFrame(scroll, { fill = Chrome.NavyDeep, bevel = Chrome.GoldBevel, shadow = true })
 render()
 PanelRouter.register(PANEL_NAME, {
 	roots = { shade },

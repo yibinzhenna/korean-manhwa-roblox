@@ -32,9 +32,9 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local Actions = StarterDraftRemotes.Actions
 local PANEL_NAME = StarterDraftRemotes.PANEL_NAME
 
+local Chrome = UITheme.Webtoon.Chrome
 local WColors = UITheme.Webtoon.Colors
 local WFaces = UITheme.Webtoon.Faces
-local WSizes = UITheme.Webtoon.Sizes
 local WText = UITheme.Webtoon.TextSize
 
 local PANEL_SIZE = Vector2.new(860, 560)
@@ -79,7 +79,7 @@ local function label(parent: Instance, text: string, props: { [string]: any }?):
 		Text = text,
 		FontFace = WFaces.Dialogue,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.Ink,
+		TextColor3 = WColors.TextLight,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextWrapped = true,
@@ -94,43 +94,28 @@ local function label(parent: Instance, text: string, props: { [string]: any }?):
 	return l
 end
 
-local function makeButton(parent: Instance, text: string, surface: WebtoonPanel.Surface, onClick: () -> ()): TextButton
+local function makeButton(parent: Instance, text: string, tone: WebtoonPanel.ChunkyTone, onClick: () -> ()): TextButton
 	local button: TextButton = new("TextButton", {
-		Text = text,
-		Selectable = true,
 		TextWrapped = true,
+		ZIndex = if parent:IsA("ScreenGui") then 1 else 6,
 	}, parent)
-	WebtoonPanel.button(button, {
-		surface = surface,
-		text = text,
-		textSize = WText.Caption,
-		minTouch = false,
-	})
+	WebtoonPanel.chunkyButton(button, { tone = tone, text = text, textSize = WText.Caption, minTouch = false })
 	button.Activated:Connect(onClick)
 	return button
 end
 
-local function setButtonEnabled(button: TextButton, enabled: boolean, activeSurface: WebtoonPanel.Surface)
+local function setButtonEnabled(button: TextButton, enabled: boolean, tone: WebtoonPanel.ChunkyTone)
 	button.Active = enabled
 	button.Selectable = enabled
 	button.AutoButtonColor = enabled
-	if enabled then
-		WebtoonPanel.dress(button, {
-			surface = activeSurface,
-			borderThickness = WSizes.Border,
-			borderColor = if activeSurface == "dark" then WColors.BorderLight else WColors.Border,
-		})
-		button.TextColor3 = UITheme.webtoonTextOn(activeSurface)
-		button.BackgroundTransparency = 0
-	else
-		WebtoonPanel.dress(button, {
-			surface = "dark",
-			borderThickness = 2,
-			borderColor = WColors.InkMuted,
-		})
-		button.TextColor3 = WColors.TextLightMuted
-		button.BackgroundTransparency = 0.38
-	end
+	button.BackgroundColor3 = if not enabled
+		then Chrome.NavyDeep
+		elseif tone == "Gold" then Chrome.RibbonFill
+		else Chrome[tone]
+	button.TextColor3 = if not enabled
+		then WColors.TextLightMuted
+		elseif tone == "Gold" then Chrome.InkOuter
+		else WColors.TextLight
 end
 
 local function send(action: string, ...: any)
@@ -161,55 +146,23 @@ local panel = frame(screenGui, {
 	Active = true,
 	ZIndex = 2,
 })
-WebtoonPanel.dress(panel, {
-	surface = "dark",
-	borderThickness = WSizes.BorderHeavy,
-	borderColor = WColors.BorderLight,
-	radius = WSizes.CornerRadius,
-})
-panel.BackgroundColor3 = WColors.Page
 local panelScale: UIScale = new("UIScale", {}, panel)
+
+local ribbon = WebtoonPanel.titlePlaque(panel, "STARTER RECRUIT DRAFT", { width = 350 })
+ribbon.plaque.Position = UDim2.fromOffset(18, 28)
+ribbon.plaque.AnchorPoint = Vector2.new(0, 0.5)
+ribbon.plaque.Size = UDim2.new(1, -80, 0, Chrome.RibbonHeight)
 
 local header = frame(panel, {
 	Name = "Header",
 	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = WColors.CaptionBg,
+	BackgroundTransparency = 1,
 	ZIndex = 5,
 })
-frame(header, {
-	Name = "ImpactStripe",
-	Size = UDim2.new(0, 6, 1, 0),
-	BackgroundColor3 = WColors.Impact,
-	ZIndex = 6,
-})
-frame(header, {
-	Position = UDim2.new(0, 0, 1, -3),
-	Size = UDim2.new(1, 0, 0, 3),
-	BackgroundColor3 = WColors.CaptionAccent,
-	ZIndex = 6,
-})
-label(header, "STARTER RECRUIT DRAFT", {
-	Name = "Title",
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = WFaces.Heading,
-	TextSize = 22,
-	TextColor3 = WColors.TextLight,
-	ZIndex = 6,
-})
 
-local closeButton: TextButton = new("TextButton", {
-	Name = "Close",
-	Text = UITheme.Glyphs.Close,
-	Selectable = true,
-	Size = UDim2.fromOffset(36, 36),
-	Position = UDim2.new(1, -46, 0, 9),
-	ZIndex = 7,
-}, header)
-WebtoonPanel.button(closeButton, {
-	surface = "dark",
-	text = UITheme.Glyphs.Close,
-	textSize = WText.Button,
-	minTouch = false,
+local closeButton = WebtoonPanel.chunkyCloseButton(header, nil, {
+	name = "Close",
+	position = UDim2.new(1, -12, 0, 6),
 })
 InfoTip.attachBeside(closeButton, "StarterDraft")
 
@@ -243,7 +196,6 @@ local rulesBox = WebtoonPanel.caption(body, {
 type CardRefs = {
 	root: Frame,
 	accent: UIStroke,
-	strip: Frame,
 	slotTag: TextLabel,
 	portraitBox: Frame,
 	rarityTag: TextLabel,
@@ -266,18 +218,16 @@ local function buildCard(
 ): CardRefs
 	local root = WebtoonPanel.frame(body, {
 		name = name,
-		surface = "paper" :: WebtoonPanel.Surface,
-		borderThickness = WSizes.BorderHeavy,
+		surface = "dark" :: WebtoonPanel.Surface,
 		zIndex = 4,
 	})
-	local accent = WebtoonPanel.dress(root, {
-		surface = "paper",
-		borderThickness = WSizes.BorderHeavy,
-	})
+	local bevel = if slot == "current" then Chrome.GoldBevel else Chrome.IceBevel
+	WebtoonPanel.chunkyFrame(root, { fill = Chrome.NavyElevated, bevel = bevel })
 
 	local strip = frame(root, {
 		Name = "Strip",
-		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(7, 7),
+		Size = UDim2.new(1, -14, 0, 30),
 		BackgroundColor3 = stripColor,
 		ZIndex = 5,
 	})
@@ -308,16 +258,13 @@ local function buildCard(
 		Name = "Portrait",
 		Position = UDim2.fromOffset(14, 42),
 		Size = UDim2.fromOffset(114, 126),
-		BackgroundColor3 = WColors.PanelPaperShade,
+		BackgroundColor3 = Chrome.NavyDeep,
 		ClipsDescendants = true,
 		ZIndex = 5,
 	})
-	new("UIStroke", {
-		Color = WColors.Border,
-		Thickness = 2,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		LineJoinMode = Enum.LineJoinMode.Miter,
-	}, portraitBox)
+	WebtoonPanel.chunkyFrame(portraitBox, { fill = Chrome.NavyDeep, bevel = bevel })
+	local portraitBevel = portraitBox:FindFirstChild("ChunkyInnerBevel")
+	local accent = assert(portraitBevel and portraitBevel:FindFirstChildOfClass("UIStroke"), "Missing portrait bevel")
 
 	local nameLabel = label(root, "", {
 		Name = "HeroName",
@@ -325,7 +272,7 @@ local function buildCard(
 		Size = UDim2.new(1, -154, 0, 28),
 		FontFace = WFaces.Heading,
 		TextSize = 20,
-		TextColor3 = WColors.Ink,
+		TextColor3 = WColors.TextLight,
 		ZIndex = 5,
 	})
 
@@ -335,7 +282,7 @@ local function buildCard(
 		Size = UDim2.new(1, -154, 0, 24),
 		FontFace = WFaces.Caption,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.InkMuted,
+		TextColor3 = WColors.TextLightMuted,
 		ZIndex = 5,
 	})
 
@@ -345,7 +292,7 @@ local function buildCard(
 		Size = UDim2.new(1, -154, 0, 44),
 		FontFace = WFaces.Action,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.Ink,
+		TextColor3 = WColors.TextLight,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 5,
 	})
@@ -356,7 +303,7 @@ local function buildCard(
 		Size = UDim2.new(1, -28, 0, 88),
 		FontFace = WFaces.Dialogue,
 		TextSize = WText.Caption,
-		TextColor3 = WColors.Ink,
+		TextColor3 = WColors.TextLight,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 5,
 	})
@@ -368,7 +315,7 @@ local function buildCard(
 			Size = UDim2.new(1, -40, 1, -124),
 			FontFace = WFaces.Dialogue,
 			TextSize = WText.Caption,
-			TextColor3 = WColors.InkMuted,
+			TextColor3 = WColors.TextLightMuted,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			Visible = false,
@@ -377,25 +324,22 @@ local function buildCard(
 
 	local bankButton: TextButton? = nil
 	if includeBank then
-		local btn = makeButton(root, "Bank Alternate", "system", function()
+		local btn = makeButton(root, "Bank Alternate", "Ice", function()
 			send(Actions.Bank)
 		end)
 		btn.Name = "BankButton"
-		btn.ZIndex = 6
 		bankButton = btn
 	end
 
 	local claimLabel = if slot == "current" then "Claim Current" else "Claim Banked"
-	local claimButton = makeButton(root, claimLabel, "impact", function()
+	local claimButton = makeButton(root, claimLabel, "Gold", function()
 		send(Actions.Claim, slot)
 	end)
 	claimButton.Name = if slot == "current" then "ClaimCurrent" else "ClaimBanked"
-	claimButton.ZIndex = 6
 
 	return {
 		root = root,
 		accent = accent,
-		strip = strip,
 		slotTag = slotTag,
 		portraitBox = portraitBox,
 		rarityTag = rarityTag,
@@ -410,7 +354,7 @@ local function buildCard(
 	}
 end
 
-local currentCard = buildCard("CurrentCard", "CURRENT ROLL", WColors.CaptionBg, true, "current")
+local currentCard = buildCard("CurrentCard", "CURRENT ROLL", Chrome.NavyDeep, true, "current")
 local bankedCard = buildCard("BankedCard", "BANKED ALTERNATE", WColors.SystemCyanDeep, false, "banked")
 
 -- Footer controls ---------------------------------------------------------------------------------
@@ -440,13 +384,12 @@ local noticeLabel = label(footer, "", {
 	ZIndex = 5,
 })
 
-local rerollButton = makeButton(footer, "Free Reroll", "system", function()
+local rerollButton = makeButton(footer, "Free Reroll", "Ice", function()
 	send(Actions.Reroll)
 end)
 rerollButton.Name = "RerollButton"
-rerollButton.ZIndex = 6
 
-local skipButton = makeButton(footer, "Skip Draft", "dark", function()
+local skipButton = makeButton(footer, "Skip Draft", "Navy", function()
 	local state = snapshot
 	if state and state.status ~= "pending" then
 		PanelRouter.close(PANEL_NAME)
@@ -455,7 +398,6 @@ local skipButton = makeButton(footer, "Skip Draft", "dark", function()
 	send(Actions.Skip)
 end)
 skipButton.Name = "SkipDraft"
-skipButton.ZIndex = 6
 
 -- Card rendering ----------------------------------------------------------------------------------
 
@@ -494,11 +436,11 @@ local function populateCard(card: CardRefs, heroId: string, canClaim: boolean, c
 			parent = card.portraitBox :: Instance,
 		})
 	else
-		card.accent.Color = WColors.Border
+		card.accent.Color = Chrome.IceBevel
 	end
 
 	if card.bankButton then
-		setButtonEnabled(card.bankButton, canBank and not pending, "system")
+		setButtonEnabled(card.bankButton, canBank and not pending, "Ice")
 		card.bankButton.Text = if snapshot
 				and snapshot.status == "pending"
 				and snapshot.current ~= ""
@@ -506,7 +448,7 @@ local function populateCard(card: CardRefs, heroId: string, canClaim: boolean, c
 			then "Banked"
 			else "Bank Alternate"
 	end
-	setButtonEnabled(card.claimButton, hasHero and canClaim and not pending, "impact")
+	setButtonEnabled(card.claimButton, hasHero and canClaim and not pending, "Gold")
 end
 
 local function layoutCardButtons(card: CardRefs, buttonHeight: number)
@@ -536,8 +478,8 @@ local function render()
 		rerollsLabel.Text = `Free Rerolls Left: {StarterDraftConfig.MAX_REROLLS} / {StarterDraftConfig.MAX_REROLLS}`
 		rerollButton.Text = `Free Reroll ({StarterDraftConfig.MAX_REROLLS})`
 		skipButton.Text = "Skip Draft"
-		setButtonEnabled(rerollButton, false, "system")
-		setButtonEnabled(skipButton, false, "dark")
+		setButtonEnabled(rerollButton, false, "Ice")
+		setButtonEnabled(skipButton, false, "Navy")
 		noticeLabel.Text = "Loading starter recruit draft..."
 		noticeLabel.TextColor3 = WColors.TextLightMuted
 		return
@@ -569,8 +511,8 @@ local function render()
 		rerollsLabel.Text = `Draft Claimed · Rerolls Used: {state.rerollsUsed} / {state.maxRerolls}`
 		rerollButton.Text = "Draft Complete"
 		skipButton.Text = "Done"
-		setButtonEnabled(rerollButton, false, "system")
-		setButtonEnabled(skipButton, true, "impact")
+		setButtonEnabled(rerollButton, false, "Ice")
+		setButtonEnabled(skipButton, true, "Gold")
 		noticeLabel.Text = `{heroName} ({outcome}) added to your roster.`
 		noticeLabel.TextColor3 = WColors.TextLight
 		return
@@ -589,8 +531,8 @@ local function render()
 		rerollsLabel.Text = `Draft Skipped · Rerolls Used: {state.rerollsUsed} / {state.maxRerolls}`
 		rerollButton.Text = "Draft Closed"
 		skipButton.Text = "Close"
-		setButtonEnabled(rerollButton, false, "system")
-		setButtonEnabled(skipButton, true, "dark")
+		setButtonEnabled(rerollButton, false, "Ice")
+		setButtonEnabled(skipButton, true, "Navy")
 		noticeLabel.Text = "Starter Recruit Draft dismissed."
 		noticeLabel.TextColor3 = WColors.TextLightMuted
 		return
@@ -617,8 +559,8 @@ local function render()
 		else `0 / {state.maxRerolls} Free Rerolls Left — Claim Current or Banked`
 	rerollButton.Text = if state.rerollsLeft > 0 then `Free Reroll ({state.rerollsLeft})` else "No Rerolls Left"
 	skipButton.Text = "Skip Draft"
-	setButtonEnabled(rerollButton, canReroll and not pending, "system")
-	setButtonEnabled(skipButton, isPending and not pending, "dark")
+	setButtonEnabled(rerollButton, canReroll and not pending, "Ice")
+	setButtonEnabled(skipButton, isPending and not pending, "Navy")
 
 	if noticeText ~= "" then
 		noticeLabel.Text = noticeText
@@ -636,6 +578,8 @@ end
 -- Responsive layout (desktop / tablet / PhoneSheet) -----------------------------------------------
 
 local function layoutDesktop()
+	ribbon.titleLabel.TextSize = WText.Heading
+	closeButton.Position = UDim2.new(1, -12, 0, 6)
 	panel.Size = UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y)
 	header.Visible = true
 	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
@@ -676,6 +620,10 @@ local function layoutPhone(room: Vector2): Vector2
 	local width = room.X
 	local innerW = width - pad * 2
 	local cardHeight = 336
+
+	ribbon.titleLabel.TextSize = 16
+	-- The sheet owns Close. Move its hidden anchor so Help can use the right edge.
+	closeButton.Position = UDim2.new(1, Viewport.TOUCH_MIN + Viewport.GAP_MIN - pad, 0, 6)
 
 	header.Visible = true
 	body.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
@@ -736,6 +684,7 @@ sheet = PhoneSheet.attach({
 	designSize = PANEL_SIZE,
 	scale = panelScale,
 	title = "STARTER RECRUIT DRAFT",
+	style = "webtoon",
 	hide = closeButton,
 	onClose = function()
 		PanelRouter.close(PANEL_NAME)
@@ -754,6 +703,7 @@ if not sheet.hosted() then
 	layoutDesktop()
 	updateScale()
 end
+WebtoonPanel.chunkyFrame(panel, { fill = Chrome.NavyDeep, bevel = Chrome.GoldBevel, shadow = true })
 Viewport.onChanged(function()
 	if not sheet.hosted() then
 		layoutDesktop()
@@ -773,7 +723,7 @@ end
 
 local RESUME_LABEL = "Starter Draft"
 local RESUME_WIDTH = 128
-local resumeButton = makeButton(screenGui, RESUME_LABEL, "system", function()
+local resumeButton = makeButton(screenGui, RESUME_LABEL, "Ice", function()
 	if canOpenDraft() then
 		PanelRouter.open(PANEL_NAME)
 	end
