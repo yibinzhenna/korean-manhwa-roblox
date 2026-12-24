@@ -215,6 +215,89 @@ includes(
 	"task.wait(Economy.SECONDS_PER_DAY - now % Economy.SECONDS_PER_DAY + 1)"
 )
 
+local function checkShop(source: string)
+	assert(
+		not source:find('"ShopButton"', 1, true) and not source:find("button = shopTab", 1, true),
+		"Shop uses the existing HUD and PLAY routes without a root tab"
+	)
+	includes(
+		source,
+		"Shop help seal",
+		'local shopInfo = InfoTip.attach(shopPanel, "Shop", UDim2.new())',
+		"chunkyFrame(shopInfo, { fill = shopChrome.NavyDeep, bevel = shopChrome.GoldBevel })",
+		"info.Parent = close.Parent"
+	)
+	includes(source, "Shop title", "shopTitle.Visible = not phone")
+
+	local offer: any = { item = { gemCost = 40 }, border = {}, detail = {}, buy = {} }
+	local state = { gems = 20, coins = 0, shopDealDay = 0 }
+	local render = luau.load(capture(source, "(local function renderShop%(%).-\nend)") .. "\nreturn renderShop", {
+		environment = {
+			snapshot = state,
+			shopBalance = {},
+			shopDeal = {},
+			shopSections = { { offers = { offer } } },
+			Workspace = {
+				GetServerTimeNow = function()
+					return 0
+				end,
+			},
+			Economy = {
+				dayId = function()
+					return 0
+				end,
+				dealOpen = function()
+					return true
+				end,
+				priceOf = function()
+					return 20, true
+				end,
+			},
+			formatNumber = tostring,
+			SHOP_BUY_GOLD = chrome.GoldBevel,
+			SHOP_BUY_INK = chrome.InkOuter,
+			SHOP_BG = chrome.NavyPanel,
+			SHOP_DIM = theme.Webtoon.Colors.TextLightMuted,
+		},
+	})()
+	render()
+	assert(
+		offer.buy.Text == "Buy · 20 Gems"
+			and offer.buy.Active
+			and offer.buy.Selectable
+			and offer.buy.BackgroundColor3 == chrome.GoldBevel
+			and offer.buy.TextColor3 == chrome.InkOuter,
+		"An affordable Daily Deal needs the active gold action at its discounted price"
+	)
+	state.gems -= 1
+	render()
+	assert(
+		offer.buy.Text == "20 Gems"
+			and not offer.buy.Active
+			and not offer.buy.Selectable
+			and offer.buy.BackgroundColor3 == chrome.NavyPanel
+			and offer.buy.TextColor3 == theme.Webtoon.Colors.TextLightMuted,
+		"An unaffordable Daily Deal cannot look active or be selected"
+	)
+end
+
+checkShop(shop)
+for _, mutation in
+	{
+		{
+			"screenGui.Parent = playerGui",
+			'screenGui.Parent = playerGui\nlocal tab = Instance.new("TextButton", screenGui)\ntab.Name = "ShopButton"',
+		},
+		{ "chunkyFrame(shopInfo,", "dress(shopInfo," },
+		{ "shopTitle.Visible = not phone", "shopTitle.Visible = true" },
+		{ "if affordable then SHOP_BUY_GOLD else SHOP_BG", "SHOP_BG" },
+	}
+do
+	local first, last = assert(shop:find(mutation[1], 1, true))
+	local mutant = shop:sub(1, first - 1) .. mutation[2] .. shop:sub(last + 1)
+	assert(not pcall(checkShop, mutant), `Shop regression accepted: {mutation[2]}`)
+end
+
 local crew = sources.Crew
 includes(
 	crew,
@@ -266,8 +349,8 @@ local storyWidth = measure(story, "local PANEL_SIZE = Vector2%.new%((%d+)")
 local storyGutter = measure(story, "position = UDim2%.fromOffset%(12, (%d+)%)")
 local storyRibbonY = measure(story, "ribbon%.plaque%.Position = UDim2%.new%(0%.5, 0, 0, (%d+)%)")
 local shopWidth = measure(shop, "local SHOP_WIDTH = (%d+)")
-local shopRibbonY = measure(shop, "shopTitle%.Position = UDim2%.fromOffset%(SHOP_PAD, if phone then (%d+) else 0%)")
-local desktopShopInset = measure(shop, "safe%.Y %- (%d+)%)")
+local shopRibbonY = measure(shop, "shopTitle%.Position = UDim2%.fromOffset%(SHOP_PAD, (%d+)%)")
+local shopWalletY = measure(shop, "balanceBar%.Position = UDim2%.fromOffset%(SHOP_PAD, (%d+) %- headerOffset%)")
 local crewInset = measure(crew, "size = UDim2%.new%(1, %-%d+, 1, %-(%d+)%)")
 local crewDown = measure(crew, "position = UDim2%.new%(0%.5, 0, 0%.5, (%d+)%)")
 local crewCap = measure(crew, "bounds%.MaxSize = Vector2%.new%((%d+)")
@@ -297,12 +380,16 @@ do
 	ribbonFits(context .. " Storyline", storyGutter, storyRibbonY, storyBoard - 24)
 	assert(storyBoard / 3 - 36 / 3 - 16 >= touch, context .. " Storyline result action width")
 	local shopBoard = math.min(shopWidth, if phone then room else safeWidth - 24)
-	ribbonFits(
-		context .. " Shop",
-		if phone then gap else desktopShopInset / 2,
-		if phone then shopRibbonY else 0,
-		ribbonWidth(shop, "plaque", shopBoard)
-	)
+	if phone then
+		assert(safeWidth - 168 - 2 * (touch + gap) >= 44, context .. " Shop sheet title has room beside info and close")
+	else
+		assert(
+			shopRibbonY - chrome.RibbonHeight / 2 >= chrome.OuterOutline
+				and shopRibbonY + chrome.RibbonHeight / 2 + 4 + chrome.OuterOutline < shopWalletY,
+			context .. " Shop title and its shadow fit above the wallet"
+		)
+		assert(ribbonWidth(shop, "plaque", shopBoard) >= 96, context .. " Shop title width")
+	end
 	local crewBoard = math.min(crewCap, safeWidth - 28)
 	ribbonFits(context .. " Crew", crewInset / 2 + crewDown, 0, ribbonWidth(crew, "ribbon%.plaque", crewBoard))
 end

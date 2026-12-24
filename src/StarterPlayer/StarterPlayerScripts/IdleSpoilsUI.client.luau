@@ -1,13 +1,12 @@
 --!strict
 
--- Idle Rewards: the arena's top-right chest button and panel. Shows the uncollected idle pot (Won and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
+-- Idle Rewards: the arena's compact status button and panel. Shows the uncollected idle pot (Won and Hero XP) accrued at the current Story Stage, previews it between syncs with StageConfig, and asks StageService
 -- to collect. Display only: the server computes and grants every reward.
 -- Opens when LocalPlayer.ActivePanel == "IdleSpoils".
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
@@ -46,13 +45,11 @@ local C = {
 	Card = Chrome.NavyElevated,
 	Border = Color3.fromRGB(79, 133, 180),
 	Navy = Color3.fromRGB(21, 47, 76),
-	Ink = Colors.Ink,
 	LightText = Colors.TextLight,
 	MutedText = Colors.TextLightMuted,
 	Collect = Chrome.Ice,
 	Swift = Color3.fromRGB(35, 71, 114),
 	Disabled = Chrome.NavyDeep,
-	Chest = Color3.fromHex("#D5EAF9"),
 }
 
 local TITLE_FONT = UITheme.Webtoon.Faces.Heading
@@ -158,53 +155,49 @@ local function rescale()
 	placeChest(scale)
 end
 
--- Chest button (top-right, under the arena wallet) -------------------------------------------------------
-
+-- Idle status sits below the rail on portrait layouts and below the wallet on wide layouts.
 local chestButton: TextButton = make("TextButton", {
 	Name = "IdleSpoilsButton",
-	Size = UDim2.fromOffset(84, 96),
+	Size = UDim2.fromOffset(68, Viewport.TOUCH_MIN),
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -18, 0, 62),
-	BackgroundTransparency = 1,
 	Text = "",
+	Visible = false,
 	ZIndex = 10,
 }, root)
 local chestScale: UIScale = make("UIScale", {}, chestButton)
--- On a phone the chest keeps its design size (readable timer, touch-sized) and hangs under the wallet row.
-function placeChest(scale: number)
-	if Viewport.isPhone() then
-		local rowTwo = math.max(Viewport.SHEET_HEADER, Viewport.topbar().Height) + Viewport.GAP_MIN
-		chestScale.Scale = 1 / scale
-		chestButton.Position = UDim2.new(1, -Viewport.GAP_MIN / scale, 0, (rowTwo + 40 + Viewport.GAP_MIN) / scale)
-	else
-		chestScale.Scale = 1
-		chestButton.Position = UDim2.new(1, -18, 0, 62)
-	end
-end
-local chestFrame = frame(chestButton, UDim2.fromOffset(68, 68), UDim2.fromOffset(8, 0), C.Chest, 11)
-round(chestFrame, 6)
-stroke(chestFrame, Color3.fromHex("#5689B5"), 2)
-local chestInner = frame(chestFrame, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5), Color3.fromHex("#185984"), 12)
-round(chestInner, 6)
-label(
-	chestInner,
-	"Idle",
-	UDim2.fromScale(1, 1),
-	UDim2.new(),
-	18,
-	Color3.fromHex("#ECF7FF"),
-	UITheme.Webtoon.Faces.Action,
-	13
+WebtoonPanel.chunkyButton(
+	chestButton,
+	{ tone = "Navy", bevel = Chrome.GoldBevel, textSize = UITheme.Webtoon.TextSize.Min }
 )
-local readyDot = frame(chestFrame, UDim2.fromOffset(16, 16), UDim2.new(1, -10, 0, -6), Color3.fromHex("#67D7FF"), 14)
-round(readyDot)
-stroke(readyDot, Color3.fromHex("#152F4C"), 2)
-readyDot.Visible = false
-local chestPlate = frame(chestButton, UDim2.fromOffset(84, 26), UDim2.fromOffset(0, 72), Color3.fromHex("#ECF7FF"), 13)
-round(chestPlate)
-stroke(chestPlate, Color3.fromHex("#5689B5"), 1.5)
+
+local statusSize = UITheme.Webtoon.TextSize.Min
+label(chestButton, "Idle", UDim2.new(1, 0, 0, 17), UDim2.fromOffset(0, 5), statusSize, Colors.TextLight, BOLD_FONT, 12)
+local chestPlate = frame(chestButton, UDim2.new(1, 0, 0, 17), UDim2.fromOffset(0, 22), nil, 12)
 local chestTimer =
-	label(chestPlate, "Rewards", UDim2.fromScale(1, 1), UDim2.new(), UITheme.TextSize.NavLabel, C.Ink, BOLD_FONT, 14)
+	label(chestPlate, "Rewards", UDim2.fromScale(1, 1), UDim2.new(), statusSize, Colors.TextLight, BOLD_FONT, 13)
+local readyDot = frame(chestButton, UDim2.fromOffset(6, 6), UDim2.new(1, -13, 0, 10), Chrome.GoldBevel, 13)
+round(readyDot)
+readyDot.Visible = false
+
+function placeChest(scale: number)
+	local viewport, insets, topbar = Viewport.size(), Viewport.insets(), Viewport.topbar()
+	local gap, touch = Viewport.GAP_MIN, Viewport.TOUCH_MIN
+	local right = viewport.X - insets.right - 9
+	local portrait = right - insets.left - 9 < 730
+	local besideBar = math.max(insets.left + 9, insets.left + WebtoonPanel.TOPBAR_BUTTONS + gap, topbar.Min.X + gap)
+	local top = math.max(insets.top, topbar.Min.Y)
+	local x, y = right, top + math.max(topbar.Height, touch) + 2 * gap + touch
+	if portrait then
+		local railHeight = if viewport.Y >= 700 then 52 else touch
+		x = insets.left + 9 + 58
+		y = top + math.max(topbar.Height, touch) + 2 * gap + 6 * (railHeight + 3) - 6
+	elseif right - besideBar >= 810 then
+		y = math.max(insets.top + 8, topbar.Min.Y + 6) + touch + gap
+	end
+	chestButton.Size = UDim2.fromOffset(if portrait then 58 else 68, touch)
+	chestScale.Scale = 1 / scale
+	chestButton.Position = UDim2.fromOffset((x - insets.left) / scale, (y - insets.top) / scale)
+end
 
 -- Panel --------------------------------------------------------------------------------------------------
 
@@ -522,11 +515,6 @@ syncRemote.OnClientEvent:Connect(
 		if summary and (not notice or notice.ok) then
 			showSummary(summary)
 			AudioConfig.cue("loot_collect")
-			local pop = TweenService:Create(chestFrame, TweenInfo.new(0.25), { BackgroundColor3 = Colors.SystemCyan })
-			pop.Completed:Once(function()
-				TweenService:Create(chestFrame, TweenInfo.new(0.4), { BackgroundColor3 = C.Chest }):Play()
-			end)
-			pop:Play()
 		elseif notice and not notice.ok then
 			followButton.Visible = false
 			followAction = nil
@@ -580,19 +568,15 @@ rescale()
 fitClose()
 
 gui.Parent = playerGui
--- The chest draws above the arena, so on a phone it would sit on top of whichever sheet is open.
--- It also makes way for the fanned-out More plaques (they open over it on a phone) and for the Storyline
--- dialogue, whose Hold to Skip plaque sits in the same corner.
 local SCENE_GUI = "StorylineDialogue"
 local function sceneShowing(): boolean
 	local scene = playerGui:FindFirstChild(SCENE_GUI)
 	return scene ~= nil and scene:IsA("ScreenGui") and scene.Enabled
 end
 local function showChest()
-	local phone = Viewport.isPhone()
-	chestButton.Visible = not (
-		sceneShowing() or (phone and (PanelRouter.current() ~= PanelRouter.NONE or MurimFrame.isDockOpen()))
-	)
+	chestButton.Visible = PanelRouter.current() == PanelRouter.NONE
+		and not sceneShowing()
+		and not (Viewport.isPhone() and MurimFrame.isDockOpen())
 end
 local function watchScene(child: Instance)
 	if child.Name == SCENE_GUI and child:IsA("ScreenGui") then
@@ -607,6 +591,7 @@ end
 PanelRouter.onChanged(showChest)
 Viewport.onChanged(showChest)
 MurimFrame.onDockChanged(showChest)
+showChest()
 -- Style the header controls PhoneSheet already owns.
 panel:GetPropertyChangedSignal("Parent"):Connect(function()
 	local sheet = panel:FindFirstAncestor("PhoneSheet")

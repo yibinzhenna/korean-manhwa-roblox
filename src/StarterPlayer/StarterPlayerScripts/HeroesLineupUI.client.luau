@@ -422,11 +422,15 @@ local function canTrain(state: HeroLineupRemotes.HeroView?, won: number): boolea
 		and won >= HeroRoster.getLevelCost(state.level)
 end
 
+local function upgradeStars(state: HeroLineupRemotes.HeroView?): number
+	return if state then state.stars else 0
+end
+
 local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?, paper: boolean?): Frame
-	local row = frame(parent, { BackgroundTransparency = 1, Size = UDim2.fromOffset(size * 5 + 10, size) })
+	local row =
+		frame(parent, { BackgroundTransparency = 1, Size = UDim2.fromOffset(size * HeroRoster.MAX_STARS, size) })
 	new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 2),
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, row)
@@ -439,7 +443,7 @@ local function starRow(parent: Instance, stars: number, size: number, props: { [
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = if lit
 				then (if paper then rgb(129, 84, 16) else UITheme.Colors.TextGold)
-				else rgb(110, 92, 74),
+				else (if paper then rgb(101, 113, 125) else rgb(157, 172, 188)),
 			TextTransparency = if lit then 0 else 0.3,
 			LayoutOrder = index,
 		}, "dark")
@@ -872,12 +876,12 @@ local ribbon = WebtoonPanel.frame(header, {
 	size = UDim2.fromOffset(162, 43),
 	zIndex = 3,
 })
-gradient(ribbon, C.GoldPale, C.GoldShade)
+WebtoonPanel.chunkyFrame(ribbon, { fill = UITheme.Webtoon.Chrome.NavyPanel, bevel = UITheme.Webtoon.Chrome.GoldBevel })
 local titleLabel = label(ribbon, "HEROES", {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
 	TextSize = TS.ModalTitle,
-}, "paper")
+}, "dark")
 local walletLabel = label(header, "", {
 	AnchorPoint = Vector2.new(1, 0),
 	-- Stops short of the info seal, which sits left of the close seal.
@@ -1597,13 +1601,18 @@ local function renderSlots()
 			card.Activated:Connect(function()
 				TeamUI.inspect(heroId)
 			end)
-			label(card, `Lv.{state.level}\n{string.rep("★", hero.stars or state.stars)}`, {
+			label(card, `Lv.{state.level}`, {
 				Position = UDim2.fromOffset(2, 79),
-				Size = UDim2.new(1, -4, 0, 35),
+				Size = UDim2.new(1, -4, 0, 18),
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextWrapped = false,
 				TextSize = TS.Caption,
 			}, "dark", "accent")
+			starRow(card, upgradeStars(state), TS.Badge, {
+				Name = "UpgradeStars",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, 98),
+			})
 			label(card, hero.name, {
 				Position = UDim2.fromOffset(3, 114),
 				Size = UDim2.new(1, -6, 0, 31),
@@ -1717,7 +1726,7 @@ local function buildHeroCard(
 	)
 	status.TextColor3 = C.RosterPaper
 	if state then
-		label(portrait, if inspect then "Train" else "Train ready", {
+		label(portrait, "Level ready", {
 			Name = "TrainReady",
 			Position = UDim2.new(0, 4, 1, -42),
 			Size = UDim2.new(1, -touch(30) - 8, 0, 17),
@@ -1764,7 +1773,7 @@ local function buildHeroCard(
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		LayoutOrder = 2,
 	}, if inspect then "dark" else "paper", "soft")
-	local tierSuffix = if shown.stars and shown.tier then ` · {shown.stars}★ {shown.tier}` else ""
+	local tierSuffix = if shown.tier then ` · {shown.tier}` else ""
 	local levelLine = if inspect
 		then (if state then `Lv.{state.level}` else weaponOf(shown))
 		else (if state then `Lv {fightLevel(state)} · ` else "") .. weaponOf(shown) .. tierSuffix
@@ -1776,8 +1785,7 @@ local function buildHeroCard(
 		TextSize = TS.CardLine,
 		LayoutOrder = 3,
 	}, if inspect then "dark" else "paper")
-	local stars = starRow(plate, if state then state.stars else 0, TS.Small, nil, not inspect)
-	stars.LayoutOrder = 4
+	starRow(plate, upgradeStars(state), TS.Badge, { Name = "UpgradeStars", LayoutOrder = 4 }, not inspect)
 
 	if state then
 		local actionSize = touch(30)
@@ -2029,7 +2037,7 @@ do
 	TeamUI.equipBest = tool("EquipBest", "EQUIP BEST", C.Green, function()
 		send(Actions.Auto)
 	end)
-	TeamUI.train = tool("TrainTeam", "Train", C.Blue, function()
+	TeamUI.train = tool("TrainTeam", "LEVEL UP TEAM", C.Blue, function()
 		send(Actions.TrainTeam)
 	end)
 	TeamUI.removeAll = tool("RemoveAll", "Remove all", C.Cinnabar, function()
@@ -3809,7 +3817,11 @@ function TeamUI.renderInspector()
 		stroke(statPill, C.RosterBorder, 1)
 	end
 	y += 133
-	line("RarityStars", string.rep("★", shown.stars or (if state then stars else 0)), TS.Small, accent)
+	starRow(teamInspector, upgradeStars(state), TS.Badge, {
+		Name = "UpgradeStars",
+		Position = UDim2.fromOffset(10, y),
+	})
+	y += TS.Badge + 8
 	local deployed = isInTeam(hero.id)
 	if state then
 		pair(
@@ -3818,10 +3830,10 @@ function TeamUI.renderInspector()
 			function()
 				PreviewUI.commitHero(hero.id)
 			end,
-			"UPGRADE",
-			C.Blue,
+			"LEVEL UP",
+			C.Green,
 			function()
-				GoalUI.openDetail(hero.id, "Upgrade")
+				send(Actions.Level, hero.id, 1)
 			end
 		)
 	else
@@ -3926,10 +3938,10 @@ function TeamUI.renderInspector()
 			function()
 				GoalUI.openDetail(hero.id, "Star Up")
 			end,
-			"LEVEL UP",
-			C.Green,
+			"DETAILS",
+			C.Blue,
 			function()
-				send(Actions.Level, hero.id, 1)
+				GoalUI.openDetail(hero.id, "Arts")
 			end
 		)
 	else
@@ -4104,8 +4116,17 @@ function TeamUI.layout(width: number, phone: boolean): number
 		place(recruitButton, main - 146, y, 138, row)
 	end
 	y += row + 6
-	for index, control in { TeamUI.equipBest, TeamUI.train, TeamUI.removeAll } do
-		place(control, 8 + (index - 1) * (third + 6), y, third, row)
+	if portrait then
+		place(TeamUI.equipBest, 8, y, half, row)
+		place(TeamUI.removeAll, 14 + half, y, usable - half - 6, row)
+		y += row + 6
+		place(TeamUI.train, 8, y, usable, row)
+	else
+		local bulkWidth = math.max(128, third)
+		local sideWidth = math.floor((usable - bulkWidth - 12) / 2)
+		place(TeamUI.equipBest, 8, y, sideWidth, row)
+		place(TeamUI.train, 14 + sideWidth, y, bulkWidth, row)
+		place(TeamUI.removeAll, 20 + sideWidth + bulkWidth, y, sideWidth, row)
 	end
 	y += row + 8
 

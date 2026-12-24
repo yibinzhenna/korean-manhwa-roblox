@@ -125,14 +125,6 @@ screenGui.DisplayOrder = 5
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
--- Shop opens from the HUD and Play menu. Keep the named route opener for PanelRouter.
-local shopTab = Instance.new("TextButton")
-shopTab.Name = "ShopButton"
-shopTab.Text = "Shop"
-shopTab.Visible = false
-shopTab.Selectable = false
-shopTab.Parent = screenGui
-
 -- Toast
 
 local toast = Instance.new("CanvasGroup")
@@ -220,6 +212,8 @@ end
 local shopChrome = UITheme.Webtoon.Chrome
 local SHOP_BG = if shopChrome then shopChrome.NavyPanel else Color3.fromRGB(20, 22, 30)
 local SHOP_CARD = if shopChrome then shopChrome.NavyElevated else Color3.fromRGB(27, 35, 54)
+local SHOP_BUY_GOLD = if shopChrome then shopChrome.GoldBevel else Color3.fromRGB(246, 200, 68)
+local SHOP_BUY_INK = if shopChrome then shopChrome.InkOuter else Color3.fromRGB(8, 10, 16)
 local SHOP_LINE = Color3.fromRGB(74, 111, 146)
 local SHOP_ICE = UITheme.Webtoon.Colors.SystemCyan
 local SHOP_TEXT = UITheme.Webtoon.Colors.TextLight
@@ -269,6 +263,10 @@ end
 local shopClose = shopControl(shopPanel, "Close", UITheme.Glyphs.Close, UDim2.fromOffset(44, 44))
 shopClose.Position = UDim2.new(1, -SHOP_PAD - SHOP_CLOSE_SIZE, 0, 8)
 local shopInfo = InfoTip.attach(shopPanel, "Shop", UDim2.new())
+if shopInfo and shopChrome then
+	WebtoonPanel.chunkyFrame(shopInfo, { fill = shopChrome.NavyDeep, bevel = shopChrome.GoldBevel })
+	WebtoonPanel.bindPress(shopInfo, shopChrome.GoldBevel)
+end
 
 local balanceBar = WebtoonPanel.frame(shopPanel, {
 	name = "Wallet",
@@ -389,6 +387,7 @@ local function layoutShopHeader(phone: boolean)
 	local centerY = close.Position.Y.Offset + (0.5 - close.AnchorPoint.Y) * close.Size.Y.Offset
 	local infoLeft = closeLeft - gap - hit
 	info.Position = UDim2.new(1, infoLeft + hit / 2, 0, centerY)
+	info.ZIndex = close.ZIndex
 	info.Parent = close.Parent
 
 	local header = if sheet then sheet:FindFirstChild("Header") else nil
@@ -417,16 +416,19 @@ local function layoutShop(room: Vector2, phone: boolean): Vector2
 		end
 		y += height + SHOP_GAP
 	end
-	-- The phone sheet provides an 8px scroll gutter above the board.
+	-- The phone sheet owns the title. The desktop plaque and its shadow sit inside the header.
 	if shopTitle then
-		shopTitle.Position = UDim2.fromOffset(SHOP_PAD, if phone then 16 else 0)
+		shopTitle.Visible = not phone
+		shopTitle.Position = UDim2.fromOffset(SHOP_PAD, 30)
 	end
-	balanceBar.Position = UDim2.fromOffset(SHOP_PAD, 58)
-	shopDeal.Position = UDim2.fromOffset(SHOP_PAD, 118)
-	shopOffers.Position = UDim2.fromOffset(0, SHOP_HEADER)
-	shopOffers.Size = UDim2.new(1, 0, 1, -SHOP_HEADER - 4)
+	local headerOffset = if phone then 50 else 0
+	balanceBar.Position = UDim2.fromOffset(SHOP_PAD, 58 - headerOffset)
+	shopDeal.Position = UDim2.fromOffset(SHOP_PAD, 118 - headerOffset)
+	local offersTop = SHOP_HEADER - headerOffset
+	shopOffers.Position = UDim2.fromOffset(0, offersTop)
+	shopOffers.Size = UDim2.new(1, 0, 1, -offersTop - 4)
 	layoutShopHeader(phone)
-	local height = SHOP_HEADER + y + 4
+	local height = offersTop + y + 4
 	local size = Vector2.new(width, if phone then height else math.min(height, room.Y))
 	shopPanel.Size = UDim2.fromOffset(size.X, size.Y)
 	-- The phone sheet provides the outer scroll. Desktop keeps the Shop header fixed.
@@ -496,8 +498,8 @@ local function renderShop()
 			offer.buy.Active = affordable
 			offer.buy.Selectable = affordable
 			offer.buy.AutoButtonColor = false
-			offer.buy.BackgroundColor3 = if affordable and shopChrome then shopChrome.RibbonFill else SHOP_BG
-			offer.buy.TextColor3 = if affordable and shopChrome then shopChrome.InkOuter else SHOP_DIM
+			offer.buy.BackgroundColor3 = if affordable then SHOP_BUY_GOLD else SHOP_BG
+			offer.buy.TextColor3 = if affordable then SHOP_BUY_INK else SHOP_DIM
 		end
 	end
 end
@@ -512,7 +514,7 @@ shopClose.BackgroundColor3 = Chrome.CloseRed
 WebtoonPanel.chunkyButton(giftButton, { tone = "Ice" })
 for _, section in shopSections do
 	for _, offer in section.offers do
-		WebtoonPanel.chunkyButton(offer.buy, { tone = "Gold" })
+		WebtoonPanel.chunkyButton(offer.buy, { tone = "Gold", bevel = Chrome.RibbonShadow })
 		offer.buy.BackgroundColor3 = Chrome.NavyPanel
 		offer.buy.TextColor3 = Webtoon.Colors.TextLightMuted
 		offer.buy.Selectable = false
@@ -533,7 +535,6 @@ end
 
 PanelRouter.register("Shop", {
 	roots = { shopBackdrop, shopPanel },
-	button = shopTab,
 	close = { shopClose, shopBackdrop },
 	onOpen = function()
 		setShopOpen(true)
