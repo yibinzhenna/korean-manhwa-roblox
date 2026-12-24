@@ -386,6 +386,7 @@ local function checkChrome(input: typeof(sources))
 			"bindPress",
 			"shadow",
 			"bindPop",
+			"bindInteractiveJuice",
 			"bindNavFeedback",
 			"bindReadyPulse",
 			"comicImpact",
@@ -842,8 +843,84 @@ local function checkLayout(input: typeof(sources))
 	end
 end
 
+local function checkSquad(source: string)
+	local build = slice(source, "local function buildCard(unit:", "function arenaHud.layoutSquad()")
+	local width, height = build:match("portrait%.Size = UDim2%.fromOffset%((%d+), (%d+)%)")
+	assert(tonumber(width) >= 46 and tonumber(height) >= 54, "SquadDock portraits must grow")
+	for _, fragment in
+		{
+			"RosterPortraits.create(hero.id",
+			"portrait.Position = UDim2.fromOffset(6, -5)",
+			"local accent = if shades then shades.color else Chrome.IceBevel",
+			"stroke(card, accent, 2.5)",
+			'Name = "EnergyGradient"',
+			'energyGlow.Name = "EnergyGlow"',
+			"WebtoonPanel.bindInteractiveJuice(card)",
+		}
+	do
+		requireText(build, fragment)
+	end
+	local body = slice(source, "function arenaHud.refreshSquad()", "\nend\n\n-- Responsive chrome")
+	assert(
+		not body:find("TweenService", 1, true) and not body:find("Instance.new", 1, true),
+		"Keep allocations out of SquadDock refresh"
+	)
+	local card: any = {
+		hp = {},
+		hpText = {},
+		energy = {},
+		energyGradient = {},
+		energyGlow = {},
+		lastHp = -1,
+		lastMaxHp = -1,
+		lastShare = -1,
+	}
+	local view = { alive = true, energyShare = 0.54, hp = 72, snapshot = { maxHp = 96 } }
+	local chrome = { IceBevel = roblox.Color3.fromRGB(155, 226, 255), GoldBevel = roblox.Color3.fromRGB(255, 207, 72) }
+	local cool = roblox.ColorSequence.new(chrome.IceBevel)
+	local full = roblox.ColorSequence.new(chrome.GoldBevel)
+	local hud: any = {}
+	local formats = 0
+	local initialize = luau.load(body, {
+		environment = {
+			arenaHud = hud,
+			cards = { a1 = card },
+			views = { a1 = view },
+			UDim2 = roblox.UDim2,
+			Chrome = chrome,
+			energyFull = full,
+			energyCool = cool,
+			formatNumber = function(value)
+				formats += 1
+				return tostring(value)
+			end,
+		},
+	})
+	initialize()
+	hud.refreshSquad()
+	assert(card.hpText.Text == "72 / 96" and card.hp.Size.X.Scale == 0.75, "HP stays readable as energy fills")
+	assert(math.abs(card.energy.Size.X.Scale - 0.54) < 0.001, "Squad energy shows its actual charge")
+	hud.refreshSquad()
+	assert(formats == 2, "Unchanged HP must reuse its formatted text")
+	view.energyShare = 1
+	hud.refreshSquad()
+	assert(
+		card.energyGlow.Color == chrome.GoldBevel
+			and card.energyGlow.Transparency <= 0.2
+			and card.energyGradient.Color == full,
+		"Full energy should glow gold"
+	)
+	view.energyShare = 0
+	hud.refreshSquad()
+	assert(
+		card.energyGlow.Color == chrome.IceBevel and card.energyGradient.Color == cool and card.energy.Size.X.Scale == 0,
+		"An ultimate spends the charge and restores the cool energy track"
+	)
+end
+
 local function check(input: typeof(sources))
 	checkSources(input)
+	checkSquad(input.arena)
 	checkChrome(input)
 	checkGuidance(input)
 	checkLayout(input)
@@ -896,6 +973,20 @@ local mutations = {
 	{ key = "arena", before = '"Auto", "AUTO"', after = '"Auto", "REPEAT"' },
 	{ key = "arena", before = '"LIMITED!"', after = '"SUMMON!"' },
 	{ key = "arena", before = '"LIMITED!"', after = '"LIMITED!" .. " Coins"' },
+	{
+		key = "arena",
+		before = "portrait.Size = UDim2.fromOffset(48, 56)",
+		after = "portrait.Size = UDim2.fromOffset(38, 43)",
+	},
+	{
+		key = "arena",
+		before = "local accent = if shades then shades.color else Chrome.IceBevel",
+		after = "local accent = Chrome.IceBevel",
+	},
+	{ key = "arena", before = "stroke(card, accent, 2.5)", after = "stroke(card, accent, 1)" },
+	{ key = "arena", before = 'Name = "EnergyGradient"', after = 'Name = "Removed"' },
+	{ key = "arena", before = "if ready then Chrome.GoldBevel else Chrome.IceBevel", after = "Chrome.IceBevel" },
+	{ key = "arena", before = "if hp ~= card.lastHp or maxHp ~= card.lastMaxHp then", after = "if true then" },
 	{ key = "arena", before = 'hp.Name = "SquadHP"', after = 'hp.Name = "Removed"' },
 	{
 		key = "arena",

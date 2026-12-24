@@ -582,6 +582,175 @@ local function watchReducedMotion(refresh: () -> ()): () -> ()
 	end
 end
 
+-- The overlay stays inside the face; only the gradient moves. All work runs from input or settings events.
+function WebtoonPanel.bindInteractiveJuice(target: GuiObject)
+	if target:FindFirstChild("WebtoonJuice") then
+		return
+	end
+	local juiceScaleTime = TweenInfo.new(0.10, Enum.EasingStyle.Quad)
+	local juiceSheenTime = TweenInfo.new(0.42, Enum.EasingStyle.Quad)
+	local scale = Instance.new("UIScale")
+	scale.Name = "WebtoonJuice"
+	scale.Parent = target
+	local feedback = Instance.new("UIStroke")
+	feedback.Name = "WebtoonFocusRim"
+	feedback.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	feedback.Color = WColors.SystemCyan
+	feedback.Thickness = 2
+	feedback.Enabled = false
+	feedback.Parent = target
+
+	local sheen = Instance.new("Frame")
+	sheen.Name = "WebtoonSheen"
+	sheen.Size = UDim2.fromScale(1, 1)
+	sheen.BackgroundColor3 = Color3.new(1, 1, 1)
+	sheen.BorderSizePixel = 0
+	sheen.ClipsDescendants = true
+	sheen.ZIndex = target.ZIndex + 8
+	sheen.Visible = false
+	local faceCorner = target:FindFirstChildOfClass("UICorner")
+	if faceCorner then
+		ensureCorner(sheen, faceCorner.CornerRadius.Offset).CornerRadius = faceCorner.CornerRadius
+	end
+	sheen.Parent = target
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 23
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.43, 1),
+		NumberSequenceKeypoint.new(0.52, 0.83),
+		NumberSequenceKeypoint.new(0.61, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	gradient.Parent = sheen
+	local sweep = TweenService:Create(gradient, juiceSheenTime, { Offset = Vector2.new(1, 0) })
+	local movingScale: Tween? = nil
+	local scaleGoal = 1
+	local hovered, pressed, focused = false, false, false
+	local player = Players.LocalPlayer
+
+	local function cancelScale()
+		if movingScale then
+			movingScale:Cancel()
+			movingScale:Destroy()
+			movingScale = nil
+		end
+	end
+	local function refreshScale()
+		feedback.Enabled = hovered or pressed or focused
+		feedback.Transparency = if pressed then 0.1 else 0.42
+		local animate = not WebtoonPanel.isReducedMotion()
+			and (not player or player:GetAttribute("AbilityEffects") ~= false)
+		local goal = if not animate then 1 elseif pressed then 0.96 elseif hovered or focused then 1.03 else 1
+		if not animate then
+			cancelScale()
+			scale.Scale = 1
+		elseif goal ~= scaleGoal then
+			cancelScale()
+			local animation = TweenService:Create(scale, juiceScaleTime, { Scale = goal })
+			movingScale = animation
+			animation:Play()
+		end
+		scaleGoal = goal
+	end
+	local function canSweep(): boolean
+		return not WebtoonPanel.isReducedMotion() and (not player or player:GetAttribute("FlashingLights") ~= false)
+	end
+	local function stopSweep()
+		sweep:Cancel()
+		sheen.Visible = false
+	end
+	local function playSweep()
+		stopSweep()
+		if canSweep() then
+			gradient.Offset = Vector2.new(-1, 0)
+			sheen.Visible = true
+			sweep:Play()
+		end
+	end
+	local completed = sweep.Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed then
+			sheen.Visible = false
+		end
+	end)
+	local function refreshSettings()
+		refreshScale()
+		if not canSweep() then
+			stopSweep()
+		end
+	end
+	local disconnectMotion = watchReducedMotion(refreshSettings)
+	local abilityChanged = if player
+		then player:GetAttributeChangedSignal("AbilityEffects"):Connect(refreshSettings)
+		else nil
+	local flashingChanged = if player
+		then player:GetAttributeChangedSignal("FlashingLights"):Connect(refreshSettings)
+		else nil
+
+	target.MouseEnter:Connect(function()
+		hovered = true
+		refreshScale()
+		playSweep()
+	end)
+	target.MouseLeave:Connect(function()
+		hovered, pressed = false, false
+		refreshScale()
+		stopSweep()
+	end)
+	if target:IsA("GuiButton") then
+		target.SelectionGained:Connect(function()
+			focused = true
+			refreshScale()
+			playSweep()
+		end)
+		target.SelectionLost:Connect(function()
+			focused, pressed = false, false
+			refreshScale()
+		end)
+		local function press()
+			if target.Active then
+				pressed = true
+				refreshScale()
+			end
+		end
+		local function release()
+			pressed = false
+			refreshScale()
+		end
+		target.MouseButton1Down:Connect(press)
+		target.MouseButton1Up:Connect(release)
+		target.Activated:Connect(function()
+			release()
+			if target.Active then
+				playSweep()
+			end
+		end)
+		target.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				press()
+			end
+		end)
+		target.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				release()
+			end
+		end)
+	end
+	target.Destroying:Connect(function()
+		disconnectMotion()
+		if abilityChanged then
+			abilityChanged:Disconnect()
+		end
+		if flashingChanged then
+			flashingChanged:Disconnect()
+		end
+		completed:Disconnect()
+		cancelScale()
+		sweep:Cancel()
+		sweep:Destroy()
+	end)
+end
+
 WebtoonPanel.PopCloseTime = 0.12
 
 -- Animate the panel's existing fit scale so the same surface works in a phone sheet.

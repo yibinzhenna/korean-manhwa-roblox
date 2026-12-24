@@ -2047,6 +2047,9 @@ chrome(squadDock)
 do
 	local HeroRoster = require(ReplicatedStorage.HeroRoster)
 	local HeroLineupRemotes = require(ReplicatedStorage.HeroLineupRemotes)
+	local RosterPortraits = require(ReplicatedStorage.Shared.RosterPortraits)
+	local energyCool = ColorSequence.new(Chrome.IceBevel, Color3.fromRGB(74, 161, 255))
+	local energyFull = ColorSequence.new(Color3.fromRGB(255, 249, 180), Chrome.GoldBevel)
 	local heroesByName: { [string]: HeroRoster.Hero } = {}
 	for _, roster in { HeroRoster.Heroes, HeroRoster.LaunchHeroes } do
 		for _, hero in roster do
@@ -2066,7 +2069,12 @@ do
 		hp: Frame,
 		hpText: TextLabel,
 		energy: Frame,
+		energyGradient: UIGradient,
+		energyGlow: UIStroke,
 		level: TextLabel,
+		lastHp: number,
+		lastMaxHp: number,
+		lastShare: number,
 	}
 	local cards: { [string]: Card } = {}
 	local roster: { [string]: HeroLineupRemotes.HeroView } = {}
@@ -2086,53 +2094,76 @@ do
 	local function buildCard(unit: UnitSnapshot): Card
 		local hero = heroesByName[unit.name:lower()]
 		local shades = if hero then HeroRoster.Rarities[hero.rarity] else nil
-		local card = frame(squadDock, UDim2.new(), UDim2.new(), HUD.Panel, 45)
+		local accent = if shades then shades.color else Chrome.IceBevel
+		local card = frame(squadDock, UDim2.new(), UDim2.new(), HUD.Paper, 45)
 		card.Name = "Fighter_" .. unit.uid
-		WebtoonPanel.chunkyFrame(
-			card,
-			{ bevel = if shades and shades.order >= 3 then Chrome.GoldBevel else Chrome.IceBevel }
-		)
-		local portrait = frame(card, UDim2.fromOffset(38, 43), UDim2.fromOffset(6, 7), HUD.Track, 46)
+		WebtoonPanel.chunkyFrame(card, { bevel = accent })
+		local rarityRim = stroke(card, accent, 2.5)
+		rarityRim.Name = "RarityRim"
+		make("UIGradient", {
+			Name = "RarityGradient",
+			Color = ColorSequence.new(HUD.Panel:Lerp(accent, 0.35), HUD.Panel),
+			Rotation = 100,
+		}, card)
+		local portrait = if hero
+			then RosterPortraits.create(hero.id, HUD.Track, 46)
+			else frame(card, UDim2.new(), UDim2.new(), HUD.Track, 46)
+		portrait.Size = UDim2.fromOffset(48, 56)
+		portrait.Position = UDim2.fromOffset(6, -5)
+		portrait.Parent = card
 		portrait.Name = "Portrait"
 		portrait.ClipsDescendants = true
-		stroke(portrait, HUD.Ink, 2)
-		local art = HeroSpriteAssets.CreateHeroFigure(if hero then hero.id else unit.name, unit.faction, {
-			size = UDim2.fromOffset(44, 44),
-			position = UDim2.fromScale(0.5, 1),
-			zIndex = 47,
-		})
-		if art then
-			art.Parent = portrait
+		round(portrait, 5)
+		stroke(portrait, accent, 2)
+		local artwork = portrait:FindFirstChild("Artwork")
+		if not artwork or not artwork:IsA("ImageLabel") or artwork.Image == "" then
+			local art = HeroSpriteAssets.CreateHeroFigure(if hero then hero.id else unit.name, unit.faction, {
+				size = UDim2.fromOffset(48, 54),
+				position = UDim2.fromScale(0.5, 1),
+				zIndex = 47,
+			})
+			if art then
+				art.Parent = portrait
+			end
 		end
 		local name =
-			label(card, unit.name, UDim2.new(1, -56, 0, 18), UDim2.fromOffset(49, 5), 15, HUD.Paper, BOLD_FONT, 46)
+			label(card, unit.name, UDim2.new(1, -66, 0, 18), UDim2.fromOffset(60, 3), 15, HUD.Paper, BOLD_FONT, 46)
 		name.Name = "FighterName"
 		name.TextXAlignment = Enum.TextXAlignment.Left
 		name.TextTruncate = Enum.TextTruncate.AtEnd
 		local stars = label(
 			card,
 			string.rep("★", if shades then shades.order else 1),
-			UDim2.new(1, -55, 0, 16),
-			UDim2.fromOffset(49, 23),
+			UDim2.new(1, -66, 0, 16),
+			UDim2.fromOffset(60, 20),
 			15,
-			Chrome.GoldBevel,
+			accent,
 			BOLD_FONT,
 			46
 		)
 		stars.Name = "Rarity"
 		stars.TextXAlignment = Enum.TextXAlignment.Left
 		local level =
-			label(card, "LV1", UDim2.new(1, -55, 0, 16), UDim2.fromOffset(49, 37), 15, HUD.Light, NUMBER_FONT, 46)
+			label(card, "LV1", UDim2.new(1, -66, 0, 16), UDim2.fromOffset(60, 35), 15, HUD.Light, NUMBER_FONT, 46)
 		level.Name = "FighterLevel"
 		level.TextXAlignment = Enum.TextXAlignment.Left
-		local hp = frame(card, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 54), HUD.Ink, 46)
+		local hp = frame(card, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 53), HUD.Ink, 46)
 		hp.Name = "SquadHP"
 		local hpFill = frame(hp, UDim2.fromScale(0, 1), UDim2.new(), Chrome.Emerald, 47)
 		local hpText = label(hp, "", UDim2.new(1, -4, 1, 0), UDim2.fromOffset(2, 0), 15, HUD.Paper, NUMBER_FONT, 48)
 		hpText.TextTruncate = Enum.TextTruncate.AtEnd
-		local energy = frame(card, UDim2.new(1, -12, 0, 5), UDim2.fromOffset(6, 72), HUD.Ink, 46)
+		local energy = frame(card, UDim2.new(1, -12, 0, 6), UDim2.fromOffset(6, 73), HUD.Ink, 46)
 		energy.Name = "SquadEnergy"
-		local energyFill = frame(energy, UDim2.fromScale(0, 1), UDim2.new(), Chrome.IceBevel, 47)
+		round(energy, 3)
+		local energyGlow = stroke(energy, Chrome.IceBevel, 1.5, 0.58)
+		energyGlow.Name = "EnergyGlow"
+		local energyFill = frame(energy, UDim2.fromScale(0, 1), UDim2.new(), Color3.new(1, 1, 1), 47)
+		round(energyFill, 3)
+		local energyGradient: UIGradient = make("UIGradient", {
+			Name = "EnergyGradient",
+			Color = energyCool,
+		}, energyFill)
+		WebtoonPanel.bindInteractiveJuice(card)
 		return {
 			frame = card,
 			name = unit.name,
@@ -2141,7 +2172,12 @@ do
 			hp = hpFill,
 			hpText = hpText,
 			energy = energyFill,
+			energyGradient = energyGradient,
+			energyGlow = energyGlow,
 			level = level,
+			lastHp = -1,
+			lastMaxHp = -1,
+			lastShare = -1,
 		}
 	end
 
@@ -2153,11 +2189,11 @@ do
 		table.sort(sorted, function(a, b)
 			return a.slot < b.slot
 		end)
-		local width = math.max(116, math.floor((squadDock.Size.X.Offset - 8 * #sorted - 2) / math.max(1, #sorted)))
+		local width = math.max(126, math.floor((squadDock.Size.X.Offset - 8 * #sorted - 2) / math.max(1, #sorted)))
 		width = math.min(width, 186)
 		for index, card in sorted do
 			card.frame.Size = UDim2.fromOffset(width, 82)
-			card.frame.Position = UDim2.fromOffset(4 + (index - 1) * (width + 8), 4)
+			card.frame.Position = UDim2.fromOffset(4 + (index - 1) * (width + 8), 7)
 		end
 		local canvasWidth = if #sorted > 0 then #sorted * (width + 8) else 0
 		squadDock.CanvasSize = UDim2.fromOffset(canvasWidth, 0)
@@ -2193,10 +2229,21 @@ do
 			if view then
 				local hp, maxHp = view.hp, view.snapshot.maxHp
 				local share = if view.alive then view.energyShare or 0 else 0
-				card.hp.Size = UDim2.fromScale(math.clamp(hp / math.max(maxHp, 1), 0, 1), 1)
-				card.hpText.Text = `{formatNumber(hp)} / {formatNumber(maxHp)}`
-				card.energy.Size = UDim2.fromScale(share, 1)
-				card.energy.BackgroundColor3 = if share >= 1 then Chrome.GoldBevel else Chrome.IceBevel
+				if hp ~= card.lastHp or maxHp ~= card.lastMaxHp then
+					card.hp.Size = UDim2.fromScale(math.clamp(hp / math.max(maxHp, 1), 0, 1), 1)
+					card.hpText.Text = `{formatNumber(hp)} / {formatNumber(maxHp)}`
+					card.lastHp, card.lastMaxHp = hp, maxHp
+				end
+				if share ~= card.lastShare then
+					card.energy.Size = UDim2.fromScale(math.clamp(share, 0, 1), 1)
+					local ready = share >= 1
+					if ready ~= (card.lastShare >= 1) then
+						card.energyGradient.Color = if ready then energyFull else energyCool
+						card.energyGlow.Color = if ready then Chrome.GoldBevel else Chrome.IceBevel
+						card.energyGlow.Transparency = if ready then 0.12 else 0.58
+					end
+					card.lastShare = share
+				end
 			end
 		end
 	end

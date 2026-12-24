@@ -55,7 +55,7 @@ includes(between("local SLOT_HEIGHT", "local function matchesSearch"), {
 	'Name = "FormationMap"',
 	'"Front line", "Back line"',
 	'PlaceholderText = "SEARCH FIGHTER..."',
-	'Name = "SeriesFilters"',
+	'Name = "SeriesDropdownButton"',
 	'Name = "RosterFlow"',
 	'Name = "TeamInspector"',
 	"local teamInspector = frame(lineupView, {",
@@ -82,7 +82,7 @@ includes(between("local function renderSlots", "local function sortedHeroes"), {
 	"Lv.{state.level}",
 	"RosterPortraits.create",
 	"TeamUI.inspect(heroId)",
-	'Name = "DeployedCheck"',
+	'"✓ In team"',
 	'Name = "TrainReady"',
 	"starRow(plate",
 })
@@ -239,8 +239,51 @@ local function checkStarsAndActions(source: string)
 	)
 end
 
+local function checkGlowUp(source: string)
+	local slots = between("local function renderSlots", "local openDetail", source)
+	local cards = between("local function buildHeroCard", "local function sortedHeroes", source)
+	local inspector = between("function TeamUI.renderInspector", "function TeamUI.paneWidths", source)
+	local dropdown = between("function SeriesUI.openMenu", "-- The deployed team", source)
+	includes(slots, {
+		"TeamUI.rarityBackdrop(card, edge,",
+		"TeamUI.portraitGlow(sprite, edge)",
+		"WebtoonPanel.bindInteractiveJuice(card)",
+	})
+	includes(cards, {
+		"TeamUI.rarityBackdrop(card, accent,",
+		"TeamUI.portraitGlow(portrait, accent)",
+		"if inspect then TeamUI.portraitHeight else PORTRAIT_HEIGHT",
+		"WebtoonPanel.bindInteractiveJuice(card)",
+	})
+	includes(source, { 'new("UIGradient", {', 'Name = "RarityGradient"', 'Name = "SeriesDropdownMenu"' })
+	assert(tonumber(source:match("TeamUI%.portraitHeight = (%d+)")) >= 126, "Enlarge the roster portrait")
+	assert(tonumber(slots:match("sprite%.Size = UDim2%.new%(1, %-8, 0, (%d+)%)")) >= 78, "Enlarge slot art")
+	includes(inspector, {
+		'Name = "PedestalGlow"',
+		"TeamUI.portraitGlow(sprite, accent)",
+		"WebtoonPanel.bindInteractiveJuice(train)",
+		"TeamUI.inspectorHeight = y + 2",
+	})
+	includes(dropdown, {
+		"SeriesUI.trigger.Activated:Connect(SeriesUI.openMenu)",
+		"SeriesUI.dismiss.Activated:Connect(function()\n\t\tSeriesUI.dismiss.Visible = false",
+		'option("AllSeriesFilter", SeriesUI.all, "All")',
+		'option("LegacyFilter", SeriesUI.legacy, SeriesUI.legacy)',
+		"option(bond.id, bond.key, SeriesUI.labels[bond.key] or bond.key)",
+		"local gap, hit = Viewport.GAP_MIN, Viewport.TOUCH_MIN",
+		"option.Size = UDim2.fromOffset(cell, hit)",
+		"SeriesUI.dismiss.Visible = false\n\t\t	if seriesFilter ~= value then",
+		"seriesFilter = value",
+		"renderGrid()",
+	})
+	includes(between("local function renderGrid", "function SeriesUI.refresh", source), {
+		"SeriesUI.matches(hero, seriesFilter)",
+	})
+end
+
 checkTitle(ui)
 checkStarsAndActions(ui)
+checkGlowUp(ui)
 for _, mutation in
 	{
 		{ checkTitle, '}, "dark")\nlocal walletLabel', '}, "paper")\nlocal walletLabel' },
@@ -248,6 +291,15 @@ for _, mutation in
 		{ checkStarsAndActions, "starRow(teamInspector, upgradeStars(state)", "starRow(teamInspector, shown.stars" },
 		{ checkStarsAndActions, '"DETAILS",', '"UPGRADE",' },
 		{ checkStarsAndActions, '"DETAILS",', '"LEVEL UP",' },
+		{ checkGlowUp, "TeamUI.rarityBackdrop(card, edge,", "TeamUI.rarityBackdrop(card, C.Navy," },
+		{ checkGlowUp, "TeamUI.rarityBackdrop(card, accent,", "TeamUI.rarityBackdrop(card, C.Navy," },
+		{ checkGlowUp, "TeamUI.portraitHeight = 132", "TeamUI.portraitHeight = 104" },
+		{ checkGlowUp, "UDim2.new(1, -8, 0, 81)", "UDim2.new(1, -8, 0, 61)" },
+		{ checkGlowUp, 'Name = "PedestalGlow"', 'Name = "Removed"' },
+		{ checkGlowUp, "TeamUI.inspectorHeight = y + 2", "TeamUI.inspectorHeight = y + 100" },
+		{ checkGlowUp, "option.Size = UDim2.fromOffset(cell, hit)", "option.Size = UDim2.fromOffset(cell, 34)" },
+		{ checkGlowUp, "SeriesUI.matches(hero, seriesFilter)", "SeriesUI.matches(hero, SeriesUI.all)" },
+		{ checkGlowUp, "SeriesUI.dismiss.Activated:Connect(function()", "SeriesUI.menu.InputEnded:Connect(function()" },
 	}
 do
 	local first, last = assert(ui:find(mutation[2], 1, true))
@@ -415,10 +467,9 @@ local env: any = {
 	UDim2 = roblox.UDim2,
 	PHONE_WIDTH = 648,
 	PANEL_SIZE = roblox.Vector2.new(1000, 730),
-	SLOT_HEIGHT = 148,
-	CARD_SIZE = roblox.Vector2.new(148, 200),
+	SLOT_HEIGHT = assert(tonumber(ui:match("local SLOT_HEIGHT = (%d+)"))),
+	SeriesUI = { trigger = node() },
 	CARD_GAP = roblox.Vector2.new(6, 8),
-	BondConfig = { SeriesBonds = table.create(7, true) },
 	Viewport = { TOUCH_MIN = 44 },
 	HeroRoster = presetEnv.HeroRoster,
 	TEAM_TAB_GAP = assert(tonumber(presetList:match("local TEAM_TAB_GAP = (%d+)"))),
@@ -434,6 +485,7 @@ local env: any = {
 		inspectButton = node(),
 		inspectorHeight = 586,
 		rosterCount = 13,
+		cardHeight = assert(tonumber(ui:match("TeamUI%.cardHeight = (%d+)"))),
 	},
 	slotHolders = { node(), node(), node(), node(), node() },
 }
@@ -448,8 +500,6 @@ for _, name in
 		"bondsButtonHolder",
 		"map",
 		"searchStrip",
-		"seriesGrid",
-		"seriesFilters",
 		"ownedLabel",
 		"recruitButton",
 		"rosterFlow",
@@ -529,6 +579,7 @@ do
 			env.TeamUI.roleFilter,
 			env.TeamUI.sortButton,
 			env.recruitButton,
+			env.SeriesUI.trigger,
 			env.TeamUI.equipBest,
 			env.TeamUI.train,
 			env.TeamUI.removeAll,
@@ -589,7 +640,7 @@ do
 		local lane = env.TeamUI.lanes[if slot <= 2 then 1 else 2]
 		contained(item, lane.Size.X.Offset, lane.Size.Y.Offset, phone)
 	end
-	assert(env.seriesGrid.CellSize.Y.Offset >= (if phone then 44 else 34), "Series filters do not meet the row height")
+	disjoint(env.SeriesUI.trigger, env.rosterFlow)
 end
 
 print("Heroes split pane: framing, inspector, preset switching, selection, and five responsive layouts verified")
