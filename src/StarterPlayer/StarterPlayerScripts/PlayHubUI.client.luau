@@ -1,13 +1,23 @@
 --!strict
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local TweenService = game:GetService("TweenService")
 
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local TowerCampaignConfig = require(ReplicatedStorage.Shared.TowerCampaignConfig)
+local StorylineConfig = require(ReplicatedStorage.Shared.StorylineConfig)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
+local BossRushConfig = require(ReplicatedStorage.Shared.BossRushConfig)
+local DuelConfig = require(ReplicatedStorage.Shared.DuelConfig)
+local RealmConfig = require(ReplicatedStorage.Shared.RealmConfig)
+local SectTrialConfig = require(ReplicatedStorage.Shared.SectTrialConfig)
+local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local StorylineRemotes = require(ReplicatedStorage.Shared.StorylineRemotes)
 local RaidRemotes = require(ReplicatedStorage.Shared.RaidRemotes)
 local BossRushRemotes = require(ReplicatedStorage.Shared.BossRushRemotes)
@@ -179,54 +189,26 @@ returnButton.Activated:Connect(function()
 	PanelRouter.open(PanelRouter.NONE)
 end)
 
+local function accentBar(parent: GuiObject, accent: Color3): Frame
+	local bar = Instance.new("Frame")
+	bar.Name = "AccentBar"
+	bar.BorderSizePixel = 0
+	bar.Position = UDim2.fromOffset(9, 8)
+	bar.Size = UDim2.new(1, -18, 0, 2)
+	gradient(bar, accent, navy).Rotation = 0
+	bar.Parent = parent
+	return bar
+end
+
 local hero = WebtoonPanel.frame(scroll, {
 	name = "ContinueStory",
 	surface = darkSurface,
-	borderColor = goldShade,
-	radius = 6,
+	borderColor = gold,
+	borderThickness = 2,
+	radius = 8,
 })
-gradient(hero, raisedNavy, panelNavy)
-
-local function shape(parent: GuiObject, color: Color3, x: number, y: number, width: number, height: number): Frame
-	local piece = Instance.new("Frame")
-	piece.BorderSizePixel = 0
-	piece.BackgroundColor3 = color
-	piece.Position = UDim2.fromScale(x, y)
-	piece.Size = UDim2.fromScale(width, height)
-	piece.Parent = parent
-	return piece
-end
-
-local function art(parent: GuiObject, accent: Color3): Frame
-	local scene = WebtoonPanel.frame(parent, {
-		name = "ScenicArt",
-		surface = darkSurface,
-		borderColor = ink,
-		radius = 4,
-		clipsDescendants = true,
-	})
-	gradient(scene, navy, accent:Lerp(navy, 0.65))
-	return scene
-end
-
-local skyline = art(hero, gold)
-skyline.Position = UDim2.fromOffset(5, 5)
-local horizon = shape(skyline, gold, 0, 0.42, 1, 0.58)
-gradient(horizon, goldShade, navy)
-for index, height in { 0.45, 0.28, 0.64, 0.37, 0.24, 0.52, 0.73, 0.36 } do
-	local tower = shape(skyline, navy, (index - 1) * 0.13, 1 - height, 0.105, height)
-	shape(tower, goldShade, 0.25, 0.15, 0.16, 0.13)
-	shape(tower, blue, 0.60, 0.35, 0.16, 0.13)
-	if index == 7 then
-		shape(skyline, navy, 0.82, 0.12, 0.02, 0.16)
-	end
-end
-local portal = shape(skyline, blueShade, 0.40, 0.12, 0.24, 0.76)
-WebtoonPanel.dress(portal, { surface = darkSurface, radius = 22, borderColor = cyan, borderThickness = 3 })
-gradient(portal, cyan, blueShade)
-local portalCore = shape(portal, white, 0.38, 0.13, 0.24, 0.74)
-WebtoonPanel.dress(portalCore, { surface = darkSurface, radius = 8, borderColor = cyan, borderThickness = 1 })
-gradient(portalCore, white, cyan)
+gradient(hero, navy, rgb(91, 64, 34)).Rotation = 24
+accentBar(hero, gold)
 
 local heroTitle = label(hero, "CONTINUE STORY", Type.Heading, white)
 heroTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -247,59 +229,81 @@ type Mode = {
 	action: string,
 	route: string?,
 	accent: Color3,
+	requirement: string?,
+	isUnlocked: ((unknown, unknown) -> boolean)?,
 }
+
+local function campaignRequirement(actOrder: number, legacyStage: number): string
+	local act = TowerCampaignConfig.Stages[actOrder]
+	local world = TowerCampaignConfig.Worlds[act.worldOrder]
+	return `Clear {world.shortName} Act {act.actNumber}\nor Story Stage {legacyStage}`
+end
 
 local modes: { Mode } = {
 	{
 		title = "RIFT TOWER",
-		status = "Weekly climb\nFloor rewards",
+		status = "Weekly floor rewards",
 		action = "CLIMB TOWER",
 		route = "Tower",
 		accent = cyan,
 	},
 	{
 		title = "RAIDS",
-		status = "Daily attempts\nWeekly damage",
+		status = "Weekly damage",
 		action = "VIEW RAIDS",
 		route = RaidRemotes.PANEL_NAME,
+		requirement = campaignRequirement(RaidConfig.MANHWA_UNLOCK_STAGE, RaidConfig.UNLOCK_STAGE),
+		isUnlocked = function(legacy, cleared)
+			return RaidConfig.isUnlocked(RaidConfig.rotationHighest(legacy, cleared))
+		end,
 		accent = gold,
 	},
 	{
 		title = "BOSS RUSH",
-		status = "Daily ladder\nBoss streak",
+		status = "Daily boss ladder",
 		action = "START RUSH",
 		route = BossRushRemotes.PANEL_NAME,
+		requirement = campaignRequirement(BossRushConfig.MANHWA_UNLOCK_STAGE, BossRushConfig.UNLOCK_STAGE),
+		isUnlocked = function(legacy, cleared)
+			return BossRushConfig.isUnlocked(BossRushConfig.rotationHighest(legacy, cleared))
+		end,
 		accent = rgb(251, 103, 114),
 	},
 	{
 		title = "ARENA / DUELS",
-		status = "Ranked squads\nDaily matches",
+		status = "Ranked squads",
 		action = "ENTER ARENA",
 		route = DuelRemotes.PANEL_NAME,
+		requirement = "Clear Story Stage " .. DuelConfig.UNLOCK_STAGE,
+		isUnlocked = DuelConfig.isUnlocked,
 		accent = cyan,
 	},
 	{
 		title = "SECRET REALM",
-		status = "Two-day runs\nRelic rewards",
+		status = "Two-day runs",
 		action = "EXPLORE",
 		route = RealmRemotes.PANEL_NAME,
+		requirement = "Clear Story Stage " .. RealmConfig.UNLOCK_STAGE,
+		isUnlocked = RealmConfig.isUnlocked,
 		accent = rgb(173, 133, 247),
 	},
 	{
 		title = "FACTION TRIALS",
-		status = "Daily trials\nFaction squads",
+		status = "Faction squads",
 		action = "VIEW TRIALS",
 		route = SectTrialRemotes.PANEL_NAME,
+		requirement = "Clear Story Stage " .. SectTrialConfig.UNLOCK_STAGE,
+		isUnlocked = SectTrialConfig.isUnlocked,
 		accent = green,
 	},
 	{
 		title = "DAILY BOUNTIES",
-		status = "Daily contracts\nClear for rewards",
+		status = "Daily contracts",
 		action = "VIEW BOUNTIES",
 		route = "Bounties",
 		accent = gold,
 	},
-	{ title = "MORE MODES", status = "Locked\nFuture updates", action = "COMING SOON", accent = slate },
+	{ title = "MORE MODES", status = "Future updates", action = "COMING SOON", accent = slate },
 }
 
 local cards = Instance.new("Frame")
@@ -311,92 +315,193 @@ grid.CellPadding = UDim2.fromOffset(gap, gap)
 grid.SortOrder = Enum.SortOrder.LayoutOrder
 grid.Parent = cards
 
-local function drawMode(scene: Frame, index: number, accent: Color3)
-	-- Hard-edged silhouettes read at both card widths.
-	if index == 1 then
-		for step = 0, 3 do
-			shape(
-				scene,
-				accent:Lerp(navy, step * 0.16),
-				0.22 + step * 0.07,
-				0.74 - step * 0.20,
-				0.56 - step * 0.14,
-				0.22
-			)
+local scaleTime = TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local sheenTime = TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local sheenStart = Vector2.new(-1.2, 0)
+local sheenEnd = Vector2.new(1.2, 0)
+local sheenAlpha = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.43, 1),
+	NumberSequenceKeypoint.new(0.5, 0.86),
+	NumberSequenceKeypoint.new(0.57, 1),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+local function bindFeedback(card: Frame, action: TextButton, rim: UIStroke, scale: UIScale): () -> ()
+	local overlay = Instance.new("Frame")
+	overlay.Name = "HoverSheen"
+	overlay.BorderSizePixel = 0
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.Visible = false
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = overlay
+	local sheen = gradient(overlay, white, white)
+	sheen.Transparency = sheenAlpha
+	sheen.Rotation = 28
+	overlay.Parent = card
+
+	local hovered, focused = false, false
+	local pressed: InputObject? = nil
+	local scaleTween: Tween? = nil
+	local sheenTween: Tween? = nil
+
+	local function stopSheen()
+		if sheenTween then
+			sheenTween:Cancel()
+			sheenTween:Destroy()
+			sheenTween = nil
 		end
-	elseif index == 2 then
-		local diamond = shape(scene, accent, 0.41, 0.18, 0.18, 0.62)
-		diamond.Rotation = 45
-		shape(diamond, navy, 0.26, 0.26, 0.48, 0.48)
-		shape(scene, accent, 0.12, 0.57, 0.23, 0.08)
-		shape(scene, accent, 0.65, 0.37, 0.23, 0.08)
-	elseif index == 3 then
-		for slash = 0, 2 do
-			shape(scene, accent, 0.29 + slash * 0.16, 0.02, 0.07, 0.96).Rotation = 28
-		end
-	elseif index == 4 then
-		for _, rotation in { -36, 36 } do
-			local blade = shape(scene, accent, 0.48, 0.06, 0.06, 0.88)
-			blade.Rotation = rotation
-			shape(blade, accent, -1.2, 0.68, 3.4, 0.10)
-		end
-	elseif index == 5 then
-		for ring = 0, 2 do
-			local arch =
-				shape(scene, navy, 0.19 + ring * 0.08, 0.12 + ring * 0.12, 0.62 - ring * 0.16, 0.76 - ring * 0.24)
-			WebtoonPanel.dress(arch, { surface = darkSurface, radius = 16, borderColor = accent, borderThickness = 2 })
-			arch.BackgroundTransparency = 1
-		end
-	elseif index == 6 then
-		for flag = 0, 2 do
-			local standard = shape(scene, accent, 0.26 + flag * 0.19, 0.16 + (flag % 2) * 0.12, 0.10, 0.50)
-			shape(standard, accent, 0.08, 0.98, 0.13, 0.45)
-		end
-	elseif index == 7 then
-		local page = shape(scene, accent, 0.34, 0.12, 0.32, 0.76)
-		for line = 1, 3 do
-			shape(page, navy, 0.20, line * 0.22, if line == 3 then 0.36 else 0.60, 0.08)
-		end
-	else
-		local shackle = shape(scene, navy, 0.42, 0.15, 0.16, 0.52)
-		WebtoonPanel.dress(shackle, { surface = darkSurface, radius = 8, borderColor = muted, borderThickness = 3 })
-		local lock = shape(scene, slate, 0.36, 0.46, 0.28, 0.40)
-		shape(lock, ink, 0.46, 0.25, 0.08, 0.50)
+		overlay.Visible = false
 	end
+
+	local function updateFeedback()
+		if scaleTween then
+			scaleTween:Cancel()
+			scaleTween:Destroy()
+			scaleTween = nil
+		end
+		rim.Transparency = if pressed then 0 elseif hovered or focused then 0.12 else 0.42
+		if not WebtoonPanel.isReducedMotion() then
+			local goal = if pressed then 0.975 elseif hovered or focused then 1.02 else 1
+			if scale.Scale ~= goal then
+				local tween = TweenService:Create(scale, scaleTime, { Scale = goal })
+				scaleTween = tween
+				tween:Play()
+			end
+		else
+			scale.Scale = 1
+			stopSheen()
+		end
+	end
+
+	card.MouseEnter:Connect(function()
+		hovered = true
+		updateFeedback()
+		stopSheen()
+		if
+			not WebtoonPanel.isReducedMotion()
+			and ClientSettings.getBool("FlashingLights")
+			and ClientSettings.getBool("AbilityEffects")
+		then
+			sheen.Offset = sheenStart
+			overlay.Visible = true
+			local tween = TweenService:Create(sheen, sheenTime, { Offset = sheenEnd })
+			sheenTween = tween
+			tween:Play()
+		end
+	end)
+	card.MouseLeave:Connect(function()
+		hovered = false
+		pressed = nil
+		stopSheen()
+		updateFeedback()
+	end)
+	action.SelectionGained:Connect(function()
+		focused = true
+		updateFeedback()
+	end)
+	action.SelectionLost:Connect(function()
+		focused = false
+		pressed = nil
+		updateFeedback()
+	end)
+	action.InputBegan:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			pressed = input
+			updateFeedback()
+		end
+	end)
+	action.InputEnded:Connect(function(input)
+		if pressed == input then
+			pressed = nil
+			updateFeedback()
+		end
+	end)
+
+	local function reset()
+		hovered, focused = false, false
+		pressed = nil
+		stopSheen()
+		if scaleTween then
+			scaleTween:Cancel()
+			scaleTween:Destroy()
+			scaleTween = nil
+		end
+		scale.Scale = 1
+		rim.Transparency = 0.42
+	end
+	card.Destroying:Connect(reset)
+	return reset
 end
 
+-- The mode configs own normalization so the hub and the server agree on legacy progress.
+local function readLegacyProgress(): unknown
+	return player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
+end
+
+local function readCampaignProgress(): unknown
+	return player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
+end
+
+local function modeUnlocked(mode: Mode, legacy: unknown, cleared: unknown): boolean
+	local isUnlocked = mode.isUnlocked
+	return mode.route ~= nil and (isUnlocked == nil or isUnlocked(legacy, cleared))
+end
+
+local lockUpdates: { (unknown, unknown) -> () } = {}
+local feedbackResets: { () -> () } = {}
+local lockedFill = ColorSequence.new(navy, panelNavy)
+local actionHeight = touch + 2
 for index, mode in modes do
 	local route = mode.route
-	local card = WebtoonPanel.frame(cards, {
-		name = mode.title,
+	local cell = Instance.new("Frame")
+	cell.Name = mode.title
+	cell.BackgroundTransparency = 1
+	cell.LayoutOrder = index
+	cell.Parent = cards
+
+	local card = WebtoonPanel.frame(cell, {
+		name = "Card",
 		surface = darkSurface,
-		borderColor = ink,
-		radius = 6,
-		layoutOrder = index,
+		borderColor = mode.accent,
+		borderThickness = 1.5,
+		radius = 8,
+		anchorPoint = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		size = UDim2.fromScale(1, 1),
+		clipsDescendants = true,
 	})
-	gradient(card, if route then raisedNavy else panelNavy, navy)
+	local rim = card:FindFirstChildOfClass("UIStroke") :: UIStroke
+	rim.Transparency = 0.42
+	local fill = gradient(card, navy, navy:Lerp(mode.accent, 0.23))
+	fill.Rotation = 30
+	local normalFill = fill.Color
+	local bar = accentBar(card, mode.accent)
 	local cardTitle = label(card, mode.title, Type.Caption, if route then white else muted)
-	cardTitle.Position = UDim2.fromOffset(4, 0)
-	cardTitle.Size = UDim2.new(1, -8, 0, 28)
-	local scene = art(card, mode.accent)
-	scene.Position = UDim2.fromOffset(6, 30)
-	scene.Size = UDim2.new(1, -12, 1, -(touch + 82))
-	drawMode(scene, index, mode.accent)
+	cardTitle.ZIndex = 2
+	cardTitle.Position = UDim2.fromOffset(6, 12)
+	cardTitle.Size = UDim2.new(1, -12, 0, 24)
 	local detail = label(card, mode.status, Type.Caption, muted)
-	detail.Position = UDim2.new(0, 4, 1, -(touch + 48))
-	detail.Size = UDim2.new(1, -8, 0, 40)
-	local action = button(
-		card,
-		mode.action,
-		if route then cyan else ink,
-		if route then blue else slate,
-		if route then blueShade else panelNavy
-	)
-	action.Position = UDim2.new(0, 6, 1, -(touch + 5))
-	action.Size = UDim2.new(1, -12, 0, touch)
+	detail.ZIndex = 2
+	detail.Position = UDim2.fromOffset(6, 36)
+
+	local action = button(card, mode.action, cyan, blue, blueShade)
+	action.ZIndex = 2
+	action.Position = UDim2.new(0, 6, 1, -(actionHeight + 6))
+	action.Size = UDim2.new(1, -12, 0, actionHeight)
+	action.TextWrapped = true
 	if route then
+		local scale = Instance.new("UIScale")
+		scale.Parent = card
+		table.insert(feedbackResets, bindFeedback(card, action, rim, scale))
 		action.Activated:Connect(function()
-			PanelRouter.open(route)
+			if modeUnlocked(mode, readLegacyProgress(), readCampaignProgress()) then
+				PanelRouter.open(route)
+			end
 		end)
 	else
 		action.Interactable = false
@@ -404,9 +509,67 @@ for index, mode in modes do
 		action.Selectable = false
 		action.AutoButtonColor = false
 		action.TextColor3 = muted
+		action.BackgroundColor3 = slate
 		action:SetAttribute(AudioConfig.BUTTON_CUE_ATTRIBUTE, "none")
 	end
+
+	local pill: TextLabel? = nil
+	if mode.requirement then
+		local badge = label(card, mode.requirement, Type.Caption, gold)
+		badge.FontFace = Webtoon.Faces.Caption
+		badge.ZIndex = 2
+		badge.Name = "LockRequirement"
+		WebtoonPanel.dress(badge, { surface = darkSurface, radius = 6, borderColor = goldShade, borderThickness = 1 })
+		badge.BackgroundColor3 = navy
+		badge.Position = UDim2.fromOffset(4, 60)
+		badge.Size = UDim2.new(1, -8, 0, 46)
+		pill = badge
+	end
+
+	local previousLocked: boolean? = nil
+	table.insert(lockUpdates, function(legacy, cleared)
+		local locked = route ~= nil and not modeUnlocked(mode, legacy, cleared)
+		if locked == previousLocked then
+			return
+		end
+		previousLocked = locked
+		if pill then
+			pill.Visible = locked
+		end
+		fill.Color = if locked then lockedFill else normalFill
+		rim.Color = if locked then slate else mode.accent
+		bar.BackgroundTransparency = if locked then 0.56 else 0
+		cardTitle.TextColor3 = if locked or not route then muted else white
+		detail.Size = UDim2.new(1, -12, 0, if locked then 22 else 70)
+		if route then
+			action.Text = if locked then "LOCKED" else mode.action
+			action.BackgroundColor3 = if locked then slate else blue
+		end
+	end)
 end
+
+local function updateLocks()
+	local legacy = readLegacyProgress()
+	local cleared = readCampaignProgress()
+	for _, update in lockUpdates do
+		update(legacy, cleared)
+	end
+end
+
+local function resetCardFeedback()
+	for _, reset in feedbackResets do
+		reset()
+	end
+end
+
+gui:GetPropertyChangedSignal("Enabled"):Connect(resetCardFeedback)
+player:GetAttributeChangedSignal(WebtoonPanel.REDUCE_MOTION_ATTRIBUTE):Connect(resetCardFeedback)
+-- Older clients may not expose the platform preference signal.
+pcall(function()
+	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(resetCardFeedback)
+end)
+ClientSettings.onChanged("FlashingLights", resetCardFeedback)
+ClientSettings.onChanged("AbilityEffects", resetCardFeedback)
 
 local function updateProgress()
 	local highest = player:GetAttribute("BattleHighestStage")
@@ -418,8 +581,13 @@ local function updateProgress()
 	stageLabel.Text = `STAGE {stage} - ACTIVE NOW`
 
 	local total = TowerCampaignConfig.TOTAL_ACTS
-	local cleared = player:GetAttribute(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE)
-	local count = if type(cleared) == "number" and cleared >= 0 then math.floor(math.min(cleared, total)) else 0
+	local cleared = readCampaignProgress()
+	local count = if type(cleared) == "number"
+			and cleared >= 0
+			and cleared <= total
+			and cleared % 1 == 0
+		then cleared
+		else 0
 	local act = TowerCampaignConfig.Stages[math.min(count + 1, total)]
 	local world = TowerCampaignConfig.Worlds[act.worldOrder]
 	worldLabel.Text = `{world.shortName} | ACT {act.actNumber}`
@@ -433,15 +601,16 @@ local function layout()
 	local narrow = safe.X < 560
 	local columns = if portrait then 2 else 4
 	local statusHeight = touch + 10
-	local heroHeight = if narrow then 142 else 100
-	local cardHeight = 174
+	local heroHeight = if narrow then 132 else 100
+	local cardHeight = 162
 	local gridHeight = (cardHeight + gap) * math.ceil(#modes / columns) - gap
 	local heroY = 3 + statusHeight + gap
 	local gridY = heroY + heroHeight + gap
 	local canvasHeight = gridY + gridHeight + 4
 	local top = padding.top + 22
 	local height = math.min(canvasHeight + 44, safe.Y - top - padding.bottom)
-	local width = math.min(984, safe.X - padding.left - padding.right)
+	local horizontalPadding = if portrait and safe.X < 360 then 10 else padding.left + padding.right
+	local width = math.min(984, safe.X - horizontalPadding)
 	modal.Size = UDim2.fromOffset(width, height)
 	modal.Position = UDim2.new(0.5, 0, 0, top + math.max(0, (safe.Y - top - padding.bottom - height) / 2))
 
@@ -452,18 +621,16 @@ local function layout()
 	hero.Position = UDim2.fromOffset(3, heroY)
 	hero.Size = UDim2.new(1, -12, 0, heroHeight)
 
-	local artWidth = if narrow then 72 else 148
-	local textX = artWidth + 13
+	local textX = 11
 	local actionWidth = 108
-	local textInset = textX + (if narrow then 7 else actionWidth + 16)
-	skyline.Size = UDim2.fromOffset(artWidth, if narrow then 82 else heroHeight - 10)
-	heroTitle.Position = UDim2.fromOffset(textX, 6)
-	heroTitle.Size = UDim2.new(1, -textInset, 0, 27)
+	local textInset = textX + (if narrow then 8 else actionWidth + 16)
+	heroTitle.Position = UDim2.fromOffset(textX, 12)
+	heroTitle.Size = UDim2.new(1, -textInset, 0, 25)
 	heroTitle.TextSize = if narrow then Type.Speaker else Type.Heading
-	worldLabel.Position = UDim2.fromOffset(textX, 33)
-	worldLabel.Size = UDim2.new(1, -textInset, 0, 34)
-	progressLabel.Position = UDim2.fromOffset(textX, 67)
-	progressLabel.Size = UDim2.new(1, -textInset, 0, 20)
+	worldLabel.Position = UDim2.fromOffset(textX, 37)
+	worldLabel.Size = UDim2.new(1, -textInset, 0, 24)
+	progressLabel.Position = UDim2.fromOffset(textX, 61)
+	progressLabel.Size = UDim2.new(1, -textInset, 0, 19)
 	continueButton.Position = if narrow
 		then UDim2.new(0, 5, 1, -(touch + 5))
 		else UDim2.new(1, -(actionWidth + 6), 0.5, -touch / 2)
@@ -477,20 +644,21 @@ end
 
 local function refresh()
 	updateProgress()
+	updateLocks()
 	layout()
 	scroll.CanvasPosition = Vector2.zero
-	if not WebtoonPanel.isReducedMotion() then
-		WebtoonPanel.reveal(ribbon, { finalPosition = ribbonPosition, slideOffset = 6 })
-	else
-		ribbon.Position = ribbonPosition
-	end
 end
 
 layout()
 updateProgress()
+updateLocks()
 Viewport.onChanged(layout)
 player:GetAttributeChangedSignal("BattleHighestStage"):Connect(updateProgress)
-player:GetAttributeChangedSignal(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE):Connect(updateProgress)
+player:GetAttributeChangedSignal(StorylineConfig.STAGE_ATTRIBUTE):Connect(updateLocks)
+player:GetAttributeChangedSignal(TowerCampaignConfig.CLEARED_THROUGH_ATTRIBUTE):Connect(function()
+	updateProgress()
+	updateLocks()
+end)
 
 gui.Parent = playerGui
 PanelRouter.register("PlayHub", { roots = { gui }, close = { backdrop, closeButton }, onOpen = refresh })
