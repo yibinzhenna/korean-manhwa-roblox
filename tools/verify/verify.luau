@@ -587,6 +587,7 @@ tool("seasonal arc", "lune", { "run", "tools/verify/seasonalarc.luau" }, lastLin
 tool("de-murim UI", "lune", { "run", "tools/verify/demurimui.luau" }, lastLines(1))
 tool("arena HUD revamp", "lune", { "run", "tools/verify/arenahudrevamp.luau" }, lastLines(1))
 tool("play hub settings", "lune", { "run", "tools/verify/playhubsettings.luau" }, lastLines(1))
+tool("client settings FX", "lune", { "run", "tools/verify/clientsettingsfx.luau" }, lastLines(1))
 tool("mode modals chrome", "lune", { "run", "tools/verify/modemodalschrome.luau" }, lastLines(1))
 tool("core modals chrome", "lune", { "run", "tools/verify/coremodalschrome.luau" }, lastLines(1))
 tool("final modals chrome", "lune", { "run", "tools/verify/finalmodalschrome.luau" }, lastLines(1))

@@ -649,7 +649,7 @@ function CombatFeelFX.number(
 	crit: boolean,
 	counter: boolean?
 )
-	if not layer or not gateOpen() then
+	if not layer or not gateOpen() or not CombatVFX.isEffectEnabled("DamageNumbers") then
 		return
 	end
 	local slot, token, stolen = numberPool.acquire(true)
@@ -743,10 +743,12 @@ function CombatFeelFX.impact(target: Target, blow: CombatFeel.Blow, facing: numb
 		return 0
 	end
 	local figure = target.figure
-	figure.GroupColor3 = FLASH_TINTS[result.flash]
-	tween(figure, seconds(CombatFeel.FLASH_SECONDS), { GroupColor3 = WHITE })
-	if result.flash == "white" then
-		spark(target.home, result.tier, facing)
+	if CombatVFX.isEffectEnabled("FlashingLights") then
+		figure.GroupColor3 = FLASH_TINTS[result.flash]
+		tween(figure, seconds(CombatFeel.FLASH_SECONDS), { GroupColor3 = WHITE })
+		if result.flash == "white" then
+			spark(target.home, result.tier, facing)
+		end
 	end
 	local hold = if result.hitStop > 0 then CombatVFX.hitStop(result.hitStop, true) else 0
 	if result.knockback > 0 then
@@ -791,30 +793,37 @@ function CombatFeelFX.skill(kind: CombatFeel.BannerKind, english: string, facing
 	tween(plate, duration * 0.16, { GroupTransparency = 0, Position = BANNER_REST }, Enum.EasingStyle.Quart)
 
 	local streak = parts.streak
-	streak.Rotation = -7 * facing
-	streak.Visible = true
-	for index, entry in parts.strokes do
-		entry.frame.BackgroundColor3 = P.Ink
-		entry.frame.BackgroundTransparency = 0
-		entry.wipe.Rotation = if facing > 0 then 0 else 180
-		if still then
-			entry.wipe.Offset = Vector2.new(0.2 * facing, 0)
-		else
-			entry.wipe.Offset = Vector2.new(-1 * facing, 0)
-			task.delay(duration * 0.3 * STREAK_STROKES[index][4], function()
-				if token == bannerToken then
-					tween(entry.wipe, duration * 0.3, { Offset = Vector2.new(0.2 * facing, 0) }, Enum.EasingStyle.Quart)
-				end
-			end)
-		end
-	end
-	task.delay(duration * 0.45, function()
-		if token == bannerToken then
-			for _, entry in parts.strokes do
-				tween(entry.frame, duration * 0.4, { BackgroundTransparency = 1 })
+	streak.Visible = CombatVFX.isEffectEnabled("AbilityEffects")
+	if streak.Visible then
+		streak.Rotation = -7 * facing
+		for index, entry in parts.strokes do
+			entry.frame.BackgroundColor3 = P.Ink
+			entry.frame.BackgroundTransparency = 0
+			entry.wipe.Rotation = if facing > 0 then 0 else 180
+			if still then
+				entry.wipe.Offset = Vector2.new(0.2 * facing, 0)
+			else
+				entry.wipe.Offset = Vector2.new(-1 * facing, 0)
+				task.delay(duration * 0.3 * STREAK_STROKES[index][4], function()
+					if token == bannerToken then
+						tween(
+							entry.wipe,
+							duration * 0.3,
+							{ Offset = Vector2.new(0.2 * facing, 0) },
+							Enum.EasingStyle.Quart
+						)
+					end
+				end)
 			end
 		end
-	end)
+		task.delay(duration * 0.45, function()
+			if token == bannerToken then
+				for _, entry in parts.strokes do
+					tween(entry.frame, duration * 0.4, { BackgroundTransparency = 1 })
+				end
+			end
+		end)
+	end
 	task.delay(duration * 0.78, function()
 		if token == bannerToken then
 			tween(plate, duration * 0.22, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -834,7 +843,13 @@ end
 -- the shapes appear at rest and fade without moving.
 function CombatFeelFX.flourish(kind: string, targets: { UDim2 }, facing: number)
 	local now = os.clock()
-	if not layer or #targets == 0 or not gateOpen() or not CombatFeel.flourishAllowed(now, lastFlourish) then
+	if
+		not layer
+		or #targets == 0
+		or not gateOpen()
+		or not CombatVFX.isEffectEnabled("AbilityEffects")
+		or not CombatFeel.flourishAllowed(now, lastFlourish)
+	then
 		return
 	end
 	local still = reducedMotion()
@@ -908,35 +923,30 @@ function CombatFeelFX.flourish(kind: string, targets: { UDim2 }, facing: number)
 	end
 end
 
--- A boss gathers force: the warning plaque names the technique that is coming, the boss's Inner Energy
--- `meter` turns crimson and the screen edges take a crimson vignette; meter and vignette swell slowly
--- (still under ReduceMotion). Pass nil when the cast lands, is broken, or the boss falls.
-function CombatFeelFX.telegraph(technique: { english: string }?, meter: Frame?)
+-- Refresh the charge effects when accessibility settings change during an active warning.
+function CombatFeelFX.refreshChargeFlash()
 	for _, running in telegraphTweens do
 		running:Cancel()
 	end
 	table.clear(telegraphTweens)
-	local previous = telegraphMeter
-	if previous and previous.Parent then
-		previous.BackgroundTransparency = 0
+	local meter = telegraphMeter
+	if meter and meter.Parent then
+		meter.BackgroundTransparency = 0
+	else
+		meter = nil
 	end
-	telegraphMeter = nil
+
 	local parts = telegraph
 	if not parts then
 		return
 	end
-	local show = technique ~= nil and parts.card.plate.Parent ~= nil and gateOpen()
-	parts.card.plate.Visible = show
-	parts.vignette.Visible = show
-	if not show or not technique then
+	local flashing = CombatVFX.isEffectEnabled("FlashingLights")
+	parts.vignette.Visible = parts.card.plate.Visible and flashing
+	if not parts.vignette.Visible then
 		return
 	end
-	parts.english.Text = technique.english
-	layoutTelegraph(parts)
 	local pulsing: { Frame } = table.clone(parts.edges)
 	if meter then
-		meter.BackgroundColor3 = TELEGRAPH_CRIMSON
-		telegraphMeter = meter
 		table.insert(pulsing, meter)
 	end
 	for _, piece in pulsing do
@@ -952,6 +962,31 @@ function CombatFeelFX.telegraph(technique: { english: string }?, meter: Frame?)
 		table.insert(telegraphTweens, running)
 		running:Play()
 	end
+end
+
+-- A boss gathers force: the warning plaque names the technique that is coming, the boss's Inner Energy
+-- meter turns crimson and the screen edges take a crimson vignette when flashing effects are enabled.
+-- Pass nil when the cast lands, is broken, or the boss falls.
+function CombatFeelFX.telegraph(technique: { english: string }?, meter: Frame?)
+	local previous = telegraphMeter
+	if previous and previous.Parent and previous ~= meter then
+		previous.BackgroundTransparency = 0
+	end
+	telegraphMeter = nil
+	local parts = telegraph
+	if parts then
+		local show = technique ~= nil and parts.card.plate.Parent ~= nil and gateOpen()
+		parts.card.plate.Visible = show
+		if show and technique then
+			parts.english.Text = technique.english
+			layoutTelegraph(parts)
+			if meter then
+				meter.BackgroundColor3 = TELEGRAPH_CRIMSON
+				telegraphMeter = meter
+			end
+		end
+	end
+	CombatFeelFX.refreshChargeFlash()
 end
 
 -- A fallen unit dissolves into ink wash: the figure darkens to ink and fades while brush washes spread
