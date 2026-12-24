@@ -2,7 +2,7 @@
 
 -- Heroes, lineup, detail and archive screens.
 -- Fighter upgrades use HeroAction requests and the server's HeroSync snapshot.
--- Opens when LocalPlayer.ActivePanel == "Heroes" (the Heroes medallion in MurimArenaUI's bottom nav).
+-- Opens when LocalPlayer.ActivePanel == "Heroes" (the Heroes entry in the arena navigation).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -51,6 +51,7 @@ local EMPTY = HeroLineupRemotes.EMPTY_SLOT
 local PANEL_NAME = HeroLineupRemotes.PANEL_NAME
 
 local rgb = Color3.fromRGB
+local darkSurface: WebtoonPanel.Surface = "dark"
 local C = {
 	Shell = rgb(221, 240, 250),
 	Parchment = UITheme.Webtoon.Colors.PanelPaperShade,
@@ -75,6 +76,12 @@ local C = {
 	White = UITheme.Webtoon.Colors.TextLight,
 	InkLine = UITheme.Webtoon.Colors.Ink,
 	RosterDark = rgb(17, 42, 65),
+	Ink = rgb(5, 10, 21),
+	Navy = rgb(11, 22, 43),
+	NavyRaised = rgb(26, 47, 77),
+	GoldShade = rgb(167, 115, 43),
+	Green = rgb(27, 112, 69),
+	Blue = rgb(29, 96, 145),
 	RosterPaper = rgb(244, 251, 255),
 	RosterBorder = rgb(106, 154, 181),
 	PortraitLocked = rgb(217, 232, 244),
@@ -89,7 +96,6 @@ local SANS = UITheme.Webtoon.Faces.Caption
 local SANS_BOLD = UITheme.Webtoon.Faces.Action
 local NUMBERS = UITheme.Webtoon.Faces.Heading
 local TS = UITheme.TextSize
-local GOLD_HEX = "#F6C844"
 
 local SeriesUI = {
 	all = "All Series",
@@ -125,21 +131,18 @@ local PreviewUI = {
 }
 PreviewUI.space = PreviewUI.height + 8
 
-local PANEL_SIZE = Vector2.new(1000, 620 + PreviewUI.space)
-local HEADER_HEIGHT = 52
+local PANEL_SIZE = Vector2.new(1000, 664 + PreviewUI.space)
+local HEADER_HEIGHT = 96
 local PHONE_WIDTH = 648
 local Narrow = {
 	sectionHeight = 544,
 	sectionGap = 12,
-	phoneTabLift = Viewport.TOUCH_MIN - 34,
 	original = {} :: { [Instance]: { [string]: any } },
-	controls = {} :: { GuiObject },
 	width = 0,
 	bonds = false,
 	returnScroll = 0,
 	detailHeight = 0,
 	desktopDetailExtra = 0,
-	activeBondCount = 0,
 }
 
 function Narrow.room(): number?
@@ -174,6 +177,8 @@ function Narrow.restore()
 	end
 	table.clear(Narrow.original)
 end
+
+local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 local snapshot: Snapshot? = nil
 local storyCoins: number? = nil
@@ -316,6 +321,24 @@ local function touch(height: number): number
 	return if Viewport.isPhone() then math.max(height, Viewport.TOUCH_MIN) else height
 end
 
+local function chunky(control: TextButton, color: Color3, selected: boolean?)
+	control.BackgroundColor3 = if selected then C.Gold else color
+	control.TextColor3 = if selected then UITheme.textOn("parchment") else C.White
+	control.TextSize = TS.Caption
+	corner(control, 4)
+	rim(control, C.Ink, 3)
+	local existing = control:FindFirstChild("BottomBevel") :: Frame?
+	local bevel: Frame = existing
+		or frame(control, {
+			Name = "BottomBevel",
+			Position = UDim2.new(0, 4, 1, -5),
+			Size = UDim2.new(1, -8, 0, 3),
+			BackgroundColor3 = C.Ink,
+		})
+	corner(bevel, 1)
+	bevel.BackgroundColor3 = if selected then C.GoldShade else color:Lerp(C.Ink, 0.55)
+end
+
 local function plaqueTab(parent: Instance, text: string, active: boolean, size: UDim2, onClick: () -> ()): TextButton
 	local b = button(parent, text, if active then C.Cinnabar else C.Rosewood, size, UDim2.new(), onClick)
 	b.FontFace = SERIF_BOLD
@@ -342,10 +365,6 @@ local function formatNumber(value: number): string
 	return formatted
 end
 
-local function goldNumber(text: string): string
-	return `<font color="{GOLD_HEX}">{text}</font>`
-end
-
 local function send(action: string, ...: any)
 	if actionRemote then
 		actionRemote:FireServer(action, ...)
@@ -356,7 +375,7 @@ local function getHeroState(heroId: string): HeroLineupRemotes.HeroView?
 	return if snapshot then snapshot.heroes[heroId] else nil
 end
 
--- 傳功 The level a hero fights at: their own, or the level passed on by the five highest heroes if higher.
+-- The level a hero fights at: their own, or the level passed on by the five highest heroes if higher.
 local function passedLevel(): number
 	local levels = {}
 	if snapshot then
@@ -395,6 +414,12 @@ end
 local function totalGold(): number
 	local reserve = if snapshot then snapshot.reserveGold else 0
 	return (storyCoins or 0) + reserve
+end
+
+local function canTrain(state: HeroLineupRemotes.HeroView?, won: number): boolean
+	return state ~= nil
+		and state.level < HeroRoster.getLevelCap(state.stars, state.ascension)
+		and won >= HeroRoster.getLevelCost(state.level)
 end
 
 local function starRow(parent: Instance, stars: number, size: number, props: { [string]: any }?, paper: boolean?): Frame
@@ -448,7 +473,7 @@ local function inkRule(parent: Instance, position: UDim2, size: UDim2, vertical:
 	return rule
 end
 
--- Layered Murim figure ---------------------------------------------------------------------------
+-- Layered fighter figure ---------------------------------------------------------------------------
 -- Every part is a Frame placed in the square figure's scale space (x, y = centre).
 
 type FigureOptions = { silhouette: boolean? }
@@ -709,6 +734,18 @@ local function buildFigure(hero: Hero, options: FigureOptions?): Frame
 	return root
 end
 
+local function showBattleFallback(portrait: Frame, hero: Hero, locked: boolean?)
+	local art = RosterPortraits.resolve(hero.id)
+	if art and art.image then
+		return
+	end
+	local figure = buildFigure(hero, { silhouette = locked })
+	figure.AnchorPoint = Vector2.new(0.5, 0.5)
+	figure.Position = UDim2.fromScale(0.5, 0.5)
+	figure.Size = UDim2.fromScale(0.96, 0.96)
+	figure.Parent = portrait
+end
+
 -- Root layout ------------------------------------------------------------------------------------
 
 local screenGui = new("ScreenGui", {
@@ -731,11 +768,24 @@ local panel = new("Frame", {
 }, screenGui)
 local backdrop = PanelRouter.backdrop(screenGui)
 WebtoonPanel.dress(panel, {
-	surface = "paper",
-	borderThickness = UITheme.Webtoon.Sizes.BorderHeavy,
-	borderColor = C.RosterBorder,
+	surface = "dark",
+	borderThickness = 4,
+	borderColor = C.Ink,
+	radius = 10,
 })
-panel.BackgroundColor3 = C.Shell
+panel.BackgroundColor3 = C.GoldShade
+do
+	local bevel = WebtoonPanel.frame(panel, {
+		name = "InnerBevel",
+		surface = darkSurface,
+		borderColor = C.Gold,
+		borderThickness = 2,
+		radius = 7,
+		position = UDim2.fromOffset(4, 4),
+		size = UDim2.new(1, -8, 1, -8),
+	})
+	gradient(bevel, C.NavyRaised, C.Navy)
+end
 local panelScale = new("UIScale", {}, panel)
 
 WebtoonPanel.shadow(panel, panelScale)
@@ -786,34 +836,53 @@ function GoalUI.fitScale(): number
 	if not camera or Viewport.isPhone() then
 		return 1
 	end
-	local viewport = camera.ViewportSize
-	return math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 24) / (PANEL_SIZE.Y + GoalUI.extraHeight()))
+	local viewport = Viewport.safeSize()
+	return math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 40) / panel.Size.Y.Offset)
 end
 
 local header = frame(panel, {
 	Name = "Header",
 	Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-	BackgroundColor3 = C.RosterDark,
+	BackgroundTransparency = 1,
 	ZIndex = 5,
 })
-frame(header, {
-	Position = UDim2.new(0, 0, 1, -2),
-	Size = UDim2.new(1, 0, 0, 2),
-	BackgroundColor3 = C.Brass,
-	ZIndex = 6,
+for _, side in { -1, 1 } do
+	local fold = WebtoonPanel.frame(header, {
+		name = "RibbonFold",
+		surface = darkSurface,
+		borderColor = C.Ink,
+		borderThickness = 3,
+		radius = 3,
+		anchorPoint = Vector2.new(0.5, 0),
+		position = UDim2.new(0.5, side * 81, 0, 2),
+		size = UDim2.fromOffset(23, 23),
+		zIndex = 2,
+	})
+	fold.Rotation = side * 12
+	gradient(fold, C.GoldShade, rgb(118, 72, 30))
+end
+local ribbon = WebtoonPanel.frame(header, {
+	name = "TitleRibbon",
+	surface = darkSurface,
+	borderColor = C.Ink,
+	borderThickness = 3,
+	radius = 5,
+	anchorPoint = Vector2.new(0.5, 0),
+	position = UDim2.new(0.5, 0, 0, -5),
+	size = UDim2.fromOffset(162, 43),
+	zIndex = 3,
 })
-local titleLabel = label(header, "Heroines", {
-	Size = UDim2.new(1, 0, 1, 0),
+gradient(ribbon, C.GoldPale, C.GoldShade)
+local titleLabel = label(ribbon, "HEROES", {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	FontFace = SERIF_BOLD,
 	TextSize = TS.ModalTitle,
-	ZIndex = 6,
-}, "dark")
+}, "paper")
 local walletLabel = label(header, "", {
 	AnchorPoint = Vector2.new(1, 0),
 	-- Stops short of the info seal, which sits left of the close seal.
-	Position = UDim2.new(1, -100, 0, 0),
-	Size = UDim2.fromOffset(300, HEADER_HEIGHT),
+	Position = UDim2.new(1, -120, 0, 0),
+	Size = UDim2.fromOffset(270, 44),
 	TextXAlignment = Enum.TextXAlignment.Right,
 	FontFace = NUMBERS,
 	TextSize = TS.Button,
@@ -838,6 +907,12 @@ local body = frame(panel, {
 })
 
 local lineupView = frame(body, { Name = "Lineup", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+local detailPaper = frame(body, {
+	Position = UDim2.fromOffset(8, 4),
+	Size = UDim2.new(1, -16, 1, -12),
+	BackgroundColor3 = C.Shell,
+	Visible = false,
+})
 local detailView =
 	frame(body, { Name = "Detail", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false })
 local archiveView =
@@ -861,7 +936,7 @@ toast.TextColor3 = UITheme.webtoonTextOn("dark")
 corner(toast, 6)
 local noticeState = {
 	token = 0,
-	fade = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+	fade = FADE,
 	stroke = stroke(toast, C.Gold, 1.5, 1),
 }
 
@@ -1112,19 +1187,34 @@ local function setView(name: string)
 	render()
 end
 
-local backButton = button(header, "‹  Back", C.Rosewood, UDim2.fromOffset(96, 34), UDim2.fromOffset(12, 9), function()
-	setView("lineup")
-end)
+local backButton = button(
+	header,
+	"‹ Back",
+	C.NavyRaised,
+	UDim2.fromOffset(54, 44),
+	UDim2.fromOffset(12, 4),
+	function()
+		setView("lineup")
+	end
+)
 backButton.Name = "DetailBack"
 backButton.ZIndex = 7
 backButton.TextColor3 = UITheme.webtoonTextOn("dark")
 
-local closeButton = button(header, "X", C.Lacquer, UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 8), function() end)
-WebtoonPanel.dress(header, { surface = "system", borderColor = C.JadeDeep })
+local closeButton = button(
+	header,
+	"X",
+	rgb(200, 46, 64),
+	UDim2.fromOffset(48, 48),
+	UDim2.new(1, -58, 0, -6),
+	function() end
+)
+chunky(closeButton, rgb(200, 46, 64))
 closeButton.Name = "Close"
 closeButton.ZIndex = 7
-closeButton.TextSize = TS.Button
-InfoTip.attachBeside(closeButton, "Heroes")
+closeButton.TextSize = TS.Heading
+local infoButton = InfoTip.attachBeside(closeButton, "Heroes")
+chunky(backButton, C.NavyRaised)
 
 function GoalUI.openDetail(heroId: string, tab: string?)
 	RecruitFocus.pending = nil
@@ -1210,151 +1300,73 @@ end
 
 -- View 1: Lineup ---------------------------------------------------------------------------------
 
-local MAP_SIZE = Vector2.new(476, 290)
-local SLOT_POSITIONS = {
-	Vector2.new(0.32, 0.34),
-	Vector2.new(0.68, 0.34),
-	Vector2.new(0.18, 0.76),
-	Vector2.new(0.5, 0.77),
-	Vector2.new(0.82, 0.76),
+local SLOT_HEIGHT = 148
+local TeamUI = {
+	role = "All",
+	sort = 1,
+	sortOptions = { "Rarest", "Power", "Level" },
+	rosterScroll = 0,
+	inspecting = false,
+	nav = {} :: { [string]: TextButton },
+	inspectorHeight = 80,
+	rosterCount = 0,
+	archiveGear = false,
 }
 
 local leftPanel = frame(lineupView, {
-	Position = UDim2.fromOffset(14, 12),
-	Size = UDim2.fromOffset(476, 544),
-	BackgroundTransparency = 1,
+	Name = "EquippedTeam",
+	BackgroundColor3 = C.Navy,
 })
+stroke(leftPanel, C.RosterBorder, 1.5)
+label(leftPanel, "EQUIPPED TEAM", {
+	Position = UDim2.fromOffset(8, 0),
+	Size = UDim2.new(0.55, -8, 0, 32),
+	FontFace = SERIF_BOLD,
+	TextSize = TS.Body,
+}, "dark", "accent")
+local cpValue = label(leftPanel, "TEAM POWER  ·  CP 0", {
+	Position = UDim2.new(0.52, 0, 0, 0),
+	Size = UDim2.new(0.48, -8, 0, 32),
+	TextXAlignment = Enum.TextXAlignment.Right,
+	FontFace = NUMBERS,
+	TextSize = TS.Caption,
+}, "dark", "accent")
 
-local teamTabs = frame(leftPanel, { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1 })
+local teamTabs = frame(leftPanel, { Name = "TeamPresets", BackgroundTransparency = 1 })
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
 	Padding = UDim.new(0, 6),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, teamTabs)
 
--- Two tactical lanes preserve slot order for front- and back-line formation effects.
-local map = frame(leftPanel, {
-	Name = "FormationMap",
-	Position = UDim2.fromOffset(0, 42),
-	Size = UDim2.fromOffset(MAP_SIZE.X, MAP_SIZE.Y),
-	BackgroundColor3 = C.RosterDark,
-	ClipsDescendants = true,
-})
-corner(map, 4)
-stroke(map, C.RosterBorder, 1.5, 0)
+local map = frame(leftPanel, { Name = "FormationMap", BackgroundTransparency = 1 })
+local slotHolders: { Frame } = {}
+TeamUI.lanes = {} :: { Frame }
 do
 	for index, name in { "Front line", "Back line" } do
-		local y = (index - 1) * 140 + 9
 		local lane = frame(map, {
 			Name = if index == 1 then "FrontLane" else "BackLane",
-			Position = UDim2.fromOffset(8, y),
-			Size = UDim2.new(1, -16, 0, 132),
-			BackgroundColor3 = if index == 1 then rgb(25, 62, 92) else rgb(20, 51, 78),
+			BackgroundColor3 = C.NavyRaised,
 		})
-		stroke(lane, C.RosterBorder, 1, 0.45)
-		local nameplate = frame(lane, {
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.fromOffset(93, 22),
-			BackgroundColor3 = C.RosterDark,
-		})
-		label(nameplate, name, {
+		table.insert(TeamUI.lanes, lane)
+		label(lane, name, {
+			Position = UDim2.fromOffset(6, 0),
+			Size = UDim2.new(1, -12, 0, 22),
+			FontFace = SANS_BOLD,
 			TextSize = TS.Caption,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextColor3 = C.RosterPaper,
 		}, "dark")
-		frame(lane, {
-			Position = UDim2.new(0, 104, 0, 12),
-			Size = UDim2.new(1, -116, 0, 1),
-			BackgroundColor3 = C.Brass,
-			BackgroundTransparency = 0.65,
+	end
+	for slot = 1, HeroRoster.TEAM_SIZE do
+		slotHolders[slot] = frame(TeamUI.lanes[if slot <= 2 then 1 else 2], {
+			Name = `Slot{slot}`,
+			BackgroundTransparency = 1,
 		})
 	end
 end
 
-local slotHolders: { Frame } = {}
-for slot, spot in SLOT_POSITIONS do
-	local holder = frame(map, {
-		Name = `Slot{slot}`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(spot.X, spot.Y),
-		Size = UDim2.fromOffset(112, 124),
-		BackgroundTransparency = 1,
-		ZIndex = 3,
-	})
-	slotHolders[slot] = holder
-end
+local bondsButtonHolder = frame(leftPanel, { BackgroundTransparency = 1 })
 
-local cpRow = frame(leftPanel, {
-	Position = UDim2.fromOffset(0, 340),
-	Size = UDim2.new(1, 0, 0, 46),
-	BackgroundTransparency = 1,
-})
-local cpBox = frame(cpRow, { Size = UDim2.fromOffset(160, 46), BackgroundColor3 = C.Lacquer })
-corner(cpBox, 4)
-stroke(cpBox, C.Gold, 1.5, 0.1)
-gradient(cpBox, C.LacquerSoft, C.Lacquer)
-local cpValue = label(cpBox, "CP 0", {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -10, 0, 0),
-	Size = UDim2.new(1, -20, 1, 0),
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = NUMBERS,
-	TextSize = TS.CP,
-	TextWrapped = false,
-}, "dark", "accent")
-Narrow.controls[1] = button(cpRow, "Auto", C.JadeButton, UDim2.fromOffset(88, 46), UDim2.fromOffset(168, 0), function()
-	send(Actions.Auto)
-end)
--- 齊修 Levels the deployed team, lowest hero first, as far as the Coins go.
-Narrow.controls[2] = button(cpRow, "Train", C.Crimson, UDim2.fromOffset(88, 46), UDim2.fromOffset(264, 0), function()
-	send(Actions.TrainTeam)
-end)
-Narrow.controls[3] = button(
-	cpRow,
-	"Remove all",
-	C.Cinnabar,
-	UDim2.fromOffset(116, 46),
-	UDim2.fromOffset(360, 0),
-	function()
-		send(Actions.RemoveAll)
-	end
-)
-
--- Active bonds: parchment slips under an ink-brush rule.
-local bondsBox = frame(leftPanel, {
-	Position = UDim2.fromOffset(0, 394),
-	Size = UDim2.fromOffset(476, 150),
-	BackgroundColor3 = C.Parchment,
-})
-corner(bondsBox, 4)
-stroke(bondsBox, C.LacquerSoft, 2, 0)
-gradient(bondsBox, C.Paper, C.Tan)
-Narrow.bondTitle = label(bondsBox, "Series Bonds", {
-	Position = UDim2.fromOffset(12, 4),
-	Size = UDim2.fromOffset(220, 32),
-	FontFace = SERIF_BOLD,
-	TextSize = TS.Body,
-}, "paper")
-local bondsButtonHolder = frame(bondsBox, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -10, 0, 2),
-	Size = UDim2.fromOffset(96, 30),
-	BackgroundTransparency = 1,
-})
-Viewport.touchRow(bondsButtonHolder, 30)
-Narrow.bondRule = inkRule(bondsBox, UDim2.fromOffset(10, 39), UDim2.new(1, -20, 0, 3))
-local bondPills = frame(bondsBox, {
-	Position = UDim2.fromOffset(10, 48),
-	Size = UDim2.new(1, -20, 1, -54),
-	BackgroundTransparency = 1,
-})
-Narrow.bondGrid = new("UIGridLayout", {
-	CellSize = UDim2.fromOffset(224, 44),
-	CellPadding = UDim2.fromOffset(8, 6),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, bondPills)
-
-PreviewUI.lineupStrip = PreviewUI.strip(leftPanel, UDim2.fromOffset(0, 552), UDim2.new(1, 0, 0, PreviewUI.height))
+PreviewUI.lineupStrip = PreviewUI.strip(lineupView, UDim2.new(), UDim2.new())
 
 function PreviewUI.update()
 	local control = PreviewUI.hover or PreviewUI.focus
@@ -1391,164 +1403,99 @@ function PreviewUI.bind(control: GuiButton, heroId: string)
 end
 
 local rightPanel = frame(lineupView, {
-	Position = UDim2.fromOffset(502, 12),
-	Size = UDim2.fromOffset(484, 544),
-	BackgroundColor3 = C.RosterPaper,
+	Name = "RosterPane",
+	BackgroundColor3 = C.Navy,
 })
-corner(rightPanel, 12)
-stroke(rightPanel, C.RosterBorder, 1.5, 0)
+stroke(rightPanel, C.RosterBorder, 1.5)
 
-local searchStrip = frame(rightPanel, {
-	Name = "SearchStrip",
-	Position = UDim2.fromOffset(10, 10),
-	Size = UDim2.fromOffset(144, 34),
-	BackgroundColor3 = C.Paper,
-})
-corner(searchStrip, 10)
-stroke(searchStrip, C.ParchmentDim, 1.5, 0)
-inkRule(searchStrip, UDim2.new(0, 8, 1, -6), UDim2.new(1, -16, 0, 2))
+local searchStrip = frame(rightPanel, { Name = "SearchStrip", BackgroundColor3 = C.NavyRaised })
+corner(searchStrip, 4)
+stroke(searchStrip, C.RosterBorder, 1.5)
 local searchBox = new("TextBox", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
-	PlaceholderText = "Search heroes",
-	PlaceholderColor3 = UITheme.webtoonTextOn("paper", "soft"),
+	PlaceholderText = "SEARCH FIGHTER...",
+	PlaceholderColor3 = C.Shell,
 	Text = "",
 	FontFace = SANS,
-	TextSize = TS.Small,
-	TextColor3 = UITheme.webtoonTextOn("paper"),
+	TextSize = TS.Caption,
+	TextColor3 = C.White,
 	ClearTextOnFocus = false,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 }, searchStrip)
-new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 6) }, searchBox)
+new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 6) }, searchBox)
 
-local ownedPill = frame(rightPanel, {
-	Position = UDim2.fromOffset(160, 10),
-	Size = UDim2.fromOffset(98, 34),
-	BackgroundColor3 = C.Lacquer,
-})
-corner(ownedPill, 10)
-stroke(ownedPill, C.BrassDark, 1.5, 0)
-gradient(ownedPill, C.LacquerSoft, C.Lacquer)
-local ownedLabel = label(ownedPill, `Owned 0 / {#HeroRoster.LaunchHeroes + #HeroRoster.Heroes}`, {
-	TextXAlignment = Enum.TextXAlignment.Center,
-	FontFace = NUMBERS,
-	TextSize = TS.Body,
-	RichText = true,
-	TextWrapped = false,
+local ownedLabel = label(rightPanel, "", {
+	Name = "RosterCount",
+	FontFace = SANS_BOLD,
+	TextSize = TS.Caption,
+	TextWrapped = true,
 }, "dark")
-
-local archiveButton = button(
-	rightPanel,
-	"Archive",
-	C.Rosewood,
-	UDim2.fromOffset(88, 34),
-	UDim2.fromOffset(264, 10),
-	function()
-		setView("archive")
-	end
-)
-archiveButton.TextColor3 = UITheme.webtoonTextOn("dark", "accent")
 
 local recruitButton = button(
 	rightPanel,
-	"",
-	C.JadeButton,
-	UDim2.fromOffset(116, 34),
-	UDim2.fromOffset(358, 10),
+	`Recruit ₩{formatNumber(HeroRoster.RECRUIT_GOLD_COST)}`,
+	C.Blue,
+	UDim2.new(),
+	UDim2.new(),
 	function()
 		send(Actions.Recruit, "gold")
 	end
 )
-do
-	-- Its own holder, so the list layout never touches the button's bevel pieces.
-	local content = frame(recruitButton, {
-		Name = "Content",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-	})
-	new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 5),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, content)
-	label(content, "Recruit", {
-		Size = UDim2.fromOffset(0, 22),
-		AutomaticSize = Enum.AutomaticSize.X,
-		FontFace = NUMBERS,
-		TextSize = TS.Body,
-		TextWrapped = false,
-		LayoutOrder = 1,
-	}, "dark")
-	local price = label(content, `₩{formatNumber(HeroRoster.RECRUIT_GOLD_COST)}`, {
-		Size = UDim2.fromOffset(0, 22),
-		AutomaticSize = Enum.AutomaticSize.X,
-		FontFace = NUMBERS,
-		TextSize = TS.Body,
-		TextWrapped = false,
-		LayoutOrder = 2,
-	}, "dark")
-	price.TextColor3 = rgb(197, 236, 255)
-end
+chunky(recruitButton, C.Blue)
 
-local seriesFilters = frame(rightPanel, {
-	Name = "SeriesFilters",
-	Position = UDim2.fromOffset(10, 52),
-	Size = UDim2.new(1, -20, 0, 78),
-	BackgroundTransparency = 1,
-})
+local seriesFilters = frame(rightPanel, { Name = "SeriesFilters", BackgroundTransparency = 1 })
 local seriesGrid = new("UIGridLayout", {
-	CellSize = UDim2.fromOffset(86, 36),
 	CellPadding = UDim2.fromOffset(6, 6),
-	FillDirectionMaxCells = 5,
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, seriesFilters)
 
-local CARD_SIZE = Vector2.new(148, 214)
+local CARD_SIZE = Vector2.new(148, 200)
 local CARD_GAP = Vector2.new(6, 8)
 local PORTRAIT_HEIGHT = 104
-local grid = new("ScrollingFrame", {
-	Name = "Roster",
-	Position = UDim2.fromOffset(8, 138),
-	Size = UDim2.new(1, -16, 1, -146),
+local rosterFlow = new("ScrollingFrame", {
+	Name = "RosterFlow",
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
-	ScrollBarThickness = 6,
-	ScrollBarImageColor3 = C.Lacquer,
+	ScrollBarThickness = 5,
+	ScrollBarImageColor3 = C.Gold,
 	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	ScrollingDirection = Enum.ScrollingDirection.Y,
 }, rightPanel)
-new("UIGridLayout", {
-	CellSize = UDim2.fromOffset(CARD_SIZE.X, CARD_SIZE.Y),
+TeamUI.rosterGrid = new("UIGridLayout", {
 	CellPadding = UDim2.fromOffset(CARD_GAP.X, CARD_GAP.Y),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, grid)
-new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }, grid)
--- Phone: the sheet is the only thing that scrolls, so the roster is a plain two-column frame that is as tall
--- as its cards and the panel grows with it.
-local PHONE_ROSTER_COLUMNS = 2
-local PHONE_ROSTER_TOP = 162
-local rosterFlow = frame(rightPanel, {
-	Name = "RosterFlow",
-	Position = UDim2.fromOffset(8, PHONE_ROSTER_TOP),
-	Size = UDim2.new(1, -16, 0, 0),
-	BackgroundTransparency = 1,
-	Visible = false,
-})
-Narrow.rosterGrid = new("UIGridLayout", {
-	CellSize = UDim2.fromOffset(CARD_SIZE.X, CARD_SIZE.Y),
-	CellPadding = UDim2.fromOffset(CARD_GAP.X, CARD_GAP.Y),
-	FillDirectionMaxCells = PHONE_ROSTER_COLUMNS,
-	HorizontalAlignment = Enum.HorizontalAlignment.Center,
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, rosterFlow)
-local rosterCount = 0
-local function rosterFlowHeight(): number
-	local rows = math.ceil(rosterCount / PHONE_ROSTER_COLUMNS)
-	return math.max(CARD_SIZE.Y, rows * (CARD_SIZE.Y + CARD_GAP.Y) - CARD_GAP.Y)
+new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }, rosterFlow)
+local teamInspector = frame(lineupView, {
+	Name = "TeamInspector",
+	BackgroundColor3 = C.Navy,
+})
+stroke(teamInspector, C.RosterBorder, 2)
+
+function TeamUI.scrollTo(y: number)
+	local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if window then
+		window.CanvasPosition = Vector2.new(0, math.max(0, y))
+	end
+end
+
+function TeamUI.inspect(heroId: string)
+	local window = if Narrow.width > 0 then panel:FindFirstAncestorWhichIsA("ScrollingFrame") else nil
+	if window and not TeamUI.inspecting then
+		TeamUI.rosterScroll = window.CanvasPosition.Y
+	end
+	if selectedHeroId ~= heroId then
+		Milestone.teardown()
+	end
+	selectedHeroId = heroId
+	PreviewUI.selected = heroId
+	TeamUI.inspecting = window ~= nil
+	render()
+	if window then
+		TeamUI.scrollTo(body.Position.Y.Offset + teamInspector.Position.Y.Offset)
+	end
 end
 
 local function matchesSearch(hero: Hero, query: string): boolean
@@ -1556,17 +1503,7 @@ local function matchesSearch(hero: Hero, query: string): boolean
 		return true
 	end
 	local lowered = query:lower()
-	return hero.name:lower():find(lowered, 1, true) ~= nil
-		or hero.chineseName:find(query, 1, true) ~= nil
-		or hero.roles:lower():find(lowered, 1, true) ~= nil
-end
-
-local function heroCP(heroId: string): number
-	local state = getHeroState(heroId)
-	if not state then
-		return 0
-	end
-	return HeroRoster.computeCP(HeroRoster.computeStats(heroId, fightLevel(state), state.stars, nil, state.ascension))
+	return hero.name:lower():find(lowered, 1, true) ~= nil or hero.roles:lower():find(lowered, 1, true) ~= nil
 end
 
 -- "Sword / Assassin" -> "Sword".
@@ -1578,184 +1515,23 @@ local function renderTeamTabs()
 	clear(teamTabs)
 	for index = 1, HeroRoster.TEAM_COUNT do
 		local active = snapshot ~= nil and snapshot.activeTeam == index
-		local size = if Narrow.width > 0 then UDim2.new(0.25, -5, 0, touch(34)) else UDim2.fromOffset(113, touch(34))
-		local tab = plaqueTab(teamTabs, `Team {index}`, active, size, function()
-			if actionRemote then
-				PreviewUI.clear()
-				PreviewUI.switchingTo = index
-				PreviewUI.update()
-				send(Actions.SetActiveTeam, index)
-			end
-		end)
-		tab.LayoutOrder = index
-	end
-end
-
-local function renderSlots()
-	local team = getActiveTeam()
-	for slot, holder in slotHolders do
-		clear(holder)
-		local heroId = team[slot] or EMPTY
-		local hero = if heroId ~= EMPTY then HeroRoster.getHero(heroId) else nil
-		local state = if heroId ~= EMPTY then getHeroState(heroId) else nil
-		local selected = hero ~= nil and state ~= nil and selectedHeroId == heroId
-
-		local platform = frame(holder, {
-			Name = "SlotPlatform",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, 84),
-			Size = if Narrow.width > 0 then UDim2.new(1, -4, 0, 34) else UDim2.fromOffset(94, 34),
-			BackgroundColor3 = if hero then SeriesUI.color(hero.series) else C.RosterBorder,
-			BackgroundTransparency = if hero then 0.53 else 0.82,
-		})
-		corner(platform, 4)
-		stroke(
-			platform,
-			if selected then C.Gold else C.Brass,
-			if selected then 3 else 1,
-			if selected then 0 elseif hero then 0.45 else 0.72
-		)
-
-		if hero and state then
-			local figure = buildFigure(hero)
-			figure.AnchorPoint = Vector2.new(0.5, 1)
-			figure.Position = UDim2.new(0.5, 0, 0, 94)
-			figure.Size = UDim2.fromOffset(88, 88)
-			figure.ZIndex = 2
-			figure.Parent = holder
-
-			-- Long names wrap inside their slot.
-			local plaque = frame(holder, {
-				Name = "NamePlaque",
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.fromScale(0.5, 1),
-				Size = if Narrow.width > 0 then UDim2.new(1, -2, 0, 0) else UDim2.fromOffset(110, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-				BackgroundColor3 = C.RosterDark,
-				ZIndex = 4,
-			})
-			corner(plaque, 9)
-			stroke(plaque, if selected then C.Gold else C.RosterBorder, if selected then 2.5 else 1.5, 0.15)
-			new("UIListLayout", {
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}, plaque)
-			new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingBottom = UDim.new(0, 2) }, plaque)
-			label(plaque, hero.name, {
-				Size = UDim2.new(1, -8, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = SERIF_BOLD,
-				TextSize = TS.CardLine,
-				LayoutOrder = 1,
-				ZIndex = 5,
-			}, "dark")
-			label(plaque, if selected then `Selected · Lv {fightLevel(state)}` else `Lv {fightLevel(state)}`, {
-				Size = UDim2.new(1, -8, 0, 17),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = NUMBERS,
-				TextSize = TS.CardLine,
-				TextWrapped = false,
-				LayoutOrder = 2,
-				ZIndex = 5,
-			}, "dark", "accent")
-
-			local open = new("TextButton", {
-				BackgroundTransparency = 1,
-				Text = "",
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 6,
-			}, holder)
-			open.Activated:Connect(function()
-				GoalUI.openDetail(heroId)
-			end)
-			-- Cinnabar seal remove button (ASCII X: the multiplication sign renders as a box).
-			local remove = button(
-				holder,
-				UITheme.Glyphs.Close,
-				C.Cinnabar,
-				-- Touch-sized on a phone; it sits on the slot's own corner, clear of the neighbouring slots.
-				if Viewport.isPhone()
-					then UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
-					else UDim2.fromOffset(28, 28),
-				if Viewport.isPhone() then UDim2.new(1, -Viewport.TOUCH_MIN, 0, 0) else UDim2.new(1, -28, 0, 0),
-				function()
-					PreviewUI.commit(LineupPreview.forRemove(snapshot, slot), Actions.RemoveSlot, slot)
+		local tab = button(
+			teamTabs,
+			tostring(index),
+			C.NavyRaised,
+			UDim2.new(1 / HeroRoster.TEAM_COUNT, -5, 0, touch(32)),
+			UDim2.new(),
+			function()
+				if actionRemote then
+					PreviewUI.clear()
+					PreviewUI.switchingTo = index
+					PreviewUI.update()
+					send(Actions.SetActiveTeam, index)
 				end
-			)
-			PreviewUI.bind(open, heroId)
-			PreviewUI.bind(remove, heroId)
-			remove.ZIndex = 7
-			remove.TextSize = TS.Small
-			remove.TextColor3 = Color3.new(1, 1, 1)
-			rim(remove, C.Brass, UITheme.Webtoon.Sizes.Border)
-		else
-			label(holder, "Empty\nTap + on a fighter", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, 84),
-				Size = UDim2.new(1, -8, 0, 56),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = SANS_BOLD,
-				TextSize = TS.Caption,
-				ZIndex = 2,
-			}, "dark")
-		end
-	end
-end
-
-local function renderActiveBonds()
-	clear(bondPills)
-	local ids: { string } = {}
-	for _, heroId in getActiveTeam() do
-		if heroId ~= EMPTY then
-			table.insert(ids, heroId)
-		end
-	end
-	local active: { BondConfig.ActiveBond } = {}
-	for _, bond in BondConfig.evaluate(ids) do
-		if bond.kind == "Series" or bond.kind == "Alliance" then
-			table.insert(active, bond)
-		end
-	end
-	Narrow.activeBondCount = #active
-	if #active == 0 then
-		label(bondPills, "Deploy heroes from the same series or build a Rift Alliance.", {
-			FontFace = SANS,
-			TextSize = TS.Caption,
-		}, "paper", "soft")
-		return
-	end
-	for order, bond in active do
-		local slip = frame(bondPills, { Name = bond.id, BackgroundColor3 = C.Paper, LayoutOrder = order })
-		corner(slip, 3)
-		stroke(slip, C.ParchmentDim, 1.5, 0)
-		local seal = frame(slip, {
-			Position = UDim2.fromOffset(6, 3),
-			Size = UDim2.fromOffset(22, 18),
-			BackgroundColor3 = bond.color:Lerp(C.Lacquer, 0.2),
-		})
-		corner(seal, 3)
-		stroke(seal, C.Brass, 1, 0.2)
-		label(seal, tostring(bond.tierCount), {
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = NUMBERS,
-			TextSize = TS.Caption,
-		}, "dark")
-		label(slip, bond.name, {
-			Position = UDim2.fromOffset(34, 2),
-			Size = UDim2.new(1, -40, 0, 20),
-			FontFace = SERIF_BOLD,
-			TextSize = TS.Caption,
-			TextWrapped = false,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, "paper")
-		label(slip, BondConfig.describeBonus(bond.bonus), {
-			Position = UDim2.fromOffset(6, 21),
-			Size = UDim2.new(1, -12, 0, 20),
-			FontFace = NUMBERS,
-			TextSize = TS.Caption,
-			TextWrapped = false,
-		}, "paper", "accent")
+			end
+		)
+		chunky(tab, C.NavyRaised, active)
+		tab.LayoutOrder = index
 	end
 end
 
@@ -1791,8 +1567,82 @@ do
 	AwakenUI.sources = AwakeningSources
 end
 
+local function renderSlots()
+	local team = getActiveTeam()
+	for slot, holder in slotHolders do
+		clear(holder)
+		local heroId = team[slot] or EMPTY
+		local base = HeroRoster.getHero(heroId)
+		local state = getHeroState(heroId)
+		local hero = if base and state then AwakenUI.displayHero(base) else nil
+		local selected = hero ~= nil and selectedHeroId == heroId
+		local edge = if hero then HeroRoster.Rarities[hero.rarity].color else C.RosterBorder
+		local card = new(if hero then "TextButton" else "Frame", {
+			Name = "SlotCard",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = if selected then C.RosterDark else C.Navy,
+			BorderSizePixel = 0,
+		}, holder)
+		corner(card, 4)
+		stroke(card, if selected then C.Gold else edge, if selected then 3 else 2)
+		card:SetAttribute("Selected", selected)
+		if hero and state then
+			card.Text = ""
+			card:SetAttribute("HeroId", heroId)
+			local sprite = RosterPortraits.create(hero.id, C.Navy, 2)
+			sprite.Position = UDim2.fromOffset(3, 20)
+			sprite.Size = UDim2.new(1, -6, 0, 61)
+			sprite.Parent = card
+			showBattleFallback(sprite, hero)
+			PreviewUI.bind(card, heroId)
+			card.Activated:Connect(function()
+				TeamUI.inspect(heroId)
+			end)
+			label(card, `Lv.{state.level}\n{string.rep("★", hero.stars or state.stars)}`, {
+				Position = UDim2.fromOffset(2, 79),
+				Size = UDim2.new(1, -4, 0, 35),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextWrapped = false,
+				TextSize = TS.Caption,
+			}, "dark", "accent")
+			label(card, hero.name, {
+				Position = UDim2.fromOffset(3, 114),
+				Size = UDim2.new(1, -6, 0, 31),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextSize = TS.Caption,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}, "dark")
+		else
+			label(card, "Empty\nTap + on a fighter", {
+				Position = UDim2.fromOffset(3, 25),
+				Size = UDim2.new(1, -6, 1, -29),
+				TextXAlignment = Enum.TextXAlignment.Center,
+			}, "dark", "soft")
+		end
+		label(card, if slot <= 2 then "FRONT" else "BACK", {
+			Name = "LaneBadge",
+			Position = UDim2.fromOffset(3, 2),
+			Size = UDim2.new(1, -6, 0, 20),
+			BackgroundColor3 = C.NavyRaised,
+			BackgroundTransparency = 0,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = SANS_BOLD,
+			TextColor3 = if slot <= 2 then C.GoldPale else C.Shell,
+		}, "dark")
+	end
+end
+
+local openDetail = GoalUI.openDetail
+
 -- The portrait and status occupy separate layers so a locked portrait stays legible.
-local function buildHeroCard(parent: Instance, hero: Hero, order: number)
+local function buildHeroCard(
+	parent: Instance,
+	hero: Hero,
+	order: number,
+	inspect: ((string) -> ())?,
+	bindPreview: ((GuiButton, string) -> ())?,
+	commitTeam: ((string) -> ())?
+)
 	local state = getHeroState(hero.id)
 	local inTeam = state ~= nil and isInTeam(hero.id)
 	local shown = AwakenUI.displayHero(hero)
@@ -1802,12 +1652,12 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 		Name = hero.id,
 		Text = "",
 		AutoButtonColor = true,
-		BackgroundColor3 = C.RosterPaper,
+		BackgroundColor3 = if inspect then C.NavyRaised else C.RosterPaper,
 		BorderSizePixel = 0,
 		LayoutOrder = order,
 	}, parent)
 	corner(card, 12)
-	stroke(card, if inTeam then C.JadeButton else C.RosterBorder, if inTeam then 2.5 else 1, 0)
+	stroke(card, accent, if inTeam then 3 else 2, 0)
 
 	local portrait = RosterPortraits.create(
 		shown.id,
@@ -1820,6 +1670,9 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	portrait.ClipsDescendants = true
 	portrait.Parent = card
 	corner(portrait, 9)
+	if inspect and state then
+		showBattleFallback(portrait, shown)
+	end
 
 	local rarityTag = pill(portrait, rarity.label, C.RosterDark, 72, 18)
 	rarityTag.Name = "Rarity"
@@ -1834,9 +1687,21 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	})
 
 	local have = if snapshot then snapshot.shards[hero.id] or 0 else 0
+	if inTeam and inspect then
+		label(portrait, "✓", {
+			Name = "DeployedCheck",
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.fromOffset(18, 20),
+			TextColor3 = Color3.fromRGB(122, 255, 162),
+			FontFace = SANS_BOLD,
+			ZIndex = 8,
+		}, "dark")
+	end
 	local status = label(
 		portrait,
-		if state then (if inTeam then "In team" else "Owned") else `Locked · {have}/{rarity.unlockShards} shards`,
+		if state
+			then (if inTeam then "In team" else "Owned")
+			else `Locked · {have}/{rarity.unlockShards}{if inspect then "" else " shards"}`,
 		{
 			Name = if state then (if inTeam then "InTeam" else "Owned") else "Locked",
 			Position = UDim2.new(0, 4, 1, -22),
@@ -1853,7 +1718,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	)
 	status.TextColor3 = C.RosterPaper
 	if state then
-		label(portrait, "Train ready", {
+		label(portrait, if inspect then "Train" else "Train ready", {
 			Name = "TrainReady",
 			Position = UDim2.new(0, 4, 1, -42),
 			Size = UDim2.new(1, -touch(30) - 8, 0, 17),
@@ -1863,7 +1728,7 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 			TextSize = TS.Badge,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextWrapped = false,
-			Visible = RewardFollowUp.canTrain(state, totalGold()),
+			Visible = canTrain(state, totalGold()),
 			ZIndex = 6,
 		}, "dark", "accent")
 	end
@@ -1882,32 +1747,37 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 	}, plate)
 	label(plate, shown.name, {
 		Name = "HeroName",
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, if inspect then 19 else 0),
+		AutomaticSize = if inspect then Enum.AutomaticSize.None else Enum.AutomaticSize.Y,
+		TextWrapped = not inspect,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = SERIF_BOLD,
-		TextSize = TS.HeroName,
+		TextSize = if inspect then TS.CardLine else TS.HeroName,
 		LayoutOrder = 1,
-	}, "paper")
+	}, if inspect then "dark" else "paper")
 	label(plate, shown.series or SeriesUI.legacy, {
 		Name = "Series",
-		Size = UDim2.new(1, 0, 0, 14),
+		Size = UDim2.new(1, 0, 0, 17),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextSize = TS.Badge,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		LayoutOrder = 2,
-	}, "paper", "soft")
+	}, if inspect then "dark" else "paper", "soft")
 	local tierSuffix = if shown.stars and shown.tier then ` · {shown.stars}★ {shown.tier}` else ""
-	label(plate, (if state then `Lv {fightLevel(state)} · ` else "") .. weaponOf(shown) .. tierSuffix, {
+	local levelLine = if inspect
+		then (if state then `Lv.{state.level}` else weaponOf(shown))
+		else (if state then `Lv {fightLevel(state)} · ` else "") .. weaponOf(shown) .. tierSuffix
+	label(plate, levelLine, {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = SANS,
 		TextSize = TS.CardLine,
 		LayoutOrder = 3,
-	}, "paper")
-	local stars = starRow(plate, if state then state.stars else 0, TS.Small, nil, true)
+	}, if inspect then "dark" else "paper")
+	local stars = starRow(plate, if state then state.stars else 0, TS.Small, nil, not inspect)
 	stars.LayoutOrder = 4
 
 	if state then
@@ -1917,31 +1787,58 @@ local function buildHeroCard(parent: Instance, hero: Hero, order: number)
 			if inTeam then "-" else "+",
 			if inTeam then C.Cinnabar else C.JadeButton,
 			UDim2.fromOffset(actionSize, actionSize),
-			if Narrow.width > 0
+			if inspect or Narrow.width > 0
 				then UDim2.new(1, -5 - actionSize, 0, PORTRAIT_HEIGHT + 5 - actionSize)
 				else UDim2.fromOffset(CARD_SIZE.X - 5 - actionSize, PORTRAIT_HEIGHT + 5 - actionSize),
 			function()
-				PreviewUI.commitHero(hero.id)
+				if commitTeam then
+					commitTeam(hero.id)
+				else
+					local slot = if inTeam then table.find(getActiveTeam(), hero.id) else nil
+					send(if slot then Actions.RemoveSlot else Actions.Deploy, slot or hero.id)
+				end
 			end
 		)
-		PreviewUI.bind(action, hero.id)
+		if bindPreview then
+			bindPreview(action, hero.id)
+		end
 		action.Name = if inTeam then "RemoveFromTeam" else "DeployToTeam"
 		action.ZIndex = 8
 		action.TextSize = TS.Heading
 		rim(action, C.Brass, UITheme.Webtoon.Sizes.Border)
 	end
 
-	PreviewUI.bind(card, hero.id)
+	if bindPreview then
+		bindPreview(card, hero.id)
+	end
 	card.Activated:Connect(function()
-		GoalUI.openDetail(hero.id)
+		if inspect then
+			inspect(hero.id)
+		else
+			openDetail(hero.id)
+		end
 	end)
 end
 
 local function sortedHeroes(filter: (Hero) -> boolean): { Hero }
 	local list: { Hero } = {}
+	local power: { [string]: number } = {}
+	local combatLevel = if TeamUI.sort == 2 then passedLevel() else 0
 	for _, hero in AwakenUI.roster() do
 		if filter(hero) then
 			table.insert(list, hero)
+			local state = getHeroState(hero.id)
+			if state and TeamUI.sort == 2 then
+				local shown = AwakenUI.displayHero(hero)
+				local stats = HeroRoster.computeStats(
+					shown.id,
+					math.max(state.level, combatLevel),
+					state.stars,
+					nil,
+					state.ascension
+				)
+				power[hero.id] = HeroRoster.computeCP(stats)
+			end
 		end
 	end
 	table.sort(list, function(a, b)
@@ -1949,15 +1846,19 @@ local function sortedHeroes(filter: (Hero) -> boolean): { Hero }
 		if aOwned ~= bOwned then
 			return aOwned
 		end
-		local aTeam, bTeam = isInTeam(a.id), isInTeam(b.id)
-		if aTeam ~= bTeam then
-			return aTeam
+		if TeamUI.sort == 2 then
+			local aCP, bCP = power[a.id] or 0, power[b.id] or 0
+			if aCP ~= bCP then
+				return aCP > bCP
+			end
+		elseif TeamUI.sort == 3 then
+			local aState, bState = getHeroState(a.id), getHeroState(b.id)
+			if aState and bState and aState.level ~= bState.level then
+				return aState.level > bState.level
+			end
 		end
-		local aCP, bCP = heroCP(a.id), heroCP(b.id)
-		if aCP ~= bCP then
-			return aCP > bCP
-		end
-		local aRank, bRank = HeroRoster.Rarities[a.rarity].order, HeroRoster.Rarities[b.rarity].order
+		local aRank = HeroRoster.Rarities[AwakenUI.displayHero(a).rarity].order
+		local bRank = HeroRoster.Rarities[AwakenUI.displayHero(b).rarity].order
 		if aRank ~= bRank then
 			return aRank > bRank
 		end
@@ -1966,21 +1867,27 @@ local function sortedHeroes(filter: (Hero) -> boolean): { Hero }
 	return list
 end
 
+local function roleOf(hero: Hero): string
+	return hero.roles:match(" / (.+)$") or hero.roles
+end
+
 local function renderGrid()
 	PreviewUI.hover = nil
 	PreviewUI.focus = nil
 	PreviewUI.update()
-	clear(grid)
 	clear(rosterFlow)
 	local list = sortedHeroes(function(hero)
-		return SeriesUI.matches(hero, seriesFilter) and matchesSearch(hero, searchText)
+		local shown = AwakenUI.displayHero(hero)
+		return SeriesUI.matches(hero, seriesFilter)
+			and (TeamUI.role == "All" or roleOf(shown) == TeamUI.role)
+			and matchesSearch(shown, searchText)
 	end)
-	local phone = Viewport.isPhone()
-	rosterCount = #list
-	grid.Visible = not phone
-	rosterFlow.Visible = phone
+	TeamUI.rosterCount = #list
 	for order, hero in list do
-		buildHeroCard(if phone then rosterFlow else grid, hero, order)
+		buildHeroCard(rosterFlow, hero, order, TeamUI.inspect, PreviewUI.bind, PreviewUI.commitHero)
+	end
+	if #list == 0 then
+		label(rosterFlow, "No matching fighters", { TextSize = TS.Caption }, "dark")
 	end
 end
 
@@ -1997,6 +1904,7 @@ local function renderSeriesFilters()
 					return
 				end
 				seriesFilter = value
+				rosterFlow.CanvasPosition = Vector2.zero
 				renderSeriesFilters()
 				renderGrid()
 				resizePanel()
@@ -2005,9 +1913,10 @@ local function renderSeriesFilters()
 			control.LayoutOrder = order
 			control.TextSize = TS.Filter
 			control.TextColor3 = C.RosterPaper
+			control.TextTruncate = Enum.TextTruncate.AtEnd
 		end
-		control.BackgroundColor3 = if active then C.JadeButton else C.RosterDark
-		rim(control, if active then C.Brass else accent, if active then 2 else 1)
+		chunky(control, C.NavyRaised, active)
+		rim(control, if active then C.Gold else accent, if active then 2 else 1)
 	end
 	addFilter("AllSeriesFilter", SeriesUI.all, SeriesUI.all, 1, C.RosterBorder)
 	for order, bond in BondConfig.SeriesBonds do
@@ -2026,23 +1935,108 @@ local function teamPower(): number
 	return if typeof(power) == "number" then power else 0
 end
 
+local function refreshTeamPower()
+	cpValue.Text = `TEAM POWER  ·  CP {formatNumber(teamPower())}`
+end
+
+function TeamUI.defaultHero(team: { string }, roster: { Hero }): string?
+	for _, id in team do
+		if getHeroState(id) and HeroRoster.getHero(id) then
+			return id
+		end
+	end
+	for _, hero in roster do
+		if getHeroState(hero.id) then
+			return hero.id
+		end
+	end
+	return if roster[1] then roster[1].id else nil
+end
+
 local function renderLineup()
+	local roster = AwakenUI.roster()
+	if not selectedHeroId then
+		selectedHeroId = TeamUI.defaultHero(getActiveTeam(), roster)
+	end
 	renderTeamTabs()
 	renderSlots()
-	renderActiveBonds()
 	renderSeriesFilters()
 	renderGrid()
-	cpValue.Text = `CP {formatNumber(teamPower())}`
-	ownedLabel.Text = `Owned {goldNumber(`{ownedCount()} / {#AwakenUI.roster()}`)}`
+	TeamUI.renderInspector()
+	refreshTeamPower()
+	local deployed = 0
+	for _, id in getActiveTeam() do
+		if id ~= EMPTY then
+			deployed += 1
+		end
+	end
+	ownedLabel.Text = `TEAM {deployed}/{HeroRoster.TEAM_SIZE}  -  Owned {ownedCount()} / {#roster}`
 end
 
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	searchText = searchBox.Text
 	if isOpen and view == "lineup" then
+		rosterFlow.CanvasPosition = Vector2.zero
 		renderGrid()
 		resizePanel()
 	end
 end)
+
+do
+	local roles = { "All" }
+	for _, hero in AwakenUI.roster() do
+		local role = roleOf(hero)
+		if not table.find(roles, role) then
+			table.insert(roles, role)
+		end
+		local path = HeroRoster.getAwakening(hero.id)
+		if path then
+			local evolvedRole = roleOf(path.evolved)
+			if not table.find(roles, evolvedRole) then
+				table.insert(roles, evolvedRole)
+			end
+		end
+	end
+	local function tool(name: string, text: string, color: Color3, callback: () -> ()): TextButton
+		local control = button(rightPanel, text, color, UDim2.new(), UDim2.new(), function()
+			if isOpen and view == "lineup" and not Narrow.bonds then
+				callback()
+			end
+		end)
+		control.Name = name
+		control.TextTruncate = Enum.TextTruncate.AtEnd
+		chunky(control, color)
+		return control
+	end
+	TeamUI.roleFilter = tool("RoleFilter", "Role: All", C.Blue, function()
+		local nextRole = (table.find(roles, TeamUI.role) or 1) % #roles + 1
+		TeamUI.role = roles[nextRole]
+		TeamUI.roleFilter.Text = `Role: {TeamUI.role}`
+		rosterFlow.CanvasPosition = Vector2.zero
+		renderGrid()
+		resizePanel()
+	end)
+	TeamUI.sortButton = tool("SortRoster", "Sort: Rarest", C.Blue, function()
+		TeamUI.sort = TeamUI.sort % #TeamUI.sortOptions + 1
+		TeamUI.sortButton.Text = `Sort: {TeamUI.sortOptions[TeamUI.sort]}`
+		rosterFlow.CanvasPosition = Vector2.zero
+		renderGrid()
+	end)
+	TeamUI.inspectButton = tool("InspectFighter", "Inspect fighter", C.Blue, function()
+		if selectedHeroId then
+			TeamUI.inspect(selectedHeroId)
+		end
+	end)
+	TeamUI.equipBest = tool("EquipBest", "EQUIP BEST", C.Green, function()
+		send(Actions.Auto)
+	end)
+	TeamUI.train = tool("TrainTeam", "Train", C.Blue, function()
+		send(Actions.TrainTeam)
+	end)
+	TeamUI.removeAll = tool("RemoveAll", "Remove all", C.Cinnabar, function()
+		send(Actions.RemoveAll)
+	end)
+end
 
 -- Bonds popup ------------------------------------------------------------------------------------
 
@@ -2103,7 +2097,7 @@ local bondsList = new("ScrollingFrame", {
 }, bondsModal)
 new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, bondsList)
 
--- 陣法 One row per formation at the head of the Bonds list, with the button that puts the team in it.
+-- One row per formation at the head of the Bonds list, with the button that puts the team in it.
 local function renderFormations()
 	local inUse = if snapshot then snapshot.formation else 0
 	local cleared = player:GetAttribute(StorylineConfig.STAGE_ATTRIBUTE)
@@ -2270,7 +2264,7 @@ local bondsButton = button(bondsButtonHolder, "Bonds", C.JadeButton, UDim2.fromS
 	end
 	bondsOverlay.Visible = true
 end)
-bondsButton.TextSize = TS.Body
+chunky(bondsButton, C.Blue)
 
 -- View 2: Hero detail ----------------------------------------------------------------------------
 
@@ -2280,7 +2274,7 @@ local STAT_TEXT: { [string]: Color3 } = {}
 for stat, color in STAT_COLORS do
 	STAT_TEXT[stat] = color:Lerp(C.InkLine, 0.35)
 end
-local DETAIL_TABS = { "Upgrade", "Star Up", "Ascend", "Arts" }
+local DETAIL_TABS = { "Upgrade", "Star Up", "Ascend", "Arts", "Gear" }
 
 local function buildStage(parent: Instance, hero: Hero, owned: boolean, stars: number, narrowWidth: number?)
 	local lift = if narrowWidth then 148 else 0
@@ -2535,7 +2529,7 @@ local function renderUpgradeTab(content: Frame, hero: Hero, state: HeroLineupRem
 		end
 	).TextSize =
 		TS.Caption
-	-- 散功 Reset: back to Lv 1 for every Coin the levels cost. A second tap confirms.
+	-- Reset: back to Lv 1 for every Coin the levels cost. A second tap confirms.
 	local refund = HeroRoster.getResetRefund(state.level)
 	label(content, "Level Max buys as many levels as your Won allow. Passives unlock at Lv 25, 100 and 200.", {
 		Position = UDim2.fromOffset(14, 116),
@@ -2821,7 +2815,7 @@ local function renderAscendTab(content: Frame, hero: Hero, state: HeroLineupRemo
 		TS.Caption
 end
 
--- 參悟 The hero's technique, its rank, and the button that studies the next rank for Coins.
+-- The hero's technique, its rank, and the button that studies the next rank for Coins.
 local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemotes.HeroView)
 	local shown = AwakenUI.displayHero(hero)
 	local technique = Techniques.get(shown.id, false)
@@ -2903,6 +2897,31 @@ local function renderArtsTab(content: Frame, hero: Hero, state: HeroLineupRemote
 		end
 	).TextSize =
 		TS.Caption
+end
+
+local function renderGearTab(content: Frame, hero: Hero)
+	local opened = if snapshot then snapshot.meridians else 0
+	local beast = if snapshot then BeastConfig.get(snapshot.beast) else nil
+	label(
+		content,
+		`{hero.name}\n{MeridianConfig.describe(opened)}\nSpirit Beast: {if beast then beast.name else "None active"}`,
+		{
+			Position = UDim2.fromOffset(14, 6),
+			Size = UDim2.new(1, -28, 0, 96),
+			TextSize = TS.Caption,
+		}
+	)
+	button(
+		content,
+		"Team gear in Archive",
+		C.Blue,
+		UDim2.fromOffset(220, touch(44)),
+		UDim2.fromOffset(14, 109),
+		function()
+			TeamUI.archiveGear = true
+			setView("archive")
+		end
+	)
 end
 
 local function renderAscendPanel(
@@ -3231,6 +3250,8 @@ local function renderDetail()
 			renderAscendTab(content, hero, state)
 		elseif detailTab == "Arts" then
 			renderArtsTab(content, hero, state)
+		elseif detailTab == "Gear" then
+			renderGearTab(content, shown)
 		else
 			renderUpgradeTab(content, hero, state)
 		end
@@ -3433,7 +3454,7 @@ local function renderMeridians()
 	end
 end
 
--- 靈獸 Spirit beast: the beast that is out and its bond, a button that brings out the next beast the
+-- Spirit beast: the beast that is out and its bond, a button that brings out the next beast the
 -- Storyline has opened, and a button that raises the bond for Coins.
 local BEAST_FEED_WIDTH = 240
 local BEAST_SWAP_WIDTH = 110
@@ -3543,7 +3564,7 @@ function Narrow.renderArchiveFooter(
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		}, "dark")
 	end
-	-- 英雄譜 Collection bonus, then the next chest.
+	-- Collection bonus, then the next chest.
 	local reward = CollectionConfig.describe(owned)
 		.. (
 			if nextMilestone
@@ -3675,14 +3696,430 @@ archiveSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	end
 end)
 
+-- Selected fighter and navigation ---------------------------------------------------------------
+
+function TeamUI.renderInspector()
+	clear(teamInspector)
+	local id = selectedHeroId
+	local hero = if id then HeroRoster.getHero(id) else nil
+	teamInspector:SetAttribute("HeroId", id)
+	if not hero then
+		TeamUI.inspectorHeight = 80
+		label(teamInspector, "No fighters available", { TextXAlignment = Enum.TextXAlignment.Center }, "dark")
+		return
+	end
+
+	local shown = AwakenUI.displayHero(hero)
+	local state = getHeroState(hero.id)
+	local stars = if state then state.stars else 1
+	local level = if state then state.level else 1
+	local ascension = if state then state.ascension else nil
+	local cap = HeroRoster.getLevelCap(stars, ascension)
+	local stats = HeroRoster.computeStats(shown.id, if state then fightLevel(state) else 1, stars, nil, ascension)
+	local accent = HeroRoster.Rarities[shown.rarity].color
+	local width = TeamUI.paneWidths(Narrow.width, Viewport.isPhone())
+	local contentWidth = width.inspector - 20
+	local y = 10
+
+	local function line(name: string, text: string, font: number, color: Color3)
+		local height = math.max(font + 8, GoalUI.captionHeight(text, contentWidth, font))
+		label(teamInspector, text, {
+			Name = name,
+			Position = UDim2.fromOffset(10, y),
+			Size = UDim2.new(1, -20, 0, height),
+			TextColor3 = color,
+			FontFace = if name == "FighterName" then SERIF_BOLD else SANS_BOLD,
+			TextSize = font,
+		}, "dark")
+		y += height + 5
+	end
+
+	local function pair(
+		left: string,
+		leftColor: Color3,
+		leftAction: () -> (),
+		right: string,
+		rightColor: Color3,
+		rightAction: () -> ()
+	)
+		for index, item in
+			{
+				{ text = left, color = leftColor, action = leftAction },
+				{ text = right, color = rightColor, action = rightAction },
+			}
+		do
+			local control = button(
+				teamInspector,
+				item.text,
+				item.color,
+				UDim2.new(0.5, -14, 0, touch(36)),
+				UDim2.new((index - 1) * 0.5, if index == 1 then 10 else 4, 0, y),
+				item.action
+			)
+			chunky(control, item.color)
+		end
+		y += touch(36) + 8
+	end
+
+	line("FighterName", shown.name, TS.Heading, C.GoldPale)
+	local sprite = RosterPortraits.create(shown.id, C.NavyRaised, 2)
+	sprite.Name = "FighterSprite"
+	sprite.Position = UDim2.fromOffset(10, y)
+	sprite.Size = UDim2.new(0.46, -10, 0, 128)
+	sprite.Parent = teamInspector
+	showBattleFallback(sprite, shown, not state)
+	corner(sprite, 4)
+	stroke(sprite, accent, 2)
+	local role = label(teamInspector, roleOf(shown):upper(), {
+		Name = "RoleBadge",
+		Position = UDim2.new(0.46, 7, 0, y),
+		Size = UDim2.new(0.54, -17, 0, 22),
+		BackgroundColor3 = C.NavyRaised,
+		BackgroundTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		FontFace = SANS_BOLD,
+	}, "dark")
+	stroke(role, accent, 1)
+	label(teamInspector, if state then `Lv.{level} / Cap {cap}` else "LOCKED", {
+		Name = "FighterLevel",
+		Position = UDim2.new(0.46, 7, 0, y + 23),
+		Size = UDim2.new(0.54, -17, 0, 23),
+		FontFace = NUMBERS,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, "dark", "accent")
+
+	for index, stat in
+		{
+			{ key = "HP", value = stats.HP },
+			{ key = "ATK", value = stats.ATK },
+			{ key = "PWR", value = HeroRoster.computeCP(stats) },
+		}
+	do
+		local statPill = label(teamInspector, `{stat.key}   {formatNumber(stat.value)}`, {
+			Name = stat.key,
+			Position = UDim2.new(0.46, 7, 0, y + 48 + (index - 1) * 27),
+			Size = UDim2.new(0.54, -17, 0, 24),
+			BackgroundColor3 = C.NavyRaised,
+			BackgroundTransparency = 0,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			FontFace = NUMBERS,
+		}, "dark")
+		stroke(statPill, C.RosterBorder, 1)
+	end
+	y += 133
+	line("RarityStars", string.rep("★", shown.stars or (if state then stars else 0)), TS.Small, accent)
+	local deployed = isInTeam(hero.id)
+	if state then
+		pair(
+			if deployed then "REMOVE" else "DEPLOY",
+			if deployed then C.Cinnabar else C.Green,
+			function()
+				PreviewUI.commitHero(hero.id)
+			end,
+			"UPGRADE",
+			C.Blue,
+			function()
+				GoalUI.openDetail(hero.id, "Upgrade")
+			end
+		)
+	else
+		line(
+			"LockRequirement",
+			`{if snapshot then snapshot.shards[hero.id] or 0 else 0}/{HeroRoster.Rarities[hero.rarity].unlockShards} shards to unlock`,
+			TS.Caption,
+			C.Shell
+		)
+	end
+	local passive = shown.passives[1]
+	line("Passive", `PASSIVE  ·  {if passive then passive.name else "None"}`, TS.Caption, C.Shell)
+	line("Special", `SPECIAL  ·  {shown.active.name}`, TS.Caption, C.GoldPale)
+	inkRule(teamInspector, UDim2.fromOffset(10, y), UDim2.new(1, -20, 0, 2))
+	y += 7
+	line("Awakening", "AWAKENING", TS.Body, C.GoldPale)
+
+	local path = HeroRoster.getAwakening(hero.id)
+	local shards = if snapshot then snapshot.shards[hero.id] or 0 else 0
+	local awaiting = path and not AwakenUI.isAwakened(hero.id)
+	if awaiting and path then
+		local campaign = AwakenUI.campaign
+		local material = campaign.getMaterial(path.materialId)
+		local have = if snapshot and snapshot.awakeningMaterials
+			then snapshot.awakeningMaterials[path.materialId] or 0
+			else 0
+		line(
+			"MaterialProgress",
+			`{if material then material.name else path.materialId}  {have}/{path.materialCost}`,
+			TS.Caption,
+			C.Shell
+		)
+		line("ShardProgress", `Shards  {shards}/{path.shardCost}`, TS.Caption, C.Shell)
+		if (path.evolved.stars or 0) > HeroRoster.MAX_STARS then
+			line("StarRequirement", `Stars  {if state then stars else 0}/{HeroRoster.MAX_STARS}`, TS.Caption, C.Shell)
+		end
+		if not HeroRoster.canAwaken(hero.id, if snapshot then snapshot.awakeningRequirements else nil) then
+			line("TrialRequirement", "Clear the required campaign trial", TS.Caption, C.Shell)
+		end
+		local evolved = HeroRoster.computeStats(path.evolved.id, level, stars, nil, ascension)
+		local current = HeroRoster.computeStats(shown.id, level, stars, nil, ascension)
+		line(
+			"AwakeningPreview",
+			`HP & ATK  +{formatNumber(evolved.HP - current.HP)} HP / +{formatNumber(evolved.ATK - current.ATK)} ATK\nLEVEL CAP  {cap}`,
+			TS.Caption,
+			C.GoldPale
+		)
+		local sources = AwakenUI.sources
+		if sources then
+			local progress = sources.progressFromClearedThrough(player:GetAttribute(campaign.CLEARED_THROUGH_ATTRIBUTE))
+			local route = sources.route(hero.id, progress)
+			if route then
+				local farm = button(
+					teamInspector,
+					route.buttonText,
+					C.Blue,
+					UDim2.new(1, -20, 0, touch(36)),
+					UDim2.fromOffset(10, y),
+					function()
+						sources.requestWorld(route.source.worldId)
+						playerGui:SetAttribute("StorylineCampaignIntent", "tower")
+						PanelRouter.open("Storyline")
+					end
+				)
+				farm.Name = "InspectorFarmLink"
+				chunky(farm, C.Blue)
+				y += touch(36) + 8
+			end
+		end
+	elseif state then
+		local needShards, needWon = HeroRoster.getStarUpCost(stars)
+		if needShards and needWon then
+			line(
+				"StarProgress",
+				`Shards {shards}/{needShards} · Won {formatNumber(totalGold())}/{formatNumber(needWon)}`,
+				TS.Caption,
+				C.Shell
+			)
+			local nextStats = HeroRoster.computeStats(shown.id, level, stars + 1, nil, ascension)
+			local current = HeroRoster.computeStats(shown.id, level, stars, nil, ascension)
+			local nextCap = HeroRoster.getLevelCap(stars + 1, ascension)
+			line(
+				"StarPreview",
+				`HP & ATK  +{formatNumber(nextStats.HP - current.HP)} HP / +{formatNumber(nextStats.ATK - current.ATK)} ATK\nLEVEL CAP  {cap} → {nextCap}`,
+				TS.Caption,
+				C.GoldPale
+			)
+		else
+			line(
+				"AwakeningComplete",
+				if path then "Awakening complete" else "Maximum stars reached",
+				TS.Caption,
+				C.Shell
+			)
+		end
+	end
+
+	if state then
+		pair(
+			"AWAKEN",
+			C.Blue,
+			function()
+				GoalUI.openDetail(hero.id, "Star Up")
+			end,
+			"LEVEL UP",
+			C.Green,
+			function()
+				send(Actions.Level, hero.id, 1)
+			end
+		)
+	else
+		local detail = button(
+			teamInspector,
+			"VIEW FIGHTER",
+			C.Blue,
+			UDim2.new(1, -20, 0, touch(36)),
+			UDim2.fromOffset(10, y),
+			function()
+				GoalUI.openDetail(hero.id)
+			end
+		)
+		chunky(detail, C.Blue)
+		y += touch(36) + 8
+	end
+	if Narrow.width > 0 then
+		local back = button(
+			teamInspector,
+			"BACK TO ROSTER",
+			C.NavyRaised,
+			UDim2.new(1, -20, 0, Viewport.TOUCH_MIN),
+			UDim2.fromOffset(10, y),
+			function()
+				TeamUI.inspecting = false
+				TeamUI.scrollTo(TeamUI.rosterScroll)
+			end
+		)
+		chunky(back, C.NavyRaised)
+		y += Viewport.TOUCH_MIN + 8
+	end
+	TeamUI.inspectorHeight = y + 2
+end
+
+do
+	for index, tabName in { "TEAM", "GEAR", "AWAKEN", "ARCHIVE" } do
+		local tab = button(
+			header,
+			tabName,
+			C.NavyRaised,
+			UDim2.new(0.25, -10, 0, 44),
+			UDim2.new((index - 1) / 4, 10 - index * 2, 0, 47),
+			function()
+				if not isOpen then
+					return
+				end
+				if bondsOverlay.Visible then
+					bondsOverlay.Visible = false
+					Narrow.bonds = false
+				end
+				if tabName == "TEAM" then
+					setView("lineup")
+				elseif tabName == "ARCHIVE" then
+					setView("archive")
+				elseif selectedHeroId then
+					GoalUI.openDetail(selectedHeroId, if tabName == "GEAR" then "Gear" else "Star Up")
+				end
+			end
+		)
+		tab.Name = tabName .. "Tab"
+		TeamUI.nav[tabName] = tab
+	end
+end
+
+function TeamUI.paneWidths(narrowWidth: number, phone: boolean): { main: number, inspector: number }
+	local width = if narrowWidth > 0 then narrowWidth elseif phone then PHONE_WIDTH else PANEL_SIZE.X
+	local inner = width - 24
+	local inspector = if narrowWidth > 0 then inner elseif phone then 252 else 334
+	return {
+		main = if narrowWidth > 0 then inner else inner - inspector - 10,
+		inspector = inspector,
+	}
+end
+
+function TeamUI.layout(width: number, phone: boolean): number
+	local portrait = width < PHONE_WIDTH
+	local pane = TeamUI.paneWidths(if portrait then width else 0, phone)
+	local main = pane.main
+	local row = if phone then Viewport.TOUCH_MIN else 34
+	local function place(object: GuiObject, x: number, y: number, w: number, h: number)
+		object.Position = UDim2.fromOffset(x, y)
+		object.Size = UDim2.fromOffset(w, h)
+	end
+	local twoLanes = main < 480
+	local laneHeight = SLOT_HEIGHT + 28
+	local mapHeight = if twoLanes then laneHeight * 2 + 6 else laneHeight
+	local mapTop = 38 + row + 8
+	local boardHeight = mapTop + mapHeight + 8
+	place(leftPanel, 12, 8, main, boardHeight)
+	place(teamTabs, 8, 38, main - 84, row)
+	place(bondsButtonHolder, main - 68, 38, 60, row)
+	place(map, 8, mapTop, main - 16, mapHeight)
+	local mapWidth = main - 16
+	local frontWidth = if twoLanes then mapWidth else math.floor((mapWidth - 6) * 0.40)
+	local backWidth = if twoLanes then mapWidth else mapWidth - frontWidth - 6
+	for index, lane in TeamUI.lanes do
+		local front = index == 1
+		local laneWidth = if front then frontWidth else backWidth
+		place(
+			lane,
+			if front or twoLanes then 0 else frontWidth + 6,
+			if front or not twoLanes then 0 else laneHeight + 6,
+			laneWidth,
+			laneHeight
+		)
+		local count = if front then 2 else 3
+		local slotWidth = math.floor((laneWidth - 8 - (count - 1) * 6) / count)
+		for column = 1, count do
+			place(
+				slotHolders[column + (if front then 0 else 2)],
+				4 + (column - 1) * (slotWidth + 6),
+				23,
+				slotWidth,
+				SLOT_HEIGHT
+			)
+		end
+	end
+
+	local y = 8
+	local usable = main - 16
+	local third = math.floor((usable - 12) / 3)
+	local half = math.floor((usable - 6) / 2)
+	if portrait then
+		place(searchStrip, 8, y, usable, row)
+		y += row + 6
+		place(TeamUI.roleFilter, 8, y, half, row)
+		place(TeamUI.sortButton, 14 + half, y, usable - half - 6, row)
+	else
+		place(searchStrip, 8, y, third, row)
+		place(TeamUI.roleFilter, 14 + third, y, third, row)
+		place(TeamUI.sortButton, 20 + third * 2, y, usable - third * 2 - 12, row)
+	end
+	y += row + 6
+	local seriesColumns = math.max(2, math.floor((usable + 6) / (if phone then 94 else 91)))
+	local seriesHeight = math.ceil((#BondConfig.SeriesBonds + 2) / seriesColumns) * (row + 6) - 6
+	seriesGrid.CellSize = UDim2.fromOffset(math.floor((usable - (seriesColumns - 1) * 6) / seriesColumns), row)
+	seriesGrid.FillDirectionMaxCells = seriesColumns
+	place(seriesFilters, 8, y, usable, seriesHeight)
+	y += seriesHeight + 6
+
+	place(ownedLabel, 8, y, if portrait then usable else usable - 144, row)
+	if portrait then
+		y += row
+	end
+	TeamUI.inspectButton.Visible = portrait
+	if portrait then
+		place(recruitButton, 8, y, half, row)
+		place(TeamUI.inspectButton, 14 + half, y, usable - half - 6, row)
+	else
+		place(recruitButton, main - 146, y, 138, row)
+	end
+	y += row + 6
+	for index, control in { TeamUI.equipBest, TeamUI.train, TeamUI.removeAll } do
+		place(control, 8 + (index - 1) * (third + 6), y, third, row)
+	end
+	y += row + 8
+
+	local rosterTop = 8 + boardHeight + 10
+	if phone then
+		place(PreviewUI.lineupStrip, 20, rosterTop + y, usable, PreviewUI.height)
+		y += PreviewUI.space
+	end
+	local columns = if portrait then 2 else math.max(2, math.floor((usable - 8 + CARD_GAP.X) / 124))
+	local cell = math.floor((usable - 8 - (columns - 1) * CARD_GAP.X) / columns)
+	TeamUI.rosterGrid.CellSize = UDim2.fromOffset(cell, CARD_SIZE.Y)
+	TeamUI.rosterGrid.FillDirectionMaxCells = columns
+	local rows = math.max(1, math.ceil(TeamUI.rosterCount / columns))
+	local rosterHeight = rows * (CARD_SIZE.Y + CARD_GAP.Y) - CARD_GAP.Y + 4
+	local gridHeight = if portrait then rosterHeight else CARD_SIZE.Y + 14
+	rosterFlow.Active = not portrait
+	rosterFlow.ScrollingEnabled = not portrait
+	rosterFlow.ScrollBarThickness = if portrait then 0 else 5
+	rosterFlow.CanvasSize = UDim2.fromOffset(0, rosterHeight)
+	place(rosterFlow, 8, y, usable, gridHeight)
+	local rosterBottom = rosterTop + y + gridHeight + 8
+	place(rightPanel, 12, rosterTop, main, y + gridHeight + 8)
+	local inspectorTop = if portrait then rosterBottom + 10 else 8
+	local inspectorHeight = TeamUI.inspectorHeight
+	local inspectorX = if portrait then 12 else 22 + main
+	place(teamInspector, inspectorX, inspectorTop, pane.inspector, inspectorHeight)
+	if not phone then
+		place(PreviewUI.lineupStrip, inspectorX, inspectorTop + inspectorHeight + 8, pane.inspector, PreviewUI.height)
+		inspectorHeight += PreviewUI.space
+	end
+	return math.max(rosterBottom, inspectorTop + inspectorHeight) + 12
+end
+
 -- Rendering and open/close -----------------------------------------------------------------------
 
-local TITLES = { lineup = "Heroines", detail = "Hero Detail", archive = "Archive" }
-
--- Phone layout: the panel becomes a 648px column inside the sheet, which is the only thing that scrolls.
--- Lineup: the formation board on top, the whole roster (two columns of cards, as tall as it needs) below it.
--- Detail: the hero stage over the info page. Archive: one narrow page, five portraits to a row.
--- Every static button is given its phone size here; the rebuilt ones use touch() where they are made.
 local function archiveGridHeight(): number
 	local columns = if Narrow.width > 0
 		then math.max(1, math.floor((Narrow.width - 60 + ARCHIVE_GAP.X) / (ARCHIVE_CELL.X + ARCHIVE_GAP.X)))
@@ -3698,8 +4135,11 @@ function Narrow.layout(width: number): Vector2
 	local row = Viewport.TOUCH_MIN
 	local height = 0
 	Narrow.set(walletLabel, { Visible = false })
-	Narrow.set(backButton, { Size = UDim2.fromOffset(96, row), Position = UDim2.fromOffset(12, 4) })
-	Narrow.set(titleLabel, { Position = UDim2.fromOffset(110, 0), Size = UDim2.new(1, -164, 1, 0), TextSize = 24 })
+	if infoButton then
+		Narrow.set(infoButton, { Position = UDim2.new(1, -31, 0, 22) })
+	end
+	Narrow.set(backButton, { Size = UDim2.fromOffset(46, row), Position = UDim2.fromOffset(9, 0) })
+	Narrow.set(titleLabel, { Position = UDim2.fromOffset(4, 0), Size = UDim2.new(1, -8, 1, 0), TextSize = 24 })
 	Narrow.set(toast, { Size = UDim2.new(1, -16, 0, 62), TextWrapped = true })
 	if Narrow.bonds then
 		local rowsHeight = 0
@@ -3770,61 +4210,7 @@ function Narrow.layout(width: number): Vector2
 			{ Position = UDim2.fromOffset(14, footerTop), Size = UDim2.new(1, -28, 0, footerHeight) }
 		)
 	else
-		local extraBondHeight = math.max(0, Narrow.activeBondCount - 2) * (row + 6)
-		local boardHeight = 602 + extraBondHeight
-		local boardTop = Narrow.sectionGap + Narrow.phoneTabLift
-		local rosterTop = boardTop + boardHeight + Narrow.sectionGap
-		local filterColumns = math.max(1, math.floor((inner - 14) / 92))
-		local filtersHeight = math.ceil((#BondConfig.SeriesBonds + 2) / filterColumns) * (row + 6) - 6
-		local previewTop = 118 + filtersHeight
-		local flowTop = previewTop + PreviewUI.space
-		local flowHeight = rosterFlowHeight()
-		local rosterHeight = flowTop + flowHeight + 10
-		height = rosterTop + rosterHeight + Narrow.sectionGap
-		Narrow.set(leftPanel, { Position = UDim2.fromOffset(8, boardTop), Size = UDim2.fromOffset(inner, boardHeight) })
-		Narrow.set(teamTabs, { Position = UDim2.fromOffset(0, -Narrow.phoneTabLift), Size = UDim2.new(1, 0, 0, row) })
-		Narrow.set(map, { Size = UDim2.new(1, 0, 0, MAP_SIZE.Y) })
-		for _, holder in slotHolders do
-			Narrow.set(holder, { Size = UDim2.fromOffset(math.min(112, math.floor(inner * 0.30)), 124) })
-		end
-		Narrow.set(cpRow, { Size = UDim2.new(1, 0, 0, 52 + row) })
-		Narrow.set(cpBox, { Size = UDim2.new(1, 0, 0, 46) })
-		for index, control in Narrow.controls do
-			Narrow.set(control, {
-				Position = UDim2.new((index - 1) / 3, 0, 0, 52),
-				Size = UDim2.new(1 / 3, -4, 0, row),
-			})
-		end
-		Narrow.set(bondsBox, {
-			Position = UDim2.fromOffset(0, 444),
-			Size = UDim2.new(1, 0, 0, 152 + extraBondHeight),
-		})
-		Narrow.set(Narrow.bondTitle, { Size = UDim2.new(1, -118, 0, row) })
-		Narrow.set(Narrow.bondRule, { Position = UDim2.fromOffset(10, 48) })
-		Narrow.set(bondPills, {
-			Position = UDim2.fromOffset(10, 54),
-			Size = UDim2.new(1, -20, 0, 94 + extraBondHeight),
-		})
-		Narrow.set(Narrow.bondGrid, { CellSize = UDim2.new(1, 0, 0, row), FillDirectionMaxCells = 1 })
-		Narrow.set(
-			rightPanel,
-			{ Position = UDim2.fromOffset(8, rosterTop), Size = UDim2.fromOffset(inner, rosterHeight) }
-		)
-		Narrow.set(searchStrip, { Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -120, 0, row) })
-		Narrow.set(ownedPill, { Position = UDim2.new(1, -106, 0, 8), Size = UDim2.fromOffset(96, row) })
-		Narrow.set(archiveButton, { Position = UDim2.fromOffset(10, 58), Size = UDim2.new(0.5, -13, 0, row) })
-		Narrow.set(recruitButton, { Position = UDim2.new(0.5, 3, 0, 58), Size = UDim2.new(0.5, -13, 0, row) })
-		Narrow.set(seriesGrid, { CellSize = UDim2.fromOffset(86, row), FillDirectionMaxCells = filterColumns })
-		Narrow.set(seriesFilters, { Position = UDim2.fromOffset(10, 110), Size = UDim2.new(1, -20, 0, filtersHeight) })
-		Narrow.set(Narrow.rosterGrid, {
-			CellSize = UDim2.fromOffset(math.min(CARD_SIZE.X, math.floor((inner - 16 - CARD_GAP.X) / 2)), CARD_SIZE.Y),
-		})
-		Narrow.set(PreviewUI.lineupStrip, {
-			Parent = rightPanel,
-			Position = UDim2.fromOffset(8, previewTop),
-			Size = UDim2.new(1, -16, 0, PreviewUI.height),
-		})
-		Narrow.set(rosterFlow, { Position = UDim2.fromOffset(8, flowTop), Size = UDim2.new(1, -16, 0, flowHeight) })
+		height = TeamUI.layout(width, true)
 	end
 	local size = Vector2.new(width, body.Position.Y.Offset + height)
 	panel.Size = UDim2.fromOffset(size.X, size.Y)
@@ -3841,41 +4227,16 @@ local function layoutPanel(): Vector2
 
 	-- Header and bonds popup.
 	walletLabel.Visible = not stacked
-	backButton.Size = UDim2.fromOffset(96, if stacked then Viewport.TOUCH_MIN else 34)
-	backButton.Position = UDim2.fromOffset(12, if stacked then 4 else 9)
+	backButton.Size = UDim2.fromOffset(54, 44)
+	backButton.Position = UDim2.fromOffset(12, 0)
 	bondsClose.Size = if stacked
 		then UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
 		else UDim2.fromOffset(32, 32)
 	bondsClose.Position = if stacked then UDim2.new(1, -Viewport.TOUCH_MIN - 2, 0, 1) else UDim2.new(1, -40, 0, 7)
 
-	-- Lineup: taller team tabs and touch-height tools and series filters on a phone.
-	local lift = if stacked then Narrow.phoneTabLift else 0
-	local rowHeight = if stacked then Viewport.TOUCH_MIN else 34
-	local rowTop = if stacked then 8 else 10
-	teamTabs.Size = UDim2.new(1, 0, 0, 34 + lift)
-	teamTabs.Position = UDim2.fromOffset(0, -lift)
-	leftPanel.Position = if stacked
-		then UDim2.fromOffset((PHONE_WIDTH - 476) / 2, Narrow.sectionGap + lift)
-		else UDim2.fromOffset(14, Narrow.sectionGap)
-	local rosterTop = second + lift + PreviewUI.space
-	local rosterHeight = PHONE_ROSTER_TOP + rosterFlowHeight() + 10
-	rightPanel.Position = if stacked
-		then UDim2.fromOffset((PHONE_WIDTH - 484) / 2, rosterTop)
-		else UDim2.fromOffset(502, Narrow.sectionGap)
-	rightPanel.Size = UDim2.fromOffset(484, if stacked then rosterHeight else Narrow.sectionHeight)
-	rosterFlow.Size = UDim2.new(1, -16, 0, rosterFlowHeight())
-	searchStrip.Size = UDim2.fromOffset(144, rowHeight)
-	searchStrip.Position = UDim2.fromOffset(10, rowTop)
-	ownedPill.Size = UDim2.fromOffset(98, rowHeight)
-	ownedPill.Position = UDim2.fromOffset(160, rowTop)
-	archiveButton.Size = UDim2.fromOffset(88, rowHeight)
-	archiveButton.Position = UDim2.fromOffset(264, rowTop)
-	recruitButton.Size = UDim2.fromOffset(116, rowHeight)
-	recruitButton.Position = UDim2.fromOffset(358, rowTop)
-	local filterHeight = if stacked then Viewport.TOUCH_MIN else 36
-	seriesGrid.CellSize = UDim2.fromOffset(86, filterHeight)
-	seriesFilters.Size = UDim2.new(1, -20, 0, filterHeight * 2 + 6)
-	seriesFilters.Position = UDim2.fromOffset(10, if stacked then 60 else 52)
+	local teamHeight = if view == "lineup"
+		then TeamUI.layout(if stacked then PHONE_WIDTH else PANEL_SIZE.X, stacked)
+		else 0
 
 	-- Detail.
 	local stage = detailView:FindFirstChild("Stage")
@@ -3925,9 +4286,11 @@ local function layoutPanel(): Vector2
 			-- The extra gaps leave room for the taller tabs and Unlock / Recruit box at the foot of the info page.
 			height = Narrow.sectionGap * 6 + Narrow.sectionHeight * 2 + PreviewUI.space
 		else
-			height = rosterTop + rosterHeight + Narrow.sectionGap
+			height = teamHeight
 		end
 		size = Vector2.new(PHONE_WIDTH, HEADER_HEIGHT + height + GoalUI.extraHeight())
+	elseif view == "lineup" then
+		size = Vector2.new(PANEL_SIZE.X, body.Position.Y.Offset + teamHeight)
 	end
 	panel.Size = UDim2.fromOffset(size.X, size.Y)
 	return size
@@ -3936,7 +4299,7 @@ end
 local sheet = PhoneSheet.attach({
 	panel = panel,
 	designSize = PANEL_SIZE,
-	title = TITLES.lineup,
+	title = "HEROES",
 	style = "webtoon",
 	scale = panelScale,
 	hide = closeButton,
@@ -3951,6 +4314,15 @@ local sheet = PhoneSheet.attach({
 resizePanel = function()
 	layoutPanel()
 	sheet.refresh()
+	if sheet.hosted() then
+		local phoneSheet = screenGui:FindFirstChild("PhoneSheet")
+		local sheetClose = if phoneSheet then phoneSheet:FindFirstChild("SheetClose") else nil
+		if sheetClose and sheetClose:IsA("TextButton") then
+			sheetClose.Text = "X"
+			chunky(sheetClose, C.Cinnabar)
+			sheetClose.TextSize = TS.Heading
+		end
+	end
 end
 
 local renderedView = view
@@ -3970,10 +4342,19 @@ render = function()
 	end
 	Narrow.width = width
 	GoalUI.refreshStrip()
-	titleLabel.Text = TITLES[view] or TITLES.lineup
+	local tab = if view == "archive"
+		then "ARCHIVE"
+		elseif view == "lineup" then "TEAM"
+		elseif detailTab == "Gear" or detailTab == "Arts" then "GEAR"
+		elseif detailTab == "Star Up" then "AWAKEN"
+		else nil
+	for name, control in TeamUI.nav do
+		chunky(control, C.NavyRaised, name == tab)
+	end
 	backButton.Visible = view ~= "lineup"
 	lineupView.Visible = view == "lineup" and not Narrow.bonds
 	detailView.Visible = view == "detail" and not Narrow.bonds
+	detailPaper.Visible = detailView.Visible
 	archiveView.Visible = view == "archive" and not Narrow.bonds
 	walletLabel.Text = walletText()
 	if Narrow.bonds then
@@ -3997,12 +4378,24 @@ render = function()
 	end
 	if view ~= renderedView then
 		renderedView = view
+		TeamUI.inspecting = false
 		if sheet.hosted() then
 			local window = panel:FindFirstAncestorWhichIsA("ScrollingFrame")
 			if window then
 				window.CanvasPosition = Vector2.zero
 			end
 		end
+	end
+	if TeamUI.archiveGear then
+		TeamUI.archiveGear = false
+		local y = beastRow.Position.Y
+		TeamUI.scrollTo(
+			body.Position.Y.Offset
+				+ archiveFrame.Position.Y.Offset
+				+ archiveInner.Position.Y.Offset
+				+ y.Scale * (archiveFrame.Size.Y.Offset - 16)
+				+ y.Offset
+		)
 	end
 end
 
@@ -4041,7 +4434,12 @@ setOpen = function(open: boolean)
 	if open then
 		panelScale.Scale = GoalUI.fitScale()
 		view = "lineup"
-		selectedHeroId = nil
+		TeamUI.role = "All"
+		TeamUI.roleFilter.Text = "Role: All"
+		selectedHeroId = if snapshot then TeamUI.defaultHero(getActiveTeam(), AwakenUI.roster()) else nil
+		TeamUI.inspecting = false
+		rosterFlow.CanvasPosition = Vector2.zero
+		TeamUI.scrollTo(0)
 		send(Actions.Sync)
 		if not RecruitFocus.read() then
 			render()
@@ -4064,7 +4462,7 @@ playerGui:GetAttributeChangedSignal(RecruitFocus.attribute):Connect(function()
 end)
 
 player:GetAttributeChangedSignal(AwakenUI.campaign.CLEARED_THROUGH_ATTRIBUTE):Connect(function()
-	if isOpen and view == "detail" and detailTab == "Star Up" then
+	if isOpen and (view == "lineup" or (view == "detail" and detailTab == "Star Up")) then
 		render()
 	end
 end)
@@ -4079,7 +4477,7 @@ do
 end
 
 Viewport.onChanged(function()
-	if isOpen and (Narrow.room() or 0) ~= Narrow.width then
+	if isOpen then
 		render()
 	end
 end)
@@ -4087,7 +4485,7 @@ end)
 for _, attribute in { HeroLineupRemotes.Attributes.BattlePower, HeroLineupRemotes.Attributes.CP } do
 	player:GetAttributeChangedSignal(attribute):Connect(function()
 		if isOpen and view == "lineup" then
-			cpValue.Text = `CP {formatNumber(teamPower())}`
+			refreshTeamPower()
 		end
 	end)
 end
@@ -4123,15 +4521,19 @@ task.spawn(function()
 			end
 			if coinsChanged and view == "detail" and refreshTrainingAccent then
 				refreshTrainingAccent()
-			elseif coinsChanged and view == "lineup" then
-				local visibleGrid = if grid.Visible then grid else rosterFlow
+			elseif view == "lineup" then
 				local won = totalGold()
-				for _, card in visibleGrid:GetChildren() do
+				for _, card in rosterFlow:GetChildren() do
 					local portrait = card:FindFirstChild("Portrait")
 					local badge = if portrait then portrait:FindFirstChild("TrainReady") else nil
 					if badge and badge:IsA("TextLabel") then
-						badge.Visible = RewardFollowUp.canTrain(getHeroState(card.Name), won)
+						badge.Visible = canTrain(getHeroState(card.Name), won)
 					end
+				end
+				TeamUI.renderInspector()
+				resizePanel()
+				if not Viewport.isPhone() then
+					panelScale.Scale = GoalUI.fitScale()
 				end
 			end
 		end
@@ -4180,7 +4582,7 @@ task.spawn(function()
 		local reconciliation = LineupPreview.reconcile(PreviewUI.pending, nextSnapshot, notice ~= nil and not notice.ok)
 		local finished = #reconciliation.stillPending.entries < #PreviewUI.pending.entries
 		PreviewUI.pending = reconciliation.stillPending
-		if not nextSnapshot or nextSnapshot.activeTeam == PreviewUI.switchingTo then
+		if not nextSnapshot or (notice and not notice.ok) or nextSnapshot.activeTeam == PreviewUI.switchingTo then
 			PreviewUI.switchingTo = nil
 		end
 		if
@@ -4189,6 +4591,9 @@ task.spawn(function()
 			or (previous and nextSnapshot and previous.activeTeam ~= nextSnapshot.activeTeam)
 		then
 			PreviewUI.clear()
+		end
+		if view == "lineup" and nextSnapshot and (not previous or previous.activeTeam ~= nextSnapshot.activeTeam) then
+			selectedHeroId = TeamUI.defaultHero(getActiveTeam(), AwakenUI.roster())
 		end
 		local focusApplied = RecruitFocus.apply()
 		local shownBanner: AwakeningFeedback.Banner? = nil
