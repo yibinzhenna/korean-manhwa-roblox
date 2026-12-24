@@ -65,6 +65,52 @@ includes(
 	"WebtoonPanel.bindPress(button, bevel)",
 	"target.Activated:Connect(function() fade:Cancel() if WebtoonPanel.isReducedMotion() then accent.BackgroundTransparency = 1 return end"
 )
+local function checkJuice(source: string)
+	local juice = capture(source, "(function WebtoonPanel%.bindInteractiveJuice.-)WebtoonPanel%.PopCloseTime")
+	includes(
+		juice,
+		"interactive juice",
+		'target:FindFirstChild("WebtoonJuice")',
+		'Instance.new("UIScale")',
+		'Instance.new("UIGradient")',
+		"sheen.ClipsDescendants = true",
+		"gradient.Rotation = 23",
+		"elseif pressed then 0.96 elseif hovered or focused then 1.03",
+		"target.MouseEnter:Connect(",
+		"target.MouseLeave:Connect(",
+		"target.MouseButton1Down:Connect(press)",
+		"target.MouseButton1Up:Connect(release)",
+		"Enum.UserInputType.Touch",
+		'not WebtoonPanel.isReducedMotion() and (not player or player:GetAttribute("AbilityEffects") ~= false)',
+		'not WebtoonPanel.isReducedMotion() and (not player or player:GetAttribute("FlashingLights") ~= false)',
+		"TweenService:Create(gradient, juiceSheenTime",
+		"target.Destroying:Connect(function()",
+		"disconnectMotion()",
+		"abilityChanged:Disconnect()",
+		"flashingChanged:Disconnect()",
+		"cancelScale() sweep:Cancel() sweep:Destroy()"
+	)
+	assert(
+		not juice:find("RenderStepped", 1, true) and not juice:find("Heartbeat", 1, true),
+		"Juice runs on input events"
+	)
+end
+
+checkJuice(helpers)
+for _, mutation in
+	{
+		{ 'player:GetAttribute("AbilityEffects") ~= false', "true" },
+		{ 'player:GetAttribute("FlashingLights") ~= false', "true" },
+		{ "elseif pressed then 0.96", "elseif pressed then 1.03" },
+		{ "TweenService:Create(gradient, juiceSheenTime", "TweenService:Create(gradient, juiceScaleTime" },
+		{ "sweep:Destroy()", "sweep:Cancel()" },
+	}
+do
+	local first, last = assert(helpers:find(mutation[1], 1, true))
+	local mutant = helpers:sub(1, first - 1) .. mutation[2] .. helpers:sub(last + 1)
+	assert(not pcall(checkJuice, mutant), `Juice regression accepted: {mutation[2]}`)
+end
+
 local phoneSheet = read("PhoneSheet")
 includes(
 	phoneSheet,
@@ -229,7 +275,49 @@ local function checkShop(source: string)
 	)
 	includes(source, "Shop title", "shopTitle.Visible = not phone")
 
-	local offer: any = { item = { gemCost = 40 }, border = {}, detail = {}, buy = {} }
+	local offerBuild = capture(source, "(local card = frame%(section.-)table.insert%(offers")
+	includes(
+		offerBuild,
+		"offer chrome",
+		'Instance.new("UIGradient")',
+		"detail.RichText = true",
+		'ribbon.Name = "DiscountRibbon"',
+		"stroke(ribbon, SHOP_BUY_INK)",
+		"WebtoonPanel.bindInteractiveJuice(card)"
+	)
+	local _, frameCount = offerBuild:gsub("%f[%w]frame%s*%(", "")
+	assert(
+		frameCount == 1 and not offerBuild:find('Instance.new("Frame")', 1, true),
+		"Shop must use no decorative illustration frames"
+	)
+	assert(
+		math.abs(tonumber((capture(offerBuild, "ribbon%.Rotation = ([%d%-]+)")))) >= 5,
+		"Daily Deal ribbon must be angled"
+	)
+	local discount = luau.load(
+		"return " .. capture(source, "local discountText = ([^\n]+)"),
+		{ environment = { Economy = { DEAL_DISCOUNT = 0.23 } } }
+	)()
+	assert(discount == "23% OFF", "Daily Deal ribbon must follow the configured discount")
+	includes(
+		source,
+		"currency accents",
+		'["Won Packs"] = Color3.fromRGB(',
+		'["Summon Tickets"] = Color3.fromRGB(',
+		"WebtoonPanel.bindInteractiveJuice(offer.buy)"
+	)
+	local standardGradient, dealGradient = {}, {}
+	local offer: any = {
+		item = { gemCost = 40, category = "Won Packs" },
+		border = {},
+		detail = {},
+		buy = {},
+		ribbon = {},
+		gradient = {},
+		currencyGradient = standardGradient,
+		buyGlow = {},
+		accent = chrome.IceBevel,
+	}
 	local state = { gems = 20, coins = 0, shopDealDay = 0 }
 	local render = luau.load(capture(source, "(local function renderShop%(%).-\nend)") .. "\nreturn renderShop", {
 		environment = {
@@ -249,11 +337,14 @@ local function checkShop(source: string)
 				dealOpen = function()
 					return true
 				end,
-				priceOf = function()
-					return 20, true
+				priceOf = function(item, _, used)
+					return if used == 0 then 20 else item.gemCost, used == 0
 				end,
 			},
 			formatNumber = tostring,
+			UDim2 = roblox.UDim2,
+			dealGradient = dealGradient,
+			SHOP_ITEM_USES = { ["Won Packs"] = "Train and upgrade fighters" },
 			SHOP_BUY_GOLD = chrome.GoldBevel,
 			SHOP_BUY_INK = chrome.InkOuter,
 			SHOP_BG = chrome.NavyPanel,
@@ -266,7 +357,11 @@ local function checkShop(source: string)
 			and offer.buy.Active
 			and offer.buy.Selectable
 			and offer.buy.BackgroundColor3 == chrome.GoldBevel
-			and offer.buy.TextColor3 == chrome.InkOuter,
+			and offer.buy.TextColor3 == chrome.InkOuter
+			and offer.buyGlow.Enabled
+			and offer.ribbon.Visible
+			and offer.detail.Text == "Was <s>40 Gems</s>"
+			and offer.gradient.Color == dealGradient,
 		"An affordable Daily Deal needs the active gold action at its discounted price"
 	)
 	state.gems -= 1
@@ -275,9 +370,16 @@ local function checkShop(source: string)
 		offer.buy.Text == "20 Gems"
 			and not offer.buy.Active
 			and not offer.buy.Selectable
+			and not offer.buyGlow.Enabled
 			and offer.buy.BackgroundColor3 == chrome.NavyPanel
 			and offer.buy.TextColor3 == theme.Webtoon.Colors.TextLightMuted,
 		"An unaffordable Daily Deal cannot look active or be selected"
+	)
+	state.shopDealDay = 1
+	render()
+	assert(
+		not offer.ribbon.Visible and offer.gradient.Color == standardGradient and offer.buy.Text == "40 Gems",
+		"After claiming the deal, restore the currency accent and current full price"
 	)
 end
 
@@ -291,6 +393,12 @@ for _, mutation in
 		{ "chunkyFrame(shopInfo,", "dress(shopInfo," },
 		{ "shopTitle.Visible = not phone", "shopTitle.Visible = true" },
 		{ "if affordable then SHOP_BUY_GOLD else SHOP_BG", "SHOP_BG" },
+		{ "ribbon.Rotation = -8", "ribbon.Rotation = 0" },
+		{ "math.round(Economy.DEAL_DISCOUNT * 100)", "30" },
+		{ "Was <s>{formatNumber(item.gemCost)} Gems</s>", "Was {formatNumber(item.gemCost)} Gems" },
+		{ "if isDeal then dealGradient else offer.currencyGradient", "offer.currencyGradient" },
+		{ "offer.buyGlow.Enabled = affordable", "offer.buyGlow.Enabled = false" },
+		{ "gradient.Parent = card", "gradient.Parent = card\nframe(card, UDim2.fromOffset(26, 16))" },
 	}
 do
 	local first, last = assert(shop:find(mutation[1], 1, true))

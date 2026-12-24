@@ -224,7 +224,7 @@ local SHOP_HEADER = 152
 local SHOP_PAD = 12
 local SHOP_CLOSE_SIZE = 44
 local SHOP_GAP = 8
-local SHOP_CARD_HEIGHT = 120
+local SHOP_CARD_HEIGHT = 116
 
 local function shopControl(parent: Instance, name: string, text: string, size: UDim2): TextButton
 	local control = Instance.new("TextButton")
@@ -308,7 +308,12 @@ type ShopOffer = {
 	card: Frame,
 	border: UIStroke,
 	detail: TextLabel,
+	ribbon: TextLabel,
+	gradient: UIGradient?,
+	accent: Color3,
+	currencyGradient: ColorSequence?,
 	buy: TextButton,
+	buyGlow: UIStroke?,
 }
 type ShopSection = { root: Frame, offers: { ShopOffer } }
 local shopSections: { ShopSection } = {}
@@ -316,8 +321,27 @@ local SHOP_CATEGORY_LABELS: { [string]: string } = {
 	["Won Packs"] = "Won",
 }
 local SHOP_ITEM_USES: { [string]: string } = {
+	["Won Packs"] = "Train and upgrade fighters",
 	["Summon Tickets"] = "Spend in the Summoning Hall",
 }
+local SHOP_ACCENTS: { [string]: Color3 } = {
+	["Won Packs"] = Color3.fromRGB(96, 210, 178),
+	["Summon Tickets"] = Color3.fromRGB(141, 174, 255),
+}
+
+local function offerGradient(accent: Color3): ColorSequence?
+	if not shopChrome then
+		return nil
+	end
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, SHOP_CARD:Lerp(accent, 0.48)),
+		ColorSequenceKeypoint.new(0.52, SHOP_CARD:Lerp(accent, 0.16)),
+		ColorSequenceKeypoint.new(1, SHOP_BG),
+	})
+end
+
+local dealGradient = offerGradient(SHOP_BUY_GOLD)
+local discountText = string.format("%d%% OFF", math.round(Economy.DEAL_DISCOUNT * 100))
 
 for _, category in Economy.CategoryOrder do
 	local section = frame(shopOffers, UDim2.new(1, -SHOP_PAD * 2, 0, 0))
@@ -328,30 +352,68 @@ for _, category in Economy.CategoryOrder do
 		textSize = 18,
 	})
 	local offers: { ShopOffer } = {}
+	local accent = SHOP_ACCENTS[category] or SHOP_ICE
+	local currencyGradient = offerGradient(accent)
 	for _, item in Economy.ShopItems do
 		if item.category ~= category then
 			continue
 		end
 		local card = frame(section, UDim2.new(1, 0, 0, SHOP_CARD_HEIGHT))
 		card.Name = item.id
-		local border = WebtoonPanel.dress(card, { surface = "dark", borderColor = SHOP_LINE })
+		local border = WebtoonPanel.dress(card, { surface = "dark", borderColor = accent })
+		border.Thickness = 2
 		card.BackgroundColor3 = SHOP_CARD
-		label(card, Economy.describeGrant(item.grant), UDim2.new(1, -20, 0, 32), {
+		local offerTint: UIGradient? = nil
+		if currencyGradient then
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			local gradient = Instance.new("UIGradient")
+			gradient.Name = "OfferGradient"
+			gradient.Color = currencyGradient
+			gradient.Rotation = 125
+			gradient.Parent = card
+			offerTint = gradient
+		end
+		label(card, Economy.describeGrant(item.grant), UDim2.new(1, -20, 0, 29), {
 			position = UDim2.fromOffset(10, 5),
 			color = SHOP_TEXT,
 			font = SHOP_FACES.Heading,
 			textSize = 20,
 		}).Name =
 			"Reward"
-		local detail = label(card, "", UDim2.new(1, -20, 0, 32), {
+		local detail = label(card, "", UDim2.new(1, -20, 0, 25), {
 			position = UDim2.fromOffset(10, 34),
 			color = SHOP_DIM,
 			font = SHOP_FACES.Caption,
 			textSize = 15,
 		})
 		detail.Name = "DealDetail"
+		detail.RichText = true
+		local ribbon = label(card, discountText, UDim2.fromOffset(88, 23), {
+			position = UDim2.new(1, -98, 0, 34),
+			color = SHOP_BUY_INK,
+			font = SHOP_FACES.Action,
+			textSize = 15,
+			xAlign = Enum.TextXAlignment.Center,
+		})
+		ribbon.Name = "DiscountRibbon"
+		ribbon.BackgroundTransparency = 0
+		ribbon.BackgroundColor3 = SHOP_BUY_GOLD
+		ribbon.BorderSizePixel = 0
+		ribbon.Rotation = -8
+		ribbon.Visible = false
 		local buy = shopControl(card, "Buy", "Loading…", UDim2.new(1, -20, 0, Viewport.TOUCH_MIN))
-		buy.Position = UDim2.fromOffset(10, 66)
+		buy.Position = UDim2.fromOffset(10, 64)
+		local affordableGlow: UIStroke? = nil
+		if shopChrome then
+			local ribbonInk = stroke(ribbon, SHOP_BUY_INK)
+			ribbonInk.Thickness = 2
+			local buyGlow = stroke(buy, SHOP_BUY_GOLD, 0.42)
+			buyGlow.Name = "AffordableGlow"
+			buyGlow.Thickness = 4
+			buyGlow.Enabled = false
+			affordableGlow = buyGlow
+			WebtoonPanel.bindInteractiveJuice(card)
+		end
 		buy.Active = false
 		buy.Selectable = false
 		buy.Activated:Connect(function()
@@ -359,7 +421,18 @@ for _, category in Economy.CategoryOrder do
 				fire(StoryEconomyNet.BuyShopItem, item.id)
 			end
 		end)
-		table.insert(offers, { item = item, card = card, border = border, detail = detail, buy = buy })
+		table.insert(offers, {
+			item = item,
+			card = card,
+			border = border,
+			detail = detail,
+			buy = buy,
+			ribbon = ribbon,
+			gradient = offerTint,
+			accent = accent,
+			currencyGradient = currencyGradient,
+			buyGlow = affordableGlow,
+		})
 	end
 	table.insert(shopSections, { root = section, offers = offers })
 end
@@ -488,10 +561,15 @@ local function renderShop()
 			-- Display only: the server calculates the price from the item ID.
 			local cost, isDeal = Economy.priceOf(item, today, state.shopDealDay)
 			local affordable = state.gems >= cost
-			offer.border.Color = if isDeal then SHOP_ICE else SHOP_LINE
-			offer.detail.TextColor3 = if isDeal then SHOP_ICE else SHOP_DIM
+			offer.border.Color = if isDeal then SHOP_BUY_GOLD else offer.accent
+			if offer.gradient and dealGradient and offer.currencyGradient then
+				offer.gradient.Color = if isDeal then dealGradient else offer.currencyGradient
+			end
+			offer.ribbon.Visible = isDeal
+			offer.detail.TextColor3 = if isDeal then SHOP_BUY_GOLD else SHOP_DIM
+			offer.detail.Size = UDim2.new(1, if isDeal then -113 else -20, 0, 25)
 			offer.detail.Text = if isDeal
-				then `Daily Deal · Was {formatNumber(item.gemCost)} Gems`
+				then `Was <s>{formatNumber(item.gemCost)} Gems</s>`
 				elseif not affordable then `Need {formatNumber(cost - state.gems)} more Gems`
 				else SHOP_ITEM_USES[item.category] or ""
 			offer.buy.Text = if affordable then `Buy · {formatNumber(cost)} Gems` else `{formatNumber(cost)} Gems`
@@ -500,6 +578,9 @@ local function renderShop()
 			offer.buy.AutoButtonColor = false
 			offer.buy.BackgroundColor3 = if affordable then SHOP_BUY_GOLD else SHOP_BG
 			offer.buy.TextColor3 = if affordable then SHOP_BUY_INK else SHOP_DIM
+			if offer.buyGlow then
+				offer.buyGlow.Enabled = affordable
+			end
 		end
 	end
 end
@@ -514,7 +595,8 @@ shopClose.BackgroundColor3 = Chrome.CloseRed
 WebtoonPanel.chunkyButton(giftButton, { tone = "Ice" })
 for _, section in shopSections do
 	for _, offer in section.offers do
-		WebtoonPanel.chunkyButton(offer.buy, { tone = "Gold", bevel = Chrome.RibbonShadow })
+		WebtoonPanel.chunkyButton(offer.buy, { tone = "Gold", bevel = Chrome.RibbonShadow, textSize = 18 })
+		WebtoonPanel.bindInteractiveJuice(offer.buy)
 		offer.buy.BackgroundColor3 = Chrome.NavyPanel
 		offer.buy.TextColor3 = Webtoon.Colors.TextLightMuted
 		offer.buy.Selectable = false

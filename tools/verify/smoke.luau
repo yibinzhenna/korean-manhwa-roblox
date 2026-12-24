@@ -2850,6 +2850,10 @@ for _ = 1, 3 do
 			and classIsA(S[inst].class, "GuiButton")
 			-- Stateful guide dismissal and the optional starter pack have dedicated checks.
 			and S[inst].name ~= "SkipGuide"
+			-- The Series dropdown has its own open, select and dismiss sequence.
+			and S[inst].name ~= "SeriesDropdownButton"
+			and S[inst].name ~= "SeriesDropdownDismiss"
+			and not METHODS.FindFirstAncestor(inst, "SeriesDropdownDismiss")
 			and not (S[inst].name == "SingleSummon" and childPath(inst, "Heading") and childPath(inst, "Heading").Text == "Starter Pack")
 			and METHODS.IsDescendantOf(inst, playerGui)
 		then
@@ -2894,6 +2898,110 @@ local function findPath(rootInst: any, path: string): any
 		node = node and METHODS.FindFirstChild(node, part)
 	end
 	return node
+end
+
+do
+	local where = "Shop offers and interactive feedback"
+	local sync = remoteNamed("StoryEconomySync")
+	local gui = findGui("StoryEconomyUI")
+	local economy: any
+	if sync and gui then
+		mutedRemotes[sync] = true
+		asClient(function()
+			economy = requireModule(findPath(game, "ReplicatedStorage/Shared/Economy"))
+			METHODS.SetAttribute(player, "ActivePanel", "Shop")
+		end)
+		local day = economy.dayId(METHODS.GetServerTimeNow())
+		local item = economy.dailyDeal(day)
+		local offer = METHODS.FindFirstChild(gui, item.id, true)
+		local buy = offer and childPath(offer, "Buy")
+		local detail = offer and childPath(offer, "DealDetail")
+		local ribbon = offer and childPath(offer, "DiscountRibbon")
+		local offerTint = offer and childPath(offer, "OfferGradient")
+		local won = childPath(METHODS.FindFirstChild(gui, "Offers", true), "Won Packs/coin_pouch_small/OfferGradient")
+		local tickets =
+			childPath(METHODS.FindFirstChild(gui, "Offers", true), "Summon Tickets/edict_single/OfferGradient")
+		toClient(sync, { coins = 200, gems = item.gemCost, shopDealDay = 0 })
+		ltask.wait(SETTLE)
+		if not (buy and detail and ribbon and offerTint and won and tickets) then
+			fail(where, "Missing priced offer or currency gradients")
+		else
+			local discounted = economy.priceOf(item, day, 0)
+			if
+				not ribbon.Visible
+				or ribbon.Rotation == 0
+				or ribbon.Text ~= string.format("%d%% OFF", math.round(economy.DEAL_DISCOUNT * 100))
+				or not detail.RichText
+				or detail.Text ~= `Was <s>{item.gemCost} Gems</s>`
+				or buy.Text ~= `Buy · {discounted} Gems`
+				or not childPath(buy, "AffordableGlow").Enabled
+			then
+				fail(where, "The live deal must display its discount, crossed-out price and active discounted CTA")
+			end
+			if LAYOUT and (layoutOf(buy).h < 43.9 or overlaps(layoutOf(ribbon), layoutOf(buy))) then
+				fail(where, "The Daily Deal ribbon overlaps its 44px purchase control")
+			end
+			local dealColor = offerTint.Color
+			toClient(sync, { coins = 200, gems = item.gemCost, shopDealDay = day })
+			ltask.wait(SETTLE)
+			if
+				ribbon.Visible
+				or buy.Text ~= `Buy · {item.gemCost} Gems`
+				or offerTint.Color == dealColor
+				or won.Color == tickets.Color
+			then
+				fail(where, "Claimed deal must clear its ribbon and return to the distinct currency gradients")
+			end
+			local scale, sheen, rim =
+				childPath(buy, "WebtoonJuice"), childPath(buy, "WebtoonSheen"), childPath(buy, "WebtoonFocusRim")
+			if not (scale and sheen and rim and childPath(offer, "WebtoonJuice")) then
+				fail(where, "Missing interactive feedback on card or CTA")
+			else
+				local before = {}
+				for _, key in { "ReduceMotion", "AbilityEffects", "FlashingLights" } do
+					before[key] = player:GetAttribute(key)
+				end
+				asClient(function()
+					METHODS.SetAttribute(player, "ReduceMotion", false)
+					METHODS.SetAttribute(player, "AbilityEffects", true)
+					METHODS.SetAttribute(player, "FlashingLights", false)
+					fireIfExists(buy, "MouseEnter", 0, 0)
+					if math.abs(scale.Scale - 1.03) > 0.001 or sheen.Visible then
+						fail(where, "Flashing Lights must disable sheen while preserving hover scale")
+					end
+					fireIfExists(buy, "MouseButton1Down", 0, 0)
+					if math.abs(scale.Scale - 0.96) > 0.001 then
+						fail(where, "Buy must squash on press")
+					end
+					fireIfExists(buy, "MouseButton1Up", 0, 0)
+					if math.abs(scale.Scale - 1.03) > 0.001 then
+						fail(where, "Buy must restore its hover scale after release")
+					end
+					fireIfExists(buy, "MouseLeave", 0, 0)
+					METHODS.SetAttribute(player, "AbilityEffects", false)
+					METHODS.SetAttribute(player, "FlashingLights", true)
+					fireIfExists(buy, "MouseEnter", 0, 0)
+					if scale.Scale ~= 1 or not sheen.Visible then
+						fail(where, "Ability Effects must disable scale while preserving sheen")
+					end
+					METHODS.SetAttribute(player, "ReduceMotion", true)
+					if scale.Scale ~= 1 or sheen.Visible or not rim.Enabled then
+						fail(where, "Reduced motion must settle active animation and preserve a still highlight")
+					end
+					fireIfExists(buy, "MouseLeave", 0, 0)
+					for _, key in { "ReduceMotion", "AbilityEffects", "FlashingLights" } do
+						METHODS.SetAttribute(player, key, before[key])
+					end
+				end)
+			end
+		end
+		mutedRemotes[sync] = nil
+		asClient(function()
+			METHODS.SetAttribute(player, "ActivePanel", "Battle")
+			sync:FireServer()
+		end)
+		ltask.wait(SETTLE)
+	end
 end
 
 do
@@ -3327,6 +3435,28 @@ else
 			problem = "synthetic battle did not spawn enemy e1"
 			continue
 		end
+		local squadCard = findPath(playerGui, "MurimArena/Root/SquadDock/Fighter_a1")
+		local portrait = squadCard and childPath(squadCard, "Portrait")
+		local energy = squadCard and childPath(squadCard, "SquadEnergy")
+		local glow = energy and childPath(energy, "EnergyGlow")
+		local energyFill = energy and childOfClass(energy, "Frame")
+		local rim = squadCard and childPath(squadCard, "RarityRim")
+		if
+			not (
+				rim
+				and rim.Thickness >= 2.5
+				and portrait
+				and portrait.Size.Y.Offset >= 54
+				and childPath(squadCard, "SquadHP")
+				and childPath(squadCard, "WebtoonJuice")
+				and glow
+				and energyFill
+				and childPath(energyFill, "EnergyGradient")
+			)
+		then
+			problem = "SquadDock needs its framed portrait, HP and glowing Energy"
+			continue
+		end
 		if LAYOUT then
 			local squad = findPath(playerGui, "MurimArena/Root/SquadDock")
 			local lowestAlly = findPath(field, "a5")
@@ -3336,6 +3466,11 @@ else
 				continue
 			end
 			local dockBox, fieldBox = layoutOf(squad), layoutOf(field)
+			local portraitBox, cardBox = layoutOf(portrait), layoutOf(squadCard)
+			if portraitBox.y < dockBox.y or portraitBox.y >= cardBox.y then
+				problem = "SquadDock portrait should break the card rim and stay inside the dock"
+				continue
+			end
 			local function clearsDock(fighterBox: Box): boolean
 				return fighterBox.y + fighterBox.h + 8 + 36 * fieldBox.scale <= dockBox.y
 			end
@@ -3419,6 +3554,12 @@ else
 			return meter.Size.X.Scale == 1
 		end) then
 			problem = `Inner Energy meter not clamped to full: {meter.Size.X.Scale}`
+			continue
+		end
+		if not settled(function()
+			return energyFill.Size.X.Scale == 1 and glow.Transparency <= 0.2
+		end) then
+			problem = "Full Squad Energy should light the bar"
 			continue
 		end
 		-- The boss drops into its second form and gathers force: the one-time banner, the warning plaque
@@ -4695,11 +4836,14 @@ do
 	else
 		local assets: any = nil
 		local rosterSize = 0
+		local rosterData: any
+		local bonds: any
 		local built: { [string]: any } = {}
 		local arcNames: { [string]: string } = {}
 		asClient(function()
 			assets = requireModule(assetsModule)
-			local rosterData = requireModule(rosterModule)
+			rosterData = requireModule(rosterModule)
+			bonds = requireModule(findPath(game, "ReplicatedStorage/BondConfig"))
 			rosterSize = #rosterData.Heroes + #rosterData.LaunchHeroes
 			for _, id in ARC_IV do
 				arcNames[id] = rosterData.getHero(id).name
@@ -4788,13 +4932,88 @@ do
 		ltask.wait(0.3)
 		-- The new default roster is series-only; older heroes remain available through Legacy.
 		local rosterGui = findGui("HeroesLineupUI")
-		local legacy = rosterGui and METHODS.FindFirstChild(rosterGui, "LegacyFilter", true)
-		if legacy and isShown(legacy) then
-			press(legacy)
+		local trigger = rosterGui and METHODS.FindFirstChild(rosterGui, "SeriesDropdownButton", true)
+		local dismiss = rosterGui and childPath(rosterGui, "SeriesDropdownDismiss")
+		local menu = dismiss and childPath(dismiss, "SeriesDropdownMenu")
+		local roster = rosterGui and METHODS.FindFirstChild(rosterGui, "RosterFlow", true)
+		if not (trigger and menu and roster and not isShown(menu) and trigger.Text == "Series: All ▾") then
+			fail(where, "Series selection must start as one closed All dropdown")
 		else
-			fail(where, "missing the Legacy roster filter")
+			press(trigger)
+			local options, boxes = 0, {}
+			local menuBox = if LAYOUT then layoutOf(menu) else nil
+			if not isShown(menu) then
+				fail(where, "The Series menu did not open")
+			elseif menuBox then
+				if
+					menuBox.x < SAFE_SIDE
+					or menuBox.y < 0
+					or menuBox.x + menuBox.w > VIEW_W - SAFE_SIDE
+					or menuBox.y + menuBox.h > VIEW_H - SAFE_BOTTOM
+				then
+					fail(where, "The Series menu leaves the safe area")
+				end
+			end
+			for _, option in METHODS.GetChildren(menu) do
+				if option:IsA("TextButton") then
+					options += 1
+					if menuBox then
+						local box = layoutOf(option)
+						if
+							box.h < 44
+							or box.w < 44
+							or box.x < menuBox.x
+							or box.x + box.w > menuBox.x + menuBox.w
+							or box.y < menuBox.y
+							or box.y + box.h > menuBox.y + menuBox.h
+						then
+							fail(where, "Series options must fit the menu with 44px touch targets")
+						end
+						for _, earlier in boxes do
+							if overlaps(earlier, box) then
+								fail(where, "Series options overlap")
+							end
+						end
+						table.insert(boxes, box)
+					end
+				end
+			end
+			if options ~= #bonds.SeriesBonds + 2 then
+				fail(where, "Series dropdown must contain All, each webtoon series and Legacy")
+			end
+			press(dismiss)
+			if isShown(menu) or trigger.Text ~= "Series: All ▾" then
+				fail(where, "Outside clicks must dismiss the menu without selecting")
+			end
+			press(trigger)
+			local series = bonds.SeriesBonds[1]
+			local option = childPath(menu, series.id)
+			if option then
+				press(option)
+				local cards = 0
+				for _, card in METHODS.GetChildren(roster) do
+					if card:IsA("TextButton") then
+						cards += 1
+						local hero = rosterData.getHero(card.Name)
+						if not hero or hero.series ~= series.key then
+							fail(where, "Selecting a webtoon series must filter the roster")
+						end
+					end
+				end
+				if cards == 0 or isShown(menu) or trigger.Text ~= `Series: {option.Text} ▾` then
+					fail(where, "Selecting a series must update the trigger, populate the roster and close the menu")
+				end
+			else
+				fail(where, "First webtoon series is missing from the menu")
+			end
+			press(trigger)
+			local legacy = childPath(menu, "LegacyFilter")
+			if legacy then
+				press(legacy)
+			else
+				fail(where, "Legacy is missing from the Series dropdown")
+			end
 		end
-		ltask.wait(0.2)
 		local shown: { [string]: boolean } = {}
 		local ownedOfAll = false
 		for _, inst in (if rosterGui then METHODS.GetDescendants(rosterGui) else {}) do
@@ -4804,9 +5023,11 @@ do
 				local artwork = portrait and childPath(portrait, "Artwork")
 				local placeholder = portrait and childPath(portrait, "PortraitPlaceholder")
 				local name = childPath(inst, "NamePlate/HeroName")
-				local status = portrait
-					and (childPath(portrait, "InTeam") or childPath(portrait, "Owned") or childPath(portrait, "Locked"))
+				local status = childPath(inst, "InTeam") or childPath(inst, "Owned") or childPath(inst, "Locked")
 				shown[key] = portrait ~= nil
+					and portrait.Size.Y.Offset >= 126
+					and childPath(inst, "RarityGradient") ~= nil
+					and childPath(portrait, "RarityGradient") ~= nil
 					and S[portrait].attrs.HeroId == key
 					and artwork ~= nil
 					and S[artwork].class == "ImageLabel"
@@ -4833,8 +5054,63 @@ do
 		if not ownedOfAll then
 			fail(where, `the Heroes panel does not count the roster as {rosterSize}`)
 		end
-		local allSeries = rosterGui and METHODS.FindFirstChild(rosterGui, "AllSeriesFilter", true)
-		if allSeries then
+		local inspect = nil
+		for _, child in (if rosterGui then METHODS.GetDescendants(rosterGui) else {}) do
+			if child.Name == "SlotCard" and child:GetAttribute("HeroId") then
+				local art = childPath(child, "Portrait")
+				if
+					not art
+					or art.Size.Y.Offset < 78
+					or not childPath(art, "RarityGradient")
+					or not childPath(child, "RarityGradient")
+					or not childPath(child, "WebtoonJuice")
+				then
+					fail(where, "Equipped slots need the larger portrait, rarity tint and interactive feedback")
+				end
+				inspect = child
+				break
+			end
+		end
+		if not inspect and roster then
+			for _, card in METHODS.GetChildren(roster) do
+				if childPath(card, "DeployToTeam") or childPath(card, "RemoveFromTeam") then
+					inspect = card
+					break
+				end
+			end
+		end
+		local inspector = rosterGui and METHODS.FindFirstChild(rosterGui, "TeamInspector", true)
+		if inspect and inspector then
+			press(inspect)
+			local sprite = childPath(inspector, "FighterSprite")
+			local level = childPath(inspector, "InspectorLevelUp")
+			local count, last = 0, 0
+			for _, child in METHODS.GetChildren(inspector) do
+				if child:IsA("TextButton") and child.Text == "LEVEL UP" then
+					count += 1
+				end
+				if child:IsA("GuiObject") and child.Visible then
+					last = math.max(last, child.Position.Y.Offset + child.Size.Y.Offset)
+				end
+			end
+			if
+				not (
+					sprite
+					and childPath(sprite, "PedestalGlow/UIGradient")
+					and childPath(sprite, "RarityGradient")
+					and count == 1
+					and level
+					and childPath(level, "WebtoonJuice")
+				) or inspector.Size.Y.Offset - last > 12
+			then
+				fail(where, "Inspector must show the pedestal, one LEVEL UP action and tight bottom spacing")
+			end
+		else
+			fail(where, "An owned fighter is required to check the Inspector")
+		end
+		local allSeries = menu and childPath(menu, "AllSeriesFilter")
+		if trigger and allSeries then
+			press(trigger)
 			press(allSeries)
 		end
 		METHODS.SetAttribute(player, "ActivePanel", "Battle")
