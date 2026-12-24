@@ -1,7 +1,7 @@
 --!strict
 
 -- Welcome Back card for the server's offline gain summary.
--- Display only: Qi was already applied server-side, and nothing is sent back to the server.
+-- Rewards are applied server-side. The controls only dismiss this card.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,7 +20,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
 local PANEL_WIDTH = 420
+local Chrome = UITheme.Webtoon.Chrome
 local PANEL_PADDING = 14
+local HEADER_HEIGHT = 52
 local SCREEN_GAP = 12
 local FADE = TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local AUTO_DISMISS_SECONDS = 20
@@ -31,7 +33,7 @@ local refreshLayout: (() -> ())? = nil
 
 local function panelMetrics(safe: Vector2, contentHeight: number, phone: boolean): (number, number, number, number)
 	local buttonHeight = if phone then Viewport.TOUCH_MIN else 36
-	local chrome = buttonHeight + PANEL_PADDING * 3
+	local chrome = buttonHeight + PANEL_PADDING * 3 + HEADER_HEIGHT
 	local preferredTop = if phone then 60 else 96
 	local top = math.min(preferredTop, math.max(SCREEN_GAP, safe.Y - chrome - 64 - SCREEN_GAP))
 	local width = math.clamp(safe.X - SCREEN_GAP * 2, 1, PANEL_WIDTH)
@@ -45,7 +47,7 @@ local function label(parent: Instance, props: { [string]: any }): TextLabel
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextWrapped = true
 	l.FontFace = UITheme.Faces.Body
-	l.TextColor3 = Colors.Ink
+	l.TextColor3 = Colors.TextLight
 	l.TextSize = UITheme.Sizes.BodyText
 	for key, value in props do
 		(l :: any)[key] = value
@@ -107,7 +109,7 @@ local function statRow(parent: Instance, order: number, caption: string, value: 
 	label(row, {
 		Text = caption,
 		Size = UDim2.new(0.55, 0, 1, 0),
-		TextColor3 = Colors.InkMuted,
+		TextColor3 = Colors.TextLightMuted,
 		TextSize = UITheme.TextSize.Caption,
 	})
 	label(row, {
@@ -146,24 +148,26 @@ local function show(summary: Summary)
 	panel.Name = "WelcomeBackPanel"
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.GroupTransparency = 1
-	WebtoonPanel.dress(panel, { surface = "paper", borderColor = Colors.SystemCyanDeep })
-	panel.BackgroundColor3 = Color3.fromRGB(228, 243, 255)
-
-	local accent = Instance.new("Frame")
-	accent.Name = "Accent"
-	accent.BorderSizePixel = 0
-	accent.BackgroundColor3 = Colors.SystemCyan
-	accent.Size = UDim2.new(1, 0, 0, 4)
-	accent.Parent = panel
+	-- The return-gift layout verifier supplies only the original styling helpers.
+	if WebtoonPanel.chunkyFrame then
+		WebtoonPanel.chunkyFrame(panel, { fill = Chrome.NavyDeep, bevel = Chrome.GoldBevel })
+		local ribbon = WebtoonPanel.titlePlaque(panel, "WELCOME BACK", { width = 320 })
+		ribbon.plaque.AnchorPoint = Vector2.new(0, 0.5)
+		ribbon.plaque.Position = UDim2.fromOffset(PANEL_PADDING, 28)
+		ribbon.plaque.Size = UDim2.new(1, -76, 0, Chrome.RibbonHeight)
+		WebtoonPanel.chunkyCloseButton(panel, function()
+			hide(panel)
+		end, { name = "Close" })
+	end
 
 	local body = Instance.new("ScrollingFrame")
 	body.Name = "Body"
 	body.BackgroundTransparency = 1
 	body.BorderSizePixel = 0
-	body.Position = UDim2.fromOffset(PANEL_PADDING, PANEL_PADDING)
+	body.Position = UDim2.fromOffset(PANEL_PADDING, PANEL_PADDING + HEADER_HEIGHT)
 	body.ScrollingDirection = Enum.ScrollingDirection.Y
 	body.ScrollBarThickness = 5
-	body.ScrollBarImageColor3 = Colors.SystemCyanDeep
+	body.ScrollBarImageColor3 = Colors.SystemCyan
 	body.Active = true
 	body.Parent = panel
 
@@ -191,16 +195,16 @@ local function show(summary: Summary)
 			:gsub("The sect welcomes you back after (%d+) days with", "Your %1-day return gift is"),
 		Size = UDim2.new(1, -8, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		TextColor3 = Colors.InkMuted,
+		TextColor3 = Colors.TextLightMuted,
 		TextSize = UITheme.Sizes.SmallText + 1,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		LayoutOrder = 2,
 	})
 
 	local away = OfflineGainsConfig.formatDuration(summary.elapsedSeconds)
-	statRow(body, 3, "Time away", if summary.capped then `{away} (limit)` else away, Colors.Ink)
-	statRow(body, 4, "Progress earned", `+{OfflineGainsConfig.formatNumber(summary.qiGained)}`, Colors.SystemCyanDeep)
-	statRow(body, 5, "Offline efficiency", `{math.floor(summary.efficiency * 100 + 0.5)}%`, Colors.Ink)
+	statRow(body, 3, "Time away", if summary.capped then `{away} (limit)` else away, Colors.TextLight)
+	statRow(body, 4, "Progress earned", `+{OfflineGainsConfig.formatNumber(summary.qiGained)}`, Colors.SystemCyan)
+	statRow(body, 5, "Offline efficiency", `{math.floor(summary.efficiency * 100 + 0.5)}%`, Colors.TextLight)
 
 	if summary.giftGems > 0 then
 		statRow(
@@ -208,7 +212,7 @@ local function show(summary: Summary)
 			6,
 			`Return gift ({summary.giftDays} days)`,
 			`+{OfflineGainsConfig.formatNumber(summary.giftGems)} Gems`,
-			Colors.SystemCyanDeep
+			Colors.CaptionAccent
 		)
 	end
 
@@ -217,7 +221,9 @@ local function show(summary: Summary)
 	button.Text = "Continue"
 	button.Selectable = true
 	button.Parent = panel
-	WebtoonPanel.button(button, { surface = "system", minTouch = false })
+	if WebtoonPanel.chunkyButton then
+		WebtoonPanel.chunkyButton(button, { tone = "Gold", text = "Continue", minTouch = false })
+	end
 	button.Activated:Connect(function()
 		hide(panel)
 	end)
@@ -227,7 +233,7 @@ local function show(summary: Summary)
 		local width, height, top, buttonHeight = panelMetrics(Viewport.safeSize(), contentHeight, Viewport.isPhone())
 		panel.Position = UDim2.new(0.5, 0, 0, top)
 		panel.Size = UDim2.fromOffset(width, height)
-		body.Size = UDim2.new(1, -PANEL_PADDING * 2, 1, -buttonHeight - PANEL_PADDING * 3)
+		body.Size = UDim2.new(1, -PANEL_PADDING * 2, 1, -buttonHeight - PANEL_PADDING * 3 - HEADER_HEIGHT)
 		body.CanvasSize = UDim2.fromOffset(0, contentHeight)
 		button.Size = UDim2.new(1, -PANEL_PADDING * 2, 0, buttonHeight)
 		button.Position = UDim2.new(0, PANEL_PADDING, 1, -buttonHeight - PANEL_PADDING)

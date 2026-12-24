@@ -41,6 +41,7 @@ local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+local Chrome = UITheme.Webtoon.Chrome
 local Theme = UITheme.Webtoon
 local Colors = Theme.Colors
 local Faces = Theme.Faces
@@ -61,8 +62,6 @@ local ROW_GAP = 6
 local ACTION_WIDTH = 68
 local BODY_TOP = 162
 local SLATE = Color3.fromRGB(15, 29, 48)
-local TILE = Color3.fromRGB(24, 43, 66)
-local BLUE = Color3.fromRGB(19, 59, 89)
 local BORDER = Color3.fromRGB(60, 92, 120)
 local ICE = Color3.fromRGB(134, 220, 255)
 local LIGHT = Colors.TextLight
@@ -123,26 +122,32 @@ board.BackgroundColor3 = SLATE
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
-label(board, PANEL_TITLE, {
-	Name = "Title",
-	Position = UDim2.fromOffset(16, 7),
-	Size = UDim2.new(1, -130, 0, 30),
-	FontFace = Faces.Heading,
-	TextSize = 26,
-})
+-- The seasonal layout verifier supplies the original frame and button helpers.
+if WebtoonPanel.titlePlaque then
+	local ribbon = WebtoonPanel.titlePlaque(board, "AGENDA", { width = 240 })
+	ribbon.plaque.AnchorPoint = Vector2.new(0, 0.5)
+	ribbon.plaque.Position = UDim2.fromOffset(12, 25)
+	ribbon.plaque.Size = UDim2.new(1, -124, 0, Chrome.RibbonHeight)
+end
 local subtitle = label(board, "", {
 	Name = "Subtitle",
-	Position = UDim2.fromOffset(16, 36),
-	Size = UDim2.new(1, -130, 0, 21),
+	Position = UDim2.fromOffset(16, 45),
+	Size = UDim2.new(1, -32, 0, 18),
 	TextColor3 = DIM,
 })
 
-local closeButton = Instance.new("TextButton")
-closeButton.Name = "Close"
+local closeButton: TextButton
+if WebtoonPanel.chunkyCloseButton then
+	closeButton = WebtoonPanel.chunkyCloseButton(board, nil, {
+		name = "Close",
+		position = UDim2.new(1, -BOARD_PAD, 0, 8),
+	})
+else
+	closeButton = Instance.new("TextButton")
+	closeButton.Name = "Close"
+	closeButton.Parent = board
+end
 closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
-closeButton.Position = UDim2.new(1, -BOARD_PAD - Viewport.TOUCH_MIN, 0, 9)
-closeButton.Parent = board
-WebtoonPanel.button(closeButton, { surface = "dark", text = UITheme.Glyphs.Close, minTouch = false, radius = 5 })
 InfoTip.attachBeside(closeButton, "Agenda")
 
 local function createAction(parent: Frame, name: string, caption: string, ready: boolean): TextButton
@@ -154,7 +159,11 @@ local function createAction(parent: Frame, name: string, caption: string, ready:
 	button.Active = ready
 	button.Selectable = ready
 	button.Parent = parent
-	WebtoonPanel.button(button, { surface = "dark", text = caption, minTouch = false, radius = 4 })
+	if WebtoonPanel.chunkyButton then
+		WebtoonPanel.chunkyButton(button, { tone = "Navy", text = caption, minTouch = false })
+	else
+		button.Text = caption
+	end
 	return button
 end
 
@@ -162,7 +171,7 @@ local function styleAction(button: TextButton, enabled: boolean, highlight: bool
 	button.Active = enabled
 	button.Selectable = enabled
 	button.AutoButtonColor = enabled
-	button.BackgroundColor3 = if highlight then Colors.SystemCyanDeep else SLATE
+	button.BackgroundColor3 = if highlight then Colors.SystemCyanDeep elseif Chrome then Chrome.NavyDeep else SLATE
 	button.TextColor3 = if enabled then LIGHT else DIM
 end
 
@@ -174,7 +183,9 @@ local campaign = WebtoonPanel.frame(board, {
 	position = UDim2.fromOffset(BOARD_PAD, 64),
 	size = UDim2.new(1, -BOARD_PAD * 2, 0, 88),
 })
-campaign.BackgroundColor3 = BLUE
+if WebtoonPanel.chunkyFrame then
+	WebtoonPanel.chunkyFrame(campaign, { fill = Chrome.NavyElevated, bevel = Chrome.GoldBevel })
+end
 label(campaign, "Manhwa Worlds", {
 	Name = "Name",
 	Position = UDim2.fromOffset(12, 8),
@@ -237,7 +248,9 @@ local function makeRow(
 		borderColor = BORDER,
 		radius = 5,
 	})
-	strip.BackgroundColor3 = TILE
+	if WebtoonPanel.chunkyFrame then
+		WebtoonPanel.chunkyFrame(strip, { fill = Chrome.NavyElevated, bevel = Chrome.IceBevel })
+	end
 	label(strip, title, {
 		Name = "Name",
 		Position = UDim2.fromOffset(10, 5),
@@ -394,7 +407,9 @@ local seasonCard = WebtoonPanel.frame(board, {
 	position = UDim2.fromOffset(BOARD_PAD, BODY_TOP),
 	size = UDim2.new(1, -BOARD_PAD * 2, 0, SEASON_ARC_HEIGHT),
 })
-seasonCard.BackgroundColor3 = BLUE
+if WebtoonPanel.chunkyFrame then
+	WebtoonPanel.chunkyFrame(seasonCard, { fill = Chrome.NavyElevated, bevel = Chrome.GoldBevel })
+end
 seasonCard.Visible = false
 local seasonTitle = label(seasonCard, "", {
 	Name = "Title",
@@ -807,6 +822,9 @@ seasonSheet = PhoneSheet.attach({
 		PanelRouter.close(PANEL_NAME)
 	end,
 })
+if WebtoonPanel.chunkyFrame then
+	WebtoonPanel.chunkyFrame(board, { fill = Chrome.NavyDeep, bevel = Chrome.GoldBevel, shadow = true })
+end
 ReplicatedStorage:GetAttributeChangedSignal(SeasonArcConfig.ACTIVE_ATTRIBUTE):Connect(refreshSeasonArc)
 refreshSeasonArc()
 render()
