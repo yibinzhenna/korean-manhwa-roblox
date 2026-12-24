@@ -585,6 +585,7 @@ tool("return gift", "lune", { "run", "tools/verify/returngift.luau" }, lastLines
 tool("agenda", "lune", { "run", "tools/verify/agenda.luau" }, lastLines(2))
 tool("seasonal arc", "lune", { "run", "tools/verify/seasonalarc.luau" }, lastLines(2))
 tool("de-murim UI", "lune", { "run", "tools/verify/demurimui.luau" }, lastLines(1))
+tool("arena HUD revamp", "lune", { "run", "tools/verify/arenahudrevamp.luau" }, lastLines(1))
 tool("legacy panels", "lune", { "run", "tools/verify/legacypanels.luau" }, lastLines(1))
 tool("core panels", "lune", { "run", "tools/verify/corepanels.luau" }, lastLines(1))
 tool("remaining panels", "lune", { "run", "tools/verify/remainingpanels.luau" }, lastLines(1))

@@ -1120,4 +1120,162 @@ function WebtoonPanel.dialogue(parent: Instance, options: DialogueOptions?): Dia
 	}
 end
 
+local Chrome = Webtoon.Chrome
+
+export type ChunkyFrameOptions = { fill: Color3?, bevel: Color3?, radius: number?, shadow: boolean? }
+export type ChunkyTone = "Gold" | "Ice" | "Crimson" | "Emerald" | "Navy"
+export type ChunkyButtonOptions = {
+	tone: ChunkyTone?,
+	text: string?,
+	textSize: number?,
+	bevel: Color3?,
+	minTouch: boolean?,
+	press: boolean?,
+}
+export type ChunkyCloseOptions = { name: string?, position: UDim2?, zIndex: number? }
+export type TitlePlaqueOptions = { width: number?, onClose: (() -> ())?, closeName: string? }
+
+local function chunkyInset(parent: GuiObject, name: string): Frame
+	local existing = parent:FindFirstChild(name)
+	if existing and existing:IsA("Frame") then
+		return existing
+	end
+	local inset = Instance.new("Frame")
+	inset.Name = name
+	inset.BorderSizePixel = 0
+	inset.Active = false
+	inset.Selectable = false
+	inset.Parent = parent
+	return inset
+end
+
+function WebtoonPanel.chunkyFrame(target: GuiObject, options: ChunkyFrameOptions?): UIStroke
+	local opts: ChunkyFrameOptions = options or {}
+	local bevel = opts.bevel or Chrome.IceBevel
+	local radius = opts.radius or Chrome.CornerRadius
+	local art = chunkyInset(target, "ChunkyInnerBevel")
+	art.Size = UDim2.new(1, -6, 1, -6)
+	art.Position = UDim2.fromOffset(3, 3)
+	art.ZIndex = target.ZIndex
+	art.BackgroundTransparency = 1
+	ensureCorner(art, math.max(0, radius - 2))
+	ensureBorderStroke(art, bevel, Chrome.InnerBevel)
+
+	local highlight = chunkyInset(art, "ChunkyHighlight")
+	highlight.Size = UDim2.new(1, -8, 0, 2)
+	highlight.Position = UDim2.fromOffset(4, 1)
+	highlight.ZIndex = art.ZIndex
+	highlight.BackgroundColor3 = bevel
+	highlight.BackgroundTransparency = 0.25
+
+	target.BorderSizePixel = 0
+	if opts.fill then
+		target.BackgroundTransparency = 0
+		target.BackgroundColor3 = opts.fill
+	end
+	target:SetAttribute("WebtoonPanel", true)
+	ensureCorner(target, radius)
+	if opts.shadow and not target:GetAttribute("ChunkyShadow") then
+		target:SetAttribute("ChunkyShadow", true)
+		WebtoonPanel.shadow(target, target:FindFirstChildOfClass("UIScale"))
+	end
+	return ensureBorderStroke(target, Chrome.InkOuter, Chrome.OuterOutline)
+end
+
+function WebtoonPanel.chunkyButton(button: TextButton, options: ChunkyButtonOptions?): UIStroke
+	local opts: ChunkyButtonOptions = options or {}
+	local tone = opts.tone or "Navy"
+	local bevel = opts.bevel or (if tone == "Gold" then Chrome.GoldBevel else Chrome.IceBevel)
+	button.BackgroundColor3 = if tone == "Gold" then Chrome.RibbonFill else Chrome[tone]
+	button.AutoButtonColor = false
+	button.Selectable = true
+	button.FontFace = WFaces.Action
+	button.TextScaled = false
+	button.TextSize = clampTextSize(opts.textSize, WText.Button)
+	button.TextColor3 = if tone == "Gold" then Chrome.InkOuter else WColors.TextLight
+	if opts.text ~= nil then
+		button.Text = opts.text
+	end
+	if opts.minTouch ~= false then
+		local prior = button:FindFirstChild("ChunkyTouchMinimum")
+		local limit = if prior and prior:IsA("UISizeConstraint") then prior else Instance.new("UISizeConstraint")
+		limit.Name = "ChunkyTouchMinimum"
+		limit.MinSize = Vector2.new(WSizes.TouchMin, WSizes.TouchMin)
+		limit.Parent = button
+		local size = button.Size
+		button.Size = UDim2.new(
+			size.X.Scale,
+			if size.X.Scale == 0 then math.max(size.X.Offset, WSizes.TouchMin) else size.X.Offset,
+			size.Y.Scale,
+			if size.Y.Scale == 0 then math.max(size.Y.Offset, WSizes.TouchMin) else size.Y.Offset
+		)
+	end
+	if opts.press ~= false then
+		WebtoonPanel.bindPress(button, bevel)
+	end
+	return WebtoonPanel.chunkyFrame(button, { fill = button.BackgroundColor3, bevel = bevel })
+end
+
+function WebtoonPanel.chunkyCloseButton(
+	parent: GuiObject,
+	onActivated: (() -> ())?,
+	options: ChunkyCloseOptions?
+): TextButton
+	local opts: ChunkyCloseOptions = options or {}
+	local button = Instance.new("TextButton")
+	button.Name = opts.name or "ChunkyCloseButton"
+	button.Size = UDim2.fromOffset(Chrome.CloseSize, Chrome.CloseSize)
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.Position = opts.position or UDim2.new(1, -8, 0, 8)
+	button.ZIndex = opts.zIndex or parent.ZIndex + 2
+	button.Parent = parent
+	WebtoonPanel.chunkyButton(
+		button,
+		{ tone = "Crimson", text = UITheme.Glyphs.Close, bevel = Chrome.CloseRedHighlight }
+	)
+	button.BackgroundColor3 = Chrome.CloseRed
+	if onActivated then
+		button.Activated:Connect(onActivated)
+	end
+	return button
+end
+
+function WebtoonPanel.titlePlaque(parent: GuiObject, titleText: string, options: TitlePlaqueOptions?)
+	local opts: TitlePlaqueOptions = options or {}
+	local plaque = Instance.new("Frame")
+	plaque.Name = "ChunkyTitlePlaque"
+	plaque.Size = UDim2.new(1, -(if opts.onClose then 112 else 24), 0, Chrome.RibbonHeight)
+	plaque.AnchorPoint = Vector2.new(0.5, 0.5)
+	plaque.Position = UDim2.fromScale(0.5, 0)
+	plaque.ZIndex = parent.ZIndex + 2
+	plaque.Parent = parent
+	local size = Instance.new("UISizeConstraint")
+	size.MaxSize = Vector2.new(opts.width or 320, Chrome.RibbonHeight)
+	size.Parent = plaque
+	WebtoonPanel.chunkyFrame(plaque, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel, shadow = true })
+	local shade = chunkyInset(plaque, "ChunkyRibbonShade")
+	shade.Size = UDim2.new(1, -12, 0, 4)
+	shade.Position = UDim2.new(0, 6, 1, -8)
+	shade.BackgroundColor3 = Chrome.RibbonShadow
+	shade.ZIndex = plaque.ZIndex
+
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.new(1, -16, 1, -6)
+	title.Position = UDim2.fromOffset(8, 3)
+	title.Text = titleText
+	title.TextColor3 = Chrome.InkOuter
+	title.TextSize = WText.Heading
+	title.FontFace = WFaces.Heading
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+	title.ZIndex = plaque.ZIndex + 1
+	title.Parent = plaque
+
+	local close = if opts.onClose
+		then WebtoonPanel.chunkyCloseButton(parent, opts.onClose, { name = opts.closeName })
+		else nil
+	return { plaque = plaque, titleLabel = title, closeButton = close }
+end
+
 return WebtoonPanel
