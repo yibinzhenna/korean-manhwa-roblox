@@ -12,13 +12,13 @@ local Workspace = game:GetService("Workspace")
 
 local CombatVFXConfig = require(ReplicatedStorage.CombatVFXConfig)
 local InfoTip = require(ReplicatedStorage.Shared.InfoTip)
-local MurimFrame = require(ReplicatedStorage.Shared.MurimFrame)
 local PanelRouter = require(ReplicatedStorage.Shared.PanelRouter)
 local PhoneSheet = require(ReplicatedStorage.Shared.PhoneSheet)
 local RedeemConfig = require(ReplicatedStorage.Shared.RedeemConfig)
 local RedeemRemotes = require(ReplicatedStorage.Shared.RedeemRemotes)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local Viewport = require(ReplicatedStorage.Shared.Viewport)
+local WebtoonPanel = require(ReplicatedStorage.Shared.WebtoonPanel)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -28,14 +28,13 @@ local resultRemote = RedeemRemotes.getRemote(RedeemRemotes.RESULT)
 
 local Colors = UITheme.Webtoon.Colors
 local Faces = UITheme.Webtoon.Faces
+local Chrome = UITheme.Webtoon.Chrome
 local BodyFace = Font.fromEnum(Enum.Font.Gotham)
 local TextSize = UITheme.TextSize
 
 local PANEL_NAME = RedeemRemotes.PANEL_NAME
 local PANEL_TITLE = "Gift Code"
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
--- PLACEHOLDER (art is paused): a text glyph drawn in code stands in for the board's header art.
-local PLACEHOLDER_BANNER = "CODE"
 local BOARD_SIZE = Vector2.new(420, 300)
 local INPUT_TOP = 132
 local INPUT_HEIGHT = Viewport.TOUCH_MIN
@@ -45,7 +44,7 @@ local MESSAGE_TOP = BUTTON_TOP + Viewport.TOUCH_MIN + 10
 local SEND_COOLDOWN = 1.2
 
 local LIGHT = Colors.TextLight
-local ICE = MurimFrame.BRASS_DARK
+local ICE = Chrome.IceBevel
 local DIM = Colors.TextLightMuted
 
 local isOpen = false
@@ -104,7 +103,7 @@ screenGui.DisplayOrder = 6
 local shade = Instance.new("TextButton")
 shade.Name = "RedeemShade"
 shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
+shade.BackgroundColor3 = Chrome.NavyDeep
 shade.BackgroundTransparency = 1
 shade.AutoButtonColor = false
 shade.Text = ""
@@ -116,12 +115,12 @@ board.Name = "RedeemBoard"
 board.Size = UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y)
 board.Position = UDim2.fromScale(0.5, 0.5)
 board.AnchorPoint = Vector2.new(0.5, 0.5)
-board.BackgroundColor3 = MurimFrame.PAPER_BOTTOM
+board.BackgroundColor3 = Chrome.NavyDeep
 board.BorderSizePixel = 0
 board.Active = true
 board.Parent = shade
-corner(board, UITheme.Sizes.CornerRadius)
-stroke(board, ICE, 0.15, 2)
+board.ClipsDescendants = false
+WebtoonPanel.chunkyFrame(board, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
 local boardScale = Instance.new("UIScale")
 boardScale.Parent = board
 
@@ -134,26 +133,44 @@ local function fitScale(): number
 	return math.min(1, (viewport.Y - 32) / BOARD_SIZE.Y, (viewport.X - 32) / BOARD_SIZE.X)
 end
 
-local titleSeal = label(board, PLACEHOLDER_BANNER, {
+-- Preserve the original header children while the ribbon carries the desktop title.
+label(board, "", {
 	Name = "TitleSeal",
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 34),
+	Visible = false,
 })
-MurimFrame.title(titleSeal, TextSize.Body)
-local title = label(board, PANEL_TITLE, {
+local title = label(board, "GIFT CODE", {
 	Name = "Title",
-	Position = UDim2.fromOffset(48, 50),
-	Size = UDim2.new(1, -96, 0, 24),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, -12),
+	Size = UDim2.fromOffset(220, Chrome.RibbonHeight),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = Chrome.InkOuter,
+	TextSize = TextSize.Heading,
+	FontFace = Faces.Heading,
+	ZIndex = board.ZIndex + 2,
 })
-MurimFrame.title(title, TextSize.Heading)
+WebtoonPanel.chunkyFrame(title, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+Viewport.adapt(title, { Visible = true }, { Visible = false })
 
 local closeButton = Instance.new("TextButton")
-closeButton.AutoButtonColor = false
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -42, 0, 14)
-closeButton.TextSize = TextSize.Caption
+closeButton.Name = "Close"
+closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
+closeButton.AnchorPoint = Vector2.new(1, 0)
+closeButton.Position = UDim2.new(1, -12, 0, 16)
 closeButton.Parent = board
-MurimFrame.closeSeal(closeButton)
+WebtoonPanel.chunkyButton(closeButton, {
+	tone = "Crimson",
+	text = UITheme.Glyphs.Close,
+	textSize = 22,
+	bevel = Chrome.CloseRedHighlight,
+	minTouch = false,
+})
+closeButton.BackgroundColor3 = Chrome.CloseRed
+-- Keep the hit target at least 44 screen pixels during the board's scale animation.
+boardScale:GetPropertyChangedSignal("Scale"):Connect(function()
+	local size = math.ceil(Viewport.TOUCH_MIN / math.min(1, boardScale.Scale))
+	closeButton.Size = UDim2.fromOffset(size, size)
+end)
 InfoTip.attachBeside(closeButton, "Redeem")
 
 label(board, "Enter a gift code from official game announcements.", {
@@ -168,7 +185,7 @@ local input = Instance.new("TextBox")
 input.Name = "Code"
 input.Position = UDim2.fromOffset(20, INPUT_TOP)
 input.Size = UDim2.new(1, -40, 0, INPUT_HEIGHT)
-input.BackgroundColor3 = MurimFrame.ROSEWOOD
+input.BackgroundColor3 = Chrome.NavyElevated
 input.BorderSizePixel = 0
 input.ClearTextOnFocus = false
 input.FontFace = BodyFace
@@ -183,17 +200,11 @@ stroke(input, ICE, 0.4)
 
 local redeemButton = Instance.new("TextButton")
 redeemButton.Name = "RedeemButton"
-redeemButton.AutoButtonColor = false
 redeemButton.Position = UDim2.fromOffset(20, BUTTON_TOP)
 redeemButton.Size = UDim2.new(1, -40, 0, Viewport.TOUCH_MIN)
-redeemButton.BackgroundColor3 = Colors.SystemCyanDeep
-redeemButton.FontFace = Faces.Action
-redeemButton.TextSize = TextSize.Button
-redeemButton.TextColor3 = LIGHT
 redeemButton.Text = "Redeem"
 redeemButton.Parent = board
-corner(redeemButton, UITheme.Sizes.CornerRadiusSmall)
-stroke(redeemButton, ICE, 0.4)
+WebtoonPanel.chunkyButton(redeemButton, { tone = "Ice", textSize = TextSize.Button })
 
 local message = label(board, "", {
 	Name = "Message",
@@ -288,12 +299,36 @@ local function measureBoard(room: Vector2): Vector2
 end
 
 screenGui.Parent = playerGui
+-- Style the header controls PhoneSheet already owns.
+board:GetPropertyChangedSignal("Parent"):Connect(function()
+	local sheet = board:FindFirstAncestor("PhoneSheet")
+	if not sheet then
+		return
+	end
+	local header = sheet:FindFirstChild("Header")
+	local sheetTitle = if header then header:FindFirstChild("Title") else nil
+	if header and header:IsA("Frame") and sheetTitle and sheetTitle:IsA("TextLabel") then
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		sheetTitle.TextColor3 = Chrome.InkOuter
+		sheetTitle.TextSize = UITheme.Webtoon.TextSize.Button
+		sheetTitle.TextWrapped = true
+		sheetTitle.TextTruncate = Enum.TextTruncate.None
+		sheetTitle.Position = UDim2.fromOffset(8, 0)
+		sheetTitle.Size = UDim2.new(1, -16, 1, 0)
+	end
+	local sheetClose = sheet:FindFirstChild("SheetClose")
+	if sheetClose and sheetClose:IsA("TextButton") and not sheetClose:FindFirstChild("ChunkyInnerBevel") then
+		WebtoonPanel.chunkyButton(sheetClose, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+		sheetClose.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 PhoneSheet.attach({
 	panel = board,
 	designSize = BOARD_SIZE,
 	measure = measureBoard,
 	scale = boardScale,
 	title = PANEL_TITLE,
+	style = "webtoon",
 	visibleFrom = shade,
 	hide = closeButton,
 	onClose = function()

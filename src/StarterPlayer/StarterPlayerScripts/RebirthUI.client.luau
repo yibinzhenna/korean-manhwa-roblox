@@ -32,6 +32,7 @@ local syncRemote = RebirthRemotes.getRemote(RebirthRemotes.SYNC)
 
 local Faces = UITheme.Faces
 local Webtoon = UITheme.Webtoon
+local Chrome = Webtoon.Chrome
 local Actions = RebirthRemotes.Actions
 local rgb = Color3.fromRGB
 
@@ -39,11 +40,11 @@ local PANEL = rgb(13, 21, 36)
 local CARD = rgb(23, 37, 57)
 local SURFACE = rgb(30, 48, 70)
 local BORDER = rgb(74, 111, 146)
-local TEXT = rgb(237, 246, 255)
+local TEXT = Chrome.IceText
 local MUTED = rgb(178, 203, 225)
 local ICE = rgb(145, 219, 255)
-local PRIMARY = rgb(19, 88, 132)
-local DANGER = rgb(118, 43, 61)
+local PRIMARY = Chrome.Ice
+local DANGER = Chrome.Crimson
 local WARNING = rgb(255, 163, 171)
 local SUCCESS = rgb(130, 226, 195)
 
@@ -186,7 +187,9 @@ local body = WebtoonPanel.frame(scroll, {
 	radius = 8,
 	active = true,
 })
-body.BackgroundColor3 = PANEL
+scroll.ClipsDescendants = false
+body.ClipsDescendants = false
+WebtoonPanel.chunkyFrame(body, { fill = Chrome.NavyPanel, bevel = Chrome.GoldBevel })
 WebtoonPanel.shadow(body)
 
 local function card(size: UDim2, position: UDim2, fill: Color3, name: string): Frame
@@ -203,20 +206,38 @@ local function card(size: UDim2, position: UDim2, fill: Color3, name: string): F
 	return panel
 end
 
-label(body, "Prestige", {
-	Position = UDim2.fromOffset(16, 8),
-	Size = UDim2.new(1, -132, 0, 42),
-	TextSize = 32,
+local title = label(body, "PRESTIGE", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, -6),
+	Size = UDim2.fromOffset(220, Chrome.RibbonHeight),
+	TextColor3 = Chrome.InkOuter,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextSize = 24,
 	FontFace = Webtoon.Faces.Heading,
+	ZIndex = body.ZIndex + 2,
 })
+WebtoonPanel.chunkyFrame(title, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+Viewport.adapt(title, { Visible = true }, { Visible = false })
 
 local closeButton = Instance.new("TextButton")
 closeButton.Name = "Close"
 closeButton.Size = UDim2.fromOffset(Viewport.TOUCH_MIN, Viewport.TOUCH_MIN)
-closeButton.Position = UDim2.new(1, -60, 0, 8)
+closeButton.AnchorPoint = Vector2.new(1, 0)
+closeButton.Position = UDim2.new(1, -16, 0, 6)
 closeButton.Parent = body
-WebtoonPanel.button(closeButton, { surface = "dark", text = UITheme.Glyphs.Close, radius = 4, borderThickness = 1 })
-closeButton.BackgroundColor3 = SURFACE
+WebtoonPanel.chunkyButton(closeButton, {
+	tone = "Crimson",
+	text = UITheme.Glyphs.Close,
+	textSize = 22,
+	bevel = Chrome.CloseRedHighlight,
+	minTouch = false,
+})
+closeButton.BackgroundColor3 = Chrome.CloseRed
+-- Keep the hit target at least 44 screen pixels during the board's scale animation.
+scrollScale:GetPropertyChangedSignal("Scale"):Connect(function()
+	local size = math.ceil(Viewport.TOUCH_MIN / math.min(1, scrollScale.Scale))
+	closeButton.Size = UDim2.fromOffset(size, size)
+end)
 InfoTip.attachBeside(closeButton, "Rebirth")
 
 local spotlight = card(UDim2.new(1, -32, 0, 94), UDim2.fromOffset(16, 56), CARD, "PrestigeSpotlight")
@@ -355,7 +376,7 @@ rebirthButton.Name = "RebirthConfirm"
 rebirthButton.Position = UDim2.fromOffset(16, 596)
 rebirthButton.Size = UDim2.new(1, -32, 0, Viewport.TOUCH_MIN)
 rebirthButton.Parent = body
-WebtoonPanel.button(rebirthButton, { surface = "system", textSize = 20, radius = 4, borderThickness = 1 })
+WebtoonPanel.chunkyButton(rebirthButton, { tone = "Ice", textSize = 20 })
 local pulsePrestige = WebtoonPanel.bindReadyPulse(rebirthButton, ICE)
 
 local subtitle = label(body, "", {
@@ -374,7 +395,7 @@ local function secondaryButton(name: string, text: string, x: UDim, route: strin
 	button.Position = UDim2.new(x, UDim.new(0, 681))
 	button.Size = UDim2.new(0.5, -21, 0, Viewport.TOUCH_MIN)
 	button.Parent = body
-	WebtoonPanel.button(button, { surface = "dark", text = text, textSize = 16, radius = 4, borderThickness = 1 })
+	WebtoonPanel.chunkyButton(button, { tone = "Navy", text = text, textSize = 16 })
 	button.BackgroundColor3 = SURFACE
 	button.Activated:Connect(function()
 		PanelRouter.open(route)
@@ -470,7 +491,6 @@ local function render()
 	cueLabel.TextColor3 = if view.cue == "good" then SUCCESS elseif view.cue == "locked" then WARNING else MUTED
 
 	trackFill.BackgroundColor3 = if eligible then SUCCESS else ICE
-	rebirthButton.AutoButtonColor = eligible
 	rebirthButton.Selectable = eligible
 	if not eligible then
 		confirming = false
@@ -568,7 +588,7 @@ syncRemote.OnClientEvent:Connect(
 	function(newSnapshot: Snapshot, notice: RebirthRemotes.Notice?, summary: RebirthRemotes.Summary?)
 		snapshot = newSnapshot
 		render()
-		-- 輪迴: the server granted a rebirth; play the ceremony for it (display only).
+		-- The server granted a rebirth; play the ceremony for it (display only).
 		if summary then
 			if RebirthCinematicFX.play(summary, newSnapshot.runStart) then
 				local ceremony = playerGui:FindFirstChild(RebirthCinematicFX.GUI_NAME)
@@ -601,6 +621,29 @@ end
 watchViewport()
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
 
+-- Style the header controls PhoneSheet already owns.
+scroll:GetPropertyChangedSignal("Parent"):Connect(function()
+	local sheet = scroll:FindFirstAncestor("PhoneSheet")
+	if not sheet then
+		return
+	end
+	local header = sheet:FindFirstChild("Header")
+	local sheetTitle = if header then header:FindFirstChild("Title") else nil
+	if header and header:IsA("Frame") and sheetTitle and sheetTitle:IsA("TextLabel") then
+		WebtoonPanel.chunkyFrame(header, { fill = Chrome.RibbonFill, bevel = Chrome.GoldBevel })
+		sheetTitle.TextColor3 = Chrome.InkOuter
+		sheetTitle.TextSize = UITheme.Webtoon.TextSize.Button
+		sheetTitle.TextWrapped = true
+		sheetTitle.TextTruncate = Enum.TextTruncate.None
+		sheetTitle.Position = UDim2.fromOffset(8, 0)
+		sheetTitle.Size = UDim2.new(1, -16, 1, 0)
+	end
+	local sheetClose = sheet:FindFirstChild("SheetClose")
+	if sheetClose and sheetClose:IsA("TextButton") and not sheetClose:FindFirstChild("ChunkyInnerBevel") then
+		WebtoonPanel.chunkyButton(sheetClose, { tone = "Crimson", bevel = Chrome.CloseRedHighlight, textSize = 22 })
+		sheetClose.BackgroundColor3 = Chrome.CloseRed
+	end
+end)
 screenGui.Parent = playerGui
 PhoneSheet.attach({
 	panel = scroll,
