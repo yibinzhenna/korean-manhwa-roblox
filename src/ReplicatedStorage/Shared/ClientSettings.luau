@@ -19,6 +19,8 @@ export type Snapshot = {
 
 local ClientSettings = {}
 
+ClientSettings.HYDRATED_ATTRIBUTE = "ClientSettingsHydrated"
+
 ClientSettings.ATTRIBUTES = table.freeze({
 	BattleSpeed = "BattleSpeed",
 	ScreenShake = "ScreenShake",
@@ -41,6 +43,31 @@ ClientSettings.DEFAULTS = table.freeze({
 
 local attributes = ClientSettings.ATTRIBUTES
 local defaults = ClientSettings.DEFAULTS
+
+function ClientSettings.isValidValue(key: string, value: unknown): boolean
+	if key == "BattleSpeed" then
+		return value == 1 or value == 2
+	end
+	return typeof(value) == "boolean" and rawget(defaults, key) ~= nil
+end
+
+local function readBool(data: { [string]: unknown }, key: BoolKey | "BgmEnabled" | "SfxEnabled"): boolean
+	local value = rawget(data, key)
+	return if typeof(value) == "boolean" then value else defaults[key]
+end
+
+function ClientSettings.sanitize(raw: unknown): Snapshot
+	local data = if typeof(raw) == "table" then raw :: { [string]: unknown } else {}
+	return {
+		BattleSpeed = if rawget(data, "BattleSpeed") == 2 then 2 else defaults.BattleSpeed,
+		ScreenShake = readBool(data, "ScreenShake"),
+		DamageNumbers = readBool(data, "DamageNumbers"),
+		AbilityEffects = readBool(data, "AbilityEffects"),
+		FlashingLights = readBool(data, "FlashingLights"),
+		BgmEnabled = readBool(data, "BgmEnabled"),
+		SfxEnabled = readBool(data, "SfxEnabled"),
+	}
+end
 
 local function attributeStore(target: any?): any
 	return target or Players.LocalPlayer
@@ -114,6 +141,18 @@ function ClientSettings.getAll(target: any?): Snapshot
 		BgmEnabled = ClientSettings.isBgmEnabled(target),
 		SfxEnabled = ClientSettings.isSfxEnabled(target),
 	}
+end
+
+function ClientSettings.applySnapshot(snapshot: unknown, target: any?): Snapshot
+	local settings = ClientSettings.sanitize(snapshot)
+	ClientSettings.setBattleSpeed(settings.BattleSpeed, target)
+	ClientSettings.setBool("ScreenShake", settings.ScreenShake, target)
+	ClientSettings.setBool("DamageNumbers", settings.DamageNumbers, target)
+	ClientSettings.setBool("AbilityEffects", settings.AbilityEffects, target)
+	ClientSettings.setBool("FlashingLights", settings.FlashingLights, target)
+	ClientSettings.setBgmEnabled(settings.BgmEnabled, target)
+	ClientSettings.setSfxEnabled(settings.SfxEnabled, target)
+	return settings
 end
 
 function ClientSettings.onChanged(key: SettingKey, callback: () -> (), target: any?): RBXScriptConnection?
