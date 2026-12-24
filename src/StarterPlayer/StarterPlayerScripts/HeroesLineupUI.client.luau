@@ -1318,24 +1318,21 @@ local leftPanel = frame(lineupView, {
 	BackgroundColor3 = C.Navy,
 })
 stroke(leftPanel, C.RosterBorder, 1.5)
-label(leftPanel, "EQUIPPED TEAM", {
-	Position = UDim2.fromOffset(8, 0),
-	Size = UDim2.new(0.55, -8, 0, 32),
+local equippedHeading = label(leftPanel, "EQUIPPED TEAM", {
 	FontFace = SERIF_BOLD,
 	TextSize = TS.Body,
 }, "dark", "accent")
 local cpValue = label(leftPanel, "TEAM POWER  ·  CP 0", {
-	Position = UDim2.new(0.52, 0, 0, 0),
-	Size = UDim2.new(0.48, -8, 0, 32),
 	TextXAlignment = Enum.TextXAlignment.Right,
 	FontFace = NUMBERS,
 	TextSize = TS.Caption,
 }, "dark", "accent")
 
 local teamTabs = frame(leftPanel, { Name = "TeamPresets", BackgroundTransparency = 1 })
+local TEAM_TAB_GAP = 4
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 6),
+	Padding = UDim.new(0, TEAM_TAB_GAP),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, teamTabs)
 
@@ -1519,10 +1516,10 @@ local function renderTeamTabs()
 			teamTabs,
 			tostring(index),
 			C.NavyRaised,
-			UDim2.new(1 / HeroRoster.TEAM_COUNT, -5, 0, touch(32)),
+			UDim2.new(1 / HeroRoster.TEAM_COUNT, -TEAM_TAB_GAP, 1, 0),
 			UDim2.new(),
 			function()
-				if actionRemote then
+				if actionRemote and snapshot and snapshot.activeTeam ~= index then
 					PreviewUI.clear()
 					PreviewUI.switchingTo = index
 					PreviewUI.update()
@@ -1531,6 +1528,8 @@ local function renderTeamTabs()
 			end
 		)
 		chunky(tab, C.NavyRaised, active)
+		tab.TextSize = TS.Button
+		tab.Name = tostring(index)
 		tab.LayoutOrder = index
 	end
 end
@@ -4017,11 +4016,33 @@ function TeamUI.layout(width: number, phone: boolean): number
 	local twoLanes = main < 480
 	local laneHeight = SLOT_HEIGHT + 28
 	local mapHeight = if twoLanes then laneHeight * 2 + 6 else laneHeight
-	local mapTop = 38 + row + 8
+	local headingWidth = 118
+	local tabsX = 8 + headingWidth + 6
+	local tabsWidth = HeroRoster.TEAM_COUNT * ((if phone then Viewport.TOUCH_MIN else 38) + TEAM_TAB_GAP)
+	local bondsX = main - 68
+	local mapTop = row + 12
+	if not phone then
+		local powerX = tabsX + tabsWidth + 6
+		place(equippedHeading, 8, 4, headingWidth, row)
+		place(teamTabs, tabsX, 4, tabsWidth, row)
+		place(cpValue, powerX, 4, bondsX - powerX - 6, row)
+		place(bondsButtonHolder, bondsX, 4, 60, row)
+	elseif tabsX + tabsWidth <= main - 8 then
+		place(equippedHeading, 8, 10, headingWidth, 24)
+		place(teamTabs, tabsX, 4, tabsWidth, row)
+		place(bondsButtonHolder, 8, 36, 60, row)
+		place(cpValue, tabsX, 4 + row + 4, main - tabsX - 8, 26)
+		mapTop = row + 42
+	else
+		-- On narrow screens the heading and power sit above the four touch targets.
+		place(equippedHeading, 8, 2, headingWidth, 36)
+		place(cpValue, tabsX, 2, main - tabsX - 8, 36)
+		place(teamTabs, 8, 40, tabsWidth, row)
+		place(bondsButtonHolder, bondsX, 40, 60, row)
+		mapTop = 40 + row + 4
+	end
 	local boardHeight = mapTop + mapHeight + 8
 	place(leftPanel, 12, 8, main, boardHeight)
-	place(teamTabs, 8, 38, main - 84, row)
-	place(bondsButtonHolder, main - 68, 38, 60, row)
 	place(map, 8, mapTop, main - 16, mapHeight)
 	local mapWidth = main - 16
 	local frontWidth = if twoLanes then mapWidth else math.floor((mapWidth - 6) * 0.40)
